@@ -10,6 +10,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <thread>
 #include <vector>
 
 // everything of ours is hidden: hot-reloaded builds never bind to each other's symbols
@@ -49,6 +50,7 @@ namespace kickflip KF_LOCAL {
       public:
         ~CCubeRenderer();
 
+        void prepare();              // build the programs on another thread; GL context must be current
         bool init(std::string& err); // GL context must be current
         void destroy();              // GL context must be current
         bool ready() const {
@@ -83,6 +85,9 @@ namespace kickflip KF_LOCAL {
 
       private:
         bool   m_ready = false;
+        std::jthread          m_worker;
+        std::array<GLuint, 4> m_prepared{}; // the worker's, until it is joined
+        void                  finishPrepare();
         GLuint m_faceProg = 0, m_bdProg = 0, m_blitProg = 0, m_raysProg = 0;
         GLuint m_vao = 0, m_vbo = 0;
 

@@ -4,7 +4,7 @@ Big Bro's wake phrase is spotted by the local open-vocabulary keyword model (k2-
 
 ## How it was measured
 
-No microphone was used. Big Bro's own offline voice kit (Pocket TTS) spoke everything, in two voices, Jean and Michael, at three sampling temperatures.
+No microphone was used. Big Bro's own offline voice kit (Pocket TTS) spoke everything, in two voices, his own and Michael, at three sampling temperatures.
 
 - **Everyday speech:** 536 sentences that are not wake phrases. They are Big Bro journey requests, Big Bro's waiting lines, Bruddy's walkthrough, and 60 lines of small talk written to carry greetings and near misses ("hey brother", "hey, broke my phone", "thanks bro", "my computer froze"). That is 18 minutes of speech.
 - **Wake phrases:** each candidate alone and leading a request ("Hey Computer, what's filling my disk?"), 16 renditions per phrase. Renditions where a speech recognizer could not hear the phrase were dropped, since they measure the voice, not the spotter.

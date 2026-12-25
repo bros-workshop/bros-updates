@@ -845,5 +845,40 @@ class PackagedLoader(unittest.TestCase):
             recovery.verify_raw_limine(self.root, {"sha256": "0" * 64, "size": 1})
 
 
+class LostSockets(unittest.TestCase):
+    """An undo closes a BrOS socket whose unit file it took away. Only on the running system, and never fatally."""
+
+    def close(self, root, shown, missing=(), error=None):
+        calls = []
+
+        def systemctl(args, **options):
+            calls.append(args[1:])
+            if error:
+                raise error
+            return subprocess.CompletedProcess(args, 0, shown if args[1] == "show" else "", "")
+
+        with (patch.object(recovery.subprocess, "run", side_effect=systemctl),
+              patch.object(recovery.Path, "is_dir", return_value=True),
+              patch.object(recovery.os.path, "lexists", side_effect=lambda path: path not in missing)):
+            recovery.close_lost_sockets(root)
+        return calls
+
+    def test_only_a_socket_without_its_file_is_closed(self):
+        units = "/etc/systemd/system/"
+        shown = (f"Id=bros-kept.socket\nFragmentPath={units}bros-kept.socket\n\n"
+                 f"Id=bros-lost.socket\nFragmentPath={units}bros-lost.socket\n\n"
+                 "Id=bros-made-up.socket\nFragmentPath=\n")
+        show = ["show", "--property=Id,FragmentPath", "bros-*.socket"]
+        self.assertEqual(self.close(Path("/"), shown), [show])
+        self.assertEqual(self.close(Path("/"), ""), [show])
+        self.assertEqual(self.close(Path("/"), shown, {units + "bros-lost.socket"}),
+                         [show, ["stop", "bros-lost.socket", "bros-lost.service"], ["daemon-reload"]])
+
+    def test_another_root_and_a_failing_systemd_change_nothing(self):
+        self.assertEqual(self.close(Path("/mnt"), "Id=bros-lost.socket"), [])
+        for error in (OSError("no systemctl"), subprocess.TimeoutExpired("systemctl", 30)):
+            self.assertEqual(len(self.close(Path("/"), "", error=error)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

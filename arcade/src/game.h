@@ -9,6 +9,7 @@ typedef struct {
     double t;          // seconds (wall clock of the shell)
     float detail;      // 1 = full-send, 0.5 = chill (fewer particles, cheaper glow)
     bool preview;      // drawn small on a launcher card
+    bool exhibit;      // a self-playing window: frame the action, not the whole arena
     bool covered;      // a shell menu is on top
     bool reduce_motion, numbers;
     float u;           // UI unit (px per logical unit at 1600x900)

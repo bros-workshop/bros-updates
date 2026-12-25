@@ -17,7 +17,11 @@ Item {
         fields=Home.fields(studio,deck===snapshotDeck?fields:{})
         snapshotDeck=deck
     }
-    readonly property var entries:catalog.entries
+    // Big Bro's crystal is part of the desktop in the picture. His settings are in Toggles.
+    readonly property var entries:{
+        const him=studio.elsewhere.find(p=>p.id==="bigbro")
+        return him?Object.assign({},catalog.entries,{bigbro:{id:"bigbro",title:Nav.pageTitle(him)+" ↗",brand:Nav.info(him)[1]+" ↗"}}):catalog.entries
+    }
     property string pointed:""
     readonly property var highlights:studio.homeHighlights.filter(item=>{
         const page=studio.pages.find(p=>p.id===item.page)
@@ -43,7 +47,7 @@ Item {
 
     // Read only the owners represented in the scene. Yield between reads,
     // stop on departure, and let the editor share any in-flight request.
-    readonly property var owners:["topshelf","bruddy","mouse","drip","kickflip","bouncer","zone","boot","bigbro","workspaces","notices","fluid","arcade","power","walkthrough","welcome","updates"]
+    readonly property var owners:["topshelf","bruddy","mouse","drip","kickflip","bouncer","zone","boot","workspaces","notices","fluid","arcade","power"]
     property string changedOwner:""
     function nextOwner(){
         if(!visible||host.toggles||reading||host.writing)return

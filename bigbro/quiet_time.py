@@ -30,7 +30,8 @@ def intent(text):
                 "why are my notifications silent", "i am missing notifications", "notifications are not showing up"}:
         return "notices.status", {}
     if re.fullmatch(r"(?:bro )?(?:notices resume|(?:resume|unmute) (?:my |the )?(?:notifications|notices)|"
-                    r"bring (?:my |the )?(?:notifications|notices) back|end the quiet timer)", text):
+                    r"bring (?:my |the )?(?:notifications|notices) back|end the quiet timer|"
+                    r"(?:turn off|disable|end|stop) (?:do not disturb|dnd)(?: mode)?|turn (?:do not disturb|dnd) off)", text):
         return "notices.resume", {}
     match = re.fullmatch(r"(?:bro )?(?:(?:quiet|silence|pause|mute) (?:my |the )?(?:notifications|notices|pop ups|pop-ups)|"
                          r"(?:turn on|enable|start) (?:do not disturb|dnd)(?: mode)?|notices quiet)"

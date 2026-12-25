@@ -125,7 +125,8 @@ def _validate(st, cat, aliases):
 
 
 class Writer:
-    """One edit per lock acquisition. Undo receipts stay with the caller in memory."""
+    """One edit per lock acquisition. Undo receipts stay with the caller in memory: (group, revision, value before),
+    or a list of those for a whole outfit."""
     def __init__(self, owner, cat):
         self.owner, self.cat = owner, cat
         self.path, self.config = owner.state_file(), owner.conf_path()
@@ -191,7 +192,11 @@ class Writer:
         if changed:
             _replace(self.config, target)
         self._check_files(raw, target)
-        result = self.owner.plasma.apply_live() if changed or force else "already like that"
+        if changed or force:
+            result = self.owner.plasma.apply_live()
+        else:
+            result = "already like that"
+            self.owner.plasma.end_trial()
         self._check_files(raw, target)
         if self.pending.exists():
             _replace(self.pending, None)
@@ -200,7 +205,8 @@ class Writer:
     def sync(self, force=False):
         return self._publish(self.raw, self._render(self.before), force)
 
-    def commit(self, st):
+    def commit(self, st, outfit=False):
+        """Save one changed group, or with outfit every changed one in the same step."""
         self._check_files(self.raw, self.original)
         if st == self.before:
             return self.sync()
@@ -209,29 +215,30 @@ class Writer:
             raise Conflict("Missing mouse parameter groups")
         groups = {"effect", "glass", *st["params"], *self.before["params"]}
         changed = [k for k in groups if _view(st, k) != _view(self.before, k)]
-        if len(changed) != 1 or self.receipt is not None:
+        if self.receipt is not None or len(changed) != 1 and not (outfit and changed):
             raise Conflict("Only one effect group can change at a time")
-        group = changed[0]
-        if group == "effect":
-            if st.get("effect") is not None and st["effect"] not in self.cat:
-                raise Conflict("Unknown effect")
-        elif group == "glass":
-            if "glass" in st and st["glass"] not in self.owner.GLASS:
-                raise Conflict("Unknown glass update rate")
-        elif group not in self.cat:
-            raise Conflict("Unknown effect")
         check = copy.deepcopy(self.before)
-        part = _part(check, group)
-        present, value = _view(st, group)
-        if present:
-            part[group] = value
-        else:
-            part.pop(group, None)
+        for group in changed:
+            if group == "effect":
+                if st.get("effect") is not None and st["effect"] not in self.cat:
+                    raise Conflict("Unknown effect")
+            elif group == "glass":
+                if "glass" in st and st["glass"] not in self.owner.GLASS:
+                    raise Conflict("Unknown glass update rate")
+            elif group not in self.cat:
+                raise Conflict("Unknown effect")
+            part = _part(check, group)
+            present, value = _view(st, group)
+            if present:
+                part[group] = value
+            else:
+                part.pop(group, None)
         if check != st:
             raise Conflict("Unexpected change outside the selected group")
         target, raw = self._render(st), _json(st)
         self._check_files(self.raw, self.original)
-        self.generations[group] = secrets.token_hex(16)
+        for group in changed:
+            self.generations[group] = secrets.token_hex(16)
         _replace(self.epochs, _json(self.generations))
         _replace(self.pending, _json({"config": [_digest(self.original), _digest(target)]}))
         try:
@@ -255,19 +262,21 @@ class Writer:
             self._check_files(self.raw, self.original)
             _replace(self.pending, None)
             raise
-        self.receipt = (group, self.revision(group, st), copy.deepcopy(_view(self.before, group)))
+        receipts = [(group, self.revision(group, st), copy.deepcopy(_view(self.before, group))) for group in changed]
+        self.receipt = receipts if outfit else receipts[0]
         return result
 
     def undo(self, receipt):
-        group, revision, (present, value) = receipt
-        self.check(group, revision)
+        outfit = isinstance(receipt, list)
         st = copy.deepcopy(self.before)
-        part = _part(st, group)
-        if present:
-            part[group] = copy.deepcopy(value)
-        else:
-            part.pop(group, None)
-        return self.commit(st)
+        for group, revision, (present, value) in receipt if outfit else [receipt]:
+            self.check(group, revision)
+            part = _part(st, group)
+            if present:
+                part[group] = copy.deepcopy(value)
+            else:
+                part.pop(group, None)
+        return self.commit(st, outfit)
 
 
 @contextlib.contextmanager

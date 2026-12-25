@@ -53,6 +53,26 @@ check "query: none installed shows no version" test "$(hypr_row "$W/db-none")" =
 check "hook: stock and house compositor are both targets" bash -c "grep -qx 'Target = hyprland' '$REPO/core/pin/90-hyprbro-rebuild.hook.in' && grep -qx 'Target = bros-halfpipe' '$REPO/core/pin/90-hyprbro-rebuild.hook.in'"
 check "walkthrough: no beat queries the stock compositor package" bash -c "! grep -q 'pacman -Q[a-z]* .*hyprland' '$REPO/walkthrough/data/fixing.toml'"
 
+# The house hook must neither invoke a compiler nor relabel the stock module.
+revision=$(printf 'a%.0s' {1..40})
+modules="$W/db-house/usr/lib/bros-halfpipe/$revision"
+mkdir -p "$modules"
+printf '{"version":"0.57.2","branch":"halfpipe","commit":"%s","abiHash":"%s_aq_0.16"}\n' "$revision" "$revision" >"$W/halfpipe.json"
+(
+    cd "$modules" || exit 1
+    printf '%s_aq_0.16\n%s\n' "$revision" "$revision" >manifest
+    for f in hypr-{bruddy,drip,kickflip,notices,outline,pacer,showoff-mixer}.so; do
+        echo "$f" >"$f"
+        sha256sum "$f" >>manifest
+    done
+)
+house_pin() { HYPRBRO_ROLES_ROOT="$W/db-house" HYPRBRO_HYPRLAND_JSON="$W/halfpipe.json" "$R/bin/bro" pin "$@"; }
+check "house hook verifies the package" house_pin rebuild --from-hook
+check "house hook recorded the installed commit" grep -q "Halfpipe ${revision:0:12} verified" "$st/pin/state"
+echo wrong >"$modules/hypr-bruddy.so"
+house_pin verify >"$W/bad" 2>&1
+check "pin refuses a changed house module" grep -q "Halfpipe module verification failed" "$W/bad"
+
 # --- the pacman hook on an untested Hyprland: nothing built, plain-words note for the next login
 printf '{"version":"0.58.0","commit":"%s","abiHash":"x"}\n' "$(printf 'b%.0s' $(seq 40))" >"$W/v058.json"
 HYPRBRO_HYPRLAND_JSON="$W/v058.json" "$R/bin/bro" pin rebuild --from-hook >"$W/rb.out" 2>&1

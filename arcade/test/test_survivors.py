@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (env.config_dir() / "arcade.conf").write_text(
             f"music = {music}\nvolume = {volume}\nnumbers = off\n")
         prefs = json.loads(subprocess.check_output([binary, "--settings-json"]))["arcade"]
-        assert (prefs["music"], prefs["volume"], prefs["numbers"]) == (music, volume, "off")
+        assert (prefs["music"], prefs["volume"], prefs["numbers"]) == (music, volume, False)
 
     # The field freezes for a choice. Both gutters must keep raining while
     # the same three cards are on screen, independently of simulation time.

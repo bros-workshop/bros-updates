@@ -276,6 +276,19 @@ void main() {
 }
 )GLSL";
 
+    inline constexpr const char* BLIT_FS = R"GLSL(#version 300 es
+precision highp float;
+in vec2 vUV;
+uniform sampler2D uTex;
+uniform vec2 uOffset;
+uniform vec2 uScale;
+out vec4 fragColor;
+void main() {
+    vec2 q = (vUV - 0.5) * uScale + 0.5 + uOffset;
+    fragColor = vec4(texture(uTex, vec2(q.x, 1.0 - q.y)).rgb, 1.0);
+}
+)GLSL";
+
     // uMode: 0 starfield, 1 aurora, 2 grid, 3 wallpaper (dimmed uTex), 4 solid, 5 embers, 6 rain
     inline constexpr const char* BACKDROP_FS = R"GLSL(#version 300 es
 precision highp float;

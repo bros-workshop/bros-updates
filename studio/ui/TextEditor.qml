@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs as Dialogs
 import QtQuick.Layouts
+import "adaptive" as A
 
 ColumnLayout {
     id: editor
@@ -13,9 +14,13 @@ ColumnLayout {
     signal invalid(string message)
 
     readonly property string candidateText: edit.text
+    readonly property bool typed: edit.text !== initial
+    // A preset has its tile. The field is for words of your own.
+    readonly property var preset: (option.choices || []).find(c => c.value === option.current)
     readonly property bool colorList: option.format === "color-list"
     readonly property bool singleColor: ["color", "color-alpha"].includes(option.format)
     readonly property string initial: {
+        if (preset) return "";
         if (colorList && Array.isArray(option.current))
             return option.current.join(", ");
         if (option.format === "json-object")
@@ -43,6 +48,7 @@ ColumnLayout {
         }
     }
     function commit() {
+        if (!typed) return;
         const value = edit.text;
         if (!value || (colorList && !value.trim())) {
             if (colorList && option.min_items)
@@ -87,24 +93,32 @@ ColumnLayout {
             id: edit
             Layout.fillWidth: true
             text: editor.initial
-            placeholderText: editor.option.placeholder || ""
+            placeholderText: editor.preset?.label || editor.option.placeholder || ""
             selectByMouse: true
+            implicitHeight: 36
+            leftPadding: 12; rightPadding: 12
+            font.family: "Inter"; font.pixelSize: 14
+            color: "#ecf8ff"; placeholderTextColor: "#a5c4d8"
+            selectionColor: "#236b81"; selectedTextColor: "white"
+            background: Rectangle { color: "#0a1728"; radius: 8; border.color: edit.activeFocus ? "#63f6f5" : "#36526a" }
             Accessible.name: editor.option.label || "Value"
             onTextChanged: if (edit.text !== editor.initial) editor.draftText()
             onAccepted: editor.commit()
         }
-        Button {
+        A.Chip {
             visible: editor.singleColor
             text: "Pick color…"
             onClicked: editor.pick(0)
         }
-        Button {
+        A.Chip {
             visible: ["directory", "image"].includes(editor.option.picker)
             text: "Browse…"
             onClicked: editor.option.picker === "image" ? imagePicker.open() : folderPicker.open()
         }
-        Button {
-            text: "Keep it"
+        A.Chip {
+            visible: editor.typed
+            primary: true
+            text: "Save"
             onClicked: editor.commit()
         }
     }
@@ -115,7 +129,7 @@ ColumnLayout {
         spacing: 5
         Repeater {
             model: editor.colors
-            delegate: Button {
+            delegate: A.Chip {
                 id: swatch
                 required property string modelData
                 required property int index
@@ -123,20 +137,22 @@ ColumnLayout {
                 Accessible.name: "Edit color " + (index + 1) + " " + modelData
                 onClicked: editor.pick(index)
                 contentItem: RowLayout {
+                    spacing: 7
                     Rectangle {
-                        Layout.preferredWidth: 12
-                        Layout.preferredHeight: 12
+                        Layout.leftMargin: 5
+                        Layout.preferredWidth: 14
+                        Layout.preferredHeight: 14
                         radius: 3
                         border.color: editor.borderColor
                         color: /^#[\da-f]{8}$/i.test(swatch.modelData)
                             ? "#" + swatch.modelData.slice(7, 9) + swatch.modelData.slice(1, 7)
                             : /^#[\da-f]{6}$/i.test(swatch.modelData) ? swatch.modelData : "transparent"
                     }
-                    Label { text: swatch.modelData }
+                    Label { text: swatch.modelData; color: "#d3dff1"; font.family: "Inter"; font.pixelSize: 13; Layout.rightMargin: 5 }
                 }
             }
         }
-        Button {
+        A.Chip {
             text: "Add color…"
             enabled: editor.colors.length < editor.maxColors
             onClicked: editor.pick(editor.colors.length)

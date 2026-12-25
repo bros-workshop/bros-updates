@@ -25,6 +25,9 @@ FocusScope {
                 category: compose ? category.currentValue : ""})
     }
 
+    // Closing the writing page hands over what was written, so the next report can start with it.
+    function leave() { if (compose) choose("cancel"); else canceled() }
+
     FolderDialog {
         id: folder
         title: "Choose a folder or USB drive"
@@ -389,7 +392,7 @@ FocusScope {
             NeonButton {
                 visible: view.compose || view.page === "list" || view.page === "error" || view.page === "windows"
                 text: view.compose ? "Cancel" : "Close"
-                onActivated: view.canceled()
+                onActivated: view.leave()
             }
             NeonButton {
                 visible: view.review || view.page === "delivery" || view.page === "metered"

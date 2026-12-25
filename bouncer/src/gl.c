@@ -8,7 +8,9 @@
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+#include "../../core/lib/offscreen_egl.h"
 #include <GLES3/gl3.h>
+#include "../../core/lib/gl_program.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,37 +41,11 @@ struct gl_ctx {
 };
 
 // ------------------------------------------------------------------------------------------ programs
-static GLuint compile(GLenum type, const char *src) {
-    GLuint s = glCreateShader(type);
-    glShaderSource(s, 1, &src, NULL);
-    glCompileShader(s);
-    GLint ok = 0;
-    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        char log[2048];
-        glGetShaderInfoLog(s, sizeof log, NULL, log);
-        LOGE("gl: shader compile failed: %s", log);
-        glDeleteShader(s);
-        return 0;
-    }
-    return s;
-}
-
-static bool link(struct prog *p, GLuint vs, const char *fs_src) {
-    GLuint fs = compile(GL_FRAGMENT_SHADER, fs_src);
-    if (!fs) return false;
-    p->id = glCreateProgram();
-    glAttachShader(p->id, vs);
-    glAttachShader(p->id, fs);
-    glBindAttribLocation(p->id, 0, "a_pos");
-    glLinkProgram(p->id);
-    glDeleteShader(fs);
-    GLint ok = 0;
-    glGetProgramiv(p->id, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        char log[2048];
-        glGetProgramInfoLog(p->id, sizeof log, NULL, log);
-        LOGE("gl: link failed: %s", log);
+static bool link_program(struct prog *p, const char *fs_src) {
+    char log[2048] = {0};
+    p->id = bros_link_program(VS_QUAD, fs_src, "a_pos", log, sizeof log);
+    if (!p->id) {
+        LOGE("gl: shader failed: %s", log);
         return false;
     }
 #define LOC(f, n) p->f = glGetUniformLocation(p->id, n)
@@ -88,16 +64,10 @@ static bool link(struct prog *p, GLuint vs, const char *fs_src) {
 }
 
 static bool init_gl_objects(struct gl_ctx *g) {
-    GLuint vs = compile(GL_VERTEX_SHADER, VS_QUAD);
-    if (!vs) return false;
     const char *fs[P_COUNT] = {FS_SPRITE, FS_SHIMMER, FS_CRT_OFF, FS_CRT_ON, FS_FROST, FS_CAPTURE, FS_SOLID, FS_KDOWN, FS_KUP, FS_GEM, FS_SLIDER, FS_SCENEBG, FS_POST, FS_BAND, FS_CLOCK, FS_EMBLEM, FS_SLIDE_WORD, FS_GLINT};
     for (int i = 0; i < P_COUNT; i++) {
-        if (!link(&g->p[i], vs, fs[i])) {
-            glDeleteShader(vs);
-            return false;
-        }
+        if (!link_program(&g->p[i], fs[i])) return false;
     }
-    glDeleteShader(vs);
     static const float quad[] = {0, 0, 1, 0, 0, 1, 1, 1};
     glGenVertexArrays(1, &g->vao);
     glBindVertexArray(g->vao);
@@ -170,9 +140,7 @@ struct gl_ctx *gl_init(struct wl_display *display) {
 }
 
 struct gl_ctx *gl_init_offscreen(void) {
-    PFNEGLGETPLATFORMDISPLAYEXTPROC gpd = (void *)eglGetProcAddress("eglGetPlatformDisplayEXT");
-    EGLDisplay dpy = gpd ? gpd(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL) : EGL_NO_DISPLAY;
-    return init_common(dpy, EGL_PBUFFER_BIT, true);
+    return init_common(bros_offscreen_display(), EGL_PBUFFER_BIT, true);
 }
 
 void gl_destroy(struct gl_ctx *g) {
@@ -247,6 +215,12 @@ static GLuint new_target(int w, int h, GLuint *fb) {
     glBindFramebuffer(GL_FRAMEBUFFER, *fb);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
     return t;
+}
+
+// The processor is drawing: fine for one lock screen, too dear for a picture inside another window.
+bool gl_software(void) {
+    const char *name = (const char *)glGetString(GL_RENDERER);
+    return !name || strstr(name, "llvmpipe") || strstr(name, "softpipe") || strstr(name, "SWR");
 }
 
 unsigned gl_blur_capture(struct gl_ctx *g, struct output *o, int w, int h) {

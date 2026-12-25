@@ -1,37 +1,25 @@
 .pragma library
 .import "../Nav.js" as Nav
-.import "../StudioRoutes.js" as Routes
 
-// Group the installed destinations without merging owners. @ names are
-// capabilities from StudioRoutes, never synthetic pages.
+// Group the pages of Studio without merging owners. Everything else is in Toggles.
 const groups = [
     ["Look", "longboard", "wallpapers", "appearance", "windows", "drip", "fit", "mouse", "fluid"],
-    ["Desktop", "topshelf", "notices", "@Notifications", "@Popups", "kickflip", "workspaces",
-        "@Launcher", "apps", "bruddy", "bigbro", "@Shortcuts", "@Caps Lock", "@Afterglow"],
-    ["Away", "bouncer", "password", "zone", "boot", "power"],
-    ["This PC", "boombox", "@Mixer", "lift", "saving", "arcade", "lingo", "updates", "privacy",
-        "backpack", "windows-files", "@Devices", "@Wi-Fi", "roam", "@Bluetooth", "welcome", "walkthrough", "report"]
+    ["Desktop", "topshelf", "popups", "notices", "kickflip", "workspaces", "bruddy"],
+    ["Away", "bouncer", "zone", "boot", "power"],
+    ["Apps", "lingo", "arcade"]
 ]
 const keys = {
     topshelf:"meter_layout", bruddy:"enabled", mouse:"effect", lingo:"welcome",
     fit:"look", fluid:"look", appearance:"fit.font_ui", workspaces:"count",
     kickflip:"enabled", bouncer:"background", zone:"saver", drip:"open_pool",
-    boot:"dropin.limine.style", boombox:"pack", bigbro:"bigbro.hey_bro",
-    windows:"window.rounding", notices:"notices.position", arcade:"arcade.colors",
-    walkthrough:"pace", welcome:"route", updates:"update.channel", power:"peaceout.hover"
+    boot:"dropin.limine.style", windows:"window.rounding", notices:"notices.position", arcade:"arcade.colors",
+    power:"peaceout.hover"
 }
-function entries(pages, desktop, product) {
+function entries(pages) {
     const rows = {}
     for (const page of pages) {
-        const id = page.id, info = Nav.info(page)
-        rows[id] = {id, title:Nav.pageTitle(page), brand:info[1], subtitle:info[2],
-                    icon:id, away:Routes.hosted(page)!==product.toLowerCase()}
-    }
-    for (const link of Routes.links) {
-        if (link.desktop && !desktop || link.args.length===1 && link.args[0]==="toggles") continue
-        const id = "@"+link.subtitle
-        rows[id] = {id, title:Nav.title(link.title,link.subtitle), brand:link.title, subtitle:link.subtitle,
-                    icon:link.icon, away:true, link}
+        const info = Nav.info(page)
+        rows[page.id] = {id:page.id, title:Nav.pageTitle(page), brand:info[1], subtitle:info[2], icon:page.id}
     }
     return rows
 }
@@ -45,7 +33,7 @@ function columns(entries, count) {
         for (const row of rows) delete rest[row.id]
     }
     // Balance the short groups against the long ones.
-    const order = count===2 ? [0,0,1,1] : [0,1,0,2]
+    const order = count===2 ? [0,1,1,0] : [0,1,2,2]
     groups.forEach((group,i)=>{
         const ids = group.slice(1)
         // Include new providers on first install, even before a group is assigned.
@@ -82,7 +70,6 @@ function summary(id, fields, deck) {
     if (id==="kickflip") return fields["kickflip.enabled"]?.current===true?"Cube on":fields["kickflip.enabled"]?.current===false?"Cube off":""
     const value = label(fields[id+"."+keys[id]])
     if (!value) return ""
-    if (id==="bigbro") return (fields["bigbro.bigbro.wake_phrase"]?.current||"Hey Bro")+" "+value.toLowerCase()
     if (id==="windows") return "Corners "+value
     return value
 }

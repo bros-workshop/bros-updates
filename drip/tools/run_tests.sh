@@ -23,6 +23,8 @@ ok()   { pass=$((pass + 1)); printf '\033[32mPASS\033[0m %s\n' "$*"; }
 bad()  { fail=$((fail + 1)); printf '\033[31mFAIL\033[0m %s\n' "$*"; }
 skp()  { skip=$((skip + 1)); printf '\033[33mSKIP\033[0m %s\n' "$*"; }
 t()    { local name=$1; shift; if "$@"; then ok "$name"; else bad "$name"; fi; }
+# A PC with Halfpipe loads Drip from its package and never builds one here.
+packaged() { compgen -G "/usr/lib/bros-halfpipe/*/hypr-drip.so" >/dev/null; }
 hdr()  { printf '\n\033[1m## %s\033[0m\n' "$*"; }
 # a clean environment for hooks: throwaway HOME, no Hyprland reachable
 jail() { # HOME_DIR cmd...
@@ -90,21 +92,25 @@ t "clean session disarms only itself (crashed line kept)" bash -c "cmp -s '$T/tw
 S6=$T/sentinel-peer
 HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S6 $B/test_safety sentinel-peer "$S6/armed" >"$T/peer.out"
 t "two plugins in one process: our exit keeps the other plugin's line" bash -c "[[ \$(wc -l <'$S6/armed') == 1 ]] && grep -q 'hypr-kickflip' '$S6/armed'"
-# HyprBro's loader (core) must parse our line and judge it the way the crash ladder expects
+# HyprBro's loader (core) must parse our line and judge it the way the crash ladder expects: the line alone
+# is no proof of a crash, a crash report of the same process is
 if [ -f "$root/hypr/hyprbro.lua" ]; then
-    out=$(HYPRBRO_NO_AUTORUN=1 "$LUA" - "$root/hypr/hyprbro.lua" "$S2" "$crashed_pid" <<'EOF'
+    mkdir -p "$T/crash-cache/hyprland"; echo "test crash" >"$T/crash-cache/hyprland/hyprlandCrashReport$crashed_pid.txt"
+    out=$(HYPRBRO_NO_AUTORUN=1 "$LUA" - "$root/hypr/hyprbro.lua" "$S2" "$crashed_pid" "$T/crash-cache" <<'EOF'
 local M = dofile(arg[1])
-local p = M.paths({ state = arg[2], home = "/nonexistent" })
+local p = M.paths({ state = arg[2], home = "/nonexistent", cache = arg[4] })
 local list = M.read_armed(p)
-local found = false
-for _, a in ipairs(list) do if a.pid == arg[3] then found = true end end
+local crashed
+for _, a in ipairs(list) do if a.pid == arg[3] then crashed = a end end
 local me = M.self_identity(M.paths({}))
-local d = M.decide(p, me, {}, list)
-print("found=" .. tostring(found) .. " decision=" .. d.decision)
+local alone = M.decide(p, me, {}, list)
+crashed.sig = "-"
+local d = M.decide(p, me, { crashed }, list)
+print("found=" .. tostring(crashed ~= nil) .. " alone=" .. alone.decision .. " decision=" .. d.decision)
 EOF
 )
     echo "    $out"
-    t "core loader reads the crashed drip line and benches the next session" grep -q "found=true decision=bench" <<<"$out"
+    t "core loader reads the crashed drip line and benches the next session" grep -q "found=true alone=ok decision=bench$" <<<"$out"
 else skp "core loader not present"; fi
 
 # ------------------------------------------------------------------------------------------------------
@@ -177,7 +183,8 @@ if [ -f $B/hypr-drip.so ]; then
     t "builds maps it to the Hyprland commit it was built for (Pin's format: file, commit, version, time)" grep -qP "^$cur\t$commit\t[0-9][^\t]*\t[0-9]+\$" "$P/builds"
     marker=$(python3 tools/embed_shaders.py --source-id)
     t "staged binary carries this release's native source ID" env LC_ALL=C grep -aFq "$marker" "$P/$cur"
-    for state in current old legacy; do
+    packaged && skp "source checks before a native build: this PC has the packaged module"
+    for state in $(packaged || echo current old legacy); do
         case $state in
             current) printf '%s\0' "$marker" >"$T/plugin-probe" ;;
             old) printf 'HYPRDRIP_SOURCE=%064d\0' 0 >"$T/plugin-probe" ;;
@@ -256,7 +263,8 @@ out=$(jail "$H" HYPRBRO_DECK="$T/bad-deck.json" bash hooks/deck "$T/bad-deck.jso
 t "unknown deck values fall back (open stardust, close burn, fire inferno) with lint lines" bash -c "grep -q 'open = \[==\[stardust\]==\]' '$frag' && grep -q 'close = \[==\[burn\]==\]' '$frag' && grep -q 'fire = \[==\[inferno\]==\]' '$frag' && [[ \$(grep -c 'heads up' <<<\"\$1\") == 3 ]]" _ "$out"
 jail "$H" HYPRBRO_DECK="$T/deck.json" bash hooks/deck "$T/deck.json" >/dev/null 2>&1
 out=$(jail "$H" bash hooks/doctor 2>&1); rc=$?
-t "doctor without a build: broken (exit 2)" bash -c "[[ $rc == 2 ]] && grep -q 'no build' <<<\"\$1\"" _ "$out"
+packaged && skp "doctor without a build: this PC has the packaged module" ||
+    t "doctor without a build: broken (exit 2)" bash -c "[[ $rc == 2 ]] && grep -q 'no build' <<<\"\$1\"" _ "$out"
 if [ -f $B/hypr-drip.so ]; then
     make -s install PREFIX="$H/.local/lib/hyprbro/drip" >/dev/null 2>&1
     out=$(jail "$H" bash hooks/doctor 2>&1); rc=$?
@@ -291,6 +299,7 @@ P=$T/pools
 mkdir -p "$P/.local/state/hyprbro/installed"
 touch "$P/.local/state/hyprbro/installed/drip"
 pool() { jail "$P" "$root/bin/bro" "$@"; }
+install -Dm755 "$B/check-rules" "$P/.local/share/hyprbro/drip/check-rules" # as installed; the tree may hold no build
 pool deck ride golden-era --no-hooks >/dev/null
 pool drip set open portal >/dev/null
 t "single selection becomes a one-chip pool" test "$(pool drip get open_pool | jq -c .)" = '["portal"]'
@@ -466,7 +475,7 @@ for _, p in ipairs(M.status.plugins) do print("notloaded=" .. tostring(p.why)) e
 EOF
     }
     out=$(run_frag "${commit}_1_2" true); echo "$out" | sed 's/^/    /'
-    t "loads the per-build .so for the running Hyprland and applies the settings" bash -c "grep -q 'loads=1 path=.*/hypr-drip-[0-9a-f]\{12\}\.so' <<<\"\$1\" && grep -q 'open=portal quality=1.0 enabled=true' <<<\"\$1\"" _ "$out"
+    t "loads the per-build .so for the running Hyprland and applies the settings" bash -c "grep -qE 'loads=1 path=(.*/hypr-drip-[0-9a-f]{12}|/usr/lib/bros-halfpipe/$commit/hypr-drip)\.so' <<<\"\$1\" && grep -q 'open=portal quality=1.0 enabled=true' <<<\"\$1\"" _ "$out"
     out=$(run_frag "${commit}_1_2" new); echo "$out" | sed 's/^/    /'
     t "this build: max_fps applied too (0 at full-send)" grep -q 'open=portal quality=1.0 enabled=true max_fps=0' <<<"$out"
     t "a round-1 build (no max_fps option): the fragment never sets it" grep -q 'open=portal quality=1.0 enabled=true max_fps=nil' <<<"$(run_frag "${commit}_1_2" true)"

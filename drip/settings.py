@@ -5,7 +5,6 @@ import math
 import os
 import re
 import struct
-import subprocess
 import sys
 from pathlib import Path
 
@@ -177,6 +176,7 @@ def rules_text(rules):
 def native_check(source, *args):
     installed = Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share") / "hyprbro/drip/check-rules"
     checker = installed if installed.is_file() else Path(__file__).resolve().parent / "build/check-rules"
+    import subprocess
     result = subprocess.run([checker, *args], input=source, capture_output=True, text=True)
     if result.returncode:
         raise ValueError(result.stderr.strip() or "invalid app matcher")
@@ -299,9 +299,11 @@ def deck_glitch_opt_in(data):
     return data.get("opt_in") == "glitch" or data.get("glitch_opt_in") is True
 
 
-def resolved(warn=False, configured=None):
+def resolved(warn=False, configured=None, *, data=None, overrides=None):
+    """Drip's settings on the riding Deck, or on `data` with `overrides` when somebody is trying a change on."""
     path = env.deck_file()
-    data = deck.load_json(path) if path.is_file() else {}
+    if data is None:
+        data = deck.load_json(path) if path.is_file() else {}
     dr = data.get("drip", {})
     # Riding a deck that explicitly declares this flag (e.g. Zalgo) is itself the opt-in.
     # An ordinary deck that only extends it does not inherit that opt-in.
@@ -312,7 +314,8 @@ def resolved(warn=False, configured=None):
             theme_glitch = deck_glitch_opt_in(deck.load_json(Path(source)))
         except (OSError, deck.DeckError):
             theme_glitch = False
-    overrides = deck.read_overrides()
+    if overrides is None:
+        overrides = deck.read_overrides()
     personal = deck.merge(overrides["all"], overrides["decks"].get(data.get("name"), {})).get("drip", {})
     out = DEFAULTS.copy()
     for key in dr.keys() & out.keys():
@@ -400,6 +403,7 @@ def studio_facts():
     facts = {key: settings[key] for key in ("fire_style", "fire_colors")}
     signature = os.environ.get("HYPRBRO_HYPR_SIG") or os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
     if signature and env.live_allowed():
+        import subprocess
         try:
             result = subprocess.run(["hyprctl", "-i", signature, "-j", "dripfire"], check=True,
                                     capture_output=True, text=True, timeout=.3)
@@ -426,6 +430,74 @@ def fragment():
     print(json.dumps(settings))
 
 
+def stored(name, value, settings):
+    """What a page or command setting is saved as: (drip key, value). None = nothing to save."""
+    weighted_toggle = name in ("weighted_open", "weighted_close")
+    key = stored_key(name)
+    if name in ("open_pool", "close_pool") and value == {}:
+        value = []  # Noctalia may encode the empty chip selection as an object.
+    if key == "close" and value == "glitch":
+        value = "glitch-out"
+    # Existing "fx set open random" means stock shuffle. The pool action
+    # explicitly requests the legacy weighted selector without changing its weights.
+    weighted = name in ("open_pool", "close_pool") and value == "weighted"
+    if weighted_toggle:
+        if type(value) is not bool:
+            raise ValueError(f"{name} expects true or false")
+        if value == (settings[key] == "random"):
+            return None
+        weighted = value
+        value = "random" if weighted else "shuffle"
+    if name == "fire_colors":
+        if isinstance(value, str):
+            sys.path.insert(0, str(env.ROOT / "lingo/lib"))
+            from lingo.grammar import normalize as spoken_words, slot_fire_colors
+
+            match = slot_fire_colors(spoken_words(value))
+            if match:
+                value = json.loads(match[0])
+        value = fire_colors(value)
+    elif key == "fire" and value == "custom":
+        value = view(settings)["fire_colors"]
+    value = normalize(key, "random" if weighted else value)
+    if key == "sound_file" and value:
+        check_sound_file(value)
+    if key == "per_app":
+        value = app_overrides(value)
+    if key.startswith("random_"):
+        value = checked_weights(key.removeprefix("random_"), value)
+    if key in EFFECTS and value == "random" and not weighted:
+        value = "shuffle"
+    return key, value
+
+
+def stored_key(name):
+    key = name.removeprefix("weighted_").removesuffix("_pool")
+    key = "fire" if key == "fire_colors" else key
+    if key not in DEFAULTS:
+        raise ValueError(f"unknown Drip setting {key!r}")
+    return key
+
+
+def plugin_values(settings, level="full-send", tier="solid"):
+    """What hooks/install writes for these settings. A test holds the two together."""
+    calm, quality, fps = settings["less_motion"], settings["quality"], settings["max_fps"]
+    on = settings["enabled"] and not calm and level != "locked-in"
+    if level in ("chill", "locked-in"):
+        quality = min(quality, 0.5)
+    if level == "chill" and (fps == 0 or fps > 30):
+        fps = 30
+    if tier == "potato":
+        quality = min(quality, 0.4)
+    fire = settings["fire"]
+    values = {key: settings[key] for key in ("open", "close", "random_open", "random_close", "glitch_opt_in",
+                                             "neighbor_delay", "scanlines", "sound", "blur_xray", "combo")}
+    values |= {"enabled": on, "fire": " ".join(fire) if isinstance(fire, list) else fire, "quality": float(quality),
+               "per_app": rules_text(settings["per_app"]), "max_fps": fps, "shatter_force": float(settings["shatter_force"])}
+    values |= {key: settings[key] for key in OPTIONAL_PLUGIN_KEYS}
+    return {"plugin.drip." + key: value for key, value in values.items()}
+
+
 def command(cmd, args):
     if cmd == "get":
         if len(args) > 1:
@@ -441,14 +513,7 @@ def command(cmd, args):
             raise ValueError("only expects one effect")
     if not args or (cmd == "unset" and len(args) != 1) or (cmd == "set" and len(args) != 2):
         raise ValueError(f"usage: bro drip {cmd} KEY" + (" VALUE" if cmd == "set" else ""))
-    weighted_toggle = args[0] in ("weighted_open", "weighted_close")
-    key = args[0].removeprefix("weighted_") if weighted_toggle else args[0]
-    if key in ("open_pool", "close_pool"):
-        key = key.removesuffix("_pool")
-    if key == "fire_colors":
-        key = "fire"
-    if key not in DEFAULTS:
-        raise ValueError(f"unknown Drip setting {key!r}")
+    key = stored_key(args[0])
     lock_path = env.state_dir() / "drip" / "settings.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a") as lock:
@@ -461,13 +526,11 @@ def command(cmd, args):
             params = ["unset", "--no-apply", f"drip.{key}"]
         else:
             value = deck.parse_value(args[1])
-            if args[0] in ("open_pool", "close_pool") and value == {}:
-                value = []  # Noctalia may encode the empty chip selection as an object.
-            if key == "close" and value == "glitch":
-                value = "glitch-out"
             if cmd in {"add", "remove"}:
                 if key == "open" and isinstance(value, str):
                     value = OPEN_ALIASES.get(value, value)
+                if key == "close" and value == "glitch":
+                    value = "glitch-out"
                 if value not in EFFECTS[key]:
                     raise ValueError(f"{key} expects {', '.join(EFFECTS[key])}")
                 pool = members(key, resolved())
@@ -478,37 +541,12 @@ def command(cmd, args):
                 else:
                     return 0
                 value = pool
-            # Existing "fx set open random" means stock shuffle. The pool action
-            # explicitly requests the legacy weighted selector without changing its weights.
-            weighted = args[0] in ("open_pool", "close_pool") and value == "weighted"
-            if weighted_toggle:
-                if type(value) is not bool:
-                    raise ValueError(f"{args[0]} expects true or false")
-                if value == (resolved()[key] == "random"):
-                    return 0
-                weighted = value
-                value = "random" if weighted else "shuffle"
-            if args[0] == "fire_colors":
-                if isinstance(value, str):
-                    sys.path.insert(0, str(env.ROOT / "lingo/lib"))
-                    from lingo.grammar import normalize as spoken_words, slot_fire_colors
-
-                    match = slot_fire_colors(spoken_words(value))
-                    if match:
-                        value = json.loads(match[0])
-                value = fire_colors(value)
-            elif key == "fire" and value == "custom":
-                value = view(resolved())["fire_colors"]
-            value = normalize(key, "random" if weighted else value)
-            if key == "sound_file" and value:
-                check_sound_file(value)
-            if key == "per_app":
-                value = app_overrides(value)
-            if key.startswith("random_"):
-                value = checked_weights(key.removeprefix("random_"), value)
-            if cmd == "set" and key in EFFECTS and value == "random" and not weighted:
-                value = "shuffle"
+            saving = stored(args[0], value, resolved())
+            if saving is None:
+                return 0
+            value = saving[1]
             params = ["set", "--no-apply", f"drip.{key}", json.dumps(value)]
+        import subprocess
         bro = [str(env.ROOT / "bin/bro"), "deck"]
         result = subprocess.run([*bro, *params])
         if result.returncode:

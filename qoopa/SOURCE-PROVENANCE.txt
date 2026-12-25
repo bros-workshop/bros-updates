@@ -1,23 +1,14 @@
-BrOS Qoopa 5.6.0-1.19 source
+BrOS Qoopa 5.6.0-1.21 source
 
-The BrOS v2026.12.3 release attachment bros-qoopa-5.6.0.tar.gz contains the
+The BrOS v2026.12.5 release attachment bros-qoopa-5.6.0.tar.gz contains the
 source for this build. The package records the recipe hash in .BUILDINFO.
 Both copies of PKGBUILD pin that archive. SHA256SUMS lists the source
 and its corresponding recipe.
 
-Package SHA-256              529c5174e025f40632638355905ba487778bb14cdb0bbfb816918a8f175f4e68
-Source archive SHA-256       5d0425517b3e91811d63154e65747492326dc013f376fdfccc8a53ba6b7a6065
-PKGBUILD SHA-256             160e2ad08bcb84fef38b99ad4134f9c1261c38bdfd9f97bdf65e9d74ff99d851
-.BUILDINFO SHA-256           6a6ef3073ac026c120627f820b8f89bed22106443b910b899d99664af8bd2f62
+Package SHA-256              1fe5d8ac2d14746044c2e6a80b9a6af829c270916658be5b64ce1f07f01d231e
+Source archive SHA-256       c5fe44767a8c341ee46bfe7a45814ab0592f8f2dbd70dcbce880dd1fddd2e38f
+PKGBUILD SHA-256             8a320620b1e008d339475e208cb4ebaae41548bdb5b712b3702c3b927706ef33
 
-This release updates the desktop shell. The tray icons bend the local
-wallpaper at their edges. Notifications draw as they did in 5.6.0-1.17.
-It keeps the grouped restart notices and Studio settings routing from
-5.6.0-1.17. The source omits packaging files, internal review screenshots
-and design notes.
-
-Previous source SHA-256      214f0d24d07ae9a5a74c813203c6b7d9a1d8954600497fb31aa85e390a1e1e4d
-Previous recipe SHA-256      702fd5b7d4a173b37bc2d2cf89379b2c7da1a20b75da49b119a4a337c28a8474
-
-The source includes LICENSE, LICENSES.md, CREDITS.md and third-party
+The source omits packaging files, internal review screenshots and design
+notes. It includes LICENSE, LICENSES.md, CREDITS.md and third-party
 notices. The package installs notices under /usr/share/licenses/bros-qoopa.

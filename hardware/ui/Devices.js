@@ -35,8 +35,11 @@ function links(d) {
     if (d.kind === "keyboard")
         return [{page: "caps", title: "Caps Lock"}, {page: "shortcuts", title: "Keyboard shortcuts"}]
     if (d.kind === "mouse" || d.kind === "touchpad")
-        return [{page: "fit", title: "Cursor and buttons"}, {page: "mouse", title: "Mouse effects"}]
-    if (d.destination === "displays") return [{page: "afterglow", title: "Screen warmth"}]
+        return [d.kind === "mouse" ? {page: "fit", title: "Mouse buttons"} : {page: "kickflip", title: "Workspace swipe"},
+                {page: "cursor", title: "Cursor"}, {page: "mouse", title: "Mouse effects"}]
+    if (d.kind === "processor" || d.kind === "graphics") return [{page: "lift", title: "What effects cost"}]
+    if (d.destination === "displays")
+        return [{page: "afterglow", title: "Screen warmth"}, {page: "appearance", title: "DisplayLink cursor"}]
     if (d.destination === "mixer") return [{page: "mixer", title: "Open Mixer"}]
     if (d.destination === "wifi") return [{page: "wifi", title: "Choose a network"}]
     if (d.destination === "bluetooth") return [{page: "bluetooth", title: "Bluetooth controls"}]

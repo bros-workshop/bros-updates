@@ -18,16 +18,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from concurrent.futures import ProcessPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "lib")]
-import apptile  # noqa: E402
 import fitdeck  # noqa: E402
 import launchers  # noqa: E402
 import originals as O  # noqa: E402
-import render  # noqa: E402
 import sources  # noqa: E402
+import theme_cache  # noqa: E402
 import tiles  # noqa: E402
 import tron  # noqa: E402
 
@@ -40,7 +38,22 @@ INHERITS = "Adwaita,breeze-dark,breeze,hicolor"
 GENERATOR_VERSION = "2"   # round 6: launchers, key-out/halo/monogram tiles, class aliases
 
 
+def _renderers(jobs, now=False):
+    """The drawing processes, kept out of the way of whatever is on screen unless it waits for them. Imported here: a
+    finished theme put back from the cache never needs them."""
+    from concurrent.futures import ProcessPoolExecutor
+    if now:
+        import multiprocessing
+        return ProcessPoolExecutor(max_workers=jobs, mp_context=multiprocessing.get_context("fork"))
+    return ProcessPoolExecutor(max_workers=max(1, jobs), initializer=_step_back)
+
+
+def _step_back():
+    os.setpriority(os.PRIO_PROCESS, 0, max(10, os.getpriority(os.PRIO_PROCESS, 0)))
+
+
 def _write_pngs(svg_big, svg_small, out_dir, context, name, sizes):
+    import render
     for s in sizes:
         d = os.path.join(out_dir, "%dx%d" % (s, s), context)
         os.makedirs(d, exist_ok=True)
@@ -48,6 +61,7 @@ def _write_pngs(svg_big, svg_small, out_dir, context, name, sizes):
 
 
 def _job_original(args):
+    import render
     i, deck, out_dir, sizes = args
     look = tiles.Look(deck)
     entry = O.CATALOG[i]
@@ -61,14 +75,6 @@ def _job_original(args):
             os.makedirs(d, exist_ok=True)
             svg = small if s <= SMALL_MAX else O.render_entry(look, entry, False, size=s)
             render.svg_to_png(svg, s, os.path.join(d, names[0] + ".png"))
-        # the layers the Dolphin live-preview plugin composes: back | (live cards) | front glass
-        tint = O.color_of(look, color)
-        for s in LAYER_SIZES:
-            d = os.path.join(out_dir, "%dx%d" % (s, s), context)
-            os.makedirs(d, exist_ok=True)
-            for layer in ("back", "front", "mask"):
-                svg = tron.folder_v5_svg(look, glyph, tint, layer, s, open_=names[0] == "folder-open", glass=look.folder_glass)
-                render.svg_to_png(svg, s, os.path.join(d, "hyprbro-folderlayer-%s-%s.png" % (layer, names[0])))
     else:
         _write_pngs(big, small, out_dir, context, names[0], sizes)
     d = os.path.join(out_dir, "scalable", context)
@@ -78,8 +84,36 @@ def _job_original(args):
     return context, names
 
 
+def _layer_jobs(deck, out_dir):
+    """The layers the Dolphin live-preview plugin composes: back | (live cards) | front glass. Folders of one color
+    share most of them. -> [(svg, size, [paths])], each picture once."""
+    look = tiles.Look(deck)
+    jobs = {}
+    for context, kind, glyph, color, names in O.CATALOG:
+        if kind != "folder":
+            continue
+        tint = O.color_of(look, color)
+        for s in LAYER_SIZES:
+            for layer in ("back", "front", "mask"):
+                svg = tron.folder_v5_svg(look, glyph, tint, layer, s, open_=names[0] == "folder-open", glass=look.folder_glass)
+                jobs.setdefault((svg, s), []).append(
+                    os.path.join(out_dir, "%dx%d" % (s, s), context, "hyprbro-folderlayer-%s-%s.png" % (layer, names[0])))
+    return [(svg, s, paths) for (svg, s), paths in jobs.items()]
+
+
+def _job_layer(args):
+    import render
+    svg, s, paths = args
+    for p in paths:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+    render.svg_to_png(svg, s, paths[0])
+    for p in paths[1:]:
+        os.link(paths[0], p)
+
+
 def app_svgs(look, path, recipe=None):
     """-> (big, small, info) for one app tile (see apptile.py), or None when the source can't be read."""
+    import apptile
     if isinstance(recipe, (list, tuple)) and recipe and recipe[0] == "monogram":
         big, tint = apptile.monogram_svg(look, recipe[1])
         small, _t = apptile.monogram_svg(look, recipe[1], small=True)
@@ -107,14 +141,16 @@ def _job_app(args):
     return icon, {"source": path, **info}
 
 
-def plan_apps(skip_names):
+def plan_apps(skip_names, force=False):
     """-> (todo [(theme name, source_path or None, recipe or None)], report dict).
 
     Round 6: every launcher entry is covered. Icon=/absolute/path -> a tile named hyprbro-app-<desktop id>
     (lib/launchers.py points the launcher at it); an icon name no installed theme has -> a monogram tile under
     that very name; StartupWMClass and the desktop id become aliases of the tile, so bars and switchers that
     look a window's icon up by its class/app-id find it too."""
-    idx = sources.IconIndex()
+    entries = launchers.plan()
+    names = {e["icon"] for e in entries if e["icon"] and not os.path.isabs(e["icon"])}
+    paths, inherited = sources.lookup(names, force)
     todo, seen = [], set()
     report = {"tiled": [], "original": [], "abs_path": [], "missing": [], "remap": [], "aliases": {}}
     aliases = {}
@@ -122,7 +158,7 @@ def plan_apps(skip_names):
     def alias(canon, *names):
         aliases.setdefault(canon, set()).update(n for n in names if n and n != canon)
 
-    for e in launchers.plan():
+    for e in entries:
         icon, did = e["icon"], e["id"]
         if e["hidden"] or not icon:
             continue
@@ -148,9 +184,9 @@ def plan_apps(skip_names):
         if icon in skip_names:
             report["original"].append(icon)
             continue
-        p = idx.best(icon)
+        p = paths.get(icon)
         if not p:
-            if sources.name_anywhere(icon):
+            if icon in inherited:
                 continue        # some other installed theme has it (resolved through inheritance): leave it
             report["missing"].append({"desktop": did, "icon": icon, "name": e["name"]})
             todo.append((icon, None, ("monogram", e["name"])))
@@ -233,10 +269,109 @@ def stamp_for(deck, todo, aliases=None):
 
 
 def render_originals(ex, deck, out_dir, sizes):
-    return list(ex.map(_job_original, [(i, deck, out_dir, sizes) for i in range(len(O.CATALOG))]))
+    layers = ex.map(_job_layer, _layer_jobs(deck, out_dir), chunksize=4)
+    orig = list(ex.map(_job_original, [(i, deck, out_dir, sizes) for i in range(len(O.CATALOG))]))
+    list(layers)
+    return orig
 
 
-def build_theme(out_dir, deck_path, sizes=SIZES, jobs=3, force=False):
+# ---------------------------------------------------------------------------------------- pictures drawn before
+# A set lists what its pictures were made from, so a new app costs one tile per Deck and not a new set. Pictures are
+# never changed in place: sets share them as hard links.
+PICTURES = ".hyprbro-fit-pictures"
+
+
+def _pictures(folder):
+    """-> {"look": ..., "apps": {tile: [what it was made from, info]}} of a set, {} for one without."""
+    try:
+        with open(os.path.join(folder, PICTURES)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _made_from(path, recipe):
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except (OSError, TypeError):
+        data = b""
+    return hashlib.sha1(json.dumps(recipe).encode() + b"\0" + data).hexdigest()[:16]
+
+
+def _link(src, dst):
+    if os.path.lexists(dst):
+        return
+    try:
+        os.link(src, dst)
+    except OSError:   # another disk
+        shutil.copy2(src, dst)
+
+
+def _link_set(src, dst, pick=lambda context, name: True, aliases=False):
+    """Put the pictures (with `aliases`, their other names too) of set `src` that pick() wants and `dst` lacks into `dst`."""
+    for size in os.scandir(src):
+        if not size.is_dir(follow_symlinks=False):
+            continue
+        for context in os.scandir(size.path):
+            folder = os.path.join(dst, size.name, context.name)
+            os.makedirs(folder, exist_ok=True)
+            for e in os.scandir(context.path):
+                if e.is_symlink() and not aliases or not pick(context.name, e.name.rpartition(".")[0]):
+                    continue
+                if not e.is_symlink():
+                    _link(e.path, os.path.join(folder, e.name))
+                elif not os.path.lexists(os.path.join(folder, e.name)):
+                    os.symlink(os.readlink(e.path), os.path.join(folder, e.name))
+
+
+def _reuse(stage, sets, look, todo):
+    """Link what earlier sets of the same look have. -> ({tile: info} that need no drawing, True for the originals)"""
+    drawn, have_originals = {}, False
+    want = {icon: _made_from(p, recipe) for icon, p, recipe in todo}
+    for folder in sets:
+        made = _pictures(folder)
+        if made.get("look") != look or not theme_cache.whole(folder):
+            continue
+        same = {i: info for i, (key, info) in made["apps"].items() if want.get(i) == key and i not in drawn}
+        _link_set(folder, stage, lambda context, name: name in same if context == "apps" and name in made["apps"]
+                  else not have_originals)
+        drawn.update(same)
+        have_originals = True
+        if len(drawn) == len(want):
+            break
+    return drawn, have_originals
+
+
+def _show_first(out_dir, deck, todo, report, classes):
+    """A ride to a Deck whose set is not drawn yet: the tiles of apps with a window (the bar and the switcher show
+    them) change now. Everything else keeps the picture it has until lib/ready.py puts the whole set in place."""
+    names = {c.lower() for c in classes}
+    shown = {canon for canon, others in report["aliases"].items() if names & {o.lower() for o in (canon, *others)}}
+    apps = [t for t in todo if t[0] in shown or t[0].lower() in names]
+    originals = [i for i, entry in enumerate(O.CATALOG) if entry[1] == "app" and any(n in shown or n in names for n in entry[4])]
+    stage = out_dir + ".hyprbro-new"
+    os.makedirs(stage)
+    done = []
+    drawing = {t[0] for t in apps} | {O.CATALOG[i][4][0] for i in originals}
+    if drawing:
+        with _renderers(min(4, len(drawing)), now=True) as ex:
+            jobs = [ex.submit(_job_original, (i, deck, stage, SIZES)) for i in originals]
+            jobs += [ex.submit(_job_app, (*t, deck, stage, SIZES)) for t in apps]
+            _link_set(out_dir, stage, lambda context, name: context != "apps" or name not in drawing, aliases=True)
+        done = [j.result()[1] for j in jobs]
+    if not drawing or None in done:   # a tile that could not be drawn keeps its old picture
+        _link_set(out_dir, stage, aliases=True)
+    for name in ("index.theme", "hyprbro-icons.json", "LICENSE"):
+        shutil.copyfile(os.path.join(out_dir, name), os.path.join(stage, name))
+    with open(os.path.join(stage, ".hyprbro-fit-stamp"), "w") as f:
+        f.write("on screen only\n")
+    theme_cache.publish(out_dir, stage, "icons")   # without GTK's index: the whole set follows in seconds
+
+
+def build_theme(out_dir, deck_path, sizes=SIZES, jobs=3, force=False, windows=None, donors=()):
+    """-> (whether the set changed, report). With `windows`, a function that lists the classes of the open windows, a
+    set that has to be drawn is left to lib/ready.py: (None, report)."""
     out_dir = os.path.abspath(out_dir)
     parent = os.path.dirname(out_dir)
     os.makedirs(parent, exist_ok=True)
@@ -244,17 +379,16 @@ def build_theme(out_dir, deck_path, sizes=SIZES, jobs=3, force=False):
     directory = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(directory, fcntl.LOCK_EX)
-        return _build_locked(out_dir, fitdeck.load(deck_path), sizes, jobs, force)
+        return _build_locked(out_dir, fitdeck.load(deck_path), sizes, jobs, force, windows, donors)
     finally:
         os.close(directory)
 
 
-def _build_locked(out_dir, deck, sizes, jobs, force):
+def _build_locked(out_dir, deck, sizes, jobs, force, windows, donors):
     old = out_dir + ".hyprbro-old"
     if not os.path.exists(out_dir) and os.path.isdir(old):
         os.rename(old, out_dir)
-    skip = set(O.all_names())
-    todo, report = plan_apps(skip)
+    todo, report = plan_apps(set(O.all_names()), force)
     stamp = stamp_for(deck, todo, report["aliases"])
     sf = os.path.join(out_dir, ".hyprbro-fit-stamp")
     if not force and os.path.isfile(sf) and open(sf).read().strip() == stamp:
@@ -262,18 +396,34 @@ def _build_locked(out_dir, deck, sizes, jobs, force):
     stage = out_dir.rstrip("/") + ".hyprbro-new"
     if os.path.exists(stage):
         shutil.rmtree(stage)
+    if sizes == SIZES and not force and theme_cache.restore(out_dir, stamp, "icons"):
+        if shutil.which("gtk-update-icon-cache"):   # no -f: the index came back with the theme
+            subprocess.run(["gtk-update-icon-cache", "-q", "-t", out_dir], check=False)
+        with open(os.path.join(out_dir, "hyprbro-icons.json")) as f:
+            return True, json.load(f)
+    if windows and os.path.isfile(sf):
+        _show_first(out_dir, deck, todo, report, windows())
+        return None, report
     os.makedirs(stage)
-    with ProcessPoolExecutor(max_workers=max(1, jobs)) as ex:
+    look = stamp_for(deck, [])
+    drawn, have_originals = {}, False
+    if not force and sizes == SIZES:
+        drawn, have_originals = _reuse(stage, [out_dir, *donors, *theme_cache.parked("icons")], look, todo)
+    with _renderers(jobs) as ex:
         # The factory supplies only our artwork. Installed applications and
         # aliases vary by machine, so their tiles are always made locally.
         cache = os.environ.get("BROS_DESKTOP_CACHE")
-        originals = os.path.join(cache, "originals", stamp_for(deck, [])) if cache else None
-        if not force and sizes == SIZES and originals and os.path.isdir(originals):
+        originals = os.path.join(cache, "originals", look) if cache else None
+        given = not have_originals and not force and sizes == SIZES and originals and os.path.isdir(originals)
+        if given:
             shutil.copytree(originals, stage, dirs_exist_ok=True)
+        if given or have_originals:
             orig = [(entry[0], entry[-1]) for entry in O.CATALOG]
         else:
             orig = render_originals(ex, deck, stage, sizes)
-        apps = list(ex.map(_job_app, [(icon, p, r, deck, stage, sizes) for icon, p, r in todo]))
+        apps = list(ex.map(_job_app, [(icon, p, r, deck, stage, sizes) for icon, p, r in todo if icon not in drawn]))
+    drawn.update(apps)
+    apps = [(icon, drawn[icon]) for icon, _p, _r in todo]
     for context, names in orig:
         link_aliases(stage, context, [n for n in names if isinstance(n, str)])
     # window class / app-id aliases (after the tiles and originals exist; never over an existing name)
@@ -287,6 +437,8 @@ def _build_locked(out_dir, deck, sizes, jobs, force):
         style, fitdeck.get(deck, "fit.folder_glass", "aero")))
     with open(os.path.join(stage, "hyprbro-icons.json"), "w") as f:
         json.dump(report, f, indent=1)
+    with open(os.path.join(stage, PICTURES), "w") as f:
+        json.dump({"look": look, "apps": {i: [_made_from(p, r), drawn[i]] for i, p, r in todo if drawn[i]}}, f)
     with open(os.path.join(stage, "LICENSE"), "w") as f:
         f.write("HyprBro icon theme, generated by HyprBro Fit (fit/icons). Original artwork and generator: MIT.\n"
                 "App tiles embed each application's own icon (from the app's package, under that app's license);\n"
@@ -294,16 +446,7 @@ def _build_locked(out_dir, deck, sizes, jobs, force):
                 "Inherited themes (Adwaita, breeze, hicolor) are used in place, not copied.\n")
     with open(os.path.join(stage, ".hyprbro-fit-stamp"), "w") as f:
         f.write(stamp + "\n")
-    if shutil.which("gtk-update-icon-cache"):
-        subprocess.run(["gtk-update-icon-cache", "-f", "-q", "-t", stage], check=False)
-    if os.path.exists(old):
-        shutil.rmtree(old)
-    if os.path.exists(out_dir):
-        os.rename(out_dir, old)
-    os.rename(stage, out_dir)
-    if os.path.exists(old):
-        shutil.rmtree(old)
-    # the cache embeds absolute mtimes of the directory: regenerate after the rename
+    theme_cache.publish(out_dir, stage, "icons")
     if shutil.which("gtk-update-icon-cache"):
         subprocess.run(["gtk-update-icon-cache", "-f", "-q", "-t", out_dir], check=False)
     return True, report
@@ -312,6 +455,7 @@ def _build_locked(out_dir, deck, sizes, jobs, force):
 # ---------------------------------------------------------------------------------------- showcase
 def showcase(path, deck_path, styles=("glass", "candy")):
     """A 'springboard' poster: app tiles on the deck background, folders and files, both styles."""
+    import render
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
     import numpy as np
     deck = fitdeck.load(deck_path)
@@ -428,6 +572,7 @@ def _ink(bg):
 def folders_sheet(path, deck_path):
     """The folder family (v5): heroes with live previews, every type at 128 on dark and light, the glass and etch
     variants side by side, and the size ladder down to 16."""
+    import render
     from PIL import Image, ImageDraw
     import folderpreview as FP
     deck = fitdeck.load(deck_path)
@@ -575,6 +720,8 @@ def _tile_for(look, name, todo_by_name):
 def t3_sheet(path, deck_path):
     """T3 Code: its raw logo (what the bar and launcher showed), the automatic key-out, the hand-tuned original;
     then the original at every size on dark and light, and next to its neighbors."""
+    import apptile
+    import render
     from PIL import Image, ImageDraw
     deck = fitdeck.load(deck_path)
     look = tiles.Look(deck)
@@ -643,6 +790,7 @@ def t3_sheet(path, deck_path):
 def audit_sheet(path, deck_path, before_dir=None):
     """Every launcher entry whose tile was missing, wrong or weak: before (the theme as built before round 6,
     `before_dir`, read only) next to after, grouped by what changed."""
+    import render
     from PIL import Image, ImageDraw
     deck = fitdeck.load(deck_path)
     look = tiles.Look(deck)
@@ -652,7 +800,7 @@ def audit_sheet(path, deck_path, before_dir=None):
     groups = {"absolute icon path (no theme could restyle it)": [], "no icon at all": [],
               "wrong: shared another app's icon": [], "weak: a flat square, now keyed onto the glass": [],
               "weak: logo drowned in its own glow, now backlit": []}
-    for e in launchers.plan():
+    for e in entries:
         if e["hidden"] or (e["nodisplay"] and not os.path.isabs(e["icon"] or "")) or not e["icon"]:
             continue
         want = launchers.wants(e) or e["icon"]
@@ -731,7 +879,7 @@ def main():
         deck = fitdeck.load(a.deck)
         destination = os.path.join(a.originals_only, stamp_for(deck, []))
         os.makedirs(destination)
-        with ProcessPoolExecutor(max_workers=max(1, a.jobs)) as ex:
+        with _renderers(a.jobs) as ex:
             render_originals(ex, deck, destination, SIZES)
         return
     if a.plan:

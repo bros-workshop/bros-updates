@@ -48,6 +48,7 @@ hl.layer_rule({ name = "hyprbro-peace-sendoff", match = { namespace = "^hyprbro-
 -- (an adopted config's own, older registry cannot replace by slot: there the key is unbound first, as before)
 if not (rawget(_G, "HyprShortcuts") and HyprShortcuts.replaces_slots) then hl.unbind("SUPER + ALT + C") end
 hl.bind("SUPER + ALT + C", hl.dsp.exec_cmd(peace), { description = "Peace Out (power menu)", action = "session.menu" })
--- the power key: logind leaves it to the session while Zone's watcher holds its handle-power-key inhibitor
-hl.bind("XF86PowerOff", hl.dsp.exec_cmd([==["$HYPRBRO_ROOT/bin/bro" peace power-key]==]), { description = "Peace Out (power key)", action = "power.key" })
+-- the power key: logind leaves it to the session while Zone's watcher holds its handle-power-key inhibitor.
+-- It works on a locked screen too, where a tap puts the computer to sleep (Toggles).
+hl.bind("XF86PowerOff", hl.dsp.exec_cmd([==["$HYPRBRO_ROOT/bin/bro" peace power-key]==]), { locked = true, description = "Peace Out (power key)", action = "power.key" })
 LUA

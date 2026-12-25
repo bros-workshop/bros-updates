@@ -75,13 +75,13 @@ summary = "a live layer over the deck's wallpaper"
 values = ["rain", "blossoms"]
 
 [[phrase]]
-say = ["let the rain fall", "let it rain", "rain on", "turn the rain on", "make the wallpaper rain"]
+say = ["let the rain fall", "let it rain", "rain on", "turn the rain on", "turn on (the) rain", "make it rain", "make the wallpaper rain"]
 run = "rain auto"
 theme = "the look"
 summary = "glyph rain on Hackerman (follows the deck and Send)"
 
 [[phrase]]
-say = ["keep the rain still", "stop the rain", "rain off", "turn the rain off", "no rain"]
+say = ["keep the rain still", "stop the rain", "rain off", "turn the rain off", "turn off (the) rain", "no rain"]
 run = "rain still"
 theme = "the look"
 summary = "keep the rain picture still on every deck"

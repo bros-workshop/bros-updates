@@ -28,16 +28,17 @@
       "settings"
     ]
   },
-  "reset": [
-    "bro",
-    "zone",
-    "reset"
-  ],
   "try": [
     "bro",
     "zone",
     "preview",
     "{value}"
+  ],
+  "guest": [
+    "bro",
+    "zone",
+    "preview",
+    "--follow"
   ],
   "sections": [
     {
@@ -46,7 +47,7 @@
         {
           "key": "saver",
           "label": "The saver",
-          "help": "Plays before the lock. Select ▶ to try it.",
+          "help": "Plays before the lock screen. Try plays it over the whole screen.",
           "type": "choice",
           "layout": "tiles",
           "default": "starfield",
@@ -109,12 +110,13 @@
             },
             {
               "value": "none",
+              "guest": false,
               "try": false,
               "label": "None",
-              "help": "straight to the lock",
+              "help": "Straight to the lock screen.",
               "glyph": "lock",
               "preview": {
-                "image": "{root}/zone/customize/decisions/saver-none.svg"
+                "image": "{root}/bouncer/customize/previews/preset-neon-idle.jpg"
               }
             }
           ]
@@ -126,14 +128,15 @@
       "options": [
         {
           "key": "ac.idle",
+          "guest": false,
           "label": "Saver after",
-          "help": "Seconds without input before the saver starts. At 0, this idle trigger is off.",
+          "help": "How long nobody touches the machine before the saver starts.",
           "type": "number",
           "default": 300,
           "min": 0,
           "max": 86400,
           "step": 30,
-          "unit": "s",
+          "unit": " s",
           "try": false,
           "welcome_pick": "saver.idle",
           "set": [
@@ -160,18 +163,21 @@
               "{value}",
               "{output}"
             ]
-          }
+          },
+          "zero": "Never",
+          "stops": [60, 120, 180, 240, 300, 420, 600, 900, 1200, 1800, 2700, 3600, 7200, 14400, 0]
         },
         {
           "key": "ac.saver",
+          "guest": false,
           "label": "Lock after",
-          "help": "seconds of saver before the lock (0 = straight to the lock)",
+          "help": "How long the saver plays before the lock screen comes up.",
           "type": "number",
           "default": 60,
           "min": 0,
           "max": 3600,
           "step": 15,
-          "unit": "s",
+          "unit": " s",
           "try": false,
           "welcome_pick": false,
           "set": [
@@ -198,18 +204,21 @@
               "{value}",
               "{output}"
             ]
-          }
+          },
+          "zero": "Right away",
+          "stops": [0, 15, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1800, 3600]
         },
         {
           "key": "ac.screen_off",
+          "guest": false,
           "label": "Screens off after",
-          "help": "Seconds without input while locked before the screens go dark. At 0, this timer is off.",
+          "help": "How long the lock screen stays lit before the screens go dark.",
           "type": "number",
           "default": 15,
           "min": 0,
           "max": 86400,
           "step": 5,
-          "unit": "s",
+          "unit": " s",
           "try": false,
           "welcome_pick": false,
           "set": [
@@ -236,18 +245,21 @@
               "{value}",
               "{output}"
             ]
-          }
+          },
+          "zero": "Never",
+          "stops": [5, 10, 15, 20, 30, 45, 60, 120, 180, 300, 600, 1200, 1800, 3600, 0]
         },
         {
           "key": "ac.suspend",
+          "guest": false,
           "label": "Sleep after",
-          "help": "seconds without input before lock and sleep (0 = never)",
+          "help": "How long nobody touches the machine before it locks and sleeps.",
           "type": "number",
           "default": 0,
           "min": 0,
           "max": 604800,
           "step": 60,
-          "unit": "s",
+          "unit": " s",
           "try": false,
           "welcome_pick": false,
           "set": [
@@ -274,7 +286,9 @@
               "{value}",
               "{output}"
             ]
-          }
+          },
+          "zero": "Never",
+          "stops": [300, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200, 10800, 14400, 21600, 28800, 0]
         }
       ]
     },
@@ -283,14 +297,15 @@
       "options": [
         {
           "key": "battery.idle",
+          "guest": false,
           "label": "Saver after",
-          "help": "Seconds without input before the saver starts. At 0, this idle trigger is off.",
+          "help": "How long nobody touches the machine before the saver starts.",
           "type": "number",
           "default": 180,
           "min": 0,
           "max": 86400,
           "step": 30,
-          "unit": "s",
+          "unit": " s",
           "try": false,
           "welcome_pick": false,
           "set": [
@@ -317,18 +332,21 @@
               "{value}",
               "{output}"
             ]
-          }
+          },
+          "zero": "Never",
+          "stops": [60, 120, 180, 240, 300, 420, 600, 900, 1200, 1800, 2700, 3600, 7200, 14400, 0]
         },
         {
           "key": "battery.saver",
+          "guest": false,
           "label": "Lock after",
-          "help": "seconds of saver before the lock (0 = straight to the lock)",
+          "help": "How long the saver plays before the lock screen comes up.",
           "type": "number",
           "default": 0,
           "min": 0,
           "max": 3600,
           "step": 15,
-          "unit": "s",
+          "unit": " s",
           "try": false,
           "welcome_pick": false,
           "set": [
@@ -355,18 +373,21 @@
               "{value}",
               "{output}"
             ]
-          }
+          },
+          "zero": "Right away",
+          "stops": [0, 15, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1800, 3600]
         },
         {
           "key": "battery.screen_off",
+          "guest": false,
           "label": "Screens off after",
-          "help": "Seconds without input while locked before the screens go dark. At 0, this timer is off.",
+          "help": "How long the lock screen stays lit before the screens go dark.",
           "type": "number",
           "default": 10,
           "min": 0,
           "max": 86400,
           "step": 5,
-          "unit": "s",
+          "unit": " s",
           "try": false,
           "welcome_pick": false,
           "set": [
@@ -393,18 +414,21 @@
               "{value}",
               "{output}"
             ]
-          }
+          },
+          "zero": "Never",
+          "stops": [5, 10, 15, 20, 30, 45, 60, 120, 180, 300, 600, 1200, 1800, 3600, 0]
         },
         {
           "key": "battery.suspend",
+          "guest": false,
           "label": "Sleep after",
-          "help": "seconds without input before lock and sleep (0 = never)",
+          "help": "How long nobody touches the machine before it locks and sleeps.",
           "type": "number",
           "default": 900,
           "min": 0,
           "max": 604800,
           "step": 60,
-          "unit": "s",
+          "unit": " s",
           "try": false,
           "welcome_pick": false,
           "set": [
@@ -431,7 +455,9 @@
               "{value}",
               "{output}"
             ]
-          }
+          },
+          "zero": "Never",
+          "stops": [300, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200, 10800, 14400, 21600, 28800, 0]
         }
       ]
     },
@@ -440,6 +466,7 @@
       "options": [
         {
           "key": "zone.chill",
+          "see": "saving.zone.chill",
           "label": "Screensaver in Chill",
           "type": "choice",
           "default": "half",
@@ -463,14 +490,15 @@
               "value": "half",
               "label": "Lighter screensaver",
               "preview": {
-                "image": "{root}/zone/customize/decisions/chill-half.svg"
+                "image": "{root}/welcome/assets/saver-starfield.jpg"
               }
             },
             {
               "value": "skip",
+              "guest": false,
               "label": "Skip to lock",
               "preview": {
-                "image": "{root}/zone/customize/decisions/chill-skip.svg"
+                "image": "{root}/bouncer/customize/previews/preset-neon-idle.jpg"
               }
             }
           ],
@@ -479,6 +507,8 @@
         },
         {
           "key": "zone.power_key",
+          "see": "saving.zone.power_key",
+          "guest": false,
           "label": "Physical power key",
           "type": "choice",
           "default": "menu",
@@ -502,7 +532,7 @@
               "value": "menu",
               "label": "Power menu",
               "preview": {
-                "image": "{root}/zone/customize/decisions/power-menu.svg"
+                "image": "{root}/peaceout/customize/previews/dial.jpg"
               }
             },
             {
@@ -518,6 +548,7 @@
         },
         {
           "key": "zone.lock",
+          "guest": false,
           "label": "Screen locker",
           "type": "choice",
           "default": "bro lock -d || loginctl lock-session",

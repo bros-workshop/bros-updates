@@ -125,10 +125,12 @@ def bar_visible(output):
         status = json.loads(desktop.noctalia_query(directory, b"status", 8192) or b"")
         if status["barVisible"] is not True or status["locked"] is not False:
             return False
-        workspace = json.loads(desktop.hypr_query(directory, b"j/activeworkspace", 65536))
+        # One connection answers both, ten times a second for as long as the dot is lit.
+        reply = desktop.hypr_query(directory, b"[[BATCH]]j/activeworkspace;j/monitors", 196608).decode().strip()
+        workspace, end = json.JSONDecoder().raw_decode(reply)
         if workspace["hasfullscreen"] is not False:
             return False
-        monitors = json.loads(desktop.hypr_query(directory, b"j/monitors", 131072))
+        monitors = json.loads(reply[end:])
         return any(m["name"] == output and m["focused"] is True and m["dpmsStatus"] is True
                    and m["reserved"][1] >= 16 for m in monitors)
     except (OSError, ValueError, TypeError, KeyError, IndexError):
@@ -143,14 +145,28 @@ def notify_bar():
         pass  # No shell means no frame and no capture.
 
 
+asked = None, 0
+framed = None, "0", ""
+
+
 def pulse(token):
+    global asked, framed
     now = time.time_ns() // 1_000_000
-    tmp = REQUEST.with_suffix("." + token)
-    tmp.write_text(f"{token} {now}")
-    tmp.replace(REQUEST)
+    # Top Shelf honors a request for 800 ms. Renew it well inside that.
+    if asked[0] != token or not 0 <= now - asked[1] < 290:
+        tmp = REQUEST.with_suffix("." + token)
+        tmp.write_text(f"{token} {now}")
+        tmp.replace(REQUEST)
+        asked = token, now
     try:
-        echoed, stamp, output = FRAME.read_text().split()
-        return echoed == token and 0 <= now - int(stamp) < 800 and bar_visible(output)
+        # The shell rewrites this file in place, so a read can catch it empty.
+        # Judge the previous frame by its own time then. Its 800 ms still run out.
+        if len(parts := FRAME.read_text().split()) == 3:
+            framed = tuple(parts)
+        echoed, stamp, output = framed
+        # Read the clock last. A frame confirmed since `now` is the freshest kind, not a bad one.
+        return (echoed == token and 0 <= time.time_ns() // 1_000_000 - int(stamp) < 800
+                and bar_visible(output))
     except (OSError, ValueError):
         return False
 

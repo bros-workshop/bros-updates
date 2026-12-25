@@ -2,7 +2,7 @@
 # bro-help: Bluetooth by name: see devices, turn the radio on or off, find, connect, pair, forget
 #   bro bluetooth                    the radio and your devices, in plain sentences
 #   bro bluetooth on | off           turn the radio on or off
-#   bro bluetooth service on         first time: turn on Bluetooth's background service
+#   bro bluetooth service on         turn Bluetooth's background service back on (takes your password)
 #   bro bluetooth scan [SECONDS]     look for nearby devices (scan stop ends it early)
 #   bro bluetooth connect NAME       a remembered device, by everyday name ("my headphones")
 #   bro bluetooth disconnect NAME    let go of a connected device
@@ -40,10 +40,10 @@ GROUP_TITLE = {"connected": "Connected", "remembered": "Remembered", "nearby": "
 ADDRESS = re.compile(r"^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$")
 
 
-HELPER = "/usr/lib/hyprbro/bluetooth-service"
-POLICY = "/usr/share/polkit-1/actions/org.hyprbro.bluetooth.service.policy"
 PKEXEC = "/usr/bin/pkexec"
 WAIT_SECONDS = 10
+# How long the password window may stay open. The panel waits a little longer than this.
+PASSWORD_SECONDS = 300
 
 
 def test_override(name):
@@ -64,7 +64,7 @@ def test_override(name):
 
 
 def service_tools():
-    """(pkexec, helper, policy, wait seconds); the fake root and short wait exist for tests only."""
+    """(pkexec, wait seconds); the fake root and short wait exist for tests only."""
     root = test_override("HYPRBRO_BT_FAKE_ROOT")
     wait = test_override("HYPRBRO_BT_WAIT_SECONDS")
     if root:
@@ -72,13 +72,8 @@ def service_tools():
         root = os.path.realpath(root)
         if not root.startswith(base):
             fail("The fake Bluetooth tree must be inside the test sandbox.", 2)
-        return root + "/bin/pkexec", root + HELPER, root + POLICY, float(wait or WAIT_SECONDS)
-    return PKEXEC, HELPER, POLICY, WAIT_SECONDS
-
-
-def helper_present():
-    pkexec, helper, policy, _ = service_tools()
-    return os.path.isfile(policy) and all(os.path.isfile(p) and os.access(p, os.X_OK) for p in (helper, pkexec))
+        return root + "/bin/pkexec", float(wait or WAIT_SECONDS)
+    return PKEXEC, WAIT_SECONDS
 
 
 def say(text=""):
@@ -129,8 +124,8 @@ def read_state():
 def check_radio(state):
     """Explain a radio that cannot do the job. Returns text, or None when it is fine."""
     if state.get("service") == "unavailable":
-        text = "Bluetooth's background service is turned off on this computer, so BrOS can't see the radio."
-        return text + (" Say: bro bluetooth service on" if helper_present() else "")
+        return ("Bluetooth's background service is turned off on this computer, so BrOS can't see the radio. "
+                "Say: bro bluetooth service on")
     adapter = state.get("adapter")
     if not adapter:
         return "This computer has no Bluetooth radio that Linux can see. A USB Bluetooth adapter adds one."
@@ -357,7 +352,7 @@ def cmd_power(on):
     if on and read_state().get("service") == "unavailable":
         cmd_service(["on"])
         # The owner change can arrive before BlueZ publishes the adapter.
-        deadline = time.monotonic() + service_tools()[3]
+        deadline = time.monotonic() + service_tools()[1]
         while not read_state().get("adapter") and time.monotonic() < deadline:
             time.sleep(0.25)
     act("bluetooth-enable" if on else "bluetooth-disable")
@@ -373,19 +368,18 @@ def cmd_service(rest):
     if state.get("service") != "unavailable":
         say("Bluetooth's background service is already on. Say: bro bluetooth to see your devices.")
         return 0
-    if not helper_present():
-        fail("The Bluetooth service helper is missing. Choose Report a problem on the Shelf.")
-    pkexec, helper, _, wait = service_tools()
+    pkexec, wait = service_tools()
     say("Turning on Bluetooth...")
+    # The system's own password window. systemctl by itself only asks in a terminal, and the panel has none.
     try:
-        done = subprocess.run([pkexec, "--disable-internal-agent", helper], capture_output=True, text=True, timeout=120)
-        status = done.returncode
+        status = subprocess.run([pkexec, "/usr/bin/systemctl", "enable", "--now", "bluetooth.service"],
+                                capture_output=True, timeout=PASSWORD_SECONDS).returncode
     except FileNotFoundError:
-        status = 127
+        status = 1
     except subprocess.TimeoutExpired:
-        status = 124
+        status = 126
     if status in (126, 127):
-        fail("This session isn't allowed to turn the service on. Sign in at the computer itself, then try again.")
+        fail("Bluetooth stayed off. Turning on its service needs your password.")
     if status != 0:
         fail("Turning on Bluetooth didn't work. Restart the computer, then try again.")
     end = time.monotonic() + wait
@@ -478,8 +472,6 @@ def cmd_forget(rest):
 
 
 def main(argv):
-    if argv == ["@service-ready"]:
-        return 0 if helper_present() else 1
     if not argv:
         return cmd_status()
     sub, rest = argv[0].lower(), argv[1:]

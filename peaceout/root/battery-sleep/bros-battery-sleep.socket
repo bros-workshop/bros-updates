@@ -1,0 +1,18 @@
+# BrOS battery sleep
+[Unit]
+Description=Knock for sleep on battery (BrOS)
+# Keeps sleep.target loaded, so that systemd remembers when the computer last slept. The helper asks for that.
+Before=sleep.target
+
+[Socket]
+ListenStream=/run/bros-battery-sleep.sock
+SocketMode=0666
+# Nothing is ever read. What was written or queued goes when the service ends, so many knocks are one. The service ends
+# with a pause. A trigger limit here would switch the socket off instead.
+FlushPending=yes
+Backlog=4
+RemoveOnStop=yes
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=sockets.target

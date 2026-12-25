@@ -98,6 +98,10 @@ def build_parser():
     sub.add_parser("hide", help=f"hide {DESKTOP_PET} for this session")
     sub.add_parser("return", help=f"bring {DESKTOP_PET} back")
     sub.add_parser("camp", help="start a plugin-free visit to the focused T3 Code window")
+    # Invitations. He takes one when he is standing or sitting on a clear window top.
+    sub.add_parser("sack", help=f"ask {DESKTOP_PET} to play hacky sack")
+    sub.add_parser("board", help=f"ask {DESKTOP_PET} to ride his longboard along the window top")
+    sub.add_parser("nod", help=f"ask {DESKTOP_PET} for a nod")
     return parser
 
 

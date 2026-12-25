@@ -120,6 +120,7 @@ safety = "read"
 
 [[command]]
 path = "update undo"
+body = "If BrOS doesn’t start after an update, start the PC again and wait. The startup menu comes up by itself after a start that didn’t reach the desktop. You can also tap Escape as the PC starts. Choose Spare BrOS, or open Snapshots and pick an earlier copy. Then run this."
 args = [{ name = "RELEASE", optional = true, summary = "the one previous release BrOS kept" }]
 examples = [["bro go back to v2026.12.0", "confirm a return to the release BrOS kept"]]
 flags = [{ name = "--confirm", summary = "ask for graphical confirmation before restoring the release" }]
@@ -420,12 +421,13 @@ headline = "See what the desktop sends and choose what to allow."
 safety = "read"
 body = """
 Choose whether the desktop can fetch web pictures, weather forecasts and currency rates.
-Pictures start on. Weather and currency rates start off. Change each choice here or in Studio → Privacy.
+Pictures start on. Weather and currency rates start off. Change each choice here or in Toggles → Privacy.
+**Forget the clipboard** empties your clipboard history whenever you restart or sign in. Anything you pinned stays.
 Web search, the dictionary's online lookup, Apps, update checks, support tickets and BrOS Signal have
 separate controls. See docs/PRIVACY.md for details.
 """
 usage = "bro privacy [status | set NAME VALUE | get NAME]"
-examples = [["bro privacy", "list every switch and what it sends"], ["bro privacy set weather on", "turn weather on"]]
+examples = [["bro privacy", "list every switch and what it sends"], ["bro privacy set weather on", "turn weather on"], ["bro forget my clipboard when I restart", "start with an empty clipboard history each time"]]
 default = "status"
 validate = { kind = "source", files = ["core/lib/bro_privacy.py"], subs = "py:SUBS" }
 flags = [{ name = "--help", summary = "what it does" }]
@@ -440,14 +442,14 @@ flags = [{ name = "--json", summary = "machine-readable, for Studio" }]
 path = "privacy set"
 summary = "turn one switch on or off"
 safety = "changes"
-args = [{ name = "NAME", values = ["pictures", "weather", "currency"], summary = "which switch" }, { name = "VALUE", values = ["on", "off", "default"], summary = "on, off or default" }]
+args = [{ name = "NAME", values = ["pictures", "weather", "currency", "forget"], summary = "which switch" }, { name = "VALUE", values = ["on", "off", "default"], summary = "on, off or default" }]
 
 [[command]]
 path = "privacy get"
 no_sentence = "A script reads one value; people say what does bro send, which lists every switch."
 summary = "print one switch's value"
 safety = "read"
-args = [{ name = "NAME", values = ["pictures", "weather", "currency"], summary = "which switch" }]
+args = [{ name = "NAME", values = ["pictures", "weather", "currency", "forget"], summary = "which switch" }]
 
 [[setting]]
 key = "privacy.pictures"
@@ -466,6 +468,81 @@ key = "privacy.currency"
 command = "privacy set currency"
 values = ["on", "off"]
 summary = "download exchange rates"
+
+[[setting]]
+key = "privacy.forget"
+command = "privacy set forget"
+values = ["on", "off"]
+summary = "forget your clipboard history when you restart or sign in"
+
+[[command]]
+path = "clock"
+summary = "see and set the date, the time, the time zone and the bar's clock"
+headline = "Right on time, bro."
+safety = "read"
+body = """
+Set the date and the time by hand, pick your time zone, or let the internet set the clock.
+Setting it from the internet starts off, unless you chose it in setup. With it on, this PC asks
+`time.cloudflare.com` for the time while it is online. See docs/PRIVACY.md for what it sends.
+
+Say a time like 3:15 PM or 15:15, a date like December 24, and a city for the time zone.
+A change asks for your password. **Toggles → Clock** has all of it on one page.
+
+`bro clock set bar` takes an example of the clock you want on the bar, like WED DEC 12 3:45 PM. Any order, any
+capitals, with or without a part. `bro clock set bar deck` goes back to the Deck's own.
+"""
+usage = "bro clock"
+examples = [["bro clock", "the time, the time zone and who sets the clock"], ["bro set the time to 3:15 PM", "set it by hand"], ["bro set the clock from the internet", "have it set for you"], ["bro set the time zone to Chicago", "pick a city that keeps your time"], ["bro show the clock as WED DEC 12 3:45 PM", "write the clock on the bar your way"]]
+default = "status"
+validate = { kind = "source", files = ["core/lib/bro_clock.py"], subs = "py:SUBS" }
+flags = [{ name = "--help", summary = "what it does" }]
+
+[[command]]
+path = "clock status"
+summary = "the time, the time zone and who sets the clock"
+safety = "read"
+say = ["what time is it", "what is the time", "what time zone is this", "what time zone am i in", "what timezone am i in", "who sets the clock", "is the clock set from the internet"]
+
+[[command]]
+path = "clock set"
+summary = "set the time, date, time zone, who sets it, or the bar's clock"
+safety = "changes"
+args = [{ name = "NAME", values = ["time", "date", "zone", "internet", "bar"], summary = "what to set" }, { name = "VALUE", repeat = true, summary = "a time, a date, a city, on and off, or an example of the clock" }]
+
+[[command]]
+path = "clock get"
+no_sentence = "Toggles reads this; people ask what time it is."
+summary = "the clock's settings, for Toggles, or one of them"
+safety = "read"
+args = [{ name = "NAME", values = ["internet", "time", "zone", "server", "bar"], optional = true, summary = "print only this one" }]
+
+[[command]]
+path = "clock zones"
+no_sentence = "Toggles' list of cities; people name their city."
+summary = "every city to pick a time zone from, for Toggles"
+safety = "read"
+
+[[setting]]
+key = "clock.internet"
+command = "clock set internet"
+values = ["on", "off"]
+schema = { type = "boolean", default = false }
+summary = "let the internet set the clock"
+
+[[setting]]
+key = "clock.zone"
+command = "clock set zone"
+summary = "the city whose time this PC keeps"
+
+[[setting]]
+key = "clock.time"
+command = "clock set time"
+summary = "the date and the time, set by hand"
+
+[[setting]]
+key = "clock.bar"
+command = "clock set bar"
+summary = "what the clock on the bar says, from an example like WED DEC 12 3:45 PM"
 
 [[command]]
 path = "spot"
@@ -1101,17 +1178,17 @@ theme = "the machine"
 summary = "look at the hardware again (writes the rig)"
 
 [[phrase]]
-say = ["what is my rig", "what am i running on", "what is this machine", "what hardware do i have", "tell me about my machine|computer|laptop|rig", "describe my rig", "who am i"]
+say = ["what is my rig", "what am i running on", "what is this machine", "what hardware do i have", "how much ram|memory do i have", "what graphics card|gpu|cpu|processor do i have", "tell me about my machine|computer|laptop|rig", "describe my rig", "who am i"]
 run = "rig"
 theme = "the machine"
 summary = "the rig in plain words"
 
 [[phrase]]
-say = ["update me", "update hyprbro", "update everything", "update bro", "get the latest", "get the latest hyprbro", "update it"]
+say = ["update me", "update hyprbro", "update everything", "update bro", "get the latest", "get the latest hyprbro", "update it", "update bros", "update my computer", "update the computer|system", "install (the) updates"]
 run = "update"
 
 [[phrase]]
-say = ["is there anything new", "check for a new release"]
+say = ["is there anything new", "check for a new release", "check for (an) updates|update", "are there (any) updates", "any updates", "is there an update"]
 run = "update check"
 
 [[phrase]]
@@ -1399,7 +1476,7 @@ hidden = true
 [[command]]
 path = "fixed-release-recover.py"
 summary = "recover the recorded fixed-release package checkpoint"
-validate = { kind = "source", subs = "none" }
+validate = { kind = "source", subs = "none", ignore = ["--bind", "--install", "--make-rprivate"] }
 no_sentence = "The updater invokes this privileged helper with an authenticated checkpoint."
 safety = "changes"
 hidden = true
@@ -1413,6 +1490,78 @@ usage = "bro whats new"
 safety = "read"
 say = ["what is new", "show (me) (the) release notes", "what changed in this release"]
 theme = "help"
+
+[[phrase]]
+say = ["set|change (the) time to {rest}", "set (the) time {rest}", "set|change (the) clock to {rest}", "the time is {rest}"]
+run = "clock set time {rest}"
+theme = "system"
+summary = "set the time by hand, like 3:15 PM"
+
+[[phrase]]
+say = ["set|change (the) date to {rest}", "set (the) date {rest}", "the date is {rest}", "today is {rest}"]
+run = "clock set date {rest}"
+theme = "system"
+summary = "set the date by hand, like December 24"
+
+[[phrase]]
+say = ["set|change (the|my) time zone to {rest}", "set|change (the|my) timezone to {rest}", "set (the|my) time zone {rest}", "set (the|my) timezone {rest}", "my time zone is {rest}"]
+run = "clock set zone {rest}"
+theme = "system"
+summary = "pick a city that keeps your time"
+
+[[phrase]]
+say = ["set the clock|time from the internet", "set the clock|time automatically", "let the internet set the clock|time", "sync the clock|time", "sync the clock|time with the internet", "start setting the clock|time from the internet"]
+run = "clock set internet on"
+theme = "system"
+summary = "ask time.cloudflare.com for the time while online"
+
+[[phrase]]
+say = ["stop setting the clock|time from the internet", "don't set the clock|time from the internet", "stop setting the clock|time automatically", "stop syncing the clock|time", "set the clock|time by hand"]
+run = "clock set internet off"
+theme = "system"
+summary = "keep the time you set"
+
+[[phrase]]
+say = ["show the (bar) clock as {text}", "show the time as {text}", "make the clock look like {text}", "make the clock say|read {text}", "write the clock as {text}", "show the clock on|in the bar as {text}"]
+run = "clock set bar {text}"
+theme = "the look"
+summary = "write the clock on the bar your way, like WED DEC 12 3:45 PM"
+
+[[phrase]]
+say = ["put the weekday|day first on|in the clock|bar", "put the weekday|day first"]
+run = "clock set bar weekday first"
+theme = "the look"
+summary = "the clock on the bar starts with the weekday"
+
+[[phrase]]
+say = ["use a 12 hour clock on the bar", "use a twelve hour clock on the bar", "12 hour clock on the bar", "show am and pm on the bar"]
+run = "clock set bar 12 hour"
+theme = "the look"
+summary = "the clock on the bar counts 12 hours"
+
+[[phrase]]
+say = ["use a 24 hour clock on the bar", "use a twenty four hour clock on the bar", "24 hour clock on the bar", "use military time on the bar"]
+run = "clock set bar 24 hour"
+theme = "the look"
+summary = "the clock on the bar counts 24 hours"
+
+[[phrase]]
+say = ["show the date on|in the bar", "put the date on|in the bar"]
+run = "clock set bar with the date"
+theme = "the look"
+summary = "the clock on the bar shows the date too"
+
+[[phrase]]
+say = ["hide the date on|in the bar", "take the date off the bar", "just show the time on|in the bar"]
+run = "clock set bar without the date"
+theme = "the look"
+summary = "the clock on the bar shows only the time"
+
+[[phrase]]
+say = ["show (me) the deck's (own) clock", "put the (bar) clock back to the deck's (own)", "reset the bar clock", "undo my clock"]
+run = "clock set bar deck"
+theme = "the look"
+summary = "the clock on the bar says what the Deck wants again"
 
 [[phrase]]
 say = ["what does bro send (out)", "what goes out", "privacy", "what does this desktop send"]
@@ -1453,14 +1602,26 @@ say = ["currency rates off", "turn currency rates off", "turn currency off"]
 run = "privacy set currency off"
 theme = "system"
 
+[[phrase]]
+say = ["forget|clear|empty|wipe (my|the) clipboard (history) when_I_restart|when_I_reboot|when_I_sign_in|when_I_restart_the_computer|when_the_computer_restarts|on_restart|on_reboot|at_restart|at_sign_in|after_a_restart|after_a_reboot|after_restarting|after_every_restart|on_every_restart|every_time_I_restart|each_time_I_restart|between_restarts", "forget what I copied|copy when_I_restart|when_I_reboot|when_I_sign_in|when_I_restart_the_computer|when_the_computer_restarts|on_restart|on_reboot|at_restart|at_sign_in|after_a_restart|after_a_reboot|after_restarting|after_every_restart|on_every_restart|every_time_I_restart|each_time_I_restart|between_restarts", "start with an empty clipboard", "turn on forget|forgetting (my|the) clipboard (when_I_restart|when_I_reboot|when_I_sign_in|on_restart|after_a_restart)", "don't|stop keep|keeping (my|the) clipboard history", "don't keep|remember (my|the) clipboard (history) when_I_restart|when_I_reboot|when_I_sign_in|when_I_restart_the_computer|when_the_computer_restarts|on_restart|on_reboot|at_restart|at_sign_in|after_a_restart|after_a_reboot|after_restarting|after_every_restart|on_every_restart|every_time_I_restart|each_time_I_restart|between_restarts"]
+run = "privacy set forget on"
+theme = "system"
+summary = "your clipboard history starts empty after you restart or sign in"
+
+[[phrase]]
+say = ["keep|remember|save (my|the) clipboard (history) when_I_restart|when_I_reboot|when_I_sign_in|when_I_restart_the_computer|when_the_computer_restarts|on_restart|on_reboot|at_restart|at_sign_in|after_a_restart|after_a_reboot|after_restarting|after_every_restart|on_every_restart|every_time_I_restart|each_time_I_restart|between_restarts", "keep|remember what I copied|copy when_I_restart|when_I_reboot|when_I_sign_in|when_I_restart_the_computer|when_the_computer_restarts|on_restart|on_reboot|at_restart|at_sign_in|after_a_restart|after_a_reboot|after_restarting|after_every_restart|on_every_restart|every_time_I_restart|each_time_I_restart|between_restarts", "keep|remember (my|the) clipboard history", "don't forget|clear|empty (my|the) clipboard (history) (when_I_restart|when_I_reboot|when_I_sign_in|when_I_restart_the_computer|when_the_computer_restarts|on_restart|on_reboot|at_restart|at_sign_in|after_a_restart|after_a_reboot|after_restarting|after_every_restart|on_every_restart|every_time_I_restart|each_time_I_restart|between_restarts)", "stop forgetting|clearing (my|the) clipboard (history)", "turn off forget|forgetting (my|the) clipboard (when_I_restart|when_I_reboot|when_I_sign_in|on_restart|after_a_restart)"]
+run = "privacy set forget off"
+theme = "system"
+summary = "your clipboard history stays after a restart"
+
 [[command]]
 path = "movein"
 summary = "choose folders and Steam games to move from Windows to BrOS"
 safety = "changes"
 body = """
-Open Move In to bring your folders and Steam games over from Windows on this PC. BrOS opens the Windows drive for you and shows the space and the estimated time, including the time to check each file, before anything moves. Cancel keeps everything where it is. Once you say yes, BrOS copies each checked file to your Home, checks the copy and then removes it from Windows. If Windows needs something first, like BitLocker turned off, Move In says what to do.
+Open Move In to bring your folders and Steam games over from Windows on this PC. BrOS asks for your password to open the Windows drive, then shows the space and the estimated time, including the time to check each file, before anything moves. Cancel keeps everything where it is. Once you say yes, BrOS copies each checked file to your Home, checks the copy and then removes it from Windows. If Windows needs something first, like BitLocker turned off, Move In says what to do.
 """
 usage = "bro move my things from Windows"
 examples = [["bro move my things from Windows", "review the folders, games and time before moving anything"]]
-say = ["move my things from Windows", "move my files from Windows", "bring my things from Windows", "bring my Windows files over", "move in from Windows"]
+say = ["move in", "open move in", "move my things from Windows", "move my files from Windows", "bring my things from Windows", "bring my Windows files over", "move in from Windows"]
 validate = { kind = "source", subs = "none" }

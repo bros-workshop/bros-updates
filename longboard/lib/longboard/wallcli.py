@@ -11,6 +11,7 @@
     bro wallpaper colors picture|deck  bar colors from the picture you see, or the deck's palette
     bro wallpaper follow-deck on|off   on: each deck brings its own art (your pick stays with its deck)
                                        off: your pick goes with you to every deck
+    bro wallpaper crossfade full|quick   how long one picture takes to become the next, on every deck
     bro wallpaper refresh | tidy       thumbnails + set cards now / drop store copies nothing uses
 See library.py for the precedence rules."""
 import argparse
@@ -21,7 +22,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import deck as deckmod, env, library, noctalia, store, wall_history
+from . import deck as deckmod, env, library, noctalia, store, wall_history, walls
 
 STAR = "★"
 MODES = {"one": "single", "single": "single", "one-picture": "single", "picture": "single",
@@ -479,6 +480,36 @@ def cmd_follow(a) -> int:
     return 0
 
 
+FADES = {word: speed for speed, words in {
+    "full": "full normal on smooth smoother slow slower long longer",
+    "quick": "quick quicker fast faster short shorter snappy"}.items() for word in words.split()}
+
+
+def cmd_crossfade(a) -> int:
+    c = library.load_cfg()
+    if a.speed is None:
+        now = library.crossfade(c) or "full"
+        say(f"wallpaper crossfade: {now} ({library.CROSSFADES[now] / 1000:g} s)")
+        return 0
+    word = a.speed.lower()
+    speed = "full" if word == "default" else FADES.get(word)
+    if not speed:
+        warn(f"say full, quick or default (got {a.speed!r})")
+        return 2
+    if word == "default":
+        c.pop("crossfade", None)
+    else:
+        c["crossfade"] = speed
+    library.save_cfg(c)
+    try:
+        deck = json.loads(env.deck_file().read_text())
+    except (OSError, ValueError):
+        deck = {}
+    now = noctalia.apply_crossfade(deck, library.CROSSFADES[speed])
+    say(f"wallpaper crossfade: {speed} ({library.CROSSFADES[speed] / 1000:g} s)" + ("" if now else ", from your next sign-in"))
+    return 0
+
+
 def cmd_refresh(a) -> int:
     t = time.time()
     pool = library.items(thumbs=True)
@@ -538,17 +569,48 @@ def panel_choices(deck: dict, mode: str) -> list[dict]:
     return rows
 
 
+def stage(deck: dict) -> dict:
+    """What Studio's WallpaperStage.qml plays with: the picture in use and one that looks different, the first two
+    panels of the set in use, how long a change takes, how a picture fits, and the screens."""
+    now = deck.get("wallpaper") or ""
+    pool = [it for it in library.step_pool() if not it.get("current") and it["file"] != now]
+    after = next((it["file"] for it in pool if it.get("deck") != deck.get("name")), now)
+    panels = deckmod.wallpaper_set(deck)
+
+    screens = []
+    for m in walls.hypr_monitors():
+        turned = (m.get("transform") or 0) % 2 == 1
+        width, height = (m["height"], m["width"]) if turned else (m["width"], m["height"])
+        screens.append({"name": m["name"], "x": m["x"], "y": m["y"], "width": width, "height": height, "scale": m.get("scale") or 1})
+
+    def sized(files):
+        return [{"file": str(p), "width": size[0], "height": size[1]} for p in files if p and (size := store.image_size(p))]
+
+    fill = (deck.get("noctalia") or {}).get("wallpaper_fill", "keep")
+    if fill == "keep":
+        ok, said = noctalia.msg("config-get", "wallpaper.fill_mode")
+        fill = said.strip().strip('"') if ok else ""
+    return {"pictures": sized([now, after]), "panels": sized((panels if len(panels) > 1 else [now, after])[:2]),
+            "ms": library.CROSSFADES[library.crossfade() or "full"], "fill": fill or "crop", "screens": screens}
+
+
 def cmd_choices(a) -> int:
     """Choices with the current one marked, as JSON (HyprBro Customize's `choices_from` for the switches)."""
     if a.key == "folders":
         say(json.dumps(folder_choices()))
         return 0
+    if a.key == "shades":
+        from . import shades
+        return shades.main()
     try:
         d = json.loads(env.deck_file().read_text())
     except (OSError, ValueError):
         d = {}
     if a.key in {"continuation", "variants"}:
         say(json.dumps(panel_choices(d, a.key)))
+        return 0
+    if a.key == "stage":
+        say(json.dumps(stage(d)))
         return 0
     if a.key == "mode":
         cur = (d.get("wallpapers") or {}).get("mode", "single")
@@ -637,8 +699,11 @@ def build_parser():
     s = sp.add_parser("follow-deck", help="on: each deck brings its own art · off: your pick goes with you")
     s.add_argument("state", choices=("on", "off", "default"))
     s.set_defaults(fn=cmd_follow)
+    s = sp.add_parser("crossfade", help="how long one picture takes to become the next: full | quick | default")
+    s.add_argument("speed", nargs="?")
+    s.set_defaults(fn=cmd_crossfade)
     s = sp.add_parser("choices", help=argparse.SUPPRESS)
-    s.add_argument("key", choices=("mode", "colors", "follow-deck", "preview", "continuation", "variants", "folders"))
+    s.add_argument("key", choices=("mode", "colors", "follow-deck", "preview", "continuation", "variants", "folders", "stage", "shades"))
     s.set_defaults(fn=cmd_choices)
     s = sp.add_parser("refresh", help="make thumbnails and set cards now (install/add do it for you)")
     s.set_defaults(fn=cmd_refresh)
@@ -648,7 +713,7 @@ def build_parser():
     return p
 
 
-WRITERS = {"set", "try", "keep", "undo", "next", "prev", "mode", "add", "remove", "colors", "follow-deck", "refresh", "tidy"}
+WRITERS = {"set", "try", "keep", "undo", "next", "prev", "mode", "add", "remove", "colors", "follow-deck", "crossfade", "refresh", "tidy"}
 
 
 def main(argv=None) -> int:

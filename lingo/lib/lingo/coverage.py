@@ -151,7 +151,9 @@ def report(cat) -> dict:
             nvals += 1
             ok = any(val is not None and _value_in(v, [val]) for _tpl, val, _ph in mine)
             if not ok and s.get("command"):
-                ok = any(_value_in(v, _run_words(ph)[len(s["command"].split()):]) for _t, _v, ph in mine)
+                said = [_run_words(ph)[len(s["command"].split()):] for _t, _v, ph in mine]
+                # `top left` says top_left.
+                ok = any(_value_in(v, [*rest, "_".join(rest)]) for rest in said)
             if not ok:
                 missing_vals.append((s["key"], v))
     return {"phrases": len(phs), "patterns": sum(len(p.patterns) for p in phs),

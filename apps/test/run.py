@@ -302,7 +302,7 @@ class AppsTest(unittest.TestCase):
         self.assertEqual(edited.read_text(), "My edited launcher")
         self.assertFalse(backup.exists())
         self.assertFalse((desktop / "octopi-repoeditor.desktop").exists())
-        for name in ("cachyos-hello", "org.cachyos.KernelManager"):
+        for name in ("cachyos-hello", "org.cachyos.KernelManager", "lstopo", "qv4l2", "qvidcap"):
             self.assertEqual((desktop / (name + ".desktop")).read_bytes(), mask.read_bytes())
         self.assertIn("Exec=bros-install", usb.read_text())
         self.run_cmd([hook, "--uninstall"])

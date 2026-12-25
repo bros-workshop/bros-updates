@@ -128,8 +128,8 @@ synonyms = { "none" = "off", "no" = "off", "a little" = "subtle", "light" = "sub
 sample = "full"
 
 [[phrase]]
-say = ["make the lock screen say {text}", "lock screen says {text}", "slide text {text}", "change the slider text to {text}", "the slider says {text}"]
-run = "deck set bouncer.slide_text {text} --all"
+say = ["make the lock screen say {spoken}", "lock screen says {spoken}", "slide text {spoken}", "change the slider text to {spoken}", "the slider says {spoken}"]
+run = "deck set bouncer.slide_text {spoken} --all"
 theme = "screens"
 summary = "what the unlock slider says (or a preset: slide, third eye, warrant)"
 
@@ -250,13 +250,13 @@ run = "deck set bouncer.date false --all"
 theme = "screens"
 
 [[phrase]]
-say = ["lock clock font {text}", "make the lock clock font {text}", "use {text} for the lock clock"]
-run = "deck set bouncer.font_clock {text}"
+say = ["lock clock font {font}", "make the lock clock font {font}", "use {font} for the lock clock"]
+run = "deck set bouncer.font_clock {font}"
 theme = "screens"
 
 [[phrase]]
-say = ["lock screen font {text}", "make the lock screen font {text}"]
-run = "deck set bouncer.font_ui {text}"
+say = ["lock screen font {font}", "make the lock screen font {font}"]
+run = "deck set bouncer.font_ui {font}"
 theme = "screens"
 
 [[phrase]]
@@ -718,18 +718,18 @@ run = "lock set copy bro"
 theme = "screens"
 
 [[phrase]]
-say = ["make the lock screen say {text} when i get the password wrong", "wrong password says {text}", "when i miss the password say {text}"]
-run = "lock set text.wrong {text}"
+say = ["make the lock screen say {spoken} when i get the password wrong", "wrong password says {spoken}", "when i miss the password say {spoken}"]
+run = "lock set text.wrong {spoken}"
 theme = "screens"
 
 [[phrase]]
-say = ["make the lock screen say {text} when i unlock", "welcome me back with {text}", "unlock message {text}"]
-run = "lock set text.success {text}"
+say = ["make the lock screen say {spoken} when i unlock", "welcome me back with {spoken}", "unlock message {spoken}"]
+run = "lock set text.success {spoken}"
 theme = "screens"
 
 [[phrase]]
-say = ["the password field says {text}", "password prompt {text}", "make the password prompt say {text}"]
-run = "lock set text.prompt {text}"
+say = ["the password field says {spoken}", "password prompt {spoken}", "make the password prompt say {spoken}"]
+run = "lock set text.prompt {spoken}"
 theme = "screens"
 
 [[phrase]]

@@ -7,7 +7,8 @@ w="$HYPRBRO_STATE/welcome"
 [ -r "$w/ui.pid" ] || exit 0
 pid=$(cat "$w/ui.pid" 2>/dev/null)
 case "$pid" in ''|*[!0-9]*) exit 0 ;; esac
-kill -0 "$pid" 2>/dev/null || exit 0
+# The file outlives the window. After a restart its number can be any other program's.
+grep -qa /welcome/ "/proc/$pid/cmdline" 2>/dev/null || exit 0
 if [ "$(cat "$w/lesson" 2>/dev/null)" = panic ]; then
     : >"$w/lesson-panic-done"
     : >"$w/resume-after-unbail"

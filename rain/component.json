@@ -4,6 +4,6 @@
   "description": "Falling phosphor glyphs on Hackerman rain desktops.",
   "order": 48,
   "pacman": ["wayland", "hyprland-protocols", "cairo", "python-pillow", "noto-fonts-cjk", "gcc", "make", "pkgconf", "lua"],
-  "services": ["hyprbro-fx-rain.service"],
+  "services_on_demand": ["hyprbro-fx-rain.service"],
   "optional": true
 }

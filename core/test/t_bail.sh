@@ -183,6 +183,7 @@ mkdir -p "$XDG_RUNTIME_DIR/hypr/here"
 (cd "$XDG_RUNTIME_DIR/hypr/here" && python3 -I -c 'import socket; socket.socket(socket.AF_UNIX).bind(".socket.sock")')
 HYPRBRO_NO_LIVE=0 HYPRBRO_HYPR_SIG=here "$R/bin/bro" session @effects effects >"$W/offer" 2>&1
 check "notification has an effects action" contains "$CALLS" "restore=Restore effects"
+check "its card stays as long as the button works" contains "$CALLS" "90000"
 check_not "action invokes unbail" test -e "$XDG_STATE_HOME/hyprbro/bailed"
 check_not "cleared stale same-session Pacer skip" test -e "$XDG_STATE_HOME/hypr-pacer/session"
 

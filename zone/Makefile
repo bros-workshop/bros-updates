@@ -6,9 +6,9 @@
 # Be gentle with the machine: hooks call `nice -n 10 make -j3`.
 
 BUILD ?= build
-PKGS    := wayland-client wayland-egl egl glesv2 xkbcommon pangocairo cairo libsystemd json-c libpng
+PKGS    := wayland-client wayland-egl egl glesv2 xkbcommon pangocairo cairo libsystemd json-c libpng libturbojpeg
 CC      ?= cc
-CFLAGS  ?= -O2 -g
+CFLAGS  ?= -O2
 WARN    := -Wall -Wextra -Wno-unused-parameter -Wshadow -Wformat=2 -Wno-format-nonliteral -Wno-missing-field-initializers
 HARDEN  := -fstack-protector-strong -D_FORTIFY_SOURCE=3 -fPIE
 BASE    := -std=gnu11 $(WARN) $(HARDEN) $(shell pkg-config --cflags $(PKGS)) -I$(BUILD)/proto -Isrc/common -Isrc/zone
@@ -18,10 +18,10 @@ LDLIBS  += $(shell pkg-config --libs $(PKGS)) -lm
 PROTOS  := wlr-layer-shell-unstable-v1 wlr-screencopy-unstable-v1 ext-idle-notify-v1 hyprland-lock-notify-v1 \
            wlr-output-power-management-unstable-v1 viewporter fractional-scale-v1 cursor-shape-v1 xdg-shell tablet-v2
 PROTO_H := $(PROTOS:%=$(BUILD)/proto/%-client-protocol.h)
-COMMON  := util wl gl image
+COMMON  := util wl gl image follow
 ZONE    := $(basename $(notdir $(wildcard src/zone/*.c)))
 OBJ     := $(COMMON:%=$(BUILD)/common/%.o) $(ZONE:%=$(BUILD)/zone/%.o) $(PROTOS:%=$(BUILD)/proto/%.o)
-HDR     := $(wildcard src/common/*.h src/zone/*.h) $(PROTO_H)
+HDR     := ../core/lib/gl_program.h ../core/lib/offscreen_egl.h $(wildcard src/common/*.h src/zone/*.h) $(PROTO_H)
 PREFIX  ?= $(HOME)/.local/lib/hyprbro/zone
 
 # The Night Market saver is the lock screen's own renderer, "show only" (../bouncer/src/show.h): Bouncer's
@@ -69,6 +69,7 @@ $(BUILD)/lockproto/prism_digits.h: $(BOUNCER)/shaders/prism_digits.png
 	{ echo 'static const unsigned char prism_digits_png[] = {'; \
 	  od -An -v -tu1 $< | awk '{ for (i=1;i<=NF;i++) printf "%s,", $$i; print "" }'; \
 	  echo '};'; } > $@.tmp && mv -f $@.tmp $@
+$(BUILD)/lock/scene.o: ../core/lib/gl_program.h
 $(BUILD)/lock/%.o: $(BOUNCER)/src/%.c $(wildcard $(BOUNCER)/src/*.h) $(LOCKGEN)
 	@mkdir -p $(@D)
 	$(LOCKCC) -c -o $@ $<

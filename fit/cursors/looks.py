@@ -17,8 +17,9 @@ Looks
 Every deck pairs a look (deck.json `cursor.look`); a look you pick (`bro cursor set …`, saved for every deck)
 wins over the pairing until `bro cursor set deck-default`.
 
-Every look exists in both stances (regular, goofy = left-handed mirror) and every size (native frames
-24/32/48/64/72/96/128). Each look has full, chill and still variants. Still does not animate.
+Every look exists in both stances (regular, goofy = left-handed mirror) and is drawn at the sizes the chosen
+pointer size and the screens need (naming.sizes_for). Each look has full, chill and still variants. Still does not
+animate.
 
 Names: rainbow keeps the names it always had (naming.theme_name: HyprBro-Rainbow[-Soft][-Goofy][-Chill|-Still]);
 the other looks are HyprBro-<Look>[-Goofy][-Chill|-Still].
@@ -30,7 +31,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import naming  # noqa: E402  (pure python)
 
 DEFAULT_LOOK = "rainbow"
-SIZES = (24, 32, 48, 64, 72, 96, 128)     # native frames in every theme (sizes in between are resampled)
 SIZE_CHOICES = (32, 48, 64)               # what `bro cursor list` and Welcome offer; 48 is the default
 DEFAULT_SIZE = 48
 
@@ -134,11 +134,15 @@ def target(deck, anim="full"):
 
 
 def is_ours(theme):
-    return any(theme == v["base"] or theme.startswith(v["base"] + "-") for v in LOOKS.values())
+    return theme == naming.X11_THEME or any(theme == v["base"] or theme.startswith(v["base"] + "-") for v in LOOKS.values())
 
 
 def _list(a):
-    built = lambda n: os.path.isfile(os.path.join(a.icons, n, "cursors", "default"))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+    import theme_cache
+    here = {n for n in os.listdir(a.icons) if naming.usable(os.path.join(a.icons, n))} \
+        if os.path.isdir(a.icons) else set()
+    here |= {naming.read_record(d).get("name") for d in theme_cache.parked("cursors")}
     print("cursor looks  (bro cursor set LOOK; deck-default lets each deck pick)")
     for k in ORDER:
         v = LOOKS[k]
@@ -146,8 +150,7 @@ def _list(a):
         names = all_theme_names(k, a.stance, a.style if k == "rainbow" else "sharp")
         if a.theme.endswith("-Hand"):
             names = [name + "-Hand" for name in names]
-        have = "ready" if all(built(n) for n in names) else ("partly built" if any(built(n) for n in names)
-                                                              else "builds on first use")
+        have = "ready" if here & set(names) else "builds on first use"
         print(" %s %-9s %-9s %s  [%s]" % (mark, k, v["title"], v["blurb"], have))
     sizes = sorted(set(SIZE_CHOICES) | {a.configured})
     row = "  ".join(("\u25b6%d" if s == a.configured else " %d") % s for s in sizes)

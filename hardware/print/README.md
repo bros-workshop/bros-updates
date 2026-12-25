@@ -16,6 +16,11 @@ through the release operator. The updater accepts only known outgoing stock reco
 
 The core root hook supplies units and policy. Nothing enables cups.service, cups.path, cups-browsed or
 ipp-usb.service. The Unix socket wakes CUPS, and the device rule starts the USB bridge on attachment.
+The printer search service (bros-printer-search) runs as root to start and stop Avahi. It has no capabilities,
+network or devices, and can write nowhere.
+ipp-usb runs as root too. Its limits leave it USB devices, /var/ipp-usb, /var/log/ipp-usb and connections from this
+PC. They act on files, sockets and system calls, never on which USB commands a printer is sent. They were tried with a
+make-believe printer (dummy_hcd and FunctionFS): plugging in twice, a 20 MB job, both kinds of reset, and usblp handing over.
 The configured scheduler idle timeout is 30 seconds after scheduler cleanup. Libraries and filters have no independent processes.
 USB device memory depends on the attached devices. A sleeping scheduler and detached USB have no userspace
 processes. Check actual service state and listeners after installation and after the last job.

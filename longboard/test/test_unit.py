@@ -1,9 +1,11 @@
 """LongBoard unit tests: schema, resolver, overrides, lint, Hyprland fragment, Noctalia palette, archives.
 Run through longboard/test/run.sh (sandbox HOME)."""
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
+import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,6 +19,9 @@ LIB = Path(__file__).resolve().parents[1] / "lib"
 sys.path.insert(0, str(LIB))
 
 from longboard import archive, colors, deck as deckmod, env, hypr, noctalia, schema  # noqa: E402
+
+# A published release carries the shell's source as a file beside it, not in the tree.
+with_shell_source = unittest.skipUnless((Path(__file__).resolve().parents[2] / "qoopa/src").is_dir(), "no shell source here")
 
 BUILTIN = ["golden-era", "vaporwave", "hellfire", "hyperborea", "hackerman", "business"]
 LUAC = shutil.which("luac5.5") or shutil.which("luac")
@@ -76,6 +81,18 @@ class Schema(Sandbox):
     def test_unknown_owned_key_warns(self):
         w = schema.unknown_owned_keys({"window": {"roundng": 3}})
         self.assertTrue(any("roundng" in x for x in w))
+
+
+class Fonts(Sandbox):
+    def test_a_spoken_font_name_finds_the_installed_font(self):
+        from unittest import mock
+        from longboard import cli
+        listed = mock.Mock(stdout="Noto Sans\nInter,Inter Medium\n")
+        with mock.patch.object(cli.subprocess, "run", return_value=listed):
+            for said, want in (("noto sans", "Noto Sans"), ("inter medium 12", "Inter Medium 12"), ("Inter", "Inter")):
+                self.assertEqual(cli.validate_preference("fit.font_ui", said), want)
+            with self.assertRaisesRegex(deckmod.DeckError, "bigger"):
+                cli.validate_preference("fit.font_ui", "bigger")
 
 
 class ReviewedChanges(Sandbox):
@@ -261,6 +278,15 @@ class Lint(Sandbox):
         self.assertTrue(any("opacity" in e for e in errors))
         self.assertTrue(any("plasma" in e for e in errors))
 
+    def test_your_own_colors_and_glass_stay_on_business(self):
+        from longboard import cli
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["set", "--all", "palette.accent", "#38d9de", "--no-apply"]), 0)
+            self.assertEqual(cli.main(["set", "--deck", "business", "window.opacity_active", "0.8", "--no-apply"]), 0)
+        d, errors, _, left_out = deckmod.resolve_for_ride("business")
+        self.assertEqual((errors, left_out, d["palette"]["accent"], d["window"]["opacity_active"]), ([], [], "#38d9de", 0.8))
+        self.assertEqual(deckmod.lint("business")[0], [])
+
     def test_contrast_and_animated_blur_warn(self):
         self.user_deck("ugly", {"extends": "golden-era", "palette": {"fg": "#20222a"}, "window": {"blur_variant": "water"}})
         errors, warnings = deckmod.lint("ugly")
@@ -340,6 +366,7 @@ class Noctalia(Sandbox):
         for n in BUILTIN:
             d = deckmod.resolve(n)
             data = tomllib.loads(noctalia.dropin_text(d))
+            self.assertIs(data["theme"]["sync_color_scheme"], False)   # light and dark apps are Fit's to say
             if d["noctalia"]["palette"] == "deck":
                 self.assertEqual(data["theme"]["source"], "custom")
                 self.assertEqual(data["theme"]["custom_palette"], "hyprbro-" + n)
@@ -349,6 +376,14 @@ class Noctalia(Sandbox):
         self.assertEqual(biz["nightlight"], {"held_by": "Business in the Front", "held_mode": "off"})
         ge = tomllib.loads(noctalia.dropin_text(deckmod.resolve("golden-era")))
         self.assertEqual((ge["theme"]["source"], ge["theme"]["wallpaper_scheme"]), ("wallpaper", "m3-tonal-spot"))
+
+    def test_a_ride_ends_the_color_hold_of_a_wallpaper_preview(self):
+        from longboard import cli
+        noctalia.hold_colors()
+        self.assertTrue(noctalia.held())
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli.do_ride("business", hooks=False, explicit=True)
+        self.assertFalse(noctalia.held())
 
     def test_deck_holds_leave_the_schedule_alone(self):
         from unittest.mock import patch
@@ -406,6 +441,121 @@ class Noctalia(Sandbox):
         with patch.object(noctalia, "msg", side_effect=[old, (True, "ok"), (True, "true")]):
             self.assertTrue(noctalia.sync_afterglow(None, []))
             self.assertFalse(saved.exists())
+
+    def test_a_ride_does_not_wait_for_the_colors(self):
+        from unittest.mock import patch
+
+        d = deckmod.resolve("hellfire")
+        with patch.object(noctalia, "running", return_value=True), \
+                patch.object(noctalia, "ipc_ok", return_value=(True, "")), \
+                patch.object(env, "live_allowed", return_value=True), \
+                patch.object(noctalia, "sync_afterglow", return_value=True), \
+                patch.object(noctalia, "_in_turn"), \
+                patch.object(noctalia, "_send_along") as along, \
+                patch.object(noctalia, "msg", return_value=(True, "ok")) as send:
+            def sent():
+                names = [c.args[0] for c in send.call_args_list if c.args[0] != "config-get"]
+                send.reset_mock()
+                return names
+            noctalia.apply(d, part="paint")
+            self.assertEqual(sent(), ["wallpaper-set"])
+            self.assertEqual([c[0] for c in along.call_args.args[0]], ["theme-mode-set", "color-scheme-set"])
+            self.assertTrue(noctalia.pending())
+            noctalia.apply(d, part="finish")
+            self.assertEqual(set(sent()), {"config-set"})
+            self.assertFalse(noctalia.pending())
+            noctalia._remember_pending("missed")   # the shell did not take the colors: once more, all of it
+            noctalia.apply(d, part="finish")
+            self.assertIn("color-scheme-set", sent())
+            self.assertFalse(noctalia.pending())
+
+    def test_setting_edits_leave_the_live_wallpaper_and_colors_alone(self):
+        from unittest.mock import patch
+
+        d = deckmod.resolve("hellfire")
+        with patch.object(noctalia, "running", return_value=True), \
+                patch.object(noctalia, "sync_afterglow", return_value=True), \
+                patch.object(noctalia, "msg", return_value=(True, "ok")) as send:
+            noctalia.apply(d)
+            baseline = env.noctalia_config_dir() / noctalia.DROPIN
+            stamp = baseline.stat().st_mtime_ns
+            send.reset_mock()
+            d["window"]["rounding"] += 1
+            noctalia.apply(d, incremental=True)
+            send.assert_not_called()
+            self.assertEqual(baseline.stat().st_mtime_ns, stamp)
+            d["palette"]["accent"] = "#abc123"
+            noctalia.apply(d, incremental=True)
+            self.assertTrue(send.called)
+            send.reset_mock()
+            noctalia._remember_pending("later")
+            noctalia.apply(d, incremental=True)
+            self.assertTrue(send.called)
+            self.assertFalse(noctalia.pending())
+            send.reset_mock()
+            noctalia.apply(d)
+            self.assertTrue(send.called)
+
+    def test_the_crossfade_choice_outlives_every_ride(self):
+        from unittest.mock import patch
+        from longboard import library, wallcli
+
+        key = "wallpaper.transition_duration"
+        shell = {key: "1500.0"}
+
+        def msg(*call, **_):
+            if call[0] == "config-set":
+                shell[call[1]] = call[2]
+            return True, shell.get(call[1], "") if call[0] == "config-get" else "ok"
+
+        single, panels = deckmod.resolve("hellfire"), deckmod.resolve("hellfire")
+        panels["wallpapers"]["mode"] = "continuation"
+        self.assertTrue(noctalia.multi(panels))
+        with patch.object(noctalia, "running", return_value=True), \
+                patch.object(noctalia, "sync_afterglow", return_value=True), \
+                patch.object(noctalia, "_send_along"), \
+                patch.object(wallcli, "say"), patch.object(wallcli, "warn"), \
+                patch.object(noctalia, "msg", side_effect=msg) as send:
+            def ride(deck):
+                noctalia._apply_rest(deck, [])
+                return shell[key]
+
+            ride(single)
+            self.assertNotIn(("config-set", key, "1500.0"), [c.args for c in send.call_args_list])
+            env.atomic_write(env.deck_file(), json.dumps(single))
+            self.assertEqual(wallcli.main(["crossfade", "fast"]), 0)
+            self.assertEqual((library.crossfade(), shell[key]), ("quick", "600.0"))
+            self.assertEqual([ride(d) for d in (single, panels, single)], ["600.0", "300.0", "600.0"])
+            self.assertEqual(wallcli.main(["crossfade", "instant"]), 2)
+            self.assertEqual((library.crossfade(), shell[key]), ("quick", "600.0"))
+            # changed while a Deck with panels rides: its own fade stays, the choice comes back after it
+            env.atomic_write(env.deck_file(), json.dumps(panels))
+            ride(panels)
+            self.assertEqual(wallcli.main(["crossfade", "default"]), 0)
+            self.assertEqual((library.crossfade(), shell[key]), (None, "300.0"))
+            self.assertEqual(ride(single), "1500.0")
+        # no shell to tell: it hears at the next sign-in
+        noctalia._remember_pending("")
+        env.atomic_write(env.deck_file(), json.dumps(single))
+        with patch.object(noctalia, "running", return_value=False), patch.object(wallcli, "say"):
+            self.assertEqual(wallcli.main(["crossfade", "quick"]), 0)
+        self.assertTrue(noctalia.pending())
+        noctalia._remember_pending("")
+        library.cfg_path().unlink()
+
+    def test_wallpaper_colors_reuse_each_picture_and_scheme(self):
+        from unittest.mock import patch
+
+        def generate(argv, **kwargs):
+            Path(argv[-1]).write_text(json.dumps({"primary": "#112233"}))
+            return subprocess.CompletedProcess(argv, 0)
+
+        with patch.object(noctalia, "noctalia_bin", return_value=sys.executable), \
+                patch.object(subprocess, "run", side_effect=generate) as command:
+            a, b = [deckmod.resolve(name)["wallpaper"] for name in ("hellfire", "golden-era")]
+            for picture, scheme in ((a, "one"), (b, "one"), (a, "one"), (a, "two")):
+                self.assertEqual(noctalia.frozen_palette(picture, scheme)["dark"]["primary"], "#112233")
+            self.assertEqual(command.call_count, 3)
 
     def test_apply_offline_writes_baseline_only(self):
         d = deckmod.resolve("hellfire")
@@ -548,6 +698,14 @@ class Picks(Sandbox):
         ov = {"all": {}, "decks": {"golden-era": {"wallpaper": "/old.png"}}}
         ov = self.pick(ov, {"id": "deck:golden-era", "kind": "picture", "file": str(self.pic)}, True)
         self.assertNotIn("wallpaper", ov["decks"].get("golden-era", {}))
+        ov = self.pick(ov, {"id": "deck:golden-era", "kind": "picture", "file": str(self.pic)}, False)
+        self.assertIn("wallpaper", ov["all"])          # for every Deck it is one: theirs would show instead
+
+    def test_a_copy_of_a_deck_does_not_hide_its_picture(self):
+        self.user_deck("hawk", {"name": "hawk", "title": "Hawk", "extends": "hellfire"})
+        self.assertEqual(self.lib.find("hellfire")["title"], "Hellfire")
+        env.write_if_changed(env.state_dir() / "longboard" / "current", "hawk\n")
+        self.assertEqual(self.lib.find("hellfire")["title"], "Hawk")
 
     def test_sets(self):
         own = {"id": "deck:golden-era:continuation", "kind": "set", "mode": "continuation", "deck": "golden-era", "files": [str(self.pic)] * 3}
@@ -611,11 +769,61 @@ class Walls(Sandbox):
         env.overrides_file().write_text(json.dumps({"version": 1, "all": {}, "decks": {"golden-era": {"wallpapers": {"mode": "continuation"}}}}))
         d = deckmod.resolve("golden-era")
         want = noctalia.wanted(d)
-        self.assertEqual(want["theme"], {"source": "custom", "custom_palette": "hyprbro-golden-era-frozen", "mode": "dark"})
+        self.assertEqual(want["theme"], {"source": "custom", "custom_palette": "hyprbro-golden-era-frozen", "mode": "dark",
+                                         "sync_color_scheme": False})
         self.assertEqual(want["wallpaper"]["transition"], ["fade"])
         self.assertEqual(want["wallpaper"]["transition_duration"], 300.0)
         single = noctalia.wanted(deckmod.resolve("hellfire"))
         self.assertNotIn("transition_duration", single.get("wallpaper", {}))
+
+
+class StudioStage(Sandbox):
+    def test_the_wallpapers_page_plays_two_pictures_and_two_panels(self):
+        from longboard import wallcli
+        for name, mode in (("golden-era", "single"), ("hellfire", "continuation")):
+            deckmod.write_overrides({"decks": {name: {"wallpapers": {"mode": mode}}}})
+            d = deckmod.resolve(name)
+            said = wallcli.stage(d)
+            now, after = said["pictures"]
+            self.assertEqual(now["file"], str(d["wallpaper"]))
+            self.assertNotEqual(now["file"], after["file"])
+            self.assertEqual(len(said["panels"]), 2)
+            for p in said["pictures"] + said["panels"]:
+                self.assertTrue(Path(p["file"]).is_file() and p["width"] > 0 and p["height"] > 0, p)
+            if mode != "single":
+                self.assertEqual([p["file"] for p in said["panels"]], [str(p) for p in deckmod.wallpaper_set(d)[:2]])
+            self.assertEqual((said["fill"], said["screens"]), ("crop", []))
+
+    @with_shell_source
+    def test_a_deck_that_names_no_transition_shows_the_ones_the_shell_uses(self):
+        root = Path(__file__).resolve().parents[2]
+        page = json.loads((root / "longboard/customize/wallpapers.json").read_text())
+        shown = next(o for s in page["sections"] for o in s["options"] if o["key"] == "noctalia.wallpaper_transition")
+        config = (root / "qoopa/src/config/config_types.h").read_text()
+        used = re.search(r"WallpaperTransition> transitions = \{([^}]*)\}", config)[1]
+        self.assertEqual(shown["inherited_choices"], [name.lower() for name in re.findall(r"::(\w+)", used)])
+
+    @with_shell_source
+    def test_its_shader_is_the_shells(self):
+        tool = Path(__file__).resolve().parents[1] / "tools/wallpaper-shader.py"
+        out = subprocess.run([sys.executable, str(tool), "--check"], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+
+
+class Shades(Sandbox):
+    def test_a_color_being_picked_reaches_every_part(self):
+        from longboard import shades
+        look = deckmod.resolve("golden-era", use_overrides=False)
+        look["noctalia"] = {"palette": "deck"}
+        look["palette"]["accent"] = "#12ab34"
+        seen = shades.look(look)
+        self.assertEqual([seen["windows"]["accent"], seen["bar"]["dark"]["accent"]], ["#12ab34"] * 2)
+        self.assertEqual([len(seen["terminal"][k]) for k in ("normal", "bright")], [8, 8])
+
+    @with_shell_source
+    def test_built_in_palettes_are_current(self):
+        tool = Path(__file__).resolve().parents[1] / "tools/color-plates.py"
+        subprocess.run([sys.executable, "-B", tool, "--check"], check=True)
 
 
 class Archive(Sandbox):
@@ -630,9 +838,25 @@ class Archive(Sandbox):
         if Path(deckmod.resolve("hellfire")["wallpaper"]).is_file():
             self.assertTrue(Path(d["wallpaper"]).is_file())
             self.assertEqual(Path(d["wallpaper"]).parent, dest)
+        panels = d["wallpapers"]["continuation"]          # Infinite and Variations travel with it, not this home's paths
+        self.assertEqual((len(panels), {Path(p).parent for p in panels}), (3, {dest}))
+        self.assertTrue(all(Path(p).is_file() for p in panels + d["wallpapers"]["variants"]))
         with self.assertRaises(archive.ImportError_):
             archive.import_(out, as_name="hellfire-copy")                     # exists
         archive.import_(out, as_name="hellfire-copy", force=True)
+
+    def test_import_never_takes_the_place_of_our_deck(self):
+        out = archive.export("hellfire", Path(self.tmp))
+        with self.assertRaisesRegex(archive.ImportError_, "Hellfire is a BrOS Deck"):
+            archive.import_(out)
+        self.assertEqual(deckmod.find("hellfire")[2], "builtin")
+
+    def test_new_deck_never_takes_the_name_of_ours(self):
+        from longboard import cli
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(cli.main(["new", "hellfire"]), 1)
+        self.assertIn("Hellfire is a BrOS Deck. Give yours another name.", err.getvalue())
+        self.assertEqual(deckmod.find("hellfire")[2], "builtin")
 
     def evil(self, members):
         p = Path(self.tmp) / "evil.deck"

@@ -49,4 +49,10 @@ history.record(net, 144000, 50000, 500000)
 local flow = history.net(net, "layout", 25000, 100000)
 assert(#flow == 22 and flow[8] == 20 and flow[9] == -1 and flow[10] == 10 and flow[11] == 5)
 assert(flow[19] == 0 and flow[20] == -1 and flow[21] == 20 and flow[22] == 4)
+-- A new bucket is the moment to keep the past. A line that starts now draws it.
+local kept = {}
+assert(history.record(kept, 0, 0.2, 5) and not history.record(kept, 2000, 0.4, 7) and history.record(kept, 12000, 1))
+local line = history.line(kept, 30)
+assert(#line == 30 and not line[24] and math.abs(line[25] - 0.3) < 1e-9 and line[27] == line[25] and line[28] == 1 and line[30] == 1)
+assert(history.line(kept, 30, true)[25] == 7 and not history.line({}, 30)[30])
 print("History peaks, signatures, clock gaps, trends and directional scales passed")

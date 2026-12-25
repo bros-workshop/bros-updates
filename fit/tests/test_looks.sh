@@ -13,19 +13,22 @@ FIT="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(dirname "$FIT")"
 T="$HOME/.cache/hyprbro/tmp/fit/looks"
 rm -rf "$T"; mkdir -p "$T/home" "$T/tmp"
-H="$T/home" C="$T/home/.config" I="$T/home/.local/share/icons"
+H="$T/home" C="$T/home/.config" I="$T/home/.local/share/icons" K="$T/kept/.local/share/icons"
+mkdir -p "$K"
 P=0 F=0
 ok() { P=$((P + 1)); echo "  ok   $*"; }
 bad() { F=$((F + 1)); echo "  FAIL $*"; }
-check() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d"; fi; }
+check() { local d="$1" said; shift; if said="$("$@" 2>&1)"; then ok "$d"; else bad "$d"; tail -4 <<<"$said" | sed 's/^/       /'; fi; }
 E=(env -i PATH="/usr/bin:/bin" HOME="$H" LANG=C.UTF-8 TMPDIR="$T/tmp" HYPRBRO_ROOT="$ROOT" HYPRBRO_NO_LIVE=1
    GSETTINGS_BACKEND=memory NO_COLOR=1)
 cur() { "${E[@]}" "$FIT/lib/cursorcli" "$@"; }
+# Fit removes pointers no Deck uses, so the ones to compare are copied to $K as they come.
+keep() { for d in "$I"/HyprBro-*; do if [ -d "$d/hyprcursors" ]; then cp -a --reflink=auto "$d" "$K/"; fi; done; }
 LB() { "${E[@]}" "$ROOT/longboard/bin/bro-longboard" "$@"; }
 
 mirror() {
     local look="$1" base="$2" suffix="$3" style="${4:-sharp}"
-    python3 "$FIT/tests/check_cursor_mirror.py" "$I/$base$suffix" "$I/$base-Goofy$suffix" \
+    python3 "$FIT/tests/check_cursor_mirror.py" "$K/$base$suffix" "$K/$base-Goofy$suffix" \
         --look "$look" --style "$style" >"$T/mirror-$base$suffix.txt" 2>&1 \
         && ok "$base$suffix: all frames, hotspots and aliases match across stances" \
         || bad "$base$suffix: $(tail -2 "$T/mirror-$base$suffix.txt")"
@@ -46,37 +49,41 @@ echo "== every alternate look, both stances"
 for look in deck neon pink chrome phosphor brimstone ice crosstalk; do
     s=$(date +%s%N)
     cur set "$look" >"$T/set-$look.txt" 2>&1 || bad "set $look: $(tail -1 "$T/set-$look.txt")"
+    keep
     cur goofy >>"$T/set-$look.txt" 2>&1 || bad "goofy $look"
+    keep
     ms=$(( ($(date +%s%N) - s) / 1000000 ))
     base=$(python3 -c "import sys; sys.path.insert(0,'$FIT/cursors'); import looks; print(looks.LOOKS['$look']['base'])")
     for th in "$base" "$base-Chill" "$base-Still" "$base-Goofy" "$base-Goofy-Chill" "$base-Goofy-Still"; do
         st=(); [[ $th == *Goofy* ]] && st=(--stance goofy)
-        python3 "$FIT/tests/check_cursors.py" "$I" "$th" "${st[@]}" >"$T/check-$th.txt" 2>&1 \
+        python3 "$FIT/tests/check_cursors.py" "$K" "$th" "${st[@]}" >"$T/check-$th.txt" 2>&1 \
             && ok "$th: every name loads (libXcursor + libhyprcursor)" || bad "$th: $(tail -2 "$T/check-$th.txt")"
     done
-    python3 "$FIT/tests/check_stance.py" "$I/$base-Goofy" --expect goofy >/dev/null && ok "$base-Goofy decodes mirrored" || bad "$base-Goofy stance"
-    python3 "$FIT/tests/check_stance.py" "$I/$base" --expect regular >/dev/null && ok "$base decodes regular" || bad "$base stance"
+    python3 "$FIT/tests/check_stance.py" "$K/$base-Goofy" --expect goofy >/dev/null && ok "$base-Goofy decodes mirrored" || bad "$base-Goofy stance"
+    python3 "$FIT/tests/check_stance.py" "$K/$base" --expect regular >/dev/null && ok "$base decodes regular" || bad "$base stance"
     mirror "$look" "$base" ""
     mirror "$look" "$base" -Chill
     mirror "$look" "$base" -Still
-    echo "       $look: both stances in $ms ms, $(du -sh "$I/$base" | cut -f1) per theme"
+    echo "       $look: both stances in $ms ms, $(du -sh "$K/$base" | cut -f1) per theme"
     cur regular >/dev/null 2>&1
 done
-python3 - "$I" <<'EOF' && ok "full and chill animate arrows, hand and rings; still never animates" || bad "animation check"
+python3 - "$K" <<'EOF' && ok "full and chill animate arrows, hand and rings; still never animates" || bad "animation check"
 from pathlib import Path
-import struct
+import re
 import sys
+import zipfile
 
 def frames(path):
-    data = path.read_bytes()
-    n = struct.unpack_from("<I", data, 12)[0]
-    return sum(1 for i in range(n) if struct.unpack_from("<II", data, 16 + 12 * i) == (0xFFFD0002, 48))
+    return len(re.findall("^define_size = 48,", zipfile.ZipFile(path).read("meta.hl").decode(), re.M))
 
 for look in ("Deck", "Neon", "Pink", "Chrome", "Phosphor", "Brimstone", "Ice", "Crosstalk"):
     for suffix, counts in (("", (24, 24, 12, 8)), ("-Chill", (12, 12, 6, 4)), ("-Still", (1, 1, 1, 1))):
-        folder = Path(sys.argv[1]) / f"HyprBro-{look}{suffix}" / "cursors"
-        assert tuple(frames(folder / shape) for shape in ("left_ptr", "pointer", "watch", "left_ptr_watch")) == counts
+        folder = Path(sys.argv[1]) / f"HyprBro-{look}{suffix}" / "hyprcursors"
+        assert tuple(frames(folder / f"{shape}.hlc") for shape in ("default", "pointer", "wait", "progress")) == counts
 EOF
+
+mb=$(du -scm "$I"/HyprBro-* "$H/.cache/hyprbro/tmp/fit/themes/cursors" | tail -1 | cut -f1)
+[ "$mb" -le 100 ] && ok "eight looks later all pointers take $mb MB" || bad "the pointers take $mb MB"
 
 echo "== choices stick: every deck, files, sizes"
 LB set cursor.stance '"regular"' --deck vaporwave --no-apply >/dev/null
@@ -107,16 +114,22 @@ for pair in golden-era:rainbow vaporwave:deck hackerman:phosphor hellfire:brimst
 done
 check "business: a HyprBro look (still, as the deck caps it), not stock Adwaita" bash -c "[ \"\$(\"\$@\" get theme)\" = HyprBro-Chrome-Still ]" _ "${E[@]}" "$FIT/lib/cursorcli"
 LB ride hackerman --no-hooks >/dev/null
+cur set phosphor >/dev/null 2>&1; cur set deck-default >/dev/null 2>&1; keep
 echo "== hand as main pointer"
 check "open hand sentence" "${E[@]}" "$ROOT/bin/bro" use the open hand as my pointer
 check "keeps Phosphor" test "$(cur get theme)" = HyprBro-Phosphor-Hand
-check "hand aliases and hotspots through both loaders" python3 "$FIT/tests/check_cursors.py" "$I" HyprBro-Phosphor-Hand
-check "hand uses grab art with an index fingertip hotspot and leaves all other cursors alone" python3 -B - "$FIT/tests" "$I" <<'PY'
+keep
+check "hand aliases and hotspots through both loaders" python3 "$FIT/tests/check_cursors.py" "$K" HyprBro-Phosphor-Hand
+check "hand uses grab art with an index fingertip hotspot and leaves all other cursors alone" python3 -B - "$FIT/tests" "$K" <<'PY'
 from pathlib import Path
 import sys
+import tempfile
 sys.path.insert(0, sys.argv[1])
-from check_stance import xcursor_images
-arrow, hand = (Path(sys.argv[2]) / ("HyprBro-Phosphor" + suffix) / "cursors" for suffix in ("", "-Hand"))
+from check_stance import x11, xcursor_images
+temp = tempfile.TemporaryDirectory()
+arrow, hand = Path(temp.name, "arrow"), Path(temp.name, "hand")
+x11.write(Path(sys.argv[2], "HyprBro-Phosphor"), arrow)
+x11.write(Path(sys.argv[2], "HyprBro-Phosphor-Hand"), hand)
 assert {p.name for p in arrow.iterdir()} == {p.name for p in hand.iterdir()}
 for file in arrow.iterdir():
     if file.resolve().name != "default":
@@ -172,15 +185,16 @@ echo "== the old flag form (Welcome's chip) and session-only"
 cur set rainbow >/dev/null 2>&1
 s=$(date +%s)
 cur --regular --save >/dev/null 2>&1 && [ "$(cur get theme)" = HyprBro-Rainbow ] && ok "--regular --save -> HyprBro-Rainbow ($(( $(date +%s) - s )) s incl. the rainbow build)" || bad "--regular --save: $(cur get theme)"
-cur --goofy >/dev/null 2>&1
+keep
+cur --goofy >/dev/null 2>&1; keep
 [ "$(cur get stance)" = regular ] && ok "without --save nothing is saved" || bad "session-only saved"
-check "session-only built the goofy rainbow" test -f "$I/HyprBro-Rainbow-Goofy/cursors/default"
-python3 "$FIT/tests/check_cursors.py" "$I" HyprBro-Rainbow-Goofy --frames 24 --stance goofy >/dev/null 2>&1 \
+check "session-only built the goofy rainbow" test -f "$K/HyprBro-Rainbow-Goofy/hyprcursors/default.hlc"
+python3 "$FIT/tests/check_cursors.py" "$K" HyprBro-Rainbow-Goofy --frames 24 --stance goofy >/dev/null 2>&1 \
     && ok "rainbow goofy: 24 frames, mirrored hotspots" || bad "rainbow goofy check"
-cur --goofy --save >/dev/null 2>&1; [ "$(cur get theme)" = HyprBro-Rainbow-Goofy ] && ok "--goofy --save -> HyprBro-Rainbow-Goofy" || bad "--goofy --save"
+cur --goofy --save >/dev/null 2>&1; keep; [ "$(cur get theme)" = HyprBro-Rainbow-Goofy ] && ok "--goofy --save -> HyprBro-Rainbow-Goofy" || bad "--goofy --save"
 for suffix in '' -Chill -Still; do mirror rainbow HyprBro-Rainbow "$suffix"; done
-cur --soft --save >/dev/null 2>&1; [ "$(cur get theme)" = HyprBro-Rainbow-Soft-Goofy ] && ok "--soft keeps the rainbow soft set" || bad "soft: $(cur get theme)"
-cur regular >/dev/null 2>&1
+cur --soft --save >/dev/null 2>&1; keep; [ "$(cur get theme)" = HyprBro-Rainbow-Soft-Goofy ] && ok "--soft keeps the rainbow soft set" || bad "soft: $(cur get theme)"
+cur regular >/dev/null 2>&1; keep
 for suffix in '' -Chill -Still; do mirror rainbow HyprBro-Rainbow-Soft "$suffix" soft; done
 cur set neon >/dev/null 2>&1; [ "$(cur get style)" = sharp ] && ok "a static look is always sharp" || bad "neon style"
 

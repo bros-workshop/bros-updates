@@ -25,6 +25,16 @@ from plans import Plan
 from jobs import Stop
 
 
+# "Do not" starts these three requests. They are not refusals.
+REQUESTS = (
+    (re.compile(r"(?:please )?(?:go (?:on|into|in) )?do not disturb(?: me)?(?: mode)?\b"), "turn on dnd"),
+    (re.compile(r"(?:please )?do not (?:sleep|fall asleep|go to sleep|let (?:it|(?:the |my |this )?(?:screen|display|computer|"
+                r"laptop|pc)) (?:sleep|fall asleep|go to sleep|go dark|turn off|lock))\b"), "stay awake"),
+    (re.compile(r"(?:please )?do not listen(?: to me)?$"), "stop listening"),
+)
+NO = {"no", "nope", "nah", "no thank you", "not now", "not yet"}
+YES = {"yes", "yeah", "yep", "yes please", "do it", "go ahead", "sure", "okay", "save it", "approve", "approve it", "confirm"}
+THANKS = {"thanks", "thank you", "thanks bro", "cheers"}
 UNDO = {"put it back", "undo", "undo that", "put that back", "undo my last change"}
 
 
@@ -52,6 +62,9 @@ def negated(text):
 
 def parse(raw):
     text = normalized(raw)
+    for spoken, request in REQUESTS:
+        if m := spoken.match(text):
+            text = request + text[m.end():]
     plain = re.sub(r"^(?:please )?(?:(?:could|can|would|will) you )?(?:please )?", "", text)
     plain = plain.removesuffix(" please")
     # "Don't change it" is an instruction. "It doesn't change" is evidence.
@@ -87,7 +100,8 @@ def parse(raw):
         return Request("question", text)
     if " and " in text and text in windows.ALL:
         return Request("question", text)
-    parts = split(raw)
+    # One name with "and" in it, not two requests.
+    parts = split(re.sub(r"\b(claude) and (codex usage)\b", r"\1 \2", raw, flags=re.I))
     if len(parts) > 1:
         return Request("several", text, parts)
     if re.search(r"[;&|$\n]|[<>\x00-\x08]", raw):
@@ -99,6 +113,8 @@ def parse(raw):
         return Request("review", text.removeprefix("review "))
     if text in {"the one before", "the one before that"}:
         return Request("request", text)
+    if re.fullmatch(_CLEAR["privacy.forget"], text):  # its "when" names the setting, not a time to act
+        return Request("request", text)
     if re.search(r"\b(if|except|unless|later|after|before|tomorrow|when|instead of|maybe|might|should i|could i)\b", text):
         return Request("question", text)
     if re.fullmatch(r"(?:can i see|show me) (?:the )?(?:true|real|normal) colors for .+", text):
@@ -108,14 +124,23 @@ def parse(raw):
     return Request("request", text)
 
 
+RESTART = (r"(?: (?:when|after|every time|each time) i (?:restart|reboot|sign in)| after restarting|"
+           r" (?:on|at|after)(?: a| every| each)? (?:restart|reboot|sign in))")
+
 # Full utterances only. A loose alias can help find the right Studio page or
 # offer a review but cannot turn an unrecognized qualifier into permission.
 _CLEAR = {
     "style.font-ui-size": TEXT_STEP,
     "copies.check-every-file": (r"(?:bro )?(?:turn (?:on|off) check every file|turn check every file (?:on|off)|"
                                 r"(?:check every file|only check file sizes) when copying|reset check every file)"),
+    "privacy.forget": (rf"(?:forget|clear|keep|remember) (?:my |the )?clipboard(?: history)?{RESTART}|"
+                       rf"turn (?:on|off) forget(?:ting)? (?:my |the )?clipboard{RESTART}?|"
+                       r"(?:keep|stop keeping|stop forgetting) (?:my |the )?clipboard history"),
     "mouse.effect": r"(?:turn off|remove|stop) (?:the )?(?:(?:mouse|pointer|cursor) (?:trail|effect)|trail behind (?:my |the )?(?:pointer|mouse|cursor))",
     "bar.show-battery": r"(?:show|hide|remove|bring back|put back) (?:my |the )?battery(?: (?:indicator|icon))?(?: (?:on|from) (?:the )?(?:top shelf|bar))?",
+    "bar.show-usage": (r"(?:show|hide|remove|bring back|put back|turn on|turn off) (?:me )?(?:my |the )?"
+                       r"(?:(?:weekly )?(?:claude and codex|claude|codex|ai) usage(?: meter| widget)?|usage (?:meter|widget))"
+                       r"(?: (?:on|from) (?:the )?(?:top shelf|bar))?"),
     "bar.battery-skin": r"use (?:hearts|a potion|segments) for (?:my |the )?battery(?: level)?",
     "bar.values": r"(?:show|hide) (?:the )?(?:actual )?(?:numbers|values|percentages) (?:next to|on|by) (?:the )?meters",
     "bar.sparklines": r"(?:show|hide|turn on|turn off) (?:the )?sparklines",

@@ -2,11 +2,11 @@
 . "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # A staged release tree is read-only source: an install must never write into it, and must never trust a
 # generated file left in it by an interrupted earlier attempt (a power cut leaves a short .h newer than its .xml,
-# and make calls it up to date). Two parts, both on `git archive HEAD` copies standing in for release/<id>:
+# and make calls it up to date). Two parts, both on copies of HEAD standing in for release/<id>:
 #   A. torn header: plant a truncated, newer wayland-scanner header in the tree, run the real bouncer install hook;
 #      it must exit 0 and the binary it installs must run.
 #   B. rule: run EVERY component's install hook (found by hooks/install in the repo, not a list here) against a
-#      staged tree; the tree must be byte-identical to the archive afterwards.
+#      staged tree; the tree must be byte-identical afterwards.
 T_NAME=staged_build_torn
 # shellcheck source=core/test/lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -25,7 +25,12 @@ export PATH="$W/stubs:$PATH" HYPRBRO_NO_LIVE=1 HYPRBRO_NO_SYSTEMCTL=1
 unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
 
 stage() { # DEST [PATHSPEC...]: the release tree, as bro-release makes it
-    mkdir -p "$1/release/$ID" && git archive "$REF" "${@:2}" | tar -x -C "$1/release/$ID" || return 1
+    mkdir -p "$1/release/$ID"
+    if [ $# = 1 ]; then # everything a PC gets, so each hook also proves it needs nothing that is left out
+        python3 -IB "$REPO/core/lib/release_store.py" stage "$REPO" "$REF" "$1/release/$ID" || return 1
+    else
+        git archive "$REF" "${@:2}" | tar -x -C "$1/release/$ID" || return 1
+    fi
     printf 'commit=%s\ntime=now\nfrom=%s\n' "$ID" "$REPO" >"$1/release/$ID/.hyprbro-release"
 }
 # __pycache__ is skipped (and directory mtimes ignored, since it makes them move): python -I hook helpers write it, it is never trusted, and it is not build output

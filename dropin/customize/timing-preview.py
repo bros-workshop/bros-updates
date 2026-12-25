@@ -1,4 +1,4 @@
-"""Show the candidate timing or layer threshold without launching a boot preview."""
+"""Show the candidate wait limit or layer threshold without launching a boot preview."""
 
 import sys
 
@@ -24,9 +24,8 @@ def render(key, value, output):
         label(34, 250, f"{count} of 20 layers")
         label(34, 288, "The time limit can start the reveal earlier.", fill="#a2b4c8")
     else:
-        reveal = key == "dropin.entrance_duration"
-        maximum = 8 if reveal else 30
-        label(32, 36, "Reveal duration" if reveal else "Maximum wait for the desktop", title)
+        maximum = 30
+        label(32, 36, "Maximum wait for the desktop", title)
         x = 40 + round(560 * value / maximum)
         draw.rounded_rectangle((40, 154, 600, 170), radius=8, fill="#35495e")
         if x > 40:
@@ -34,9 +33,8 @@ def render(key, value, output):
         draw.ellipse((x - 8, 154, x + 8, 170), fill="#89dedc")
         label(40, 186, "0 s")
         label(550, 186, f"{maximum} s")
-        label(40, 245, f"{value:g} s · " + ("first frame to desktop" if reveal else "wait limit"))
-        if not reveal:
-            label(40, 280, "The reveal starts sooner if the desktop is ready.", fill="#a2b4c8")
+        label(40, 245, f"{value:g} s · wait limit")
+        label(40, 280, "The reveal starts sooner if the desktop is ready.", fill="#a2b4c8")
     image.save(output)
 
 

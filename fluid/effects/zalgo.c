@@ -414,6 +414,8 @@ static GLuint zg_stage(GLenum type, const char *body) {
     return s;
 }
 static GLuint zg_link(const char *fs_body) {
+    GLuint kept = fx_program_kept(zg_quad_vs, fs_body);
+    if (kept) return kept;
     GLuint vs = zg_stage(GL_VERTEX_SHADER, zg_quad_vs), fs = vs ? zg_stage(GL_FRAGMENT_SHADER, fs_body) : 0;
     if (!vs || !fs) {
         if (vs) glDeleteShader(vs);
@@ -438,7 +440,7 @@ static GLuint zg_link(const char *fs_body) {
     GLint l;
     if ((l = glGetUniformLocation(p, "uNoise")) >= 0) glUniform1i(l, 0);
     if ((l = glGetUniformLocation(p, "uCur")) >= 0) glUniform1i(l, 1);
-    return p;
+    return fx_program_keep(zg_quad_vs, fs_body, p);
 }
 
 // The stand-in cursor until Outline feeds the real one: a plain arrow (white body, dark outline), 64 px tall,
@@ -446,8 +448,9 @@ static GLuint zg_link(const char *fs_body) {
 static void zg_standin_cursor(struct zalgo *s, float lh) {
     static const float P[7][2] = {{0, 0}, {0, 36}, {9, 28}, {15, 42}, {22, 39}, {16, 26}, {28, 26}};
     int W = 48, Hh = 64;
-    unsigned char *px = calloc((size_t)W * Hh * 4, 1);
-    for (int y = 0; y < Hh; y++)
+    static unsigned char px[48 * 64 * 4];
+    static bool made;
+    for (int y = 0; y < Hh && !made; y++)
         for (int x = 0; x < W; x++) {
             int in = 0, edge = 0;
             for (int sy = 0; sy < 4; sy++)
@@ -470,7 +473,7 @@ static void zg_standin_cursor(struct zalgo *s, float lh) {
         }
     glBindTexture(GL_TEXTURE_2D, s->cur_tex);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, W, Hh, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-    free(px);
+    made = true;
     float k = lh / 64.0f;
     s->cur_w = W; s->cur_h = Hh;
     s->cur_lw = W * k; s->cur_lh = lh;
@@ -481,9 +484,6 @@ static void zg_standin_cursor(struct zalgo *s, float lh) {
 static void zalgo_destroy(void *st) {
     struct zalgo *s = st;
     if (!s) return;
-    if (s->p_field) glDeleteProgram(s->p_field);
-    if (s->p_front) glDeleteProgram(s->p_front);
-    if (s->noise) glDeleteTextures(1, &s->noise);
     if (s->cur_tex) glDeleteTextures(1, &s->cur_tex);
     if (s->vbo) glDeleteBuffers(1, &s->vbo);
     free(s->mv);
@@ -492,6 +492,23 @@ static void zalgo_destroy(void *st) {
     free(s->act);
     if (s->vao) glDeleteVertexArrays(1, &s->vao);
     free(s);
+}
+
+static GLuint zg_noise_texture(void) {  // always the same picture: made once, kept for the daemon's life
+    static GLuint kept;
+    if (kept) return kept;
+    unsigned char *nz = malloc(128 * 128 * 4);
+    struct zg_rng r = zg_rng_at(7, 11, 13);
+    for (int i = 0; i < 128 * 128 * 4; i++) nz[i] = (unsigned char)(zr(&r) * 255.999f);
+    glGenTextures(1, &kept);
+    glBindTexture(GL_TEXTURE_2D, kept);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 128, 128, 0, GL_RGBA, GL_UNSIGNED_BYTE, nz);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    free(nz);
+    return kept;
 }
 
 static void *zalgo_create(const struct fx_input *in) {
@@ -503,17 +520,7 @@ static void *zalgo_create(const struct fx_input *in) {
         zalgo_destroy(s);
         return NULL;
     }
-    unsigned char *nz = malloc(128 * 128 * 4);
-    struct zg_rng r = zg_rng_at(7, 11, 13);
-    for (int i = 0; i < 128 * 128 * 4; i++) nz[i] = (unsigned char)(zr(&r) * 255.999f);
-    glGenTextures(1, &s->noise);
-    glBindTexture(GL_TEXTURE_2D, s->noise);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 128, 128, 0, GL_RGBA, GL_UNSIGNED_BYTE, nz);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    free(nz);
+    s->noise = zg_noise_texture();
     glGenTextures(1, &s->cur_tex);
     glBindTexture(GL_TEXTURE_2D, s->cur_tex);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -1280,7 +1287,7 @@ static void zg_draw_field(struct zalgo *s, const struct fx_input *in, int out) {
             float rs = mode == 0 ? s->pass.split_smooth : s->pass.split_hard, h = 30 * in->scale;
             float ro = mode == 0 ? s->pass.offset_smooth : s->pass.offset_hard;
             glEnable(GL_SCISSOR_TEST);
-            glScissor((int)(cx * in->scale - h), in->bh - (int)(cy * in->scale + h), (int)(2 * h), (int)(2 * h));
+            glScissor((int)(cx * in->scale - h), in->viewport_y + in->bh - (int)(cy * in->scale + h), (int)(2 * h), (int)(2 * h));
             if (out == 0) glClearColor((128 + roundf(ox / ro * 127)) / 255.0f, (128 + roundf(oy / ro * 127)) / 255.0f, 1, 1);
             else glClearColor((128 + roundf(sx / rs * 127)) / 255.0f, (128 + roundf(sy / rs * 127)) / 255.0f,
                               (FX_PASS_BYTE(mode, op, rgb, arg) + 0.5f) / 255.0f, 1);
@@ -1406,5 +1413,6 @@ static const struct fx_effect fx_zalgo = {
     .draw_front = zalgo_draw_front,
     .draw_distort = zalgo_draw_distort,
     .draw_glitch = zalgo_draw_glitch,
+    .direct_strips = true,
     .extra_footprint = zalgo_extra_footprint,
 };

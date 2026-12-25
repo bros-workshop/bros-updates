@@ -44,16 +44,18 @@ bro_put_text "$units/$unit" <<UNIT
 [Unit]
 Description=HyprBro Rain Check live wallpaper
 PartOf=graphical-session.target
-After=graphical-session-pre.target
+After=graphical-session.target
 ConditionPathExists=!$HYPRBRO_STATE/bailed
 
 [Service]
+# Open only on a Deck with a moving picture. It follows windows and workspaces, where a start per event would cost more.
+ExecCondition=/usr/bin/grep -qsE '"wallpaper": *"(rain|blossoms)"|"rain_choice": *"blossoms"' "$HYPRBRO_DECK" "$HYPRBRO_STATE/rain.deck" "$HYPRBRO_STATE/rain-choice.json"
 Environment="HYPRBRO_ROOT=$root"
 Environment="HYPRBRO_STATE=$HYPRBRO_STATE"
 Environment="HYPRBRO_CONFIG=$HYPRBRO_CONFIG"
 Environment="HYPRBRO_LIB=$HYPRBRO_LIB"
 Environment="HYPRBRO_RIG=$HYPRBRO_RIG"
-ExecStart=/usr/bin/python3 -IB "$root/rain/watch.py"
+ExecStart=/usr/bin/python3 -IB "$root/core/lib/run.py" "$root/rain/watch.py"
 Restart=on-failure
 RestartSec=3
 

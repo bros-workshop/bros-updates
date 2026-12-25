@@ -12,6 +12,9 @@ Filament {
     required property var deck
     required property bool reducedMotion
     required property bool presented
+    property bool silent: false
+    // A preview may hold the return wake at its first frame until presentation.
+    property real previewTime: -1
     reviewing: phase === "approval"
     readonly property bool showing: visible && presented && !!Window.window?.visible
                                     && width > 0 && height > 0 && y + height > 0
@@ -37,7 +40,9 @@ Filament {
         const now = Date.now()
         const active = now < fastUntil || phase === "thinking" || phase === "acting"
         nextAt = now + (active ? 15 : phase === "approval" ? 120 : 31)
-        renderer.write(JSON.stringify({phase:phase, deck:deck, still:reducedMotion}) + "\n")
+        const frame = {phase:phase, deck:deck, still:reducedMotion}
+        if (previewTime >= 0) frame.previewTime = previewTime
+        renderer.write(JSON.stringify(frame) + "\n")
     }
     onPhaseChanged: {
         if (phase !== "idle") cue = ""
@@ -84,7 +89,7 @@ Filament {
         visible: slot.luminous
     }
     FrameAnimation {
-        running: slot.showing && slot.connected && !slot.reducedMotion
+        running: slot.showing && slot.connected && !slot.reducedMotion && slot.previewTime !== 0
         onTriggered: if (Date.now() >= slot.nextAt) slot.request()
     }
     Process {
@@ -120,7 +125,7 @@ Filament {
     }
     Process {
         command: ["python3", "-IB", Quickshell.env("HYPRBRO_ROOT") + "/bigbro/crystal/cue.py", slot.cue]
-        running: slot.showing && slot.cue !== "" && !slot.reducedMotion
+        running: !slot.silent && slot.showing && slot.cue !== "" && !slot.reducedMotion
                  && !Quickshell.env("HYPRBRO_TEST_JAIL") && Quickshell.env("HYPRBRO_NO_LIVE") !== "1"
     }
 }

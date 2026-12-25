@@ -2,6 +2,7 @@
 # bouncer hooks/install-root [--uninstall] [--dry-run]: optional system half.
 # Installs /etc/pam.d/hyprbro-bouncer (auth = "include login", i.e. exactly a console login), so the lock
 # screen's PAM stack can be tuned on its own (e.g. a fingerprint reader). Without it Bouncer uses "login".
+# Installs /usr/lib/hyprbro/bros-password, the root-owned copy of the password policy tool that `bro password` runs.
 # An existing file is backed up once to /var/lib/hyprbro/backup/bouncer/ and restored by --uninstall.
 set -euo pipefail
 self="$(readlink -f "${BASH_SOURCE[0]}")"
@@ -47,8 +48,14 @@ install_art() {
     run "$art/refresh" "$mode"
 }
 policy="$comp/tools/password-policy.py"
+editor=/usr/lib/hyprbro/bros-password
+install_editor() {
+    run mkdir -p -- "${editor%/*}"
+    publish "$editor" install -m 0755 -- "$policy"
+}
 if [ $UNINSTALL = 1 ]; then
     run "$policy" uninstall
+    run rm -f -- "$editor"
     if [[ -x $art/refresh ]]; then run "$art/refresh" remove; fi
     run rm -f -- "$hook" "$art/refresh" "$art/lockdead.png" "$art/lockdead2.png"
     if [[ -e $bak/hyprbro-bouncer.orig || -L $bak/hyprbro-bouncer.orig ]]; then
@@ -64,6 +71,7 @@ run "$policy" install
 if [[ -e $dst || -L $dst ]]; then
     if [[ ! -L $dst ]] && cmp -s "$comp/pam/hyprbro-bouncer" "$dst"; then
         if [[ $(stat -c '%a %u %g' -- "$dst") == '644 0 0' ]]; then
+            install_editor
             install_art
             echo "bouncer: PAM service $dst is current"
             exit 0
@@ -74,5 +82,6 @@ if [[ -e $dst || -L $dst ]]; then
     fi
 fi
 publish "$dst" install -m 0644 -- "$comp/pam/hyprbro-bouncer"
+install_editor
 install_art
 echo "bouncer: PAM service $dst installed"

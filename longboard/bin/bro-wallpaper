@@ -2,6 +2,7 @@
 # bro wallpaper: pick your wallpaper (the deck's own art, the BrOS collection, or yours). Part of LongBoard;
 # logic in ../lib/longboard/wallcli.py (python3, stdlib only; PIL or GdkPixbuf for thumbnails when present).
 #   --home DIR   run against a throwaway HOME (sandbox: never touches the live session)
+# bro-help: pick your wallpaper: the deck's art, the BrOS collection, or yours
 set -euo pipefail
 self="$(readlink -f "${BASH_SOURCE[0]}")"
 export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"

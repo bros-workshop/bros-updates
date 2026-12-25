@@ -4,14 +4,15 @@
 local runtime = noctalia.getenv("XDG_RUNTIME_DIR") .. "/bro-hey-bro-"
 local test = noctalia.getenv("TOPSHELF_TESTBED") == "1"
 local output = barWidget.outputName()
-local challenge, fixture, interval
+local challenge, fixture, interval, shown, spoken
 local mic = noctalia.state.get("audio.mic") or {}
 local function eligible()
   return output and output ~= "" and output == noctalia.focusedOutputName()
     and not (noctalia.state.get("covered") or {})[output] and mic.mute == false
 end
 
--- The person's own wake phrase from Big Bro's settings. Read only while the dot is lit.
+-- The person's own wake phrase from Big Bro's settings. Read once per listening token:
+-- saving a new phrase restarts the detector, which brings a new token.
 local function phrase()
   local base = noctalia.getenv("HYPRBRO_CONFIG")
   if not base or base == "" then
@@ -33,17 +34,24 @@ local function refresh()
     local id, stamp = string.match(request, "^(%x+) (%d+)$")
     if id and math.abs(noctalia.nowMs() - tonumber(stamp)) < 800 then token = id end
   end
-  challenge = token
   local lit = token ~= nil or fixture == "phrase"
+  if lit and (token == nil or token ~= challenge) then spoken = phrase() end
+  challenge = token
   local muted = mic.mute ~= false
-  local kids = { ui.glyph({ name = if muted then "microphone-off" else "microphone", size = 16 }) }
-  if lit then
-    table.insert(kids, ui.box({ width = 6, height = 6, radius = 3, translateX = -6, translateY = -5,
-      fill = "primary" }))
+  local tip = if lit then "Listening for “" .. spoken .. "”" elseif mic.error then mic.error
+    elseif muted then "Microphone off" else "Microphone on"
+  local look = (if muted then "off " else "on ") .. (if lit then "lit " else "") .. tip
+  -- The dot stays lit all day. Send the picture only when it changes.
+  if look ~= shown then
+    shown = look
+    local kids = { ui.glyph({ name = if muted then "microphone-off" else "microphone", size = 16 }) }
+    if lit then
+      table.insert(kids, ui.box({ width = 6, height = 6, radius = 3, translateX = -6, translateY = -5,
+        fill = "primary" }))
+    end
+    barWidget.render(ui.row({ width = 16, height = 16, align = "center", gap = 0 }, kids))
+    barWidget.setTooltip(tip)
   end
-  barWidget.render(ui.row({ width = 16, height = 16, align = "center", gap = 0 }, kids))
-  barWidget.setTooltip(if lit then "Listening for “" .. phrase() .. "”" elseif mic.error then mic.error
-    elseif muted then "Microphone off" else "Microphone on")
   if token and barWidget.requestPresentation then barWidget.requestPresentation(token) end
   local delay = if token then 150 else 3600000
   if delay ~= interval then

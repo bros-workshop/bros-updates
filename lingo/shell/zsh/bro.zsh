@@ -199,6 +199,7 @@ __bro_valid() {  # $1 = the words after bro
   line=${line//what\'s/what is}
   line=${line//it\'s/it is}
   line=${line//\'/}
+  line=${line// hey bro/ hey-bro}
   for w in ${=line}; do (( ${__bro_hl_filler[(Ie)$w]} )) || out+=($w); done
   (( ${#out} )) || return 1
   local pats=${__bro_hl_pat[${out[1]}]}

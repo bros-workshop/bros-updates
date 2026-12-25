@@ -3,13 +3,13 @@
 set -uo pipefail
 . "$(dirname "$(readlink -f "$0")")/_common"
 rc=0; notes=()
-for t in xcursorgen hyprcursor-util python3 gtk-update-icon-cache; do
+for t in hyprcursor-util python3 gtk-update-icon-cache; do
     command -v "$t" >/dev/null 2>&1 || { notes+=("missing $t"); rc=2; }
 done
 python3 -c 'import cairo, numpy, PIL, gi; gi.require_version("Rsvg", "2.0"); from gi.repository import Rsvg' 2>/dev/null \
     || { notes+=("python cairo/numpy/pillow/rsvg missing"); rc=2; }
 read -r theme size anim stance style look < <(fit_cursor_target6 "$HYPRBRO_SEND" 2>/dev/null || echo "? 48 ? ? ? -")
-if [ "$look" != - ] && [ ! -f "$FIT_ICONS/$theme/cursors/default" ]; then
+if [ "$look" != - ] && [ ! -f "$FIT_ICONS/$theme/hyprcursors/default.hlc" ]; then
     notes+=("cursor theme $theme not built"); [ "$rc" -lt 1 ] && rc=1
 fi
 icons=$(bro_deck '.fit.icons' HyprBro)

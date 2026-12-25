@@ -7,6 +7,7 @@
 #include "bouncer.h"
 
 #include <GLES3/gl3.h>
+#include "../../core/lib/gl_program.h"
 #include <math.h>
 #include <png.h>
 #include <stdint.h>
@@ -165,58 +166,25 @@ static const char *VS_FULL =
     "    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
     "}\n";
 
-static GLuint compile_one(GLenum type, const char **parts, int n, char *log, size_t logn) {
-    GLuint s = glCreateShader(type);
-    glShaderSource(s, n, parts, NULL);
-    glCompileShader(s);
-    GLint ok = 0;
-    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        glGetShaderInfoLog(s, (GLsizei)logn, NULL, log);
-        glDeleteShader(s);
-        return 0;
-    }
-    return s;
-}
-
 static struct cached *program_for(const struct scene_def *d) {
     int idx = (int)(d - defs);
     if (idx < 0 || idx >= N_SRC) return NULL;
     struct cached *c = &cache[idx];
     if (c->state) return c->state > 0 ? c : NULL;
     c->state = -1;
-    const char *vs_parts[1] = {VS_FULL};
-    GLuint vs = compile_one(GL_VERTEX_SHADER, vs_parts, 1, c->log, sizeof c->log);
-    if (!vs) {
-        LOGE("scene %s: vertex shader: %s", d->name, c->log);
-        return NULL;
-    }
-    bool use_lattice = !strcmp(d->name, "oilslick") || !strcmp(d->name, "prism") || !strcmp(d->name, "rainglass");
+    // Night Market's surface noise is far finer than the table reaches; Monolith's noise is 3D.
+    static const char *const from_table[] = {"bokeh", "lavalamp", "oilslick", "plasma", "prism", "rainglass", "shadows"};
+    bool use_lattice = false;
+    for (size_t i = 0; i < sizeof from_table / sizeof *from_table; i++) use_lattice |= !strcmp(d->name, from_table[i]);
     if (use_lattice) load_lattice();
     // the scene's own source keeps its line numbers after a #line directive (errors point into the file)
     const char *fs_parts[6] = {d->feedback ? "#version 300 es\nprecision highp float;\nprecision highp int;\n#define SCENE_FEEDBACK 1\n"
                                            : "#version 300 es\nprecision highp float;\nprecision highp int;\n",
                                use_lattice && lattice ? "#define SCENE_LATTICE 1\n" : "",
                                SCENE_SCANLINES, SCENE_PRELUDE, "\n#line 1\n", d->src};
-    GLuint fs = compile_one(GL_FRAGMENT_SHADER, fs_parts, 6, c->log, sizeof c->log);
-    if (!fs) {
-        glDeleteShader(vs);
-        LOGE("scene %s: does not compile: %s", d->name, c->log);
-        return NULL;
-    }
-    c->prog = glCreateProgram();
-    glAttachShader(c->prog, vs);
-    glAttachShader(c->prog, fs);
-    glLinkProgram(c->prog);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
-    GLint ok = 0;
-    glGetProgramiv(c->prog, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        glGetProgramInfoLog(c->prog, sizeof c->log, NULL, c->log);
-        LOGE("scene %s: does not link: %s", d->name, c->log);
-        glDeleteProgram(c->prog);
-        c->prog = 0;
+    c->prog = bros_link_parts(VS_FULL, fs_parts, 6, NULL, c->log, sizeof c->log);
+    if (!c->prog) {
+        LOGE("scene %s: shader failed: %s", d->name, c->log);
         return NULL;
     }
     for (int i = 0; i < U_N; i++) c->loc[i] = glGetUniformLocation(c->prog, UNAMES[i]);

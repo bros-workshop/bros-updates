@@ -30,10 +30,13 @@ class StudioFixture:
         self.remnant = self.home / "data/hyprbro/customize/windows-files.json"
         self.remnant.parent.mkdir(parents=True)
         self.studio.mkdir(parents=True)
-        for name in ("welcome", "topshelf"):
-            (self.tree / name).symlink_to(REPO / name)
+        # Everything beside Studio is the real release, so a new helper is never missing here.
+        for part in REPO.iterdir():
+            if part.is_dir() and part.name not in ("studio", ".git"):
+                (self.tree / part.name).symlink_to(part)
         shutil.copytree(REPO / "studio/share", self.studio / "share")
-        shutil.copy(REPO / "studio/model.py", self.studio / "model.py")
+        for part in (REPO / "studio").glob("*.py"):
+            shutil.copy(part, self.studio)
         source = (REPO / "studio/windows_files.py").read_text()
         # Replace only the machine-owned file location and owner for this user-owned fixture.
         source = source.replace('Path("/etc/hyprbro/windows-coexist.json")', f"Path({str(self.registration)!r})")
@@ -53,6 +56,8 @@ class StudioFixture:
     def command(self, *args):
         process = subprocess.run([sys.executable, "-IB", self.studio / "model.py", *args], env=self.env,
                                  capture_output=True, text=True, timeout=5)
+        if not process.stdout:
+            raise AssertionError(process.stderr)
         return process.returncode, json.loads(process.stdout)
 
 

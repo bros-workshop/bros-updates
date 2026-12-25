@@ -94,8 +94,8 @@ local function markerNode(mark, grid)
   if mark == "plug" then return ui.glyph({ name = "plug-connected", size = 11, color = pal.good }) end
   if mark == "" then return nil end
   if PIXEL and not HP then return pixels.sprite(mark, 1, false, grid) end
-  if mark == "low" then return ui.label({ text = "!", fontSize = 14, fontWeight = "bold", color = "#ff7161" }) end
-  return ui.glyph({ name = "bolt-filled", size = 13, color = "#ffda64" })
+  if mark == "low" then return ui.label({ text = "!", fontSize = 14, fontWeight = "bold", color = if core.darkText() then "#c0301c" else "#ff7161" }) end
+  return ui.glyph({ name = "bolt-filled", size = 13, color = if core.darkText() then "#8a5a00" else "#ffda64" })
 end
 
 local function meter(cap, low, grid, marker)
@@ -147,9 +147,10 @@ local function render()
   local pinned = sendStatus.choice and sendStatus.choice ~= "auto"
   local mode = control.LEVELS[sendStatus.level]
   local dim = if send == "locked-in" then 0.5 else 1
+  local dark = core.darkText()
   local grid = if PIXEL then pixelGrid() else nil
   local step = if grid then grid.step else 0
-  local sig = table.concat({ tostring(cap), bat.status or "", t or "", tostring(pinned), tostring(sendStatus.level), tostring(dim), tostring(step) }, "|")
+  local sig = table.concat({ tostring(cap), bat.status or "", t or "", tostring(pinned), tostring(sendStatus.level), tostring(dim), tostring(step), tostring(dark) }, "|")
   if sharesPower then sig ..= tostring(watts.text) .. tostring(watts.tip) end
   if sig == lastTip then return end
   local tips = { { "Battery", cap and cap .. "%" or "—" }, { "State", bat.status or "unknown" } }
@@ -158,7 +159,8 @@ local function render()
   barWidget.setTooltip(tips)
   lastTip = sig
   local low = mark == "low"
-  local color = if low then "#ff8276" elseif mark == "charge" then "#ffda64" else "on_surface"
+  local color = if low then (if dark then "#c0301c" else "#ff8276")
+    elseif mark == "charge" then (if dark then "#8a5a00" else "#ffda64") else "on_surface"
   local label = if counters.batteryFull(bat.status, cap) or (cap == 100 and bat.status ~= "Discharging") then "full"
     elseif t then t elseif cap then tostring(cap) .. "%" else "—"
   if layout == "headline" then
@@ -172,7 +174,7 @@ local function render()
     elseif SKIN == "boost" and PIXEL then level = battery.steps(cap, 44) end
   end
   sig = table.concat({ tostring(level), mark, if SHOW_TIME and not HP then label else "",
-    if pinned then tostring(sendStatus.level) else "", tostring(dim), tostring(step) }, "|")
+    if pinned then tostring(sendStatus.level) else "", tostring(dim), tostring(step), tostring(dark) }, "|")
   if sharesPower then sig ..= tostring(watts.text) .. tostring(watts.tip) end
   if last == sig then return end
   local marker = markerNode(mark, grid)
@@ -242,8 +244,9 @@ local function sample()
 end
 
 local function refreshNow() noctalia.setUpdateInterval(16) end
+function onConfigChanged() noctalia.setUpdateInterval(450) end
 function update()
-  noctalia.setUpdateInterval(3600000)
+  noctalia.setUpdateInterval(core.lookWait())
   sample()
 end
 if sharesPower then

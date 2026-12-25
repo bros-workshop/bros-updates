@@ -1,4 +1,4 @@
-"""Rebuild the shipped bank from the selected Jean takes. Run from the checkout."""
+"""Rebuild the shipped bank from the selected takes. Run from the checkout."""
 from array import array
 import json
 import math

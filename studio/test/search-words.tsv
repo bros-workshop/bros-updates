@@ -122,7 +122,7 @@ boot.dropin.handover	0 4 animation boot drop dropin final fine finish first fram
 boot.dropin.limine.branding	boot branding choose drop dropin fine in limine menu short the title tuning
 boot.dropin.limine.resolution	a and auto boot display drop dropin enter fine for height in limine menu or resolution tuning use width your
 boot.dropin.limine.style	administrator and applies asks at boot drop dropin for in limine menu minimal neon next password style your
-boot.dropin.limine.timeout	before boot bootloader bros default drop dropin enter for in limine menu or seconds starts system the timeout use
+boot.dropin.limine.timeout	boot bootloader bros drop dropin escape for in limine menu or seconds starts system the timeout
 boot.dropin.limine.wallpaper	artwork background behind boot bros drop dropin entries fine in limine menu show the tuning wallpaper
 boot.dropin.limine.wordmark	boot bros drop dropin fine in limine menu minimal show the tuning wordmark
 boot.dropin.min_layers	appear before boot desktop drop dropin fine how in many min_layers must of parts readiness reveal set the tuning
@@ -207,7 +207,7 @@ bruddy.screen_awareness	active activity and app awareness bro bruddy camping cam
 drip.blur	a area background behind beneath blur closing compositing controls drip effects existing false frost glass how illustrates it keep of off on opening part policy remaining sample samples the translucent true window windows
 drip.blur_xray	0 1 2 alone blur_xray cached close-effect closing drip effects for frost live opening tiled tuning when window windows
 drip.close_duration	0 15 at close_duration closing default drip duration each effect effects in opening per-app playback positive precedence s seconds start takes timing uses values window zero
-drip.close_pool	a all along and animation ash away become breaks burn clear close_pool closing crt cuts drip effect effects embers every faceted flying for front glass glitch glitch-out glowing grains hyprland into it jelly light one opening opt-in or out power-off prism roaring s scatter select sends several shatter shuffle slime spiral stars strikes sweeps the them three time to turns use window windows
+drip.close_pool	a along and animation ash away become breaks burn close_pool closing crt cuts drip effect effects embers faceted flying front glass glitch glitch-out glowing grains into it jelly light one opening opt-in out power-off prism roaring s scatter sends several shatter shuffle slime spiral stars strikes sweeps the three to turns window windows
 drip.combo	1 2 3 before closing combo cuts drip effects falls how it many one opening set slime split the three two window windows
 drip.enabled	animation closing drip effects enabled false hyprland opening true tuning window
 drip.exclude_class	class classes closing disables drip ecmascript effects eligibility empty exclude_class excluded filter matches opening regex skip the this whose window windows
@@ -222,7 +222,7 @@ drip.min_size	an and both closing drip effect effects eligibility height logical
 drip.neighbor_delay	burn by closing down drip duration effects exits hyprland into left movement neighbor neighbor_delay neighbors normal opening s scale seconds shorter slide space take the tiled to tuning uses window zero
 drip.open_duration	0 15 at closing default drip duration each effect effects in open_duration opening per-app playback positive precedence s seconds start takes timing uses values window zero
 drip.open_fullscreen	allow animation checks closing drip effects eligibility false fullscreen hyprland include on open_fullscreen opening openings other pass that the true use window windows
-drip.open_pool	a all and animation appears as be beads breakage clear closing curl deck-colored drip effect effects energy every flow for glass glitch hyprland in into it land layers like liquid looks of on one open open_pool opening opt-in or outward portal purpose reveal ring s select several shuffle smoke spiral stardust stars swirl tears the them time to together upward use where will window windows
+drip.open_pool	a and animation appears as be beads breakage clear closing curl deck-colored drip effect effects energy flow glass glitch in into it land layers like liquid looks of on one open open_pool opening opt-in or outward portal purpose reveal ring s several shuffle smoke spiral stardust stars swirl tears the to together turns upward where will window windows
 drip.per_app	0 1 10 15 2 25 3 5 75 a app apps are bare both burn class close close_duration closing directional drip duration durations effect effects enter first glitch glitch-out liquid match matches none one open open_duration opening or overrides own per per_app portal random regex s scatter seconds shared shatter shuffle slime smoke spiral stardust the their timing title use uses window wins with
 drip.quality	closing drip effects opening particle quality tuning window
 drip.random_close	an closing drip effect effects excludes opening pairs random_close selection separate spaces weight weighted weights window with zero
@@ -252,7 +252,7 @@ kickflip.bar	a bar cube desktop's does during face fixed its kickflip look on pu
 kickflip.edge_flip	a across an at cube drag edge edge_flip false fills flip glow hold kickflip moving on outer screen stay switching the this true until window windows workspace workspaces
 kickflip.edge_flip_delay	a at before cube dragged edge edge_flip_delay hold how kickflip long moving switching the time to turns window windows workspace
 kickflip.edge_glow	0 along cube cube's edge edge_glow edges glow kickflip off rainbow shine switching the workspace
-kickflip.enabled	cube enabled false hyprland's kickflip off plain slide switching the true turn turning workspace
+kickflip.enabled	cube desktop enabled false kickflip off plain slide switching the true turn turning turns workspace workspaces
 kickflip.flick	a across adjacent can carry cube face feel flick harder kickflip momentum moves one quick several switching the to workspace workspaces
 kickflip.fov	cube dramatic field fov kickflip look more of perspective switching view wider workspace
 kickflip.hold_fingers	0 a back cube feel fingers hold hold_fingers it keeps kickflip many off pulled spin swipe switching the this while with workspace you
@@ -262,7 +262,7 @@ kickflip.rays	cube kickflip light rays shine switching workspace
 kickflip.rays_ambient	ambient cube kickflip motion ray rays_ambient shine switching workspace
 kickflip.rays_mix	bloom cube kickflip rays_mix shafts shine switching to workspace
 kickflip.reflection	cube floor kickflip reflection shine switching workspace
-kickflip.settle	a and at cube eases feel hair in kickflip landing most of overshoot pop settle snaps soft springy stops switching the tight windows' workspace
+kickflip.settle	a and at cube eases ends feel hair in kickflip landing most of overshoot pop settle snaps soft springy stops switching the tight windows' workspace
 kickflip.shine	0 across and cube faces glass highlight kickflip off shine specular sweep switching the workspace
 kickflip.spin_speed	0 1 6 a compiz-style cube fast feel how keyboard kickflip own slower speed spin spin_speed spring switching the turn turns windows' workspace
 kickflip.swipe_distance	0 cube distance face feel hyprland's kickflip per swipe swipe_distance switching touchpad travel workspace
@@ -467,6 +467,7 @@ topshelf.chill_factor	bar behavior by chill chill_factor factor in interval mete
 topshelf.extra_center	active_window add again bar battery center clock extra extra_center media network notifications now panel playing remove select shelf status system them title to top topshelf tray volume weather widgets window workspaces
 topshelf.extra_end	active_window add again bar battery clock end extra extra_end media network notifications now panel playing remove select shelf status system them title to top topshelf tray volume weather widgets window workspaces
 topshelf.extra_start	active_window add again bar battery clock extra extra_start media network notifications now panel playing remove select shelf start status system them title to top topshelf tray volume weather widgets window workspaces
+topshelf.history_style	bandwidth classic columns cpu dials download gpu graph graphics history internet network peak processor range signs spike traffic trend upload
 topshelf.idle_seconds	after bar behavior down idle idle_seconds panel shelf slow status top topshelf when
 topshelf.island	and bar center cockpit false for in island morphs notifications of off on panel shelf show status that the top topshelf tracks true volume
 topshelf.island_events	bar brightness charger charging deck in island island_events it level media notifications panel recording send shelf shows status timer timers top topshelf tracks up volume what
@@ -474,7 +475,6 @@ topshelf.island_hold_ms	a after an bar card event hold how island island_hold_ms
 topshelf.island_width	bar island island_width maximum panel shelf status top topshelf width
 topshelf.meter_color_overrides	a accent and bar click colors cpu cycle default disk gpu gputemp graphics gtp heat individual memory meter meter_color_overrides net network panel per-meter power processor pwr rainbow ram shelf ssd status storage swap swp temp temperature the through tmp to top topshelf watts
 topshelf.meter_colors	accent bar colors deck heat leds meter meter_colors panel rainbow shelf status top topshelf
-topshelf.history_style	bandwidth classic columns cpu dials download gpu graph graphics history internet network peak processor range signs spike traffic trend upload
 topshelf.meter_style	bar bars led leds meter meter_style meters panel ring rings shelf status style top topshelf
 topshelf.meters	a add and arrows bar cockpit cpu disk for gpu gputemp graphics gtp it memory meter meters move net network one or order panel power processor pwr rack ram remove reorder shelf ssd status storage swap swp tap temp temperature the their then tmp to top topshelf use watts
 topshelf.net_spark	accent bar colors cool down graph mirror mirrored net_spark network panel shelf split status top topshelf two up warm
@@ -539,11 +539,12 @@ walkthrough.terminal	a and cd commands grep in it ls pipes play practice rest te
 walkthrough.turns	a and does every false few for how if it itself lets off on part per plays small step steps stops them through to true try turns tutorial twice wait walk walkthrough you your yourself
 walkthrough.voice	and around bruddy captions false he house how it just loud me off on or out plays says show stay talks the through tour true turns tutorial up v voice walk walkthrough while you
 wallpapers.live.wallpaper	a across and any auto background blossoms cherry deck deck's drift every follow hold less let live longboard modes more motion moves moving on petals picture pink power-saving reduced still takes the wallpaper wallpapers while work
-wallpapers.noctalia.set_wallpaper	alone background current deck false is its keep leave let longboard noctalia off picture playback s set set_wallpaper the this true wallpaper wallpapers when
+wallpapers.noctalia.set_wallpaper	alone background deck false is keep leave let longboard noctalia off playback riding s set set_wallpaper the this true wallpaper wallpapers when
 wallpapers.noctalia.wallpaper_fill	background center choose crop current fit fits how keep longboard noctalia output picture playback repeat span stretch the to wallpaper wallpaper_fill wallpapers
 wallpapers.noctalia.wallpaper_transition	a background can choose crt diamond disc effects fade golden honeycomb longboard melt noctalia panels per-workspace pixel playback single-picture stripes the transitions tube tv use vortex wallpaper wallpaper_transition wallpapers wipe zoom
 wallpapers.wallpaper.add_folder	a add add_folder are background folder its longboard made now of once one or picture pictures thumbnails wallpaper wallpapers your yours
 wallpapers.wallpaper.collection	a and are art background bros collection deck's every here longboard pick sets shipped too wallpaper wallpapers with
+wallpapers.wallpaper.crossfade	background crossfade deck fade faster full longboard picture playback quick ride snappier speed switch transition wallpaper wallpapers
 wallpapers.wallpaper.deck	a and art as background corner cube deck deck's its longboard of own panels picture sets shown the this wallpaper wallpapers
 wallpapers.wallpaper.folders	a also background be can choose folder folders from it library longboard missing registered remove removed this to wallpaper wallpapers yours
 wallpapers.wallpaper.yours	add and background folders longboard pictures the wallpaper wallpapers you your yours
@@ -552,15 +553,16 @@ wallpapers.wallpapers.mode	a across background continuation continues desktops d
 wallpapers.wallpapers.transition_ms	animation background between fade has instantly its kickflip longboard own panels playback switches time transition_ms wallpaper wallpapers workspace zero
 wallpapers.wallpapers.variants	background change desktop longboard move order panel panels their to variants variation wallpaper wallpapers
 welcome.guide	and bro bruddy choose facts first for guide just lil lilbro mascot plain preferences setup the tour voice welcome
-welcome.motion	also and animations controls drip effects entrance first follow full guide in installed less motion preference preferences ring setup the this tour welcome window
+welcome.motion	and animations calms drip effects entrance first full games guide in less lock motion notices preference preferences ring screen setup the tour welcome window
 welcome.route	bros chapters choose continue first full it mike picks preferences quick route setup skip to tour use visit welcome when which you
 welcome.text_size	big bigger first inside normal of preferences setup size text text_size the tour welcome
 windows-files.effective	access active effective
 windows-files.preferred	access and any at bros can change changing choose copy edit files folder how in let none only open originals preferred read ro rw shared should the this time use windows without write you your
-windows._resolved.looks.glass	_resolved clear frosted gaps glass layout longboard looks presets smoked solid style window windows
-windows._resolved.looks.glow	_resolved gaps glass glow halo layout longboard looks neon off presets style window windows
-windows._resolved.looks.shape	_resolved gaps glass layout longboard looks pill presets shape sharp soft style window windows
-windows._resolved.looks.wobble	_resolved gaps glass jelly layout longboard looks off presets style subtle window windows wobble
+windows._resolved.looks.borders	_resolved around border borders chrome colors deck dry gaps glass hackerman hellfire ice layout longboard looks rainbow sakura style sunset turn use window windows
+windows._resolved.looks.glass	_resolved behind clear frosted gaps glass layout longboard looks presets see-through shows smoked solid style transparent window windows
+windows._resolved.looks.glow	_resolved gaps glass glow halo layout light longboard looks neon off presets style window windows
+windows._resolved.looks.shape	_resolved border corners gaps glass layout longboard looks pill presets rounded shape sharp soft square style width window windows
+windows._resolved.looks.wobble	_resolved gaps glass jelly layout longboard looks moves off presets style subtle swings window windows wobble
 windows.animations.preset	and animation animations calm choose close gaps glass golden how layout longboard motion move open preset silk slam snappy style window windows
 windows.animations.speed	animation animations gaps glass layout length longboard lower make motion quicker speed style transitions values window windows
 windows.window.blur	blur false frost gaps glass layout longboard off on shows style the through true what window windows
@@ -576,17 +578,17 @@ windows.window.blur_variant	acrylic aurora bends blur_variant change drops fine 
 windows.window.blur_vibrancy	behind blur_vibrancy bring color colors gaps glass layout longboard out style the through window windows
 windows.window.border	border gaps glass layout longboard of outline set shape style the thickness width window windows
 windows.window.border_angle	angle around border_angle borders color gaps glass gradient layout longboard style the turn window windows
-windows.window.border_colors	blank border border_colors borders colors comma-separated deck enter for gaps glass layout leave longboard or rainbow style the window windows
-windows.window.border_fps	are border_fps borders colors gaps glass how layout longboard often rainbow redrawn rotating set smoothness style the window windows
+windows.window.border_colors	around border border_colors borders colors deck gaps glass layout longboard rainbow style the turn use window windows
+windows.window.border_fps	are border_fps borders colors gaps glass how layout longboard often rainbow redrawn rotating smoothness style the window windows
 windows.window.border_inactive	background border_inactive borders color gaps glass in layout longboard of other outline set style the window windows
-windows.window.border_period	border_period borders colors for gaps glass keep layout longboard one rainbow set still style the time to turn window windows zero
+windows.window.border_period	border_period borders colors for gaps glass keep layout longboard one rainbow speed still style the time turn window windows
 windows.window.dim_inactive	aren darken dim dim_inactive false focus gaps glass layout longboard off on other style t true using window windows you
 windows.window.dim_special	behind darken desktop dim dim_special focus gaps glass is layout longboard open scratchpad style the when window windows
 windows.window.dim_strength	become dark dim dim_strength focus gaps glass how layout longboard much other set style the to window windows
 windows.window.gaps_in	between gaps gaps_in glass layout longboard separate shape space style tiled window windows
 windows.window.gaps_out	around at edges gaps gaps_out glass layout leave longboard room screen shape space style tiled window windows
 windows.window.glow	edge false gaps glass glow inside layout light longboard of off on style the true window windows
-windows.window.glow_colors	blank border colors comma-separated enter gaps glass glow glow_colors layout leave longboard match or style the to window windows
+windows.window.glow_colors	around border colors gaps glass glow glow_colors layout light longboard match style the use window windows
 windows.window.glow_inactive	background color gaps glass glow glow_inactive in layout longboard of other set style the window windows
 windows.window.glow_power	closer edge fade gaps glass glow glow_power higher keep layout light longboard style the to values window windows
 windows.window.glow_range	far gaps glass glow glow_range how into layout light longboard reaches set spread style the window windows

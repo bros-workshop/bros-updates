@@ -52,7 +52,7 @@ $(BUILD)/hypr-bruddy.so: src/terrain-feed.cpp $(wildcard src/world-*.hpp) ../dri
 	  -DSAFETY_BUILDINFO_TAG='"BRUDDY_BUILDINFO"' -DSAFETY_ALLOWLIST='"0.57"' \
 	  $$(pkg-config --cflags $(PLUGIN_LIBS)) "$<" ../drip/plugin/safety.cpp $$(pkg-config --libs glesv2) -o "$@"
 
-$(BUILD)/figure.so: src/figure/offscreen.c
+$(BUILD)/figure.so: src/figure/offscreen.c ../core/lib/gl_program.h ../core/lib/offscreen_egl.h
 	mkdir -p "$(BUILD)"
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared "$<" -o "$@" -lEGL -lGL -lpng
 

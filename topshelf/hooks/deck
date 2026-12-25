@@ -15,11 +15,13 @@ if bro_bailed; then
     ts_generate "$deck" >"$TS_STATE/topshelf.toml.bailed"
     exit 0
 fi
-before=$(sha256sum "$TS_TOML" 2>/dev/null | cut -c1-64 || true)
+before="" after=""
+[ ! -r "$TS_TOML" ] || before=$(<"$TS_TOML")
 ts_write_toml "$deck"
-after=$(sha256sum "$TS_TOML" 2>/dev/null | cut -c1-64 || true)
-if [ "$before" != "$after" ]; then
-    title=$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("title") or d.get("name") or "")' "$deck" 2>/dev/null || true)
+[ ! -r "$TS_TOML" ] || after=$(<"$TS_TOML")
+# After a change on the bar's own page the Deck is still the same one, so there is nothing to announce.
+if [ "$before" != "$after" ] && [ -z "${TS_SAVED:-}" ]; then
+    title=$(jq -r '[.title, .name, ""] | map(select(type == "string")) | (map(select(. != "")) + [""])[0]' "$deck" 2>/dev/null || true)
     # give Noctalia a moment to reload the layer before the island speaks
     ( sleep 1.2; ts_msg plugin "$TS_ID:pulse" all deck "$title" ) >/dev/null 2>&1 &
 fi

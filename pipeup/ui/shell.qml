@@ -23,6 +23,7 @@ ShellRoot {
     function accept(value) { send({ answer: "accept", value: value }); leave() }
     function cancel() { send({ answer: "cancel" }); leave() }
     function fail(message) { send({ answer: "error", message: message }); Qt.quit() }
+    function giveUp(ticket) { if (ticket) ticket.leave(); else cancel() }
     function leave() { if (loader.item) loader.item.leaving = true; bye.start() }
 
     function receive(line) {
@@ -75,13 +76,13 @@ ShellRoot {
             implicitHeight: card.height + 2 * margin
             mask: Region { item: win.choosingFolder ? passThrough : card }
             Item { id: passThrough }
-            onClosed: if (!leaving) app.cancel()      // the compositor took the card away: that is a cancel
+            onClosed: if (!leaving) app.giveUp(ticketLoader.item)      // the compositor took the card away: that is a cancel
 
             FocusScope {
                 id: keys
                 anchors.fill: parent
                 focus: true
-                Keys.onEscapePressed: win.viewer ? app.accept("") : app.cancel()
+                Keys.onEscapePressed: win.viewer ? app.accept("") : app.giveUp(ticketLoader.item)
                 Keys.onReturnPressed: if (win.viewer) app.accept(""); else if (prompt.item) prompt.item.submit()
                 Keys.onEnterPressed: if (win.viewer) app.accept(""); else if (prompt.item) prompt.item.submit()
 

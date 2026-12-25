@@ -171,7 +171,7 @@ local function appIcon(c)
   local key = (c.entry or "") .. "|" .. (c.icon or "") .. "|" .. (c.app or "")
   if iconCache[key] == nil then
     local path = nil
-    for _, cand in ipairs({ c.entry, c.app, c.icon }) do
+    for _, cand in ipairs({ c.entry or "", c.app or "", c.icon or "" }) do
       if type(cand) == "string" and cand ~= "" then
         path = noctalia.appIconPath(cand, math.ceil(38 * PX))
         if path then break end

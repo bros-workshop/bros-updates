@@ -71,12 +71,16 @@ def _released_map(cat):
         path = env.ROOT / "hypr/config/shortcut-editions.json"
         editions = sorted(json.loads(path.read_text())["editions"], key=lambda ed: ed["edition"])
         defaults = {change["slot"]: change["to"] for ed in editions for change in ed["changes"]}
+        # A second key ("window.close#w") shares its action with the first. The key it had tells them apart.
+        second = {(change["slot"].split("#")[0], catalog.chord_id(change["from"])): change["slot"]
+                  for ed in editions for change in ed["changes"] if "#" in change["slot"] and change["from"]}
     except (OSError, ValueError, KeyError, TypeError):
         return cat
     items = []
     for item in cat.items:
-        if item["kind"] == "key" and item.get("action") in defaults:
-            chord = defaults[item["action"]]
+        slot = second.get((item.get("action"), catalog.chord_id(item.get("chord", ""))), item.get("action"))
+        if item["kind"] == "key" and slot in defaults:
+            chord = defaults[slot]
             if not chord:
                 continue
             item = dict(item, classic_chord=item["chord"], chord=chord)

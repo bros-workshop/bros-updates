@@ -16,7 +16,7 @@
 #   HYPRLAND_HEADERS  dir containing src/ and protocols/   (default /usr/include/hyprland)
 #   HB_CXX            compiler; keep it the compiler Hyprland was built with (GCC)  (default g++)
 #   HB_STD            C++ standard (Hyprland 0.57 headers need >= c++23; upstream builds with c++26)
-#   OPT               optimization/debug flags              (default -O2 -g)
+#   OPT               optimization flags              (default -O2)
 #   EXTRA_CXXFLAGS / EXTRA_LDFLAGS
 #   BUILD             output dir for objects + .so          (default build; install/rebuild.sh uses build/rebuild)
 #   SHADERS_GEN       generated shader source (always made by the top-level Makefile) (default build/shaders.gen.cpp)
@@ -26,7 +26,7 @@
 HYPRLAND_HEADERS ?= /usr/include/hyprland
 HB_CXX           ?= g++
 HB_STD           ?= c++26
-OPT              ?= -O2 -g
+OPT              ?= -O2
 EXTRA_CXXFLAGS   ?=
 EXTRA_LDFLAGS    ?=
 BUILD            ?= build

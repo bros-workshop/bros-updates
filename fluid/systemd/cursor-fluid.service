@@ -5,6 +5,7 @@ After=graphical-session.target
 Requisite=graphical-session.target
 
 [Service]
+# Stays open while it draws.
 ExecStart=%h/.local/lib/hyprbro/fluid/cursor-fluid
 Restart=on-failure
 RestartSec=3

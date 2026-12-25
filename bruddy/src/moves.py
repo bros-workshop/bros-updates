@@ -261,6 +261,26 @@ def seat_offset(height):
     return rig.adapt(pose("seat"), BODY)["root_y"] * height / 96 - 1.5
 
 
+def shelf_hop(motion, elapsed, height):
+    """Leave the seat for a standing trick, or spring back and sit in one motion."""
+    start, end = motion.start, motion.end
+    rising = motion.name == "perch"
+    flight = motion.duration-.55
+    t = elapsed-(.24 if rising else .32)
+    u = min(1, max(0, t/flight))
+    seated = ease((t-flight+.16)/.38) if rising else 1-ease((t+.21)/.39)
+    drop = seat_offset(height)*seated
+    x = start.x+(end.x-start.x)*ease(u)
+    y = start.y+(end.y-start.y)*u-abs(end.y-start.y)*u*(1-u)
+    body = pose("neutral")
+    body["_beat"] = "shelf_hop", t, dict(flight=flight, seated=seated)
+    body["_drop"] = drop
+    facing = start.facing if u < .5 else end.facing
+    if abs(end.x-start.x) > height/2 and .05 < u < .95:
+        facing = 1 if end.x > start.x else -1
+    return body, (x, y+drop), facing
+
+
 def pin_seat_hands(body, height, offset, progress, elapsed):
     model = rig.adapt(body, BODY)
     arm_scale = rig.body_k(BODY)[1]

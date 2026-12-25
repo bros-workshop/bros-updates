@@ -1,7 +1,0 @@
-#!/usr/bin/python -I
-# Root helper run by pkexec. Does one thing: turn on the Bluetooth service. Any argument is refused.
-import os, sys
-if len(sys.argv) > 1:
-    sys.exit(2)
-os.chdir("/")
-os.execve("/usr/bin/systemctl", ["systemctl", "enable", "--now", "bluetooth.service"], {"PATH": "/usr/bin"})

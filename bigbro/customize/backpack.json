@@ -1,6 +1,10 @@
 {
   "contract": 1,
   "id": "backpack",
+  "window": "toggles",
+  "borrow": [
+    {"title": "Windows files", "page": "windows-files", "keys": ["preferred", "effective"]}
+  ],
   "title": "Backpack",
   "icon": "folder",
   "order": 88,

@@ -18,39 +18,33 @@ import afterglow
 PANELS = {"mixer": "audio", "wifi": "wifi", "bluetooth": "bluetooth"}
 DEVICES = {"keyboard", "mouse", "display", "wifi", "ethernet", "audio", "bluetooth",
            "printer", "dock", "mic", "hardware", "devices"}
-# The catalog remains the authority for which settings exist on this installation.
-PAGES = ("privacy", "updates", "report", "password", "saving", "roam")
-MIXED = {
-    "notices": ("notifications.swipe",),
-    "zone": ("ac.idle", "battery.idle"),
-    "fit": ("buttons",),
-    "bruddy": ("interactivity", "screen_awareness"),
-}
-HOME = {
+# The controls with an editor of their own. Every other card is a page file, which says the window it is in.
+OWN = {
     "wifi": ("Wi-Fi", "Networks", "wifi internet wireless access point hotspot"),
     "bluetooth": ("Bluetooth", "Pair devices", "pair controller gamepad headphones radio"),
     "mixer": ("Mixer", "App volume", "sound audio level loudness headset speaker microphone mute routing"),
     "hardware": ("Hardware", "Devices", "hardware keyboard mouse printer dock monitor display ethernet usb"),
     "afterglow": ("Afterglow", "Night light", "warmth blue light tint sunset evening screen brightness"),
-    "notifications": ("Notifications", "History and rules", "alerts popups messages retention filter quiet time"),
-    "launcher": ("Launcher", "App list", "grid search frequently used"),
-    "osd": ("Popups", "Screen and position", "brightness volume indicators"),
+    "notifications": ("Notifications", "History", "alerts messages rules retention filter"),
+    "osd": ("Popups", "Which ones", "brightness volume indicators screen when"),
+    "launcher": ("Launcher", "Frequent apps", "search frequently used count"),
     "caps": ("Caps Lock", "Key behavior", "keyboard escape remap"),
     "shortcuts": ("Shortcuts", "Key bindings", "keyboard actions super remap"),
-    "privacy": ("Privacy", "Data sharing", "consent permissions weather location"),
-    "updates": ("Updates", "BrOS releases", "upgrade channel automatic download"),
-    "password": ("Bouncer", "Passwords", "lock screen login sign in restart swipe lockout attempts retry"),
-    "saving": ("Send", "Power saving", "battery efficiency charger"),
-    "report": ("Bro Signal", "Support", "tickets contact help"),
-    "notices": ("Notices", "Swipe to dismiss", "notifications alerts"),
-    "fit": ("Fit", "Mouse buttons", "swap hands primary left right"),
-    "zone": ("Zone", "Idle timer", "sleep idle saver power timeout"),
-    "bruddy": ("Little Bro", "Activity", "pet interactivity screen awareness"),
-    "roam": ("Roam", "Wi-Fi roaming", "signal handoff"),
 }
+# The first five are the large ones. A new page file joins the last group until it is given a place here.
+FIRST = ("wifi", "bluetooth", "mixer", "hardware", "afterglow")
+GROUPS = (
+    ("Sound and alerts", ("boombox", "notifications", "notices", "osd", "bigbro", "arcade")),
+    ("Desktop", ("shortcuts", "caps", "launcher", "fit", "drip", "motion", "studio")),
+    ("This computer", ("saving", "clock", "updates", "boot", "roam", "apps", "backpack")),
+    ("Privacy and help", ("privacy", "password", "walkthrough", "report")),
+)
+# No card: Hardware and Afterglow lead to these.
+WITHIN = {"lift": "hardware", "kickflip": "hardware", "appearance": "hardware", "longboard": "afterglow"}
 ALIASES = {"wi-fi": "wifi", "audio": "mixer", "sound": "mixer", "devices": "hardware",
-           "keys": "shortcuts", "caps-lock": "caps", "night-light": "afterglow"}
+           "time": "clock", "date": "clock", "time-zone": "clock", "keys": "shortcuts", "caps-lock": "caps", "night-light": "afterglow"}
 ROOT_QML = ROOT / "studio/ui"
+STUDIO = ROOT / "studio/bin/bro-studio"
 
 
 DESKTOP_PAGES = {"notifications", "osd", "launcher"}
@@ -76,50 +70,38 @@ def desktop_capability():
 
 
 def home(catalog):
-    """Get the home cards and deep links from the installed page definitions, without providers or writes."""
-    cards, results = [], []
+    """The home cards under their headings, and a result for every setting. No providers, no writes."""
     desktop = desktop_capability()
-    for name, (title, detail, keywords) in HOME.items():
-        if name in DESKTOP_PAGES and not desktop:
-            continue
-        page_key = ""
-        if name in PAGES or name in MIXED:
-            if name not in catalog.pages:
-                continue
-            page, _ = catalog.get(name)
-            by_key = {o["key"]: o for o in options(page)}
-            keys = [key for key in MIXED.get(name, by_key) if key in by_key]
-            if not keys:
-                continue
-            if name in MIXED:
-                page_key = keys[0]
-            keywords += " " + " ".join(page.get("navigation", {}).get("aliases", []))
-            for key in keys:
-                opt = by_key[key]
-                label = opt.get("label") or key
-                results.append(dict(id=name, key=key, title=title, detail=label,
-                                    terms=" ".join((label, key, opt.get("help", "")))))
-        cards.append(dict(id=name, key=page_key, title=title, detail=detail, terms=keywords))
+    cards = {name: dict(id=name, title=title, detail=detail, terms=terms) for name, (title, detail, terms) in OWN.items()
+             if desktop or name not in DESKTOP_PAGES}
+    results = []
     for kind, title in (("keyboard", "Keyboard"), ("mouse", "Mouse"), ("display", "Displays"),
                         ("printer", "Printers"), ("dock", "Docks"), ("ethernet", "Ethernet"),
                         ("mic", "Microphone")):
         results.append(dict(id="hardware", key=kind, title="Hardware", detail=title, terms=kind))
-    # Help people who remember the old location reach a visual editor directly.
-    for name, (page, _) in catalog.pages.items():
-        if name in PAGES:
-            continue
-        nav = page.get("navigation", {})
-        title = nav.get("title") or page.get("title") or name
-        detail = nav.get("subtitle", "")
-        terms = " ".join([name, title, detail, *nav.get("aliases", [])])
-        results.append(dict(id="studio", key=name, title=title, detail=detail or "Appearance", terms=terms))
+    whole = set()
+    for page_id, (page, _) in catalog.pages.items():
         for opt in options(page):
-            if opt["key"] in MIXED.get(name, ()):
+            window, at, key = catalog.place(page_id, opt["key"])
+            if opt.get("see") and at != page_id:
                 continue
+            title, detail, terms = catalog.names(at, window)
+            if window == "toggles" and at not in cards and at not in WITHIN:
+                cards[at] = dict(id=at, title=title, detail=detail, terms=terms)
+            if (window, at) not in whole:
+                whole.add((window, at))
+                results.append(dict(open_at(window, at), title=title, detail=detail, terms=terms))
             label = opt.get("label") or opt["key"]
-            results.append(dict(id="studio", key=name, option=opt["key"], title=title, detail=label,
-                                terms=label + " " + opt["key"]))
-    return {"cards": cards, "results": results}
+            results.append(dict(open_at(window, at, key), title=title, detail=label, terms=" ".join(
+                (label, opt["key"], opt.get("help", ""), *opt.get("aliases", []), catalog.names(page_id, window)[2]))))
+    placed = {name for _, names in GROUPS for name in names} | set(FIRST)
+    groups = [dict(title=title, cards=[cards[name] for name in names if name in cards]) for title, names in GROUPS]
+    groups[-1]["cards"] += [card for name, card in cards.items() if name not in placed]
+    return {"first": [cards[name] for name in FIRST], "groups": [g for g in groups if g["cards"]], "results": results}
+
+
+def open_at(window, page, key=""):
+    return dict(id="@studio", key=page, option=key) if window == "studio" else dict(id=page, key=key)
 
 
 def shell(*args):
@@ -256,6 +238,43 @@ def afterglow_editor(args):
     return {"current": tint()}
 
 
+def bar_clock():
+    """What the clock on the bar says, for the page to draw: Top Shelf keeps it, clock_form.py reads it."""
+    import clock_form as forms
+    done = subprocess.run([ROOT / "topshelf/bin/bro-shelf", "clock"], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    try:
+        now = json.loads(done.stdout)
+        some = forms.parts(now["form"])
+    except (ValueError, KeyError):
+        return None, {}
+    font = subprocess.run(["fc-match", "-f", "%{family[0]}", "sans-serif"], capture_output=True, text=True).stdout
+    return forms.twelve(some), dict(now, lines=forms.lines(some, now["style"]), font=font,
+                                    less=forms.shortened(some, now["style"], now["rooms"]),
+                                    ready=[dict(form=f, line=forms.tokens(forms.parts(f))) for f in forms.READY])
+
+
+def clock(args):
+    """The system's own clock, and what the one on the bar says. Its owner reads it, sets it and asks for the password."""
+    def bro(*words):
+        done = subprocess.run([ROOT / "core/libexec/bro-clock", *words], stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True)
+        if done.returncode:
+            raise ValueError(done.stderr.strip() or "The system’s clock service isn’t answering.")
+        return done.stdout.strip()
+    result = {}
+    if len(args) == 3 and args[0] == "set" and args[1] in ("time", "zone", "internet", "bar"):
+        result["said"] = bro(*args)
+    elif args != ["read"]:
+        raise ValueError("Choose a clock setting.")
+    else:
+        result["places"] = json.loads(bro("zones"))
+    now = json.loads(bro("get"))
+    twelve, bar = bar_clock()
+    result["current"] = dict(zone=now["clock.zone"], internet=now["clock.internet"], server=now["clock.server"],
+                             twelve=twelve is not False, bar=bar)
+    return result
+
+
 READ = {"wifi": wifi, "bluetooth": bluetooth, "mixer": mixer, "afterglow": tint}
 READ_ERRORS = (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError, afterglow.Stop)
 
@@ -283,9 +302,12 @@ def change_radio(name, want):
 
 def route(area, key="", option=""):
     """Only launch known commands. A catalog label is never an executable or a shell fragment."""
-    area = ALIASES.get(area, area)
     if not all(isinstance(s, str) and "\0" not in s and len(s) <= 192 for s in (area, key, option)):
         raise ValueError("Invalid settings link.")
+    # What a card says works too: "bro toggles send", "bro toggles caps lock".
+    said = " ".join(filter(None, (key, option) if area == "@studio" else (area, key, option))).casefold()
+    called = area != "@studio" and next((name for name, words in OWN.items() if said in map(str.casefold, words[:2])), "")
+    area, key, option = (called, "", "") if called else (ALIASES.get(area, area), key, option)
     if area in DESKTOP_PAGES and not key:
         supported = desktop_capability()
         if supported is False:
@@ -298,18 +320,28 @@ def route(area, key="", option=""):
         return
     if area == "shortcuts" and not key:
         os.execv(sys.executable, [sys.executable, str(ROOT / "hypr/scripts/shortcuts.py")])
-    if area == "studio":
-        if key:
-            Catalog().get(key, option or None)
-        os.execv(ROOT / "studio/bin/bro-studio", ["bro-studio", *([key] if key else []), *([option] if option else [])])
-    if area in PAGES or area in MIXED:
-        if area in MIXED:
-            key = key or MIXED[area][0]
-            if key not in MIXED[area]:
-                raise ValueError("This control is in Studio.")
-        Catalog().get(area, key or None)
-        os.environ.update(STUDIO_PAGE=area, STUDIO_KEY=key, STUDIO_SURFACE="toggles", STUDIO_ADAPTIVE="1")
-        qml = ROOT_QML / "shell.qml"
+    if area == "@studio" and not key:
+        os.execv(STUDIO, ["bro-studio"])
+    if area not in OWN and area != "home":
+        # Links to a page or a setting outlive a move. Studio and Toggles both open what lives in the other one.
+        wanted = "studio" if area == "@studio" else "toggles"
+        page, name = (key, option) if area == "@studio" else (area, key)
+        catalog = None if page in OWN else Catalog()
+        if catalog:
+            named = page not in catalog.pages and next((other for other in catalog.pages if said in map(
+                str.casefold, catalog.names(other, "toggles")[:2])), "")
+            try:
+                window, page, name = catalog.place(named, "", wanted) if named else catalog.place(page, name, wanted)
+            except ValueError:
+                if area != "@studio":
+                    raise
+                window = "studio"  # it says which page is missing
+        if page in OWN:
+            return route(page)
+        if window == "studio" or not catalog.pages[page][0].get("own_editor"):
+            os.execv(STUDIO, ["bro-studio", "--" + window, page, *([name] if name else [])])
+        os.environ.update(TOGGLES_PAGE=page, TOGGLES_KEY=name)
+        qml = ROOT_QML / "toggles/shell.qml"
     elif (area in ("home", "caps", "afterglow", "notifications", "osd", "launcher") and not key or
           area == "hardware" and (not key or key in DEVICES)):
         os.environ.update(TOGGLES_PAGE=area, HARDWARE_PAGE=key)
@@ -330,6 +362,9 @@ def main(args):
         return
     if args and args[0] == "light":
         print(json.dumps(afterglow_editor(args[1:])))
+        return
+    if args and args[0] == "clock":
+        print(json.dumps(clock(args[1:])))
         return
     if args in (["home-data"], ["status"]):
         if args == ["home-data"]:

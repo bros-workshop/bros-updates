@@ -7,6 +7,7 @@ import QtQuick.Dialogs as Dialogs
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 
 ShellRoot {
     id: app
@@ -14,7 +15,10 @@ ShellRoot {
     property string rootPath: Quickshell.env("HYPRBRO_ROOT")
     property var ridingDeck: ({})
     property var homeHighlights: []
+    // What this window shows, and what the other one has: Studio is what you can see, Toggles is the rest.
+    readonly property var windowed: Quickshell.env("STUDIO_SURFACE") ? ["--window", Quickshell.env("STUDIO_SURFACE")] : []
     property var pages: []
+    property var elsewhere: []
     property var page: ({})
     property var option: ({})
     property var choice: ({})
@@ -39,6 +43,8 @@ ShellRoot {
     readonly property bool appRules: adaptive && page.id === "drip" && option.key === "per_app"
     readonly property bool deckPicker: page.id === "longboard" && option.key === "name"
     property int revision: 0
+    // A number that moved changes no list, only what its row says.
+    property int moves: 0
     property string status: ""
     property var spin: null
     property var spinJob: null
@@ -112,6 +118,19 @@ ShellRoot {
     Timer { id: lockCycle; onTriggered: app.advancePose() }
     property bool completedLap: false
     LiveSession { id: demoSession; studio: app; focused: win.active }
+    readonly property alias fitting: fittingRoom
+    Fitting { id: fittingRoom; studio: app }
+    // A trial changes values on the page's own rows. Show them without reading anything again.
+    function reread(decides = true) {
+        const now = options(page).find(o => o.key === option.key);
+        if (now) {
+            const follow = choice.value === option.current || now.saved;
+            option = Object.assign({}, now);
+            if (follow) choice = (option.choices || []).find(c => c.value === option.current) || choice;
+        }
+        if (decides) revision++;
+        else moves++;
+    }
     onMediaKeyChanged: {
         if (demoSession.sessionId) {
             if (showroom || page.id !== demoSession.pageId)
@@ -140,7 +159,7 @@ ShellRoot {
         onTriggered: {
             if (mediaJob?.running)
                 mediaJob.signal(15);
-            if (showroom || (numericOption && !soundVolume) || !page.id || !option.key)
+            if (showroom || guestDraws || (numericOption && !soundVolume) || !page.id || !option.key)
                 return;
             const args = option.can_render && shown.can_render !== false ? ["render", page.id, option.key, JSON.stringify((shown.value === undefined ? option.current : shown.value) ?? null), "idle"] : option.can_audition && !shown.waveform && !shown.silent_reason ? ["sound", page.id, option.key, JSON.stringify(soundValue)] : null;
             if (!args)
@@ -328,7 +347,7 @@ ShellRoot {
         return (p.sections || []).reduce((all, s) => all.concat(s.options || []), []);
     }
     function firstOption(p) {
-        return (p.sections || []).find(s => !s.collapsed)?.options[0] || options(p)[0] || {};
+        return p.pinned && options(p).find(o => o.key === p.pinned[0]) || (p.sections || []).find(s => !s.collapsed)?.options[0] || options(p)[0] || {};
     }
     function sectionClosed(section) {
         return !search.filtering && !!collapsed[section];
@@ -378,7 +397,7 @@ ShellRoot {
             for (const s of p.sections || []) {
                 const wholeSection = wholePage || Nav.searchKey(s.title).includes(query);
                 for (const o of s.options || [])
-                    if (Nav.optionVisible(p, o) && (wholeSection || matches(o, query)))
+                    if (wholeSection || matches(o, query))
                         items.push({
                             p: p,
                             o: o,
@@ -411,15 +430,16 @@ ShellRoot {
             if (done) done();
             if (gen !== generation) return;
             const index = pages.findIndex(existing => existing.id === p.id);
-            if (index < 0) return;
-            const fresh = Object.assign({}, pages[index], {
-                fact_error: reply.fact_error || reply.error || "",
-                facts_pending: false
-            });
+            if (index < 0) {
+                // A page of the other window, read here because a picture needs it.
+                elsewhere = elsewhere.map(q => q.id !== p.id ? q : filled(q, reply));
+                revision++;
+                return;
+            }
+            const fresh = filled(pages[index], reply);
             const active = page.id === p.id;
             const follow = active && choice.value === option.current;
-            for (const o of options(fresh))
-                if (reply.values?.[o.key]) Object.assign(o, reply.values[o.key]);
+            fitting.redress(fresh);
             const next = pages.slice();
             next[index] = fresh;
             pages = next;
@@ -432,9 +452,28 @@ ShellRoot {
             report.restart();
         });
     }
+    function filled(p, reply) {
+        const fresh = Object.assign({}, p, {
+            fact_error: reply.fact_error || reply.error || "",
+            facts_pending: false
+        });
+        for (const o of options(fresh))
+            if (reply.values?.[o.key]) Object.assign(o, reply.values[o.key]);
+        return fresh;
+    }
+    // Any installed page, whichever window its settings are in.
+    function known(id) {
+        return pages.find(p => p.id === id) || elsewhere.find(p => p.id === id);
+    }
+    // Asks its owner once.
+    function ask(p) {
+        if (!p?.facts_pending || p.facts_requested) return;
+        p.facts_requested = true;
+        refreshFacts(p, generation);
+    }
     function load(init, resetKey = "", done) {
         const request = ++loadRequest;
-        run(["model", "--structure"], r => {
+        run(["model", "--structure"].concat(windowed), r => {
             if (request !== loadRequest) {
                 if (done) done();
                 return;
@@ -454,7 +493,10 @@ ShellRoot {
             }
             ridingDeck = r.riding_deck || {};
             homeHighlights = r.home_highlights || [];
-            pages = (r.pages || []).map(p => Object.assign(p, {facts_pending: !!p.store.get}));
+            const unread = p => Object.assign(p, {facts_pending: !!p.reads});
+            pages = (r.pages || []).map(unread);
+            elsewhere = (r.elsewhere || []).map(unread);
+            for (const p of pages) { fitting.carry(p); fitting.redress(p); }
             palette = r.palette || {};
             face = r.font || "Inter";
             calm = !!r.less_motion;
@@ -463,7 +505,7 @@ ShellRoot {
             if (wanted && wanted !== p.id)
                 status = "Page unavailable: " + wanted;
             const k = init ? Quickshell.env("STUDIO_KEY") || Quickshell.env("STUDIO_TEST_KEY") : key;
-            choose(p, options(p).find(o => o.key === k && (p.one_page || Nav.optionVisible(p, o))) || firstOption(p), init ? testValue() : value);
+            choose(p, options(p).find(o => o.key === k) || firstOption(p), init ? testValue() : value);
             if (init && k && wanted === p.id && option.key !== k)
                 status = "Setting unavailable: " + k;
             if (init && p.after_try?.status)
@@ -487,10 +529,7 @@ ShellRoot {
         // Facts for other pages can wait. Rebuilding their rows during a drag
         // costs an input frame even though none of those values are visible.
         for (const p of search.filtering ? pages : showroom ? [] : [page]) {
-            if (p.facts_pending && !p.facts_requested) {
-                p.facts_requested = true;
-                refreshFacts(p, generation);
-            }
+            ask(p);
         }
         const queue = [];
         for (const p of pages)
@@ -592,7 +631,7 @@ ShellRoot {
             return option.notice || "";
         if (hoverChoice || spin || choiceDraft || shown.value !== option.current) {
             const caption = option.key === "size" ? shown.value + " px" : shown.label || shown.value;
-            const note = option.current_deck_pick || (hoverChoice ? "Select to try it." : "Keep it to save your shared choice.");
+            const note = option.current_deck_pick || (hoverChoice ? "Select to try it." : "Save makes it your shared choice.");
             return "Previewing " + caption + ". " + note;
         }
         if (!option.current_deck_pick) {
@@ -604,6 +643,7 @@ ShellRoot {
         return line + (option.follow_hint ? "\n" + option.follow_hint : "");
     }
     signal defaultsRestored(string pageId)
+    signal jobStarted(string pageId)
     function write(op, value, undoing, approved, targetPage, targetOption) {
         const p = targetPage || page, o = targetOption || option, id = rowId(p, o);
         if (o.map_target === "output" && (o.source !== "now" || p.facts_pending || p.fact_error))
@@ -628,7 +668,9 @@ ShellRoot {
             [id]: true
         });
         const args = [op, p.id];
-        if (op !== "defaults")
+        if (op === "defaults")
+            args.push(...windowed);
+        else
             args.push(o.key);
         if (op === "set")
             args.push(JSON.stringify(value));
@@ -668,6 +710,11 @@ ShellRoot {
                 });
                 return;
             }
+            if (!r.ok && args.includes("--expected-deck")) {
+                // The Deck may have changed since this page was read.
+                load(false, id, finish);
+                return;
+            }
             // Compare follow-up edits with the saved choices, even on a slow reload.
             const waitForReadback = rules || gameSounds || singleSound || (p.id === "topshelf" && op !== "action");
             if (!waitForReadback || !r.ok) finish();
@@ -705,7 +752,9 @@ ShellRoot {
                     option = Object.assign({}, option, {source: "pending"});
             }
             if (op === "action") {
-                if (r.ok)
+                if (r.job_started)
+                    jobStarted(p.id);
+                else if (r.ok)
                     status = String(r.output || "Done.").slice(0, 360);
                 load(false);
             } else if (r.ok) {
@@ -726,16 +775,20 @@ ShellRoot {
         id: choiceRenderer
         studio: app
         option: app.option
-        requested: !app.appRules && !app.showroom && !app.numericOption && !app.option.sound_control
+        requested: !app.appRules && !app.showroom && !app.numericOption && !app.option.sound_control && !app.guestDraws
         candidate: {
             if (["pool", "multi", "order"].includes(app.option.type))
                 return (app.hoverChoice || app.choiceDraft) && app.shown.value !== undefined
                     ? app.selectedValue(app.shown.value) : (app.option.current ?? null);
             if (app.option.type === "map") return app.option.current || {};
-            if (app.option.type === "text") return rangeLoader.item?.candidateText ?? app.option.current;
+            if (app.option.type === "text")
+                return (rangeLoader.item?.candidateText ?? app.option.current) || (app.option.empty_is_value ? "" : undefined);
             return app.shown.value === undefined ? app.option.current : app.shown.value;
         }
     }
+    // The page's own program draws the choice: a still of it would be made for nobody.
+    property bool guestDraws: false
+    onGuestDrawsChanged: if (!guestDraws) mediaDelay.restart()
     readonly property var preview: shown.preview || option.preview || ({})
     readonly property string silentCaption: soundVolume && soundLevel === 0 ? "Boombox volume is zero." : (shown.silent_reason || soundPreview.silent_reason || "")
     readonly property string still: silentCaption ? localUrl(option.preview?.image || rootPath + "/boombox/customize/silent-cue.webp") : (choiceRenderer.image || localUrl(renderImage || soundPreview.image || shown.waveform?.image || preview.idle || preview.image))
@@ -873,30 +926,51 @@ ShellRoot {
             border.color: parent.visualFocus ? app.accent : parent.enabled ? app.dim : "transparent"
         }
     }
-    Window {
+    // A normal tiled window. Quickshell's own type can leave a part of it clear of the compositor's blur.
+    FloatingWindow {
         id: win
+        readonly property bool active: winRoot.Window.active
+        readonly property Item activeFocusItem: winRoot.Window.activeFocusItem
+        // The toolkit's own window, inside Quickshell's.
+        readonly property var surface: winRoot.Window.window
+        function close() { surface.close() }
         title: adaptiveView.toggles ? "BrOS Toggles" : "BrOS Studio"
-        visible: true
-        width: Math.min(1280, Screen.width)
-        height: Math.min(760, Screen.height - 32)
-        minimumWidth: app.adaptive ? 560 : 800
-        minimumHeight: 520
-        color: app.base
+        implicitWidth: Math.min(1280, screen?.width ?? 1280)
+        implicitHeight: Math.min(760, (screen?.height ?? 792) - 32)
+        minimumSize: Qt.size(app.adaptive ? 560 : 800, 520)
+        // The page paints its own ground, except where it opens on the desktop.
+        color: app.adaptive ? "transparent" : app.base
+        BackgroundEffect.blurRegion: Region {
+            width: win.width
+            height: win.height
+            Region {
+                readonly property rect gap: adaptiveView.mirror
+                x: gap.x; y: gap.y; width: gap.width; height: gap.height
+                intersection: Intersection.Subtract
+            }
+        }
         onWidthChanged: report.restart()
         onHeightChanged: report.restart()
-        onClosing: e => {
-            if (pending[rideId]) {
-                e.accepted = false;
-                return;
+        Item { id: winRoot; anchors.fill: parent }
+        Connections {
+            target: winRoot.Window.window
+            function onClosing(e) {
+                if (pending[rideId]) {
+                    e.accepted = false;
+                    return;
+                }
+                stopAudition();
+                demoSession.close();
+                if (spin && !closing) {
+                    e.accepted = false;
+                    closing = true;
+                    finishSpin(false, () => Qt.quit());
+                } else if (!closing && fittingRoom.finish(() => Qt.quit())) {
+                    e.accepted = false;
+                    closing = true;
+                } else
+                    Qt.quit();
             }
-            stopAudition();
-            demoSession.close();
-            if (spin && !closing) {
-                e.accepted = false;
-                closing = true;
-                finishSpin(false, () => Qt.quit());
-            } else
-                Qt.quit();
         }
         StudioView {
             id: adaptiveView
@@ -904,6 +978,7 @@ ShellRoot {
             visible: app.adaptive
             studio: app
             live: demoSession
+            covered: confirmDialog.visible || resetDialog.visible
             onRefreshRequested: providerSchedule.restart()
             onImportRequested: files.open()
             onDefaultsRequested: resetDialog.open()
@@ -1054,7 +1129,8 @@ ShellRoot {
                     readonly property string scrollKey: search.filtering ? "results" : "pages"
                     property string shownKey: ""
                     property var positions: ({})
-                    readonly property var nextModel: Nav.sorted(pages).map(p => ({
+                    // Handing a list its rows copies every page they hold. Only the older layout shows this one.
+                    readonly property var nextModel: app.adaptive ? [] : Nav.sorted(pages).map(p => ({
                                 p: p,
                                 group: Nav.info(p)[0]
                             }))
@@ -1223,7 +1299,7 @@ ShellRoot {
                         property var positions: ({})
                         readonly property var nextModel: {
                             revision;
-                            return rows(search.text);
+                            return app.adaptive ? [] : rows(search.text);
                         }
                         // Providers may refresh more than once after opening a deep result.
                         // Keep it visible until the user starts scrolling or chooses another setting.
@@ -1491,6 +1567,9 @@ ShellRoot {
                             clip: true
                             contentWidth: width
                             contentHeight: stageLayout.implicitHeight
+                            // What is typed or picked stays in view, under a picture that leaves room for it.
+                            readonly property real pictureRoom: (revision, app.adaptive) && (option.type === "text" || !!option.choices?.length)
+                                ? Math.max(120, height - 210) : Infinity
                             boundsBehavior: Flickable.StopAtBounds
                             readonly property string scrollKey: page.id && option.key ? rowId(page, option) : ""
                             property var positions: ({})
@@ -1551,7 +1630,7 @@ ShellRoot {
                                         ? Math.max(125, Math.min(stageScroll.width * 9 / 16, stageScroll.height - choicesGrid.implicitHeight - 78))
                                         : stageScroll.width * 9 / 16
                                     Layout.maximumHeight: app.adaptive && option.type === "map" && option.map_target !== "output"
-                                        ? Math.max(80, stageScroll.height - 318) : Infinity
+                                        ? Math.max(80, stageScroll.height - 318) : stageScroll.pictureRoom
                                     Rectangle {
                                         anchors.fill: parent
                                         color: cursorLooks ? app.panel : app.base
@@ -1592,6 +1671,7 @@ ShellRoot {
                                     property string readySubject: ""
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: stageScroll.width * 9 / 16
+                                    Layout.maximumHeight: stageScroll.pictureRoom
                                     visible: !!demoSession.image && readySubject === demoSession.subject
                                     onStatusChanged: {
                                         if (status === Image.Ready) readySubject = demoSession.subject;
@@ -1895,7 +1975,7 @@ ShellRoot {
                                 onClicked: startSpin()
                             }
                             CursorAction {
-                                text: "Keep it"
+                                text: spin ? "Keep it" : "Save"
                                 enabled: app.canKeepChoice
                                 emphatic: enabled
                                 onClicked: keepChoice()
@@ -1940,15 +2020,15 @@ ShellRoot {
                             }
                             ButtonFace {
                                 visible: !spin && !option.can_audition && choiceCanTry
-                                text: page.id === "boot" && win.width < 1050 ? "Try it" : "Take it for a spin"
+                                text: "Try it"
                                 onClicked: startSpin()
                             }
                             ButtonFace {
-                                visible: !spin && !!option.can_set && choicesGrid.count > 0
+                                visible: !spin && !!option.can_set && choicesGrid.count > 0 && !rangeLoader.item?.typed
                                 enabled: app.canKeepChoice
                                 emphatic: enabled
                                 opacity: enabled ? 1 : (page.id === "boot" || option.show_saved_choice) ? 0.8 : 0.48
-                                text: ["pool", "multi", "order"].includes(option.type) ? (Array.isArray(option.current) && option.current.includes(choice.value) ? "Remove" : "Add") : "Keep it"
+                                text: ["pool", "multi", "order"].includes(option.type) ? (Array.isArray(option.current) && option.current.includes(choice.value) ? "Remove" : "Add") : "Save"
                                 onClicked: keepChoice()
                             }
 
@@ -1976,7 +2056,7 @@ ShellRoot {
                                 // Retain Escape and the history for real local changes.
                                 visible: !!history[token] && !spin && !(page.id === "boot"
                                     && option.inherited_default === false && undoUsesReset(option, history[token]))
-                                text: "Go back"
+                                text: "Undo"
                                 onClicked: revertOption()
                             }
                             Caption {
@@ -2172,42 +2252,44 @@ ShellRoot {
     Component {
         id: rangeEditor
         RowLayout {
-            readonly property real candidate: slider.value
+            readonly property real candidate: slider.amount
             readonly property bool draftVolume: app.soundVolume && !!option.draft_audition
             Slider {
                 id: slider
                 Layout.fillWidth: true
-                from: option.min ?? 0
-                to: option.max ?? 100
+                readonly property real home: Nav.place(option, Number(option.current ?? option.min ?? 0))
+                readonly property real amount: Nav.at(option, value)
+                from: option.stops ? 0 : option.min ?? 0
+                to: option.stops ? option.stops.length - 1 : option.max ?? 100
                 snapMode: Slider.SnapAlways
-                stepSize: option.step || 1
-                value: Number(option.current ?? from)
-                onMoved: if (page.live_preview) demoSession.update(option.key, value, false)
-                onPressedChanged: if (!pressed && value !== Number(option.current ?? from)) {
-                    if (page.live_preview) demoSession.update(option.key, value, true);
-                    else if (!parent.draftVolume) write("set", value);
+                stepSize: option.stops ? 1 : option.step || 1
+                value: home
+                onMoved: if (page.live_preview) demoSession.update(option.key, amount, false)
+                onPressedChanged: if (!pressed && value !== home) {
+                    if (page.live_preview) demoSession.update(option.key, amount, true);
+                    else if (!parent.draftVolume) write("set", amount);
                 }
                 Keys.onReleased: event => {
                     if ([Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(event.key)) {
-                        if (page.live_preview) demoSession.update(option.key, value, false);
-                        else if (!parent.draftVolume) write("set", value);
+                        if (page.live_preview) demoSession.update(option.key, amount, false);
+                        else if (!parent.draftVolume) write("set", amount);
                     }
                 }
             }
             Connections {
                 target: demoSession
                 function onSessionIdChanged() {
-                    if (!demoSession.sessionId) slider.value = Qt.binding(() => Number(option.current ?? slider.from));
+                    if (!demoSession.sessionId) slider.value = Qt.binding(() => slider.home);
                 }
             }
             ButtonFace {
                 visible: !!page.live_preview || parent.draftVolume
-                enabled: parent.draftVolume ? slider.value !== option.current : demoSession.candidate !== undefined && demoSession.candidate !== option.current
-                text: "Keep it"
-                onClicked: write("set", slider.value)
+                enabled: parent.draftVolume ? slider.amount !== option.current : demoSession.candidate !== undefined && demoSession.candidate !== option.current
+                text: "Save"
+                onClicked: write("set", slider.amount)
             }
             Caption {
-                text: Number(slider.value.toPrecision(12)) + (option.unit || "")
+                text: Nav.amount(option, slider.amount)
             }
         }
     }
@@ -2226,7 +2308,7 @@ ShellRoot {
             }
             ButtonFace {
                 visible: parent.hasDraft && demoSession.candidate !== option.current
-                text: "Keep it"
+                text: "Save"
                 onClicked: write("set", demoSession.candidate)
             }
         }

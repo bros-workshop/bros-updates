@@ -5,7 +5,7 @@ group = "screens"
 summary = "an automated demo reel of the BrOS desktop"
 headline = "Flex the desktop."
 body = """
-`bro show off` plays a one-minute demo of BrOS on the monitor you're looking at: decks re-skin the desktop, windows
+`bro show off` plays a three-minute demo of BrOS on the monitor you're looking at: decks re-skin the desktop, windows
 drop in and burn out, the cube spins, the screensaver drifts off and the lock screen warms up. Zalgo closes the
 tour with an opt-in glitch showcase on the stage. Any key, click or scroll ends the show.
 
@@ -32,7 +32,7 @@ path = "show off"
 summary = "play the BrOS demo reel (any key ends it)"
 headline = "Flex the desktop."
 body = """
-Plays about a minute of BrOS on the focused monitor: decks, window effects, the cube, the screensaver and the lock
+Plays about three minutes of BrOS on the focused monitor: decks, window effects, the cube, the screensaver and the lock
 screen, each with the sentence that does it. Zalgo previews the opt-in glitch deck on the stage. Any key, click or
 scroll ends the show. Switching away, `bro show stop` and the panic key also end it.
 
@@ -73,7 +73,7 @@ say = ["show off", "show it off", "flex (the|my) desktop", "show me what (you|it
        "put on the (desktop) show", "demo mode", "run the demo"]
 run = "show off"
 theme = "screens"
-summary = "the whole desktop demo, about a minute"
+summary = "the whole desktop demo, about three minutes"
 
 [[phrase]]
 say = ["show off quick|quickly", "(the) short demo", "quick demo"]

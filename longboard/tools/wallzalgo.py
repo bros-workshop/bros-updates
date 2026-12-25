@@ -3,7 +3,6 @@
 
     wallzalgo.py [--panels 4] [--size 3840x2160] [--preview] [--only K]   panels into decks/zalgo/
     wallzalgo.py sheet                                                     strip + cube corners into shots/
-    wallzalgo.py card                                                      decks/zalgo/preview.webp (+ the badge)
     wallzalgo.py seams                                                     mean difference across each seam
 
 The world (house style: near-black field, one luminous hero, emissive lines, bloom, filmic tonemap, grain,
@@ -441,53 +440,9 @@ def seam_error(files: list[Path]) -> list[float]:
     return errs
 
 
-def card(out: Path | None = None) -> Path:
-    """decks/zalgo/preview.webp: LongBoard's standard card (tools/preview.py) plus the opt-in badge, so every
-    picker that only shows the picture still says it: GLITCHES ON PURPOSE."""
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import preview
-    out = out or (DECK / "preview.webp")
-    tmp = out.with_suffix(".tmp.png")
-    preview.card("zalgo", tmp)
-    im = Image.open(tmp).convert("RGB")
-    tmp.unlink()
-    W, Hh = im.size
-    d = ImageDraw.Draw(im)
-    f = None
-    for fp in ("/usr/share/fonts/noto/NotoSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"):
-        try:
-            f = ImageFont.truetype(fp, int(Hh * 0.024))
-            break
-        except OSError:
-            continue
-    f = f or _mono(int(Hh * 0.024))
-    txt = "GLITCHES ON PURPOSE"                              # plain ASCII: no glyph can go missing
-    tw = d.textlength(txt, font=f)
-    pad, ih = int(Hh * 0.012), int(Hh * 0.024)
-    x0, yc = int(W * 0.215), int(Hh * 0.783)                 # on the title row, after the deck's name
-    icon = int(ih * 1.15)
-    x1 = int(x0 + pad * 3 + icon + tw)
-    y0, y1 = yc - ih // 2 - pad, yc + ih // 2 + pad
-    cut = int(Hh * 0.011)                                    # house geometry: a chamfered tag, not a box
-    poly = [(x0 + cut, y0), (x1, y0), (x1, y1 - cut), (x1 - cut, y1), (x0, y1), (x0, y0 + cut)]
-    amber = (255, 226, 61)
-    d.polygon(poly, fill=(14, 10, 20))
-    d.line(poly + [poly[0]], fill=amber, width=max(1, Hh // 375))
-    # the warning triangle, drawn (fonts differ; a drawn one never turns into a box)
-    tx, ty = x0 + pad * 1.6, yc
-    tri = [(tx + icon / 2, ty - icon / 2), (tx + icon, ty + icon / 2), (tx, ty + icon / 2)]
-    d.polygon(tri, outline=amber, width=max(1, Hh // 375))
-    d.line([(tx + icon / 2, ty - icon * 0.12), (tx + icon / 2, ty + icon * 0.18)], fill=amber, width=max(2, Hh // 300))
-    d.point([(tx + icon / 2, ty + icon * 0.32)], fill=amber)
-    d.ellipse([tx + icon / 2 - 1.5, ty + icon * 0.30 - 1.5, tx + icon / 2 + 1.5, ty + icon * 0.30 + 1.5], fill=amber)
-    d.text((tx + icon + pad, yc), txt, font=f, fill=amber, anchor="lm")
-    im.save(out, quality=88)
-    return out
-
-
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("what", nargs="?", default="panels", choices=["panels", "sheet", "seams", "card"])
+    p.add_argument("what", nargs="?", default="panels", choices=["panels", "sheet", "seams"])
     p.add_argument("--panels", type=int, default=4)
     p.add_argument("--size", default="3840x2160")
     p.add_argument("--preview", action="store_true", help="1280x720 PNGs into $TMPDIR/wallzalgo/")
@@ -496,9 +451,6 @@ def main(argv=None) -> int:
     if a.what == "sheet":
         for o in sheet(panel_files(a.panels), LB / "shots"):
             print(o)
-        return 0
-    if a.what == "card":
-        print(card())
         return 0
     if a.what == "seams":
         print(" ".join(f"{e:.2f}" for e in seam_error(panel_files(a.panels))))

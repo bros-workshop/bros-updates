@@ -4,6 +4,7 @@ import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.pat
 import argparse
 import io
 import sys
+import tempfile
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -14,9 +15,10 @@ from check_stance import xcursor_images
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cursors"))
 
-import build
+import naming
 import render_looks
 import shapes
+import x11
 
 # List the audited handed shapes independently of the generator flags.
 HANDED = {
@@ -30,6 +32,8 @@ def read_hyprcursor(path, aliases):
     with ZipFile(path) as archive:
         frames, overrides, hotspot = [], set(), {}
         for line in archive.read("meta.hl").decode().splitlines():
+            if line.startswith("#"):
+                continue
             key, value = map(str.strip, line.split("=", 1))
             if key == "define_override":
                 overrides.add(value)
@@ -40,16 +44,15 @@ def read_hyprcursor(path, aliases):
                 with Image.open(io.BytesIO(archive.read(png))) as image:
                     frames.append((int(size), int(delay[0]) if delay else 0, np.array(image.convert("RGBA"))))
     assert overrides == set(aliases), (path, overrides, aliases)
-    assert {size for size, _, _ in frames} == set(build.SIZES), path
+    have = naming.read_record(path.parent.parent)
+    assert {size for size, _, _ in frames} == {*have["moving"], *have["first"]}, path
     return frames, hotspot
 
 
 def read_xcursor(path, aliases):
     for alias in aliases:
         assert (path.parent / alias).readlink() == Path(path.name), (path, alias)
-    frames = xcursor_images(path)
-    assert {f["nominal"] for f in frames} == set(build.XCURSOR_SIZES), path
-    return frames
+    return xcursor_images(path)
 
 
 def compare_pixels(shape, regular, goofy, look):
@@ -85,10 +88,10 @@ def pixels_match_xcursor(ximage, rgba):
     np.testing.assert_array_equal(argb[:, :, :3], (rgba[:, :, 2::-1] * alpha + 127) // 255)
 
 
-def compare(shape, regular, goofy, look):
+def compare(shape, regular, goofy, look, x_files):
     xframes, hframes, hotspots = [], [], []
     for theme in (regular, goofy):
-        xframes.append(read_xcursor(theme / "cursors" / shape.name, shape.aliases))
+        xframes.append(read_xcursor(x_files / theme.name / shape.name, shape.aliases))
         frames, hotspot = read_hyprcursor(theme / "hyprcursors" / f"{shape.name}.hlc", shape.aliases)
         hframes.append(frames)
         hotspots.append(hotspot)
@@ -104,10 +107,12 @@ def compare(shape, regular, goofy, look):
         assert abs(gx - expected_x) <= int(handed), (size, rx, gx, expected_x)
         assert hotspots[0]["hotspot_y"] == hotspots[1]["hotspot_y"]
     for frames, pngs in zip(xframes, hframes, strict=True):
-        pngs = ((s, d, rgba) for s, d, rgba in pngs if s in build.XCURSOR_SIZES)
-        for x, (size, delay, rgba) in zip(frames, pngs, strict=True):
-            assert (x["nominal"], x["delay"]) == (size, delay or 50)
-            pixels_match_xcursor(x, rgba)
+        for size in {x["nominal"] for x in frames}:
+            here, there = [x for x in frames if x["nominal"] == size], [p for p in pngs if p[0] == size]
+            assert len(here) in (len(there), 1)
+            for x, (_, delay, rgba) in zip(here, there):   # X11 apps get the first frame only of the larger sizes
+                assert len(here) != len(there) or x["delay"] == (delay or 50)
+                pixels_match_xcursor(x, rgba)
     for r, g in zip(*xframes, strict=True):
         assert g["xhot"] == (r["w"] - 1 - r["xhot"] if handed else r["xhot"])
         assert g["yhot"] == r["yhot"]
@@ -129,12 +134,14 @@ def main():
         "hand", "hand1", "hand2", "pointing_hand",
         "e29285e634086352946a0e7090d73106", "9d800788f1b08800ae810202380a0822",
     } <= set(by_name["pointer"].aliases)
+    kept = tempfile.TemporaryDirectory()
     for theme in (args.regular, args.goofy):
-        assert {p.name for p in (theme / "cursors").iterdir()} == names
+        x11.write(theme, Path(kept.name, theme.name))
+        assert {p.name for p in Path(kept.name, theme.name).iterdir()} == names
         assert {p.stem for p in (theme / "hyprcursors").glob("*.hlc")} == {s.name for s in shape_list}
     for shape in shape_list:
         try:
-            compare(shape, args.regular, args.goofy, args.look)
+            compare(shape, args.regular, args.goofy, args.look, Path(kept.name))
         except AssertionError as error:
             raise AssertionError(f"{args.regular.name}/{shape.name}: {error}") from error
 

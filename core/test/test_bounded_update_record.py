@@ -302,6 +302,12 @@ class BoundedWriter(Fixture):
         with self.assertRaises(update.UpdateError) as caught:
             update.undo_candidate(update.read(self.path, {}), record["current"]["commit"], True)
         self.assertIn("run bro dev daily.", str(caught.exception))
+        # Studio's button asks first. With nothing to go back to there is nothing to ask.
+        with (patch.multiple(update, HOME=self.home, RECORD=self.path, CONFIG=self.home / "config",
+                             active_commit=lambda: record["current"]["commit"]),
+              patch.object(sys, "argv", ["bro update", "undo", "--confirm"]),
+              self.assertRaisesRegex(update.UpdateError, "already gone back to it")):
+            update.main()
         self.assertEqual(update.read(self.path, {}), record)   # refusing changes nothing
         record, _ = self.apply(update.read(self.path, {}), 3)   # moving forward makes one release to go back to again
         self.assertTrue(update.undo_candidate(record, record["current"]["commit"], False))

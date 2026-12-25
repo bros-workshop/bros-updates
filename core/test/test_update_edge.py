@@ -143,10 +143,12 @@ class LocalEdge(unittest.TestCase):
                 return real_run(*args, **kwargs)
             return run
 
-        with (patch.object(update, "run", side_effect=network("yes")),
-              patch.object(update, "remote_git", side_effect=AssertionError("metered network"))):
-            self.assertIn("Last Stable check: never", update.edge_status(self.config, refresh_refs=True)["summary"])
-        with (patch.object(update, "run", side_effect=network("no")),
+        for meter in ("yes", "yes (guessed)", "unknown"):
+            with (patch.object(update, "run", side_effect=network(meter)),
+                  patch.object(update, "remote_git", side_effect=AssertionError("metered network"))):
+                self.assertIn("Last Stable check: never", update.edge_status(self.config, refresh_refs=True)["summary"])
+        # nmcli's word for ordinary Wi-Fi nobody marked.
+        with (patch.object(update, "run", side_effect=network("no (guessed)")),
               patch.object(update, "remote_git", return_value=SimpleNamespace(stdout=tags)) as remote):
             self.assertIn("even with Stable v2026.11.0", update.edge_status(self.config, refresh_refs=True)["summary"])
             self.assertEqual(remote.call_args.args[:2], ("ls-remote", "--tags"))

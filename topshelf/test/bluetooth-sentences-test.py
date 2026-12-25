@@ -298,64 +298,43 @@ def main():
     rc, out, calls = run(state=gone)
     check("service unavailable is explained", rc != 0 and "background service is turned off" in out, out)
 
-    # service on: the first-run fix (pkexec stub on PATH, a fake root for the helper and policy files)
+    check("and the sentence that turns it on is offered", "Say: bro bluetooth service on" in out, out)
+
+    # service on: the system's own password prompt (a pkexec stub in a fake root)
     root = work / "root"
-    helper = root / "usr/lib/hyprbro/bluetooth-service"
-    policy = root / "usr/share/polkit-1/actions/org.hyprbro.bluetooth.service.policy"
     (root / "bin").mkdir(parents=True)
     (root / "bin/pkexec").symlink_to(pk)
-    helper.parent.mkdir(parents=True)
-    policy.parent.mkdir(parents=True)
-    pklog = work / "pkexec.log"
+    asked = "/usr/bin/systemctl enable --now bluetooth.service"
+    log = work / "pkexec.log"
 
-    def service(*args, state=gone, exit_code="0", wait="1", present=True, stay_down=False):
-        for f in (helper, policy, pklog, work / "stay-down"):
-            if f.exists():
-                f.unlink()
-        if present:
-            helper.write_text("#!/bin/sh\n"); helper.chmod(0o755); policy.write_text("<policyconfig/>\n")
+    def service(*args, state=gone, code="0", stay_down=False):
+        for f in (log, work / "stay-down"):
+            f.unlink(missing_ok=True)
         if stay_down:
             (work / "stay-down").write_text("")
-        env.update(FAKE_PKEXEC_EXIT=exit_code, HYPRBRO_BT_WAIT_SECONDS=wait)
-        env["HYPRBRO_BT_FAKE_ROOT"] = str(root)
+        env.update(FAKE_PKEXEC_EXIT=code, HYPRBRO_BT_WAIT_SECONDS="1", HYPRBRO_BT_FAKE_ROOT=str(root))
         rc, out, calls = run(*args, state=state)
-        env.pop("HYPRBRO_BT_FAKE_ROOT", None)
-        return rc, out, (pklog.read_text().splitlines() if pklog.exists() else [])
+        env.pop("HYPRBRO_BT_FAKE_ROOT")
+        return rc, out, (log.read_text().splitlines() if log.exists() else [])
 
-    rc, out, pk_calls = service("on")
-    check("on enables the service once before powering the radio",
-          rc == 0 and pk_calls == [f"--disable-internal-agent {helper}"]
-          and (work / "calls.log").read_text().splitlines() == ["bluetooth-enable"], out)
-    rc, out, pk_calls = service("on", present=False)
-    check("no service helper means no radio call", rc != 0 and pk_calls == [] and not (work / "calls.log").read_text(), out)
-    rc, out, pk_calls = service("service", "on")
-    check("service on runs pkexec once with the helper and nothing else",
-          rc == 0 and pk_calls == [f"--disable-internal-agent {helper}"] and "service is on" in out, f"{rc} {pk_calls} {out}")
-    rc, out, pk_calls = service("service", "on", state=BASE)
-    check("service already on: no pkexec", rc == 0 and pk_calls == [] and "already on" in out, f"{rc} {pk_calls} {out}")
-    rc, out, pk_calls = service("service", "on", present=False)
-    check("helper missing: plain words, no pkexec", rc != 0 and pk_calls == [] and "service helper is missing" in out, f"{rc} {pk_calls} {out}")
-    rc, out, pk_calls = service("service", "on", exit_code="126")
-    check("pkexec 126 says this session isn't allowed", rc != 0 and "isn't allowed" in out, out)
-    rc, out, pk_calls = service("service", "on", exit_code="127")
-    check("pkexec 127 says this session isn't allowed", rc != 0 and "isn't allowed" in out, out)
-    rc, out, pk_calls = service("service", "on", exit_code="1")
-    check("other pkexec failure says it failed", rc != 0 and "didn't work" in out, out)
-    rc, out, pk_calls = service("service", "on", stay_down=True)
+    rc, out, asks = service("on")
+    check("on starts the service once before powering the radio",
+          rc == 0 and asks == [asked] and (work / "calls.log").read_text().splitlines() == ["bluetooth-enable"], out)
+    rc, out, asks = service("service", "on")
+    check("service on asks once and for nothing else", rc == 0 and asks == [asked] and "service is on" in out, f"{rc} {asks} {out}")
+    rc, out, asks = service("service", "on", state=BASE)
+    check("service already on: no question", rc == 0 and asks == [] and "already on" in out, f"{rc} {asks} {out}")
+    for code in ("126", "127"):
+        rc, out, asks = service("on", code=code)
+        check(f"no password ({code}) says so and leaves the radio alone",
+              rc != 0 and asks == [asked] and out.strip().endswith("Bluetooth stayed off. Turning on its service needs your password.")
+              and not (work / "calls.log").read_text(), out)
+    rc, out, asks = service("service", "on", code="1")
+    check("a service that fails to start says it failed", rc != 0 and "didn't work" in out, out)
+    rc, out, asks = service("service", "on", stay_down=True)
     check("service that never comes up is explained", rc != 0 and "can't see the radio yet" in out, out)
-    rc, out, pk_calls = service("service")
-    check("service without on points at the sentence", rc == 2 and "bro bluetooth service on" in out and pk_calls == [], out)
-    # status mentions the sentence only when the helper is there
-    env["HYPRBRO_BT_FAKE_ROOT"] = str(root)
-    for f in (helper, policy):
-        if f.exists():
-            f.unlink()
-    rc, out, calls = run(state=gone)
-    check("status without the helper doesn't offer the sentence", rc != 0 and "turned off" in out and "service on" not in out, out)
-    helper.write_text("#!/bin/sh\n"); helper.chmod(0o755); policy.write_text("<policyconfig/>\n")
-    rc, out, calls = run(state=gone)
-    check("status with the helper offers the sentence", "bro bluetooth service on" in out, out)
-    env.pop("HYPRBRO_BT_FAKE_ROOT", None)
+    rc, out, asks = service("service")
+    check("service without on points at the sentence", rc == 2 and "bro bluetooth service on" in out and asks == [], out)
     # the override is refused outside a sandbox
     stray = dict(env, HYPRBRO_BT_FAKE_ROOT=str(root))
     stray.pop("HYPRBRO_TEST_SANDBOX")

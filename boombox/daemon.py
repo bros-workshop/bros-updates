@@ -8,13 +8,12 @@ import sys
 import time
 import wave
 
-from gi.repository import GLibUnix
-
 import bruddy_foley as foley
 
 from desktop import (DEVICE, DISPLAY, LOGIN, MANAGER, PROPERTIES, SESSION, UP, Gio, GLib,
                      compositor, connect_system, dnd_clear, drip_has_sound, layers, properties,
                      session_path, shell_sound)
+from gi.repository import GLibUnix
 from events import EVENTS
 from first_boot import Arrival, eligible, sink_ready
 from shell_cues import ShellCues
@@ -524,6 +523,7 @@ class Watcher:
                     GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, sig, self.loop.quit)
                 SOCKET.unlink(missing_ok=True)
                 control.bind(str(SOCKET))
+                started()
                 self.loop.run()
                 return 75 if self.restart else 0
             finally:
@@ -536,7 +536,22 @@ class Watcher:
                 SOCKET.unlink(missing_ok=True)
 
 
+def started():
+    """Tell systemd that cues are heard now, or that there is nothing to hear."""
+    if address := os.environ.get("NOTIFY_SOCKET"):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as manager:
+            manager.connect("\0" + address[1:] if address[0] == "@" else address)
+            manager.sendall(b"READY=1")
+
+
 def main():
+    status = serve()
+    if status == 0:
+        started()  # Turned off while starting is not a failure.
+    return status
+
+
+def serve():
     if os.environ.get("HYPRBRO_NO_LIVE") == "1" or not (STATE / "installed/boombox").exists():
         return 0
     try:

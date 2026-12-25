@@ -42,7 +42,7 @@ MANAGED_KEYS = [
     "interface_branding_color", "interface_help_colour", "interface_help_color", "interface_help_colour_bright",
     "interface_help_color_bright", "interface_resolution", "term_palette", "term_palette_bright",
     "term_background", "term_foreground", "term_background_bright", "term_foreground_bright", "term_margin",
-    "term_margin_gradient", "term_font_scale", "timeout", "terse", "term_font", "term_font_size",
+    "term_margin_gradient", "term_font_scale", "timeout", "skip_menu", "terse", "term_font", "term_font_size",
     "term_font_spacing",
 ]
 
@@ -106,6 +106,16 @@ def palettes(pal):
     return normal, bright
 
 
+def menu_wait(choice):
+    """The startup menu setting. `skip_menu` is ours (bros-limine, docs/forks/BOOT-LINEUP.md): `yes` steps
+    aside for another system, `always` does not. A loader without it uses the wait and shows the menu."""
+    if choice is None:
+        return ["skip_menu: yes"]
+    if choice == 0:
+        return ["timeout: 4", "skip_menu: always"]
+    return ["timeout: %s" % ("no" if choice < 0 else choice)]
+
+
 def block(deck, size, wp_path, font_path=None, style="neon"):
     pal = deck["palette"]
     lim = deck["dropin"].get("limine") or {}
@@ -161,8 +171,7 @@ def block(deck, size, wp_path, font_path=None, style="neon"):
         lines.append("interface_resolution: %s" % lim["resolution"])
     elif W and H:
         lines.append("interface_resolution: %dx%d" % (W, H))
-    if lim.get("timeout") is not None:
-        lines.append("timeout: %s" % lim["timeout"])
+    lines += menu_wait(lim.get("timeout"))
     lines.append(END)
     return "\n".join(lines) + "\n"
 

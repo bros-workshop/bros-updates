@@ -249,5 +249,11 @@ check "bro_deck: false stays false (default true)" test "$(dv .plasma.enabled tr
 check "bro_deck: 0 stays 0" test "$(dv .plasma.n 5)" = 0
 check "bro_deck: a missing key gives the default" test "$(dv .plasma.nope dflt)" = dflt
 check "bro_deck: a number" test "$(dv .window.border_fps 15)" = 12
+# shellcheck disable=SC2016 # expands in the child
+check "bro_deck_read: the same answers from one reading" env HYPRBRO_ROOT="$R" HYPRBRO_DECK="$W/read.json" bash -c '
+    printf %s "{\"a\":{\"off\":false,\"n\":0.70,\"nil\":null,\"list\":[1,{\"b\":2}],\"s\":\"x=1 y\"},\"name\":\"z\"}" >"$HYPRBRO_DECK"
+    . "$HYPRBRO_ROOT/core/lib/hooks.sh"
+    all() { for k in .a.off .a.n .a.nil .a.list .a.s .a.no .name .name.x .a ".a.list[1].b"; do bro_deck "$k" dflt; done; }
+    one=$(all); bro_deck_read; [ "$_BRO_DECK_READ" = "$HYPRBRO_DECK" ] && [ "$one" = "$(all)" ]'
 check "bro_rig: false stays false (default true)" test "$(rv .caps.pacer_needed true)" = false
 t_done

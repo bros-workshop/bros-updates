@@ -138,6 +138,7 @@ Column {
                 selected: ov.eq(modelData.value, opt.current)
                 pick: !!modelData.pick
                 showSub: opt.show_sub !== false
+                subLines: opt.id === "deck" ? 2 : 1
                 tryText: opt.try_label || "see it live"
                 tryable: opt.try
                 busy: ov.busy && selected

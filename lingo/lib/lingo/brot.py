@@ -108,10 +108,12 @@ def kitty_conf(lvl: str | None = None) -> str:
     a = ansi16(p, deck)
     fam, size = mono_font(deck)
     bg = term.mix(p["bg"], "#000000", 0.25)  # a touch deeper than the deck bg: the glass reads darker
-    glass = {"full-send": 0.64, "chill": 0.72, "locked-in": 0.94, "bailed": 1.0}.get(lvl, 0.66)
+    # how solid the glass is, and the cards on it
+    glass, card = {"full-send": (0.41, 0.52), "chill": (0.52, 0.6), "locked-in": (0.88, 0.82),
+                   "bailed": (1.0, 1.0)}.get(lvl, (0.44, 0.54))
     neutral = p.get("neutral")
     if neutral:
-        glass = 1.0  # color-true decks: opaque, no tint from what's behind
+        glass = card = 1.0  # color-true decks: opaque, no tint from what's behind
     accent, accent2 = p["accent"], p["accent2"]
     from . import highlight, prefs
     fallback = prefs._readable(highlight.FALLBACK, bg, 4.5)
@@ -125,10 +127,11 @@ def kitty_conf(lvl: str | None = None) -> str:
          "modify_font      cell_height 112%",
          "",
          "# smoked glass: translucent default background (Hyprland blurs what's behind it); the panel color",
-         "# lingo paints cards and the palette with is translucent too",
+         "# lingo paints cards and the palette with is translucent too. The background color stays off that list:",
+         "# kitty then applies the glass twice to the text and once to the padding, and a frame shows around the text",
          f"background_opacity {glass:g}",
          "dynamic_background_opacity yes",
-         f"transparent_background_colors {p['surface']}@{min(1.0, glass - 0.12) if glass < 1 else 1:g} {bg}@{glass:g}",
+         f"transparent_background_colors {p['surface']}@{card:g}",
          "",
          f"foreground {p['fg']}", f"background {bg}",
          f"selection_foreground {p['bg']}", f"selection_background {accent}",
@@ -252,16 +255,28 @@ def term_pids() -> list[int]:
     return out
 
 
+def _takes_usr1(pid: int) -> bool:
+    try:
+        with open(f"/proc/{pid}/status") as f:
+            return any(int(line.split()[1], 16) & 0x200 for line in f if line.startswith(("SigBlk:", "SigCgt:")))
+    except OSError:
+        return False
+
+
 def reload_terms() -> int:
-    """SIGUSR1 to running HyprBro terminals: kitty re-reads its config files (colors, opacity) live."""
+    """SIGUSR1 to running HyprBro terminals: kitty re-reads its config files (colors, opacity) live.
+    The signal ends a kitty that is still starting, so that one gets it as soon as it holds the signal."""
     if os.environ.get("HYPRBRO_NO_LIVE") == "1":
         return 0
     import signal
-    n = 0
+    n, end = 0, time.monotonic() + 2
     for pid in term_pids():
+        while not (ready := _takes_usr1(pid)) and os.path.exists(f"/proc/{pid}") and time.monotonic() < end:
+            time.sleep(0.05)
         try:
-            os.kill(pid, signal.SIGUSR1)
-            n += 1
+            if ready:
+                os.kill(pid, signal.SIGUSR1)
+                n += 1
         except OSError:
             pass
     return n
@@ -431,6 +446,9 @@ def cli_term(argv) -> int:
         return welcome.cli_art(argv[1:])
     if argv[:1] and argv[0] in ("text", "pink", "set", "unset"):
         return cli_prefs(argv)
+    if argv[:1] == ["preview"]:
+        from . import preview
+        return preview.main(argv[1:])
     shell, cmd, palette, dry, show = None, None, False, False, False
     i = 0
     while i < len(argv):

@@ -31,7 +31,14 @@ mkdir -p -- "$tmp"
 work=$(mktemp -d -- "$tmp/showoff.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
-if [[ -n ${BROS_DESKTOP_CACHE:-} && ! -e $lib && -s $BROS_DESKTOP_CACHE/showoff/current &&
+if bro_halfpipe_module showoff; then
+    if [[ -n ${BROS_DESKTOP_CACHE:-} && -x $lib/stagehand && -x $lib/presenter && -s $lib/headless.so ]]; then
+        bro_say "  showoff: using prepared stage tools"
+    else
+        make -s -C "$comp" BUILD="$work/build" -j2 PREFIX="$lib" install-tools ||
+            bro_say "  showoff: stage tools unavailable. The classic reel is still available."
+    fi
+elif [[ -n ${BROS_DESKTOP_CACHE:-} && ! -e $lib && -s $BROS_DESKTOP_CACHE/showoff/current &&
       $(cat "$BROS_DESKTOP_CACHE/showoff/source") == "$(make -s -C "$comp" source-hash)" &&
       -f $BROS_DESKTOP_CACHE/showoff/$(head -n1 "$BROS_DESKTOP_CACHE/showoff/current") ]]; then
     mkdir -p "${lib%/*}"

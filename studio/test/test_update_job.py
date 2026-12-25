@@ -25,6 +25,19 @@ status = work / "facts"
 if sys.argv[1:] == ["update", "status", "--json"]:
     print(status.read_text())
     sys.exit()
+if sys.argv[1:] == ["update", "undo", "--confirm"]:
+    mode = (work / "mode").read_text()
+    if mode == "cancel":
+        sys.exit("bro update: Undo canceled.")
+    print("Going back to v2026.12.4. This takes about 2 minutes.", flush=True)
+    if mode == "fail":
+        sys.exit("bro update: BrOS couldn't go back to v2026.12.4 and kept you on v2026.12.5.")
+    print("Putting the previous system back…", flush=True)
+    data = json.loads(status.read_text())
+    data["update"]["version"] = "v2026.12.4"
+    status.write_text(json.dumps(data))
+    print("Rolled back. You're on v2026.12.4 again. Restart to finish.")
+    sys.exit()
 assert sys.argv[1:] == ["update"]
 assert not sys.stdin.isatty() and sys.stdin.read() == ""
 assert "SUDO_ASKPASS" not in os.environ
@@ -110,6 +123,9 @@ class StudioInstall(unittest.TestCase):
         first = self.run_job("desktop", True)
         self.assertEqual(first["state"], "metered")
         self.assertIn("220 MB", first["message"])
+        self.facts["download_bytes"] = 0
+        self.save()
+        self.assertIn("already downloaded", self.run_job("desktop", True)["message"])
         self.facts.pop("download_bytes")
         self.save()
         self.assertIn("Size unknown", self.run_job("desktop", True)["message"])
@@ -179,6 +195,37 @@ class StudioInstall(unittest.TestCase):
             self.assertEqual((folder / "canceled").read_bytes(), b"")
             (folder / "canceled").unlink()
         gtk.Entry.return_value.get_text.assert_not_called()
+
+    def run_undo(self, mode):
+        (self.work / "mode").write_text(mode)
+        self.assertTrue(job.start_undo()["job_started"])
+        shown = []
+        save = job.save
+
+        def record(entry, state, message="", **extra):
+            shown.append(message)
+            save(entry, state, message, **extra)
+
+        with patch.object(job, "save", record):
+            job.worker(self.launch.call_args.args[0])
+        return shown, job.view(job.status())["job"]
+
+    def test_undo_shows_the_updaters_own_lines(self):
+        shown, result = self.run_undo("undo")
+        self.assertEqual(shown, ["Checking the saved release…",
+                                 "Going back to v2026.12.4. This takes about 2 minutes.",
+                                 "Putting the previous system back…",
+                                 "You're on v2026.12.4 again. Restart to finish."])
+        self.assertEqual((result["state"], result["message"]), ("restart", shown[-1]))
+        with patch.object(job, "BOOT") as boot:
+            boot.read_text.return_value = "new-boot"
+            self.assertFalse(job.view(job.status())["job"])
+
+    def test_undo_canceled_or_failed(self):
+        self.assertEqual(self.run_undo("cancel")[1]["state"], "canceled")
+        result = self.run_undo("fail")[1]
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("kept you on v2026.12.5", result["message"])
 
     def test_start_failure(self):
         self.launch.side_effect = OSError()

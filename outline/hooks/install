@@ -20,7 +20,7 @@ if [[ ${1:-} == --uninstall ]]; then
 fi
 
 write_fragment() {
-    if [[ -s "$lib/current" ]]; then
+    if bro_halfpipe_module outline || [[ -s "$lib/current" ]]; then
         bro_fragment 44 outline <"$comp/hyprland/outline.lua"
     else
         bro_remove_fragment outline
@@ -31,6 +31,8 @@ if [[ ${1:-} == --fragment ]]; then
     write_fragment
     exit 0
 fi
+
+if bro_halfpipe_module outline; then write_fragment; exit 0; fi
 
 tmp=${TMPDIR:-"${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp"}
 mkdir -p -- "$tmp"

@@ -96,6 +96,16 @@ namespace kickflip {
         return false;
     }
 
+    // A decoded picture never changes in place. The name tells pacer's live blur cache that the same texture in the
+    // same place is the same wallpaper, so glass over it is not blurred again each frame.
+    class CWallPassElement final : public CTexPassElement {
+      public:
+        using CTexPassElement::CTexPassElement;
+        const char* passName() override {
+            return "CKickflipWall";
+        }
+    };
+
     bool CWalls::drawBackground(Render::CRenderContext& ctx, const PHLMONITOR& mon, const Time::steady_tp& now, const PHLWORKSPACE& ws) {
         if (!mon)
             return false;
@@ -235,7 +245,7 @@ namespace kickflip {
             data.box = {v.off.x, v.off.y, (double)W, (double)H};
             data.tex = v.tex;
             data.a   = A;
-            Render::IHyprRenderer::addPassElement(ctx, makeUnique<CTexPassElement>(std::move(data)));
+            Render::IHyprRenderer::addPassElement(ctx, makeUnique<CWallPassElement>(std::move(data)));
         }
         // the rest of the background stage, as Hyprland would draw it: other background layers (desktop widgets),
         // the background fadeouts

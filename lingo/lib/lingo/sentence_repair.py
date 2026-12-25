@@ -1,12 +1,17 @@
 """Rank near-misses against the phrasebook without running the resulting commands."""
 from collections import defaultdict
 from functools import lru_cache
+from types import SimpleNamespace
 
 from . import catalog, grammar
 
 # A recovery suggestion needs a verified value for every slot. A free-text
 # catch-all can turn an unrelated typo into a misleading setter or app action.
-FREE_SLOTS = {"app", "word", "rest", "thing", "task", "text", "spoken", "list", "csv"}
+FREE_SLOTS = {"app", "word", "rest", "thing", "task", "text", "font", "spoken", "list", "csv"}
+
+# Words that turn a request around. Without them "cancel the restart" would be offered as a restart.
+TURNS = {"not", "never", "no", "cancel", "stop", "abort", "quit", "revert", "undo", "unless", "if", "except", "without",
+         "instead"}
 
 
 def _variants(word):
@@ -38,13 +43,17 @@ def _index(cat):
     return cat._sentence_repair_index
 
 
-def _align(pattern, words, filler, distance, slot):
+def _align(pattern, words, filler, distance, slot, careful=False):
     """Find a full alignment with a two-point repair budget and at least one literal match."""
+    def left_out(word):
+        # "restart the bar" is not a restart: a careful command never comes from leaving a word out.
+        return 0 if word in filler else 9 if careful or word in TURNS else 2
+
     @lru_cache(maxsize=None)
     def visit(ti, wi, budget):
         if ti == len(pattern.toks):
             stray = [w for w in words[wi:] if w not in filler]
-            cost = 2 * len(stray)
+            cost = sum(map(left_out, stray))
             return (cost, 0, (), stray[0] if stray else None) if cost <= budget else None
 
         kind, value, optional = pattern.toks[ti]
@@ -59,8 +68,7 @@ def _align(pattern, words, filler, distance, slot):
         if optional:
             add(ti + 1, wi)
         if wi < len(words):
-            stray = None if words[wi] in filler else words[wi]
-            add(ti, wi + 1, 2 if stray else 0, edit=stray)
+            add(ti, wi + 1, left_out(words[wi]), edit=None if words[wi] in filler else words[wi])
         if kind == "lit":
             for alt in value:
                 literal = alt.split()
@@ -107,6 +115,7 @@ def phrase_repairs(words, cat=None, *, with_edit=False):
     if len(normalized) > 20:
         return ([], None) if with_edit else []
     cat = cat or catalog.load()
+    from .say import risk_of
     index, patterns = _index(cat)
     candidates = set()
     for word in normalized:
@@ -125,6 +134,8 @@ def phrase_repairs(words, cat=None, *, with_edit=False):
     for i in candidates:
         phrase, pattern = patterns[i]
         result = _align(pattern, normalized, filler, distance, slot)
+        if result and result[0] >= 2 and risk_of(cat, SimpleNamespace(phrase=phrase, argv=phrase.run.split())) == "careful":
+            result = _align(pattern, normalized, filler, distance, slot, careful=True)
         if result is None or not result[1]:
             continue
         cost, matched, slots, edit = result

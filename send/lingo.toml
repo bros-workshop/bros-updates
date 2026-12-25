@@ -150,7 +150,7 @@ hidden = true
 summary = "Send's event-driven watcher (a systemd user service)"
 safety = "read"
 body = "Runs as `hyprbro-sendd.service`. Not for typing: it blocks waiting for power, game and Hyprland events and calls the hooks when the level changes."
-validate = { kind = "source", files = ["send/bin/bro-sendd", "send/lib/send/daemon.py"], subs = "none", ignore = ["--once", "--check", "--dry-run", "--json", "--fake-root", "--verbose", "--watch"] }
+validate = { kind = "source", files = ["send/bin/bro-sendd", "send/lib/send/daemon.py"], subs = "none", ignore = ["--once", "--check", "--dry-run", "--json", "--fake-root", "--verbose", "--watch", "--collect", "--quiet", "--scope", "--user"] }
 
 # ------------------------------------------------------------------------------------------- concepts
 [[concept]]
@@ -266,7 +266,7 @@ edit = "no — generated; tune with [chill.hypr] in send.toml"
 
 # ------------------------------------------------------------------------------------------- phrases
 [[phrase]]
-say = ["send it", "full send", "go full send", "max it out", "all the candy", "turn it up", "everything on", "full power"]
+say = ["send it", "full send", "go full send", "max it out", "all the candy", "everything on", "full power"]
 run = "send full-send"
 theme = "power"
 summary = "pin full-send: all the candy"

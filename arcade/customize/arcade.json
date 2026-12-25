@@ -19,6 +19,8 @@
       ]
     ]
   },
+  "guest": ["bro", "arcade", "preview", "--follow"],
+  "guest_glass": true,
   "sections": [
     {
       "title": "Display",
@@ -29,7 +31,8 @@
           "type": "choice",
           "layout": "tiles",
           "default": "deck",
-          "help": "Follow your current deck or keep the arcade rainbow. The deck preview shows Hellfire.",
+          "help": "Follow your current deck or keep the arcade rainbow.",
+          "aliases": ["The deck preview shows Hellfire."],
           "choices": [
             {
               "value": "deck",
@@ -118,6 +121,8 @@
           "layout": "tiles",
           "default": "off",
           "help": "Fill the display or play in a window. Press F11 while playing to switch.",
+          "preview": {"stage": "arcade/customize/ArcadeStage.qml"},
+          "guest": false,
           "choices": [
             {
               "value": "off",
@@ -155,6 +160,7 @@
       "options": [
         {
           "key": "arcade.cartridges",
+          "guest": false,
           "type": "action",
           "label": "Open Cartridges",
           "help": "Play handheld games Arcade finds on your computer or on connected drives.",
@@ -209,6 +215,7 @@
           "preview": {
             "image": "{root}/arcade/customize/previews/numbers.png"
           },
+          "look": [0.5, 0.48, 2],
           "set": [
             "bro",
             "arcade",
@@ -264,9 +271,11 @@
     },
     {
       "title": "Audio",
+      "window": "toggles",
       "options": [
         {
           "key": "arcade.sound",
+          "guest": false,
           "label": "Game sounds",
           "type": "toggle",
           "default": false,
@@ -290,6 +299,7 @@
         },
         {
           "key": "arcade.cartridges.sound",
+          "guest": false,
           "label": "Cartridge sound",
           "type": "toggle",
           "default": true,
@@ -320,6 +330,7 @@
         },
         {
           "key": "arcade.cartridges.volume",
+          "guest": false,
           "label": "Cartridge volume",
           "type": "slider",
           "default": 3,
@@ -353,6 +364,7 @@
         },
         {
           "key": "arcade.survivors.sound",
+          "guest": false,
           "label": "Survivors sound",
           "type": "toggle",
           "default": true,
@@ -376,6 +388,7 @@
         },
         {
           "key": "arcade.volume",
+          "guest": false,
           "label": "Sound effects",
           "type": "slider",
           "default": 2,
@@ -409,6 +422,7 @@
         },
         {
           "key": "arcade.music",
+          "guest": false,
           "label": "Survivors music",
           "type": "slider",
           "default": 2,

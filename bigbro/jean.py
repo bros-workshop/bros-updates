@@ -1,4 +1,5 @@
-"""Stream local Jean speech. Keep text off the command line and use only the offline kit."""
+"""Stream Big Bro's local speech. Keep text off the command line and use only the offline kit."""
+import contextlib
 import fcntl
 import hashlib
 import io
@@ -13,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import types
 import zipfile
 
 DATA = Path.home() / ".local/share/bros-models"
@@ -26,11 +28,27 @@ def checked(path, digest):
     return path
 
 
+# Speech never opens these. A kit unpacked by an older release drops the first group once, and
+# keeps the second because that release, after a rollback, would still import it.
+NEVER = ("hf_xet/", "networkx/", "pygments/", "setuptools/", "torch/bin/", "torch/include/", "torch/test/")
+SKIPPED = ("huggingface_hub/", "mpmath/", "scipy/", "scipy.libs/", "sympy/", "sympy-1.14.0.data/")
+NEEDED = "torch/bin/torch_shm_manager"  # Torch refuses to start without it.
+
+
 def unpack(wheel, target):
     with zipfile.ZipFile(wheel) as archive:
         for name in archive.namelist():
-            if not name.startswith(("torch/include/", "torch/test/")) and "/tests/" not in name:
+            if name == NEEDED or not name.startswith(NEVER + SKIPPED) and "/tests/" not in name:
                 archive.extract(name, target)
+
+
+def trim():
+    for name in NEVER:
+        for path in (CACHE / name).glob("*"):
+            if path.is_dir():
+                shutil.rmtree(path)
+            elif path != CACHE / NEEDED:
+                path.unlink()
 
 
 def prepare():
@@ -69,8 +87,34 @@ def install():
 def runtime():
     os.environ.update(HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1", OMP_NUM_THREADS="2")
     prepare()
+    skip_unused()
     from pocket_tts import TTSModel
     return TTSModel
+
+
+def skip_unused():
+    """Leave out what the kit imports and speech never calls. It is over half the wait for the first word.
+
+    SciPy resamples voice recordings and writes WAV files, and the web clients download
+    models. His voice and model are already on disk and his speech goes straight to the
+    player. Torch's meta kernels plan shapes without data, for its compiler. The compiler
+    decorator loads all of Dynamo to do nothing.
+    """
+    def missing(*_, **__):
+        raise RuntimeError("Big Bro's voice doesn't use this")
+
+    for name, calls in (("scipy", ()), ("scipy.signal", ("resample_poly",)), ("scipy.io", ()),
+                        ("scipy.io.wavfile", ("read", "write")), ("requests", ("get",)),
+                        ("huggingface_hub", ("hf_hub_download",)), ("torch._meta_registrations", ())):
+        module = sys.modules[name] = types.ModuleType(name)
+        module.__path__ = []
+        for call in calls:
+            setattr(module, call, missing)
+        parent, _, child = name.rpartition(".")
+        if parent in sys.modules:
+            setattr(sys.modules[parent], child, module)
+    import torch
+    torch.compiler.disable = lambda fn=None, **_: fn if fn else lambda inner: inner
 
 
 def prime():
@@ -86,6 +130,7 @@ def prime():
 
 
 def prepare_idle():
+    trim()
     if (CACHE / ".imports-ready").exists() or not (DATA / "runtime/pocket-tts-wheels.tar").is_file():
         return
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -93,6 +138,20 @@ def prepare_idle():
     from thinking import enough_memory, idle_on_power
     if idle_on_power() and enough_memory() and shutil.disk_usage(Path.home()).free > 2 * 1024**3:
         prime()
+
+
+@contextlib.contextmanager
+def unfilled():
+    """Skip the random numbers Torch fills each new layer with. The saved weights replace every one."""
+    from torch.nn import init
+    fills = {name: getattr(init, name) for name in ("kaiming_uniform_", "uniform_", "normal_")}
+    try:
+        for name in fills:
+            setattr(init, name, lambda tensor, *_, **__: tensor)
+        yield
+    finally:
+        for name, fill in fills.items():
+            setattr(init, name, fill)
 
 
 def load():
@@ -105,7 +164,8 @@ def load():
     with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml") as out:
         out.write(config)
         out.flush()
-        model = TTSModel.load_model(config=out.name)
+        with unfilled():
+            model = TTSModel.load_model(config=out.name)
     return model, model.get_state_for_audio_prompt(str(base / "embeddings/jean.safetensors"))
 
 

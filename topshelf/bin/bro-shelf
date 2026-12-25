@@ -8,11 +8,12 @@
 # bro shelf get --json            read the four Noctalia plugin preferences as JSON
 # bro shelf get --studio-json     also resolve the active profile’s inherited island event list
 # bro shelf unset KEY               back to the deck's value
+# bro shelf clock                   what the clock says, as JSON (Toggles, Clock sets it: bro clock set bar)
 # bro shelf skin boost|hearts|coins|ammo|reactor|segments|potion|slashes
 # bro shelf colors deck|heat|accent [METER]   whole bar, or one meter (cpu gpu ram temp disk swap net watts)
 # bro shelf viz on|off              LED spectrum next to the media widget (full-send only; still when silent)
 # bro shelf profile cockpit|hud|island|arcade|neon
-# bro shelf timer 25m [label]       island timer      bro shelf demo volume|media|notify|...   show a card
+# bro shelf timer 25m [label]|off   island timer      bro shelf demo volume|media|notify|...   show a card
 # bro shelf try notification        send one real, transient test notification through Noctalia (no history)
 #                                   --or-demo: the island's demo card instead unless the Prism toast owns them
 # bro bar send-panel                open the battery’s Send controls
@@ -28,72 +29,39 @@ export HYPRBRO_COMPONENT=topshelf
 edit() { # python op key [value]
     ts_guard
     python3 -I - "$TS_LOCAL" "$TS_COMP/tools/gen-noctalia.py" "$HYPRBRO_DECK" "$@" <<'PY'
-import fcntl, hashlib, json, os, runpy, sys, tempfile
+import hashlib, json, os, runpy, sys
 from pathlib import Path
 path, generator, deck, op, key, *args = sys.argv[1:]
-p = Path(path)
-p.parent.mkdir(parents=True, exist_ok=True)
-# Serialize all Shelf writers. A reviewed change must still match the saved
-# choice (including absence) and the Deck when the writer holds this lock.
-lock = os.open(p.with_suffix(".lock"), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-fcntl.flock(lock, fcntl.LOCK_EX)
-if p.is_symlink():
-    sys.exit("bro shelf: check the link at topshelf.json before editing.")
-try:
-    d = json.loads(p.read_text())
-    if not isinstance(d, dict):
-        raise ValueError
-except FileNotFoundError:
-    d = {}
-except (OSError, ValueError):
-    sys.exit("bro shelf: could not read the saved choices. Check topshelf.json before editing.")
-if expected := os.getenv("HYPRBRO_SHELF_EXPECTED"):
-    prior = [d[key]] if key in d else []
-    actual = [key, prior, hashlib.sha256(Path(deck).read_bytes()).hexdigest()]
-    if json.dumps(actual) != expected:
-        print("bro shelf: the Deck or saved choice changed. Review it again.", file=sys.stderr)
-        sys.exit(75)  # No write. A caller must leave the newer choice alone.
-if op in ("set", "merge", "hearts"):
-    raw = args[0]
+val = None
+if args:
     try:
-        val = json.loads(raw)
+        val = json.loads(args[0])
     except ValueError:
-        val = raw
-    try:
-        runpy.run_path(generator)["validate_local"](key, val)
-    except ValueError as error:
-        sys.exit(f"bro shelf: {error}")
-    if op == "merge":
-        d.setdefault(key, {}).update(val)
-    else:
-        d[key] = val
-        if op == "hearts":
-            d["battery_skin"] = "hearts"
+        val = args[0]
+owner = runpy.run_path(generator)
+def change(d):
+    # A reviewed change must still match the saved choice (including absence) and the Deck.
+    if expected := os.getenv("HYPRBRO_SHELF_EXPECTED"):
+        prior = [d[key]] if key in d else []
+        actual = [key, prior, hashlib.sha256(Path(deck).read_bytes()).hexdigest()]
+        if json.dumps(actual) != expected:
+            print("bro shelf: the Deck or saved choice changed. Review it again.", file=sys.stderr)
+            sys.exit(75)  # No write. A caller must leave the newer choice alone.
+    owner["change_local"](d, op, key, val)
+try:
+    d = owner["edit_local"](Path(path), change)
+except ValueError as error:
+    sys.exit(f"bro shelf: {error}")
+if sys.stdout.isatty():  # a person asked for one thing; programs still read the whole file
+    now = d.get(key, "back to the Deck's")
+    now = {True: "on", False: "off"}.get(now, now) if isinstance(now, bool) else now
+    print(f"{key.replace('_', ' ')}: {now if isinstance(now, str) else json.dumps(now)}")
 else:
-    d.pop(key, None)
-# one source of truth for who shows notifications: the island's "notifications" chip is notify_style = island
-events = d.get("island_events")
-if key == "island_events" and op == "set" and isinstance(events, list):
-    if "notifications" in events:
-        d["notify_style"] = "island"
-    elif d.get("notify_style") == "island" or "notify_style" not in d:
-        d["notify_style"] = "prism"   # an explicit pick: an island-era layer must not migrate it back
-elif key == "notify_style" and isinstance(events, list):
-    if d.get("notify_style") == "island" and "notifications" not in events:
-        events.append("notifications")
-    elif d.get("notify_style") != "island" and "notifications" in events:
-        events.remove("notifications")
-with tempfile.NamedTemporaryFile(mode="w", dir=p.parent, prefix=".topshelf-", delete=False) as out:
-    temp = Path(out.name)
-    try:
-        out.write(json.dumps(d, indent=2) + "\n")
-        out.close()
-        temp.replace(p)
-    finally:
-        temp.unlink(missing_ok=True)
-print(json.dumps(d, indent=2))
+    print(json.dumps(d, indent=2))
 PY
-    "$TS_COMP/hooks/deck" "$HYPRBRO_DECK"
+    # A reset goes to the default. The island running now came from the pick being reset, not from an old install.
+    case "$1 $2" in "unset notify_style" | "unset island_events") export TS_NOTIFY_RESET=1 ;; esac
+    TS_SAVED=1 "$TS_COMP/hooks/deck" "$HYPRBRO_DECK"
 }
 
 # ts_try_owner_is_prism: the Prism toast (prism or prism_deck, on the BrOS Noctalia build) shows notifications here.
@@ -120,7 +88,7 @@ ts_try_notification() {
     fi
     command -v gdbus >/dev/null 2>&1 || bro_die "bro shelf try: gdbus (glib2) is missing"
     if ts_live && [ "$(timeout 2 noctalia msg notification-dnd-status 2>/dev/null)" = on ]; then
-        bro_die "Do Not Disturb is on, so the test notification would be held. Turn it off: noctalia msg notification-dnd-set off"
+        bro_die "Do Not Disturb is on, so the test notification would be held. Turn it off: bro resume my notifications. If it has no end time, press Super+X and click Do not disturb."
     fi
     local reply
     reply=$(timeout 5 gdbus call --session --dest org.freedesktop.Notifications \
@@ -177,7 +145,7 @@ try:
     values = generator["plugin_preferences"]()
 except (OSError, subprocess.SubprocessError, ValueError):
     if key != "--studio-json":
-        sys.exit("bro shelf: could not read Noctalia's effective plugin preferences")
+        sys.exit("bro shelf: could not read Top Shelf's saved choices")
     values = {}
 if key == "--studio-json":
     values.update(generator["prism_preferences"](ts))
@@ -201,6 +169,9 @@ print(json.dumps(values if key in ("--json", "--studio-json") else values[key]))
 PYPREFS
         fi
         ;;
+    clock) # what the clock on the bar says, for Toggles and bro clock
+        bro_py "$TS_COMP/tools/gen-noctalia.py" --deck "$HYPRBRO_DECK" --local "$TS_LOCAL" --rig "$HYPRBRO_RIG" \
+            --base "$TS_NOCT_CONFIG" --clock ;;
     set) [ $# -eq 2 ] || bro_die "usage: bro shelf set KEY VALUE"; edit set "$1" "$2" ;;
     unset) [ $# -eq 1 ] || bro_die "usage: bro shelf unset KEY"; edit unset "$1" ;;
     skin) [ $# -eq 1 ] || bro_die "usage: bro shelf skin SKIN"; edit set battery_skin "$1" ;;
@@ -210,18 +181,21 @@ PYPREFS
         if [ -n "${2:-}" ]; then edit merge meter_color_overrides "{\"$2\": \"$1\"}"; else edit set meter_colors "$1"; fi ;;
     viz) case "${1:-}" in on) edit set viz true ;; off) edit set viz false ;; *) bro_die "usage: bro shelf viz on|off" ;; esac ;;
     profile) case "${1:-}" in cockpit | hud | island | arcade | neon) edit set profile "$1" ;; *) bro_die "profiles: cockpit hud island arcade neon" ;; esac ;;
-    timer) [ $# -ge 1 ] || bro_die "usage: bro shelf timer 25m [label]"; ts_live || bro_die "Noctalia is not running"
-        noctalia msg plugin "$TS_ID:pulse" all timer "$*" ;;
+    timer) [[ ${1:-} == off || ${1:-} =~ ^[0-9]+(:[0-9][0-9]|[smh])?$ ]] || bro_die "usage: bro bar timer 25m [label], or bro bar timer off"
+        ts_live || bro_die "Top Shelf is not running"
+        if [ "$1" = off ]; then set -- off; what=timer-cancel; else what=timer; fi
+        noctalia msg plugin "$TS_ID:pulse" all "$what" "$*" >/dev/null || bro_die "Top Shelf didn't answer"
+        echo "timer: $*" ;;
     send-panel)
         [ "$#" -eq 0 ] || bro_die "usage: bro bar send-panel"
         ts_live || bro_die "Top Shelf is not running"
         timeout 3 noctalia msg panel-open "$TS_ID:send" ;;
     close) ts_live && noctalia msg panel-close "$TS_ID:shelf" >/dev/null 2>&1; exit 0 ;;
-    demo) [ $# -ge 1 ] || bro_die "usage: bro shelf demo KIND"; ts_live || bro_die "Noctalia is not running"
+    demo) [ $# -ge 1 ] || bro_die "usage: bro shelf demo KIND"; ts_live || bro_die "Top Shelf is not running"
         noctalia msg plugin "$TS_ID:pulse" all demo "$*" ;;
     try)
         case "${1:-}" in notification | notifications) shift ;; *) bro_die "usage: bro shelf try notification [--or-demo]" ;; esac
-        case "${1:-}" in "") ;; --or-demo) ts_try_owner_is_prism || { ts_live || bro_die "Noctalia is not running"
+        case "${1:-}" in "") ;; --or-demo) ts_try_owner_is_prism || { ts_live || bro_die "Top Shelf is not running"
                 exec noctalia msg plugin "$TS_ID:pulse" all demo notify; } ;;
             *) bro_die "usage: bro shelf try notification [--or-demo]" ;; esac
         ts_try_notification ;;

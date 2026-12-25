@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import random
 import subprocess
 import sys
 import tarfile
@@ -63,7 +64,29 @@ def run(pool, lock, lock_sha, pins, out, *extra, conf=None):
     return subprocess.run(command, capture_output=True, text=True)
 
 
+def package_delta():
+    """Use the real builder setting, then ask Git for a one-step thin pack."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "bros-demo.pkg.tar.zst"
+        git = ["git", "-C", tmp, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+               "-c", "commit.gpgSign=false"]
+        subprocess.run([*git, "init", "-q", "-b", "main"], check=True)
+        content = random.Random(42).randbytes(512 * 1024)
+        for version in (b"1", b"2"):
+            raw = version + content
+            encoded = subprocess.check_output(
+                ["bash", "-ec", 'source "$1"; "${COMPRESSZST[@]}"', "_", PINS / "makepkg.conf"], input=raw)
+            check(subprocess.check_output(["zstd", "-dq"], input=encoded) == raw, "exact package bytes")
+            path.write_bytes(encoded)
+            subprocess.run([*git, "add", path.name], check=True)
+            subprocess.run([*git, "commit", "-qm", "fixture"], check=True)
+        delta = subprocess.check_output([*git, "pack-objects", "--stdout", "--thin", "--revs", "-q"],
+                                        input=b"HEAD\n^HEAD~1\n")
+        check(len(delta) < len(raw) // 10, "a metadata edit transfers only the difference")
+
+
 def main():
+    package_delta()
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         pool = tmp / "pool"
@@ -152,7 +175,7 @@ def main():
         check("march" in refuses("-march=native", tmp / "o7", conf=native), "native message")
         # The pinned configuration passes and the seeded pins are well formed.
         seeded = [line.split()[1] for line in (PINS / "SHA256SUMS").read_text().splitlines()]
-        check(len(set(seeded)) == 10 and all(n.endswith(("-any.pkg.tar.zst", "-x86_64.pkg.tar.zst")) for n in seeded), "seeded pins are generic")
+        check(len(set(seeded)) == len(seeded) and "hyprland-protocols-0.8.0-1-x86_64.pkg.tar.zst" in seeded and all(n.endswith(("-any.pkg.tar.zst", "-x86_64.pkg.tar.zst")) for n in seeded), "seeded pins are generic")
     print(f"{checks - failures} of {checks} checks passed")
     return 1 if failures else 0
 

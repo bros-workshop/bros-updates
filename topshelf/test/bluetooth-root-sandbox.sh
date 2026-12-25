@@ -34,11 +34,17 @@ bwrap --unshare-all --uid 0 --gid 0 --ro-bind / / --overlay-src /usr --overlay-s
     --dir /usr/share/polkit-1/actions --dir /usr/share/polkit-1/rules.d --tmpfs /usr/lib/udev --dir /usr/lib/udev/rules.d \
     --tmpfs /etc/udev --tmpfs /etc/systemd/system \
     --tmpfs /var --tmpfs /sys --dev /dev --tmpfs /run --chdir "$comp" -- /usr/bin/bash -eu -c '
-    r=root; log=/run/systemctl.log
+    log=/run/systemctl.log
     [ "$(head -n 1 /usr/bin/systemctl)" = "#!/usr/bin/bash" ]
     grep -q systemctl.log /usr/bin/systemctl
-    path=/usr/share/polkit-1/actions/org.hyprbro.bluetooth.service.policy
-    echo original > "$path"
+    backup=/var/lib/hyprbro/backup/topshelf-bluetooth
+    helper=/usr/lib/hyprbro/bluetooth-service
+    policy=/usr/share/polkit-1/actions/org.hyprbro.bluetooth.service.policy
+    rule=/usr/share/polkit-1/rules.d/49-hyprbro-bluetooth.rules
+    # what 12.4 left behind
+    before() { mkdir -p "$backup"; for f in "$helper" "$policy" "$rule"; do echo 12.4 > "$f"; touch "$backup/${f##*/}.absent"; done; }
+    gone() { for f in "$helper" "$policy" "$rule"; do test ! -e "$f"; test ! -e "$backup/${f##*/}.absent"; done; }
+    before; echo 12.4 > "$backup/${policy##*/}.original"
     hooks/install-root --dry-run | grep -q "^Would install"
     hooks/install-root --bogus && exit 1
     mkdir -p /run/sc; m=/var/lib/hyprbro/bluetooth-enabled-once
@@ -48,6 +54,7 @@ bwrap --unshare-all --uid 0 --gid 0 --ro-bind / / --overlay-src /usr --overlay-s
     hooks/install-root --dry-run >/dev/null; test ! -e $m; test ! -e $receipt
     # first install: enable --now, marker; the second install makes no call at all
     hooks/install-root
+    gone; test ! -e "$backup/${policy##*/}.original"
     grep -qx "enable --now bluetooth.service" $log
     [ "$(stat -c "%a %u %g" $m)" = "644 0 0" ]; [ "$(wc -l < $m)" = 1 ]
     grep -Eq "^[0-9]{4}-[0-9]{2}-[0-9]{2} enabled by BrOS once; turning Bluetooth.s service off later is respected$" $m
@@ -127,22 +134,11 @@ bwrap --unshare-all --uid 0 --gid 0 --ro-bind / / --overlay-src /usr --overlay-s
     test -L "$receipt"; rm "$receipt"
     hooks/install-root
     hooks/install-root
-    cmp "$path" $r/org.hyprbro.bluetooth.service.policy
-    cmp /usr/share/polkit-1/rules.d/49-hyprbro-bluetooth.rules $r/49-hyprbro-bluetooth.rules
-    cmp /usr/lib/hyprbro/bluetooth-service $r/bluetooth-service
-    test -x /usr/lib/hyprbro/bluetooth-service
-    rc=0; /usr/lib/hyprbro/bluetooth-service anything || rc=$?
-    [ $rc = 2 ]
-    rc=0; /usr/lib/hyprbro/bluetooth-service "" || rc=$?
-    [ $rc = 2 ]
-    rm -f $log
-    FOO=bar /usr/lib/hyprbro/bluetooth-service
-    [ "$(cat $log)" = "enable --now bluetooth.service" ]
+    gone
+    before   # an uninstall straight from 12.4 takes them out too
     hooks/install-root --uninstall
-    grep -qx original "$path"
-    test ! -e /usr/lib/hyprbro/bluetooth-service
-    test ! -e /usr/share/polkit-1/rules.d/49-hyprbro-bluetooth.rules
-    test ! -e /var/lib/hyprbro/backup/topshelf-bluetooth
+    gone
+    test ! -e "$backup"
     test -f $m
     hooks/install-root --uninstall
     echo bluetooth-root-sandbox: ok

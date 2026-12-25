@@ -20,7 +20,8 @@ frag="$HYPRBRO_HYPR/hyprbro/40-pacer.lua"
 case "${1:-status}" in
     status)
         bro_installed pacer || bro_die "pacer isn't installed (bro install --only pacer)"
-        if grep -qs 'hypr-pacer/loader.lua' "$frag"; then echo "mode      adopted legacy build ($(cat "$HOME/.local/lib/hypr-pacer/current" 2>/dev/null || echo '?'))"
+        if bro_halfpipe_module pacer; then echo "mode      Halfpipe"
+        elif grep -qs 'hypr-pacer/loader.lua' "$frag"; then echo "mode      adopted legacy build ($(cat "$HOME/.local/lib/hypr-pacer/current" 2>/dev/null || echo '?'))"
         else echo "mode      HyprBro build ($(cat "$HYPRBRO_LIB/pacer/current" 2>/dev/null || echo 'none'))"; fi
         if [ -f "$HYPRBRO_LIB/pacer/current.off" ]; then echo "parked    HyprBro build $(cat "$HYPRBRO_LIB/pacer/current.off") (bro pacer use hyprbro)"; fi
         echo "settings  $(grep -v '^#' "$conf" 2>/dev/null | xargs || true)${conf:+ ($conf)}"
@@ -47,6 +48,7 @@ case "${1:-status}" in
         bro_installed pacer && "$HYPRBRO_ROOT/pacer/hooks/install" --fragment
         bro_ok "$2 = $3$(grep -qs 'hypr-pacer/loader.lua' "$frag" && echo ' (applies once pacer runs the HyprBro build: bro pin rebuild pacer)')" ;;
     use)
+        if bro_halfpipe_module pacer; then bro_die "Halfpipe supplies its own matching Pacer module."; fi
         bro_installed pacer || bro_die "pacer isn't installed (bro install --only pacer)"
         lib="$HYPRBRO_LIB/pacer" orig="$HYPRBRO_STATE/adopt/hyprland.lua.orig"
         case "${2:-}" in

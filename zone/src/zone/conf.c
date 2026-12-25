@@ -15,6 +15,7 @@ void zconf_defaults(struct zconf *z) {
     snprintf(z->lock_cmd, sizeof z->lock_cmd, "bro lock -d || loginctl lock-session");
     snprintf(z->chill, sizeof z->chill, "half");
     snprintf(z->power_key, sizeof z->power_key, "menu");
+    z->tap_to_sleep = true;
 }
 
 static char *trim(char *s) {
@@ -85,6 +86,8 @@ bool zconf_load(struct zconf *z, const char *path) {
             else if (!strcmp(k, "lock")) set_str(z->lock_cmd, sizeof z->lock_cmd, v);
             else if (!strcmp(k, "chill")) set_str(z->chill, sizeof z->chill, v);
             else if (!strcmp(k, "power_key")) set_str(z->power_key, sizeof z->power_key, v);
+            else if (!strcmp(k, "tap_to_sleep")) z->tap_to_sleep = strcmp(v, "false") != 0;
+            else if (!strcmp(k, "caffeine_at_sign_in")) z->caffeine_at_sign_in = !strcmp(v, "true");
         }
     }
     fclose(f);

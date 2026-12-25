@@ -210,6 +210,7 @@
       "bro": "Deck",
       "plain": "Theme"
      },
+     "help": "",
      "journal": "deck-name"
     }
    ]
@@ -1170,6 +1171,13 @@
     "plain": "Try the workspace cube"
    },
    "sub": "Your desktops are faces of a cube. Drag three fingers sideways on the touchpad and it turns with you. Change your mind halfway and it comes back.",
+   "no_touchpad": {
+    "title": {
+     "bro": "Turn the cube. Now.",
+     "plain": "Try the workspace cube"
+    },
+    "sub": "Your desktops are faces of a cube. Press SUPER + CTRL + → and it turns to the next one. SUPER + CTRL + ← turns it back."
+   },
    "lilbro": "you're a natural.",
    "options": [
     {

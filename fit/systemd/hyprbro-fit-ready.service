@@ -1,0 +1,12 @@
+# HyprBro Fit: draw the icons and pointers of the Decks you have not ridden yet, then close. Started when something
+# they depend on changed (fit/lib/ready.py says what). @HYPRBRO_ROOT@ is filled in by fit/toolkit/fitapply.py.
+[Unit]
+Description=HyprBro Fit: get every Deck ready to ride
+ConditionPathExists=%h/.local/state/hyprbro/fit/unready
+
+[Service]
+Type=oneshot
+ExecStart=@HYPRBRO_ROOT@/fit/bin/bro-fit ready
+CPUSchedulingPolicy=idle
+Nice=19
+IOSchedulingClass=idle

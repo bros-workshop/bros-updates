@@ -243,7 +243,7 @@ def boot_hash(deck_path=None, rig_path=None):
     h.update(json.dumps({"palette": d["palette"], "motif": d["motif"], "dropin": d["dropin"],
                          "name": d["name"], "title": d["title"], "font": d["font_family"], "mono": d["mono_family"], "panel": panel_size(rig_path)}, sort_keys=True).encode())
     for rel in ("ringart.py", "dropin_common.py", "brandart.py", "bros-sign-in.service",
-                "signin_check.py", "recovery.py", "boot_target.py", "../plymouth/gen_plymouth.py",
+                "signin_check.py", "recovery.py", "boot_target.py", "sign-in-displays.conf", "../plymouth/gen_plymouth.py",
                 "../plymouth/hyprbro.script.in", "../plymouth/boot-metrics",
                 "../plymouth/hyprbro-boot-metrics.service", "../limine/gen_limine.py", "../limine/limlayout.py",
                 "../limine/limfont.py", "../limine/limscene.py", "../greeter/gen_greeter.py",

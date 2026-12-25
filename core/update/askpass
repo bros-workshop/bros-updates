@@ -12,6 +12,22 @@ from gi.repository import Gtk
 ready, _ = Gtk.init_check()
 if not ready:
     sys.exit(1)
+
+
+# A Studio job can observe a dialog's lifetime, never its contents.
+def note(name, present=True):
+    folder = Path(os.environ.get("BROS_STUDIO_DIALOG", ""))
+    if not folder.name.startswith("dialog-") or folder.parent.name != "updates":
+        return
+    try:
+        if present:
+            (folder / name).touch()
+        else:
+            (folder / name).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 if len(sys.argv) == 4 and sys.argv[1] == "--confirm":
     prompt = Gtk.MessageDialog(
         modal=True, message_type=Gtk.MessageType.QUESTION,
@@ -19,7 +35,9 @@ if len(sys.argv) == 4 and sys.argv[1] == "--confirm":
     )
     prompt.add_button("Continue", Gtk.ResponseType.OK)
     prompt.set_default_response(Gtk.ResponseType.CANCEL)
+    note("asking")
     response = prompt.run()
+    note("asking", False)
     prompt.destroy()
     sys.exit(0 if response == Gtk.ResponseType.OK else 1)
 
@@ -36,29 +54,15 @@ entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
 box.add(entry)
 
 
-# A Studio job can observe the dialog's lifetime, never its contents.
-def signal_dialog(name):
-    folder = Path(os.environ.get("BROS_STUDIO_DIALOG", ""))
-    if not folder.name.startswith("dialog-") or folder.parent.name != "updates":
-        return
-    try:
-        if name == "open":
-            (folder / "open").touch()
-        else:
-            (folder / "open").unlink(missing_ok=True)
-            if name:
-                (folder / name).touch()
-    except OSError:
-        pass
-
-
 dialog.show_all()
-signal_dialog("open")
+note("open")
 entry.grab_focus()
 response = dialog.run()
 if response == Gtk.ResponseType.OK:
     print(entry.get_text())
 entry.set_text("")
-signal_dialog(None if response == Gtk.ResponseType.OK else "canceled")
+note("open", False)
+if response != Gtk.ResponseType.OK:
+    note("canceled")
 dialog.destroy()
 sys.exit(0 if response == Gtk.ResponseType.OK else 1)

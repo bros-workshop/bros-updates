@@ -221,6 +221,7 @@ boot_entry() { # apply NEW | remove
         if [ ! -f "$B/boot-entry.orig" ]; then echo "$old" >"$B/boot-entry.orig" || exit 1; fi
         cp "$conf" "$B/menu.before" || exit 1
         awk -v o="/+$old" -v n="/+$new" '$0 == o { print n; next } { print }' "$conf" >"$B/menu.after" || exit 1
+        settle_first && cmp -s "$conf" "$B/menu.before" || exit 1
         put "$conf" <"$B/menu.after" || exit 1
         if ! enroll_menu; then
             put "$conf" <"$B/menu.before" || exit 1
@@ -245,6 +246,11 @@ enroll_menu() {
             "$R/usr/lib/bros-install/refresh-secure-boot" || return 1
         fi
     fi
+}
+# Finish any earlier change before replacing the menu, as Limine's own hooks do.
+# Two power cuts in a row could otherwise leave no menu the loaders trust.
+settle_first() {
+    [ ! -x "$R/usr/lib/bros-install/refresh-secure-boot" ] || "$R/usr/lib/bros-install/refresh-secure-boot"
 }
 kernel_labels() (
     local e conf p mid helper mode="$1"
@@ -279,6 +285,8 @@ kernel_labels() (
     cmp -s "$conf" "$work/old" || exit 1
     [ "$mode" = remove ] || touch "$B/kernel-labels"
     guard_esp "$e" || exit 1
+    settle_first || die "could not finish the previous startup menu change"
+    cmp -s "$conf" "$work/old" || exit 1
     put "$conf" <"$work/new"
     if ! enroll_menu; then
         put "$conf" <"$work/old"

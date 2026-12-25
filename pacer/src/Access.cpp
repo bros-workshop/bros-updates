@@ -26,6 +26,10 @@ namespace {
     using FBoxGlobalP = CBox(const Render::SWindowRenderPresentation&);
 
     PACER_STEAL(TBorderGradient, CHyprBorderDecoration, CAnimatedDecorationGradient, m_gradient);
+    PACER_STEAL(TShadowGradient, CHyprDropShadowDecoration, CAnimatedDecorationGradient, m_gradient);
+    PACER_STEAL(TShadowWindow, CHyprDropShadowDecoration, PHLWINDOWREF, m_window);
+    PACER_STEAL(TGlowGradient, CHyprInnerGlowDecoration, CAnimatedDecorationGradient, m_gradient);
+    PACER_STEAL(TGlowWindow, CHyprInnerGlowDecoration, PHLWINDOWREF, m_window);
     PACER_STEAL(TBorderNoBorders, CHyprBorderDecoration, FNoBorders, doesntWantBorders);
     PACER_STEAL(TBorderBoxGlobal, CHyprBorderDecoration, FBoxGlobal, assignedBoxGlobal);
     PACER_STEAL(TBorderWindow, CHyprBorderDecoration, PHLWINDOWREF, m_window);
@@ -41,6 +45,22 @@ namespace {
 
 CAnimatedDecorationGradient& Pacer::Access::gradient(CHyprBorderDecoration& deco) {
     return deco.*stolen(TBorderGradient{});
+}
+
+CAnimatedDecorationGradient& Pacer::Access::gradient(CHyprDropShadowDecoration& deco) {
+    return deco.*stolen(TShadowGradient{});
+}
+
+CAnimatedDecorationGradient& Pacer::Access::gradient(CHyprInnerGlowDecoration& deco) {
+    return deco.*stolen(TGlowGradient{});
+}
+
+PHLWINDOWREF& Pacer::Access::window(CHyprDropShadowDecoration& deco) {
+    return deco.*stolen(TShadowWindow{});
+}
+
+PHLWINDOWREF& Pacer::Access::window(CHyprInnerGlowDecoration& deco) {
+    return deco.*stolen(TGlowWindow{});
 }
 
 CBox Pacer::Access::assignedBoxGlobal(CHyprBorderDecoration& deco) {

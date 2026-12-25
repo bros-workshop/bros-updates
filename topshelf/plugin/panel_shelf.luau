@@ -16,6 +16,13 @@ local open = false
 local openGeneration = 0
 local render
 
+-- By day the schedule only waits for the evening: the tile says from when, in the words Afterglow uses.
+local function readNight(nl)
+  if not sys.held("shelf-night") then st.night = nl.enabled == true end
+  local at = nl.state == "waiting" and string.match(nl.text or "", "%d[%d:]* [ap]m")
+  st.nightSays = if at then "from " .. at elseif nl.state == "paused" then "paused" else nil
+end
+
 local function readStatus()
   if sys.FAKE() then
     local f = sys.fixture()
@@ -60,14 +67,14 @@ local function readStatus()
     end)
   if noctalia.nightlight and noctalia.nightlight.state then
     local ok, nl = pcall(noctalia.nightlight.state)
-    if ok and type(nl) == "table" and not sys.held("shelf-night") then st.night = nl.enabled == true end
+    if ok and type(nl) == "table" then readNight(nl) end
   end
   st.player = noctalia.mediaPlayer()
 end
 
 local function tiles()
-  local function t(glyph, glyphOff, label, key, on, act)
-    return H.tile(if on then glyph else glyphOff, label, if on then "on" else "off", on, function()
+  local function t(glyph, glyphOff, label, key, on, act, says)
+    return H.tile(if on then glyph else glyphOff, label, if on then says or "on" else "off", on, function()
       st[key] = not st[key]; sys.hold("shelf-" .. key, 3000); render(); act()
     end, (W - 2 * 8) / 3)
   end
@@ -80,7 +87,7 @@ local function tiles()
     ui.row({ gap = 8 }, {
       t("moon", "sun", "Night light", "night", st.night, function()
         if sys.TEST then sys.msg("nightlight-toggle") else noctalia.nightlight.toggle() end
-      end),
+      end, st.nightSays),
       t("coffee", "coffee", "Caffeine", "caffeine", st.caffeine, function()
         sys.msg(if st.caffeine then "caffeine-enable" else "caffeine-disable")
       end),
@@ -147,7 +154,9 @@ local function system()
   local tmp = s and s.cpu and s.cpu.tempC
   local function rate(label, bytes)
     if not bytes or bytes < 0 or bytes > 12.5e9 then return H.label(label .. " —", 9) end
-    return H.label(string.format("%s %.0f B/s", label, bytes), 9, "on_surface", "medium")
+    if bytes < 1000 then return H.label(string.format("%s %.0f B/s", label, bytes), 9, "on_surface", "medium") end
+    local n, unit = string.match(core.bytes(bytes), "^([%d%.]+)(%a)$")
+    return H.label(string.format("%s %s %sB/s", label, n, unit), 9, "on_surface", "medium")
   end
   local meters = {
     mini("CPU", cpu and cpu / 100, cpu and string.format("%d%%", math.round(cpu)) or "—"),
@@ -219,6 +228,9 @@ render = function()
   panel.render(H.stage(kids, { gap = 10, width = W }))
 end
 H.bind(panel, function() render() end)
+if noctalia.nightlight and noctalia.nightlight.watch then
+  noctalia.nightlight.watch(function(nl) readNight(nl); render() end)   -- a press on the tile answers at once
+end
 
 function onOpen()
   open = true

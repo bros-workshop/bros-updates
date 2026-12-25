@@ -8,7 +8,7 @@ status = "live"
 [[command]]
 path = "notices"
 summary = "read the current system notice preferences"
-body = "See whether system notice cards are enabled, where they appear, and how long they stay. Open System Notices in Customize or BrOS Studio to change these settings. The notice log keeps the original message on this device."
+body = "See whether system notice cards are enabled, where they appear, and how long they stay. Open System Notices in Customize or BrOS Studio to change these settings. Quiet time and the notice log are in Toggles. The notice log keeps the original message on this device."
 safety = "read"
 default = "get"
 validate = {kind = "argparse", lib = "notices/bin", module = "notice_cli"}
@@ -60,7 +60,7 @@ say = ["is do not disturb on", "are notifications quiet", "when will my notifica
 run = "notices status"
 
 [[phrase]]
-say = ["quiet|silence|pause|mute (my) notifications|notices for {duration}", "turn on do not disturb for {duration}"]
+say = ["quiet|silence|pause|mute (my) notifications|notices for {duration}", "turn on do not disturb for {duration}", "do not disturb (me) for {duration}"]
 run = "notices quiet {duration}"
 
 [[phrase]]

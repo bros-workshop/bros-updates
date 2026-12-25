@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# install [--uninstall] - the battery-sleep helper (battery_sleep.py says what it is). Run as root by hooks/install-root.
+# Four files, all in folders an undo restores (HOOK_ROOTS in core/lib/fixed_release_recovery.py), and no account: systemd
+# makes one up for each run. Only on a computer with a battery of its own.
+set -euo pipefail
+[[ $EUID == 0 ]] || exit 1
+here=$(dirname "$(readlink -f "$0")")
+name=bros-battery-sleep
+dir=/usr/lib/hyprbro/battery-sleep
+program=$dir/battery_sleep.py
+rule=/usr/share/polkit-1/rules.d/49-$name.rules
+units=/etc/systemd/system
+wants=$units/sockets.target.wants/$name.socket
+live() { [[ -d /run/systemd/system ]]; }
+
+battery=
+for supply in /sys/class/power_supply/*/; do
+    [[ $(cat "$supply/type" 2>/dev/null) == Battery && $(cat "$supply/scope" 2>/dev/null) != Device ]] && battery=1
+done
+# An account of this name in the user list would be used instead of a made-up one, and the rule would follow it.
+taken=
+! grep -qs "^$name:" /etc/passwd /etc/group || taken=1
+
+# The rule goes first and comes last: without its program and units it allows nothing.
+remove() {
+    rm -f -- "$rule" "$rule.new"
+    if live; then systemctl stop "$name.socket" "$name.service" 2>/dev/null || true; fi
+    rm -f -- "$wants" "$units/$name".{socket,service}{,.new}
+    if [[ -d $dir && ! -L $dir ]]; then
+        rm -f -- "$program" "$program.new" "$dir/.bros"
+        rmdir --ignore-fail-on-non-empty "$dir"
+    fi
+    if live; then systemctl daemon-reload; fi
+}
+# Programs keep holding sleep, as systemd has it. An update never fails over this.
+refuse() { echo "peaceout: $1, so sleep on battery waits for programs"; remove; exit 0; }
+if [[ ${1:-} == --uninstall || -z $battery ]]; then remove; exit 0; fi
+[[ -z $taken ]] || refuse "there is an account named $name"
+
+# systemd runs the program from here. Every folder above it must belong to root and be closed to everyone else.
+for parent in /usr /usr/lib /usr/lib/hyprbro "$dir" /usr/share/polkit-1 "${rule%/*}" "$units"; do
+    [[ -e $parent || -L $parent ]] || install -d -m755 -o root -g root "$parent"
+    [[ -d $parent && ! -L $parent && $(stat -c %u "$parent") == 0 ]] || refuse "$parent is not a folder of root's"
+    (( (8#$(stat -c %a "$parent") & 8#022) == 0 )) || refuse "others can write to $parent"
+done
+[[ -f $dir/.bros || -z $(ls -A "$dir") ]] || refuse "$dir holds something else"
+for unit in "$name.service" "$name.socket"; do
+    [[ ! -L $units/$unit && ( ! -e $units/$unit || $(head -1 "$units/$unit") == '# BrOS battery sleep' ) ]] || { rm -f -- "$rule"; echo "peaceout: $units/$unit is not from BrOS, so sleep on battery waits for programs"; exit 0; }
+done
+put() { # MODE SOURCE DEST
+    install -m"$1" -o root -g root -T "$here/$2" "$3.new"
+    mv -fT "$3.new" "$3"
+}
+install -m644 -o root -g root /dev/null "$dir/.bros"
+put 755 battery_sleep.py "$program"
+put 644 $name.service "$units/$name.service"
+put 644 $name.socket "$units/$name.socket"
+install -d -m755 -o root -g root "${wants%/*}"
+ln -sfnT "../$name.socket" "$wants"
+put 644 $name.rules "$rule"
+# The socket opens at the next start, never during an update: one that fails later is put back by the release before it,
+# which knows nothing of a socket to close. One that is open already takes the new files.
+if live; then
+    systemctl daemon-reload
+    if systemctl is-active --quiet "$name.socket"; then
+        systemctl stop "$name.socket" "$name.service"  # a socket can't open while its service is in the pause
+        systemctl start "$name.socket" || true
+    fi
+fi

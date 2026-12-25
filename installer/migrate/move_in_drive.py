@@ -1,10 +1,13 @@
 #!/usr/bin/python3 -IB
-"""Move In's drive helper. It runs as root through pkexec, for the person at the desk.
+"""Move In's drive helper. It runs as root through pkexec, after the person gave a password.
+
+One run serves one Move In, so there is one password. The screen writes a line and reads one back:
 
   scan                    List the Windows drives in this PC and whose folders they hold. Read-only.
-  hold PARTUUID PROFILE   Get that drive ready, open it read-write for the caller under
-                          /run/bros/move-in/UID/Windows and wait. Close it cleanly when the
-                          caller writes "close", closes its end or goes away.
+  hold PARTUUID PROFILE   Get that drive ready and open it read-write for the caller under
+                          /run/bros/move-in/UID/Windows. "close" closes it cleanly.
+
+It closes the drive and ends when the screen closes its end or goes away.
 
 It only touches an internal NTFS partition that holds a Windows Users folder.
 It never forces a mount and never unlocks BitLocker. It does two chores itself.
@@ -435,8 +438,14 @@ def hold(partuuid, profile, *, stdin=sys.stdin):
     lock = os.open(BASE / f".{uid}.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _hold(uid, gid, partuuid, profile, stdin)
     except BlockingIOError:
-        return say(state="busy")
+        say(state="busy")
+    finally:
+        os.close(lock)
+
+
+def _hold(uid, gid, partuuid, profile, stdin):
     root = BASE / str(uid)
     windows = root / "Windows"
     # Tidy anything a killed helper left behind.
@@ -495,6 +504,20 @@ def hold(partuuid, profile, *, stdin=sys.stdin):
         say(closed=True, unmounted=tidy, clean=clean)
 
 
+def serve(stdin=sys.stdin):
+    owner()
+    for line in stdin:
+        verb, _, rest = line.rstrip("\n").partition(" ")
+        partuuid, _, profile = rest.partition(" ")
+        if verb == "scan":
+            say(drives=scan(), steps=STEPS)
+        elif verb == "hold" and 0 < len(partuuid) <= 40 and 0 < len(profile) <= 64 \
+                and "/" not in profile and profile not in (".", ".."):
+            hold(partuuid, profile, stdin=stdin)
+        else:
+            say(state="missing")
+
+
 def stop(*_):
     raise SystemExit(0)
 
@@ -503,13 +526,8 @@ def main(argv):
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
-    if argv == ["scan"]:
-        owner()
-        say(drives=scan(), steps=STEPS)
-        return 0
-    if len(argv) == 3 and argv[0] == "hold" and len(argv[1]) <= 40 and 0 < len(argv[2]) <= 64 \
-            and "/" not in argv[2] and argv[2] not in (".", ".."):
-        hold(argv[1], argv[2])
+    if argv == ["open"]:
+        serve()
         return 0
     print(__doc__, file=sys.stderr)
     return 2

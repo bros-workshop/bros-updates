@@ -56,10 +56,33 @@ LOOK_THEMES = {"rainbow": "HyprBro-Rainbow", "brimstone": "HyprBro-Brimstone", "
                "ice": "HyprBro-Ice", "chrome": "HyprBro-Chrome", "neon": "HyprBro-Neon", "pink": "HyprBro-Pink"}
 
 
+def icon_dirs(built: Path | None = None) -> list[Path]:
+    dirs = [env.xdg("XDG_DATA_HOME", ".local/share") / "icons", env.home() / ".icons", Path("/usr/share/icons")]
+    return [built, *dirs] if built else dirs
+
+
+def installed(theme: str, built: Path | None = None) -> bool:
+    return any((d / theme / "manifest.hl").is_file() for d in icon_dirs(built))
+
+
+def deck_look(deck: str) -> str:
+    import mouse
+    return (mouse.named_deck(deck).get("cursor") or {}).get("look") or "rainbow"
+
+
+def drawn_here(theme: str) -> bool:
+    """Whether Fit has this pointer, in place or parked."""
+    os.environ.setdefault("HYPRBRO_FIT_THEME_CACHE", str(env.xdg("XDG_CACHE_HOME", ".cache") / "hyprbro/tmp/fit/themes"))
+    sys.path[:0] = [str(env.ROOT / "fit/lib"), str(env.ROOT / "fit/cursors")]
+    import naming
+    import theme_cache
+    return installed(theme) or any(naming.read_record(d).get("name") == theme for d in theme_cache.parked("cursors"))
+
+
 def cursor_theme(deck: str, built: Path | None) -> str:
     """The deck's own cursor look as a theme name: one built for the film (--cursors DIR/Film-<deck>), else the theme
-    Fit installed for that look on this machine (read only), else the house Rainbow. Fit's "deck" look is drawn in
-    the colors of the deck being ridden, so its installed theme is only right for that one deck: not used here."""
+    Fit draws for that look, which may not be on this machine now. Fit's "deck" look is drawn in the colors of the
+    deck being ridden, so its installed theme is only right for that one deck: the house Rainbow instead."""
     film = CURSORS.get(deck, "")
     if film.startswith("Film-") and built and (built / film).is_dir():
         return film
@@ -68,33 +91,33 @@ def cursor_theme(deck: str, built: Path | None) -> str:
     except ImportError:
         sys.path.insert(0, str(env.ROOT / "fluid" / "lib"))
         import mouse  # noqa: E402
-    look = ((mouse.named_deck(deck).get("cursor") or {}).get("look") or "rainbow")
-    want = LOOK_THEMES.get(look, "")
-    dirs = [env.xdg("XDG_DATA_HOME", ".local/share") / "icons", env.home() / ".icons", Path("/usr/share/icons")]
-    if built:
-        dirs.insert(0, built)
-    if want and any((d / want / "cursors").is_dir() for d in dirs):
-        return want
-    return "HyprBro-Rainbow"
+    return LOOK_THEMES.get(deck_look(deck), "HyprBro-Rainbow")
 
 
-def film_arrow(name, stage):
-    """Fit only installs the current look. Render the missing arrow in the stage home."""
+def film_pointer(name, stage, size, moves):
+    """Draw the deck's own pointer in the stage home, at the size the stage shows: larger than any on the desktop,
+    so Fit has at most its first frame. The shapes are those the show's pointer passes over."""
     import tempfile
     sys.path.insert(0, str(env.ROOT / "fit/cursors"))
+    import mouse
     import render_looks as fit
     look = {"hackerman": "phosphor", "hyperborea": "ice", "vaporwave": "neon",
-            "business": "chrome", "hellfire": "brimstone"}[name]
+            "business": "chrome", "hellfire": "brimstone"}.get(name) or \
+        {v: k for k, v in LOOK_THEMES.items()}[cursor_theme(name, None)]
     theme = "Film-" + name
     dest = stage.home / "share/icons" / theme
     if not (dest / "manifest.hl").exists():
         dest.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=stage.run_dir) as work:
-            arrow, frames = fit._job(("default", [96], "still", None, work, fit.S.DEFAULT_LEAN, False, look, 15))
-            shapes = fit.S.make_set("sharp", fit.S.DEFAULT_LEAN, False)
-            fit.B.write_xcursor(str(dest), {arrow: frames}, work, shapes)
-            fit.B.write_hyprcursor(str(dest), theme, {arrow: frames}, work, theme, shapes)
-            fit.B.write_index(str(dest), theme, theme)
+            deck = Path(work) / "deck.json"
+            deck.write_text(json.dumps(mouse.named_deck(name)))
+            variant = "full" if moves or look == "rainbow" else "still"   # the house pointer always moves
+            drawn = {}
+            for shape in ("default", "pointer", "text"):
+                args = (shape, [size], variant, str(deck), work, fit.S.DEFAULT_LEAN, False)
+                shape, frames = fit.B._render_shape_job((*args, "sharp", 15, [])) if look == "rainbow" else fit._job((*args, look, 15))
+                drawn[shape] = frames
+            fit.B.write_hyprcursor(str(dest), theme, drawn, work, theme, fit.S.make_set("sharp", fit.S.DEFAULT_LEAN, False))
     return theme
 
 
@@ -215,18 +238,20 @@ class Deck:
                                    "KICKFLIP_TEST": "1"})      # the cube's own swipe simulation: three fingers, no touchpad
         self.st = st
         reel.write_assets({"decks": {name: self.card}, "motion": "full"}, st.run_dir)
-        rigmod.install_cursor(st, a.cursors if theme.startswith("Film-") else a.icons, theme)   # (the film rig's sealed homes)
-        if theme == "HyprBro-Rainbow" and name in CURSORS:
+        if theme.startswith("Film-"):
+            rigmod.install_cursor(st, a.cursors, theme)   # (the film rig's sealed homes)
+        else:
             try:
-                theme = film_arrow(name, st)
+                size = round(show.cursor_size * show.deck_scale)
+                moves = drawn_here(theme) or bool(a.icons and (a.icons / theme).is_dir())
+                theme = film_pointer(name, st, size, moves)
                 st.extra["XCURSOR_THEME"] = theme
-                st.extra["XCURSOR_PATH"] = str(st.home / "share/icons") + ":" + st.base_env()["XCURSOR_PATH"]
                 (st.home / ".local/share").mkdir(parents=True, exist_ok=True)
                 icons = st.home / ".local/share/icons"
                 if not icons.exists():
                     icons.symlink_to(st.home / "share/icons", target_is_directory=True)
             except (OSError, ImportError, RuntimeError, subprocess.SubprocessError) as exc:
-                show.say(f"Fit arrow for {name}: {exc}")
+                show.say(f"Fit pointer for {name}: {exc}")
         conf = st.home / "config" / "cursor-fluid"
         conf.mkdir(parents=True, exist_ok=True)
         for f in conf.glob("config*"):

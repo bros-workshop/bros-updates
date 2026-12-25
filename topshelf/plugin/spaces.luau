@@ -18,6 +18,8 @@
 -- Cost: socket2 in-process, nothing at rest; one bar commit per Kickflip progress event (only while the cube moves)
 -- or per 16 ms frame of the fallback (<= ~400 ms); chill / locked-in = instant state change.
 local core = require("./lib/core.luau")
+local clock = require("./lib/clocktext.luau")
+local face = require("./lib/clockface.luau")
 
 local pal = core.palette()
 local output = barWidget.outputName()
@@ -62,7 +64,7 @@ local function gem(i, w, lit)
   return ui.row({ width = SLOT, height = 20, align = "center", justify = "center", gap = 0,
     tooltip = "workspace " .. (w.name or tostring(w.id)) .. (if occupied then string.format(" · %d window%s", w.windows, if w.windows == 1 then "" else "s") else " · empty")
       .. (if w.urgent then " · wants attention" else ""),
-    onClick = function() noctalia.runAsync({ "hyprctl", "dispatch", string.format("hl.dsp.focus({ workspace = %d })", w.id) }) end,
+    onClick = function() core.hypr("dispatch", string.format("hl.dsp.focus({ workspace = %d })", w.id)) end,
   }, kids)
 end
 
@@ -170,7 +172,7 @@ local function renderCube()
         fill = core.alpha(col, (if w.urgent then 0.9 else 0.25 + 0.55 * it.c) * (if (w.windows or 0) > 0 or isActive then 1 else 0.55)),
         border = if w.urgent then pal.bad elseif isActive then "#ffffff" else core.alpha(col, 0.5 + 0.5 * it.c),
         borderWidth = if isActive then 1.3 else 1, softness = if isActive then 2 else 1,
-        onClick = function() noctalia.runAsync({ "hyprctl", "dispatch", string.format("hl.dsp.focus({ workspace = %d })", w.id) }) end,
+        onClick = function() core.hypr("dispatch", string.format("hl.dsp.focus({ workspace = %d })", w.id)) end,
         tooltip = "workspace " .. (w.name or tostring(w.id)),
       }, label),
     }) })
@@ -195,20 +197,35 @@ local function workspaceMarkers()
     table.insert(nodes, ui.row({ paddingV = 2, paddingH = if numbered then 6 else 2,
       fill = if numbered and selected then core.alpha(color, 0.2) else "#00000000", radius = 5,
       tooltip = "Workspace " .. tostring(w.name),
-      onClick = function() noctalia.runAsync({ "hyprctl", "dispatch", string.format("hl.dsp.focus({ workspace = %d })", w.id) }) end,
+      onClick = function() core.hypr("dispatch", string.format("hl.dsp.focus({ workspace = %d })", w.id)) end,
     }, { mark }))
   end
   return ui.row({ gap = 1, align = "center" }, nodes)
 end
 
-local function render()
-  if STYLE == "arcade" then
+-- Arcade's clock over the workspace dots: the clock somebody typed, or the layout's own
+local TOP, HALF, UNDER = noctalia.getConfig("clock_top") or {}, noctalia.getConfig("clock_half") or {}, noctalia.getConfig("clock_under") or {}
+local TYPED = #TOP + #UNDER > 0
+local STACK = noctalia.getConfig("clock_style") == "two-lines"
+local SECONDS = clock.seconds(TOP) or clock.seconds(UNDER)
+local function arcadeClock()
+  local size = noctalia.getConfig("clock_pixels") or 21
+  if not TYPED then
     local format = if noctalia.getConfig("clock_twelve") then "%I:%M %p" else "%H:%M"
     if noctalia.getConfig("clock_date") then format = "%a %d %b  " .. format end
-    barWidget.render(ui.column({ gap = 0, align = "center" }, {
-      ui.row({ onClick = function() noctalia.togglePanel("hyprbro/topshelf:calendar") end }, {
-        ui.label({ text = os.date(format), fontSize = noctalia.getConfig("clock_pixels") or 21, fontWeight = "bold", fontFamily = "monospace" }),
-      }),
+    return ui.label({ text = os.date(format), fontSize = size, fontWeight = "bold", fontFamily = "monospace" })
+  end
+  local at = math.floor(noctalia.nowMs() / 1000)
+  local function format(code) return noctalia.formatTime(code, at) end
+  local top, half, under = clock.text(TOP, format, true), clock.text(HALF, format), clock.text(UNDER, format)
+  if STACK then return face.stack(top, half, under, noctalia.getConfig("clock_mark") or 22, "monospace") end
+  return face.line(top, { size = size, weight = "bold", family = "monospace" })
+end
+
+local function render()
+  if STYLE == "arcade" then
+    barWidget.render(ui.column({ gap = if STACK then 3 else 0, align = "center" }, {
+      ui.row({ onClick = function() noctalia.togglePanel("hyprbro/topshelf:calendar") end }, { arcadeClock() }),
       workspaceMarkers(),
     }))
     return
@@ -260,7 +277,7 @@ local function simulate(fromId, toId)
 end
 
 local function nextMinute()
-  noctalia.setUpdateInterval((60 - os.date("*t").sec) * 1000)
+  noctalia.setUpdateInterval(clock.wait(SECONDS, noctalia.nowMs()))
 end
 
 function update()
@@ -319,12 +336,7 @@ end
 
 -- --------------------------------------------------------------------------------------------- data
 local function query()
-  noctalia.runAsync({ "sh", "-c", "hyprctl -j workspaces; printf '\\036'; hyprctl -j monitors" }, function(r)
-    if r.exitCode ~= 0 then return end
-    local parts = {}
-    for part in string.gmatch((r.stdout or "") .. "\030", "(.-)\030") do table.insert(parts, part) end
-    local wsl = noctalia.json.decode(parts[1] or "[]") or {}
-    local mons = noctalia.json.decode(parts[2] or "[]") or {}
+  local function apply(wsl, mons)
     local urgentIds = {}
     for _, w in ipairs(ws) do if w.urgent then urgentIds[w.id] = true end end
     local list = {}
@@ -340,11 +352,18 @@ local function query()
       if m.focused then focusedMon = m.name end
     end
     render()
+  end
+  core.hypr("-j", "workspaces", function(w)
+    if w.exitCode ~= 0 then return end
+    core.hypr("-j", "monitors", function(m)
+      if m.exitCode ~= 0 then return end
+      apply(noctalia.json.decode(w.stdout or "[]") or {}, noctalia.json.decode(m.stdout or "[]") or {})
+    end)
   end)
 end
 
 local function readKickflip()
-  noctalia.runAsync({ "hyprctl", "-j", "kickflip" }, function(r)
+  core.hypr("-j", "kickflip", function(r)
     local d = r.exitCode == 0 and noctalia.json.decode(r.stdout or "") or nil
     if type(d) == "table" and d.active ~= false and d.enabled ~= false then
       kf.present, kf.wrap = true, d.wrap == true
@@ -379,10 +398,13 @@ local function switched(prev, id)
   end
 end
 
--- Hyprland: options are ignored and EVERY socket2 line arrives (event = before ">>", data = after)
+-- Hyprland socket2 lines: event = before ">>", data = after. Only the events used here are asked for.
 local REFRESH = { createworkspacev2 = true, destroyworkspacev2 = true, moveworkspacev2 = true, openwindow = true,
   closewindow = true, movewindowv2 = true }
-noctalia.compositor.subscribe({}, function(event, data)
+local events = { "workspacev2", "focusedmonv2", "urgent", "configreloaded" }
+for name in pairs(REFRESH) do table.insert(events, name) end
+if not STATIC then table.insert(events, "kickflip") end
+noctalia.compositor.subscribe({ events = events }, function(event, data)
   local raw = tostring(data or "")
   if event == "kickflip" then
     onKickflip(raw)
@@ -394,7 +416,7 @@ noctalia.compositor.subscribe({}, function(event, data)
     local id = tonumber(string.match(raw, ",(%-?%d+)$"))
     if focusedMon == output and id and id ~= active then switched(active, id) end
   elseif event == "urgent" then
-    noctalia.runAsync({ "hyprctl", "-j", "clients" }, function(r)
+    core.hypr("-j", "clients", function(r)
       for _, c in ipairs(noctalia.json.decode(r.stdout or "[]") or {}) do
         if ("0x" .. raw == c.address or raw == c.address) and c.workspace then
           for _, w in ipairs(ws) do if w.id == c.workspace.id and w.id ~= active then w.urgent = true end end
@@ -412,7 +434,7 @@ end)
 
 function onScroll(axis, steps)
   if axis ~= "vertical" or steps == 0 then return end
-  noctalia.runAsync({ "hyprctl", "dispatch", string.format("hl.dsp.focus({ workspace = \"%s\" })", if steps > 0 then "m+1" else "m-1") })
+  core.hypr("dispatch", string.format("hl.dsp.focus({ workspace = \"%s\" })", if steps > 0 then "m+1" else "m-1"))
 end
 
 function onMiddleClick() noctalia.togglePanel("hyprbro/topshelf:customize") end
@@ -492,7 +514,12 @@ function onIpc(event, payload)
 end
 
 noctalia.state.watch("send", function(v) send = core.normLevel(v) end)
-if STYLE == "arcade" then nextMinute() else noctalia.setUpdateInterval(3600000) end
+if STYLE == "arcade" then
+  nextMinute()
+  noctalia.state.watch("clock.moved", function() render(); nextMinute() end)
+else
+  noctalia.setUpdateInterval(3600000)
+end
 if not STATIC then readKickflip() end
 query()
 render()

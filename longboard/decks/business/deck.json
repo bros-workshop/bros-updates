@@ -33,5 +33,10 @@
   "plasma": { "enabled": false },
   "wallpaper": "wallpaper.jpg",
   "wallpapers": { "variants": ["wallpaper.jpg", "wallpaper-2.jpg", "wallpaper-3.jpg"], "continuation": null },
-  "noctalia": { "palette": "deck", "mode": "dark", "wallpaper_transition": ["fade"], "nightlight": "off" }
+  "noctalia": { "palette": "deck", "mode": "dark", "wallpaper_transition": ["fade"], "nightlight": "off" },
+  "topshelf": {
+    "meter_layout": "spine", "meter_colors": "accent", "battery_skin": "segments", "battery_colors": "accent",
+    "accent_style": "accent", "spark_style": "accent", "net_spark": "accent", "workspaces": "numbers",
+    "corners": "square", "trim": "line", "opacity": 96, "pill_finish": "matte"
+  }
 }

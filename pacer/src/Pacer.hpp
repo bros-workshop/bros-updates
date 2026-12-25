@@ -7,7 +7,15 @@
 #include <hyprland/src/config/values/types/StringValue.hpp>
 #include <hyprland/src/debug/log/Logger.hpp>
 
+#include <functional>
 #include <string>
+
+namespace Render {
+    class CRenderContext;
+    class CRenderPass;
+    class IFramebuffer;
+}
+class IPassElement;
 
 #define PACER_NAME    "hypr-pacer"
 #define PACER_VERSION "0.1.0"
@@ -56,6 +64,8 @@ namespace Pacer {
         SP<Config::Values::CBoolValue> cursorPlaneCacheClient;
         // plugin:pacer:partial_preblur   re-blur only what a background/bottom layer commit changed
         SP<Config::Values::CBoolValue> partialPreblur;
+        // plugin:pacer:live_blur_cache   keep each live-blurred surface's blur while nothing behind it changes
+        SP<Config::Values::CBoolValue> liveBlurCache;
         // plugin:pacer:opaque_fix        opaque check that works at fractional scale (enables direct scanout)
         SP<Config::Values::CBoolValue> opaqueFix;
         // plugin:pacer:idle_pause_seconds  stop the border rotation after this long without input (0 = never)
@@ -126,7 +136,36 @@ namespace Pacer {
         void        shutdown();             // hand every monitor back to the full pre-blur, remove hooks
         void        reset();                // config reload / monitor change: drop all partial state (full pre-blur next)
         void        onRenderPost(PHLMONITOR mon);
+        bool        hooked();
+        // `region` (monitor pixels) of what this background or bottom layer shows changed through its subsurface.
+        // True: only that part of the pre-blur will be made again. False: mark the whole pre-blur dirty instead.
+        bool        changed(const void* layer, const Hyprutils::Math::CRegion& region);
+        void        forgetReported();
         void        refreshAll();           // debug/tests: dirty every blurFB like a stock layer commit + damage everything
+        std::string status(bool json);
+    }
+
+    // the picture below the windows, kept while a partial pre-blur runs often
+    namespace Backdrop {
+        bool ready(Monitor::CMonitor* mon); // a partial pre-blur needs only D + R on the screen
+        void queued(const PHLMONITOR& mon, const IPassElement* element, const Hyprutils::Math::CRegion& changed); // a partial pre-blur for `changed` is in this frame's pass
+        void apply(Render::CRenderPass* pass, Render::CRenderContext& ctx, const PHLMONITOR& mon, bool usable);   // before the pass renders
+        SP<Render::IFramebuffer> source(Monitor::CMonitor* mon); // what this frame's pre-blur reads, or nullptr: the screen, as ever
+        void        forget(Monitor::CMonitor* mon);
+        void        shutdown(); // forget all
+        std::string status();
+    }
+
+    namespace BlurCache {
+        bool        init(std::string& err); // after PreBlur::init, whose blurMainFramebuffer hook calls blur()
+        void        shutdown();
+        void        reset(); // blur settings, monitors: keep nothing from before
+        bool        on();    // live_blur_cache
+        bool        hooked();
+        // the live blur of ctx's current surface: kept from an earlier frame, or original(region) where it is out of date (then kept)
+        SP<Render::IFramebuffer> blur(Render::CRenderContext& ctx, const Hyprutils::Math::CRegion& damage,
+                                      const std::function<SP<Render::IFramebuffer>(const Hyprutils::Math::CRegion&)>& original);
+        void frameStarts(Monitor::CMonitor* mon); // right before the monitor's collected damage is taken for a frame
         std::string status(bool json);
     }
 

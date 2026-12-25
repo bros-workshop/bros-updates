@@ -1,0 +1,177 @@
+{
+  "contract": 1,
+  "id": "popups",
+  "title": "Popups",
+  "subtitle": "Where messages, levels and the launcher show",
+  "icon": "message",
+  "order": 34,
+  "store": {
+    "setting_prefix": "popups",
+    "reset_from_facts": true,
+    "get": ["python3", "-IB", "{root}/studio/desktop_settings.py", "get"],
+    "set": ["bro", "studio", "set", "{key}", "{value}"],
+    "unset": ["bro", "studio", "unset", "{key}"]
+  },
+  "sections": [
+    {
+      "title": "On the screen",
+      "options": [
+        {
+          "key": "messages",
+          "label": "App messages",
+          "type": "choice",
+          "scope": "machine",
+          "default": "top_center",
+          "help": "Where a message from an app appears.",
+          "aliases": [
+            "notification position",
+            "toast position",
+            "notifications corner"
+          ],
+          "preview": {
+            "stage": "studio/customize/PopupStage.qml"
+          },
+          "choices": [
+            {
+              "value": "top_left",
+              "label": "Top left",
+              "preview": {
+                "image": "{root}/studio/customize/popups/messages-top_left.svg"
+              }
+            },
+            {
+              "value": "top_center",
+              "label": "Top center",
+              "preview": {
+                "image": "{root}/studio/customize/popups/messages-top_center.svg"
+              }
+            },
+            {
+              "value": "top_right",
+              "label": "Top right",
+              "preview": {
+                "image": "{root}/studio/customize/popups/messages-top_right.svg"
+              }
+            },
+            {
+              "value": "bottom_left",
+              "label": "Bottom left",
+              "preview": {
+                "image": "{root}/studio/customize/popups/messages-bottom_left.svg"
+              }
+            },
+            {
+              "value": "bottom_center",
+              "label": "Bottom center",
+              "preview": {
+                "image": "{root}/studio/customize/popups/messages-bottom_center.svg"
+              }
+            },
+            {
+              "value": "bottom_right",
+              "label": "Bottom right",
+              "preview": {
+                "image": "{root}/studio/customize/popups/messages-bottom_right.svg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "levels",
+          "label": "Volume and brightness",
+          "type": "choice",
+          "scope": "machine",
+          "default": "top_center",
+          "help": "Where a level shows when it has its own popup. Pick which ones do in Toggles, under Popups.",
+          "aliases": [
+            "OSD position",
+            "indicator position"
+          ],
+          "preview": {
+            "stage": "studio/customize/PopupStage.qml"
+          },
+          "choices": [
+            {
+              "value": "top_left",
+              "label": "Top left",
+              "preview": {
+                "image": "{root}/studio/customize/popups/levels-top_left.svg"
+              }
+            },
+            {
+              "value": "top_center",
+              "label": "Top center",
+              "preview": {
+                "image": "{root}/studio/customize/popups/levels-top_center.svg"
+              }
+            },
+            {
+              "value": "top_right",
+              "label": "Top right",
+              "preview": {
+                "image": "{root}/studio/customize/popups/levels-top_right.svg"
+              }
+            },
+            {
+              "value": "bottom_left",
+              "label": "Bottom left",
+              "preview": {
+                "image": "{root}/studio/customize/popups/levels-bottom_left.svg"
+              }
+            },
+            {
+              "value": "bottom_center",
+              "label": "Bottom center",
+              "preview": {
+                "image": "{root}/studio/customize/popups/levels-bottom_center.svg"
+              }
+            },
+            {
+              "value": "bottom_right",
+              "label": "Bottom right",
+              "preview": {
+                "image": "{root}/studio/customize/popups/levels-bottom_right.svg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Launcher",
+      "options": [
+        {
+          "key": "apps",
+          "label": "Apps in the launcher",
+          "type": "choice",
+          "scope": "machine",
+          "default": "list",
+          "help": "A list with names, or a grid of icons.",
+          "aliases": [
+            "app grid",
+            "app list"
+          ],
+          "preview": {
+            "stage": "studio/customize/PopupStage.qml"
+          },
+          "choices": [
+            {
+              "value": "list",
+              "label": "List",
+              "preview": {
+                "image": "{root}/studio/customize/popups/apps-list.jpg"
+              }
+            },
+            {
+              "value": "grid",
+              "label": "Grid",
+              "preview": {
+                "image": "{root}/studio/customize/popups/apps-grid.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

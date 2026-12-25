@@ -1,6 +1,7 @@
 {
   "contract": 1,
   "id": "welcome",
+  "window": "toggles",
   "title": "Welcome",
   "subtitle": "Preferences for the next or resumed Welcome tour",
   "icon": "route",
@@ -119,14 +120,16 @@
         {
           "key": "motion",
           "type": "choice",
-          "label": "Welcome motion",
-          "help": "Controls the entrance ring and guide animations in Welcome. Installed Drip window effects also follow this preference.",
+          "label": "Motion",
+          "aliases": ["Welcome motion", "reduced motion", "animations", "entrance ring", "guide", "Drip effects", "motion preference"],
+          "help": "Less motion calms the lock screen, window effects, the desktop pet, games and notices.",
           "layout": "tiles",
           "default": "full",
           "choices": [
             {
               "value": "full",
-              "label": "full",
+              "label": "Full motion",
+              "help": "Everything moves the way it was made to.",
               "preview": {
                 "image": "{root}/welcome/customize/previews/motion-full.jpg",
                 "loop": "{root}/welcome/customize/previews/motion-full.webp"
@@ -134,7 +137,8 @@
             },
             {
               "value": "less",
-              "label": "less motion",
+              "label": "Less motion",
+              "help": "Calms the lock screen, window effects, the desktop pet, games and notices.",
               "preview": {
                 "image": "{root}/welcome/customize/previews/motion-less.jpg"
               }

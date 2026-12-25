@@ -3,15 +3,20 @@
 A small, dependency-free take on the freedesktop icon lookup, tuned for "give me the biggest, best file
 for this app icon" (we re-render it onto a tile) instead of "the right size for a widget".
 """
+import hashlib
 import io
+import json
 import math
 import os
 import re
+import tempfile
 
-import numpy as np
-
-SKIP_THEMES = {"HyprBro", "default"}
 SOURCE_THEMES = ["hicolor", "breeze", "AdwaitaLegacy", "Adwaita", "Papirus", "Papirus-Dark", "breeze-dark"]
+
+
+def _skipped(theme):
+    """Our own themes, whose folders come and go with every ride, and the pointer's "default"."""
+    return theme.startswith("HyprBro") or theme == "default"
 
 
 def data_dirs():
@@ -93,17 +98,17 @@ class IconIndex:
     _sz = re.compile(r"^(\d+)x(\d+)(@(\d+)x?)?$")
     _sz2 = re.compile(r"^(\d+)(@(\d+)x?)?$")      # breeze/Papirus layout: apps/48, actions/16@2x
 
-    def __init__(self, themes=SOURCE_THEMES):
+    def __init__(self, themes=SOURCE_THEMES, watch=None):
+        self.watch = watch if watch is not None else set()
         self.idx = {}
         roots = icon_roots()
         for th in themes:
-            if th in SKIP_THEMES:
-                continue
             for root in roots:
                 tdir = os.path.join(root, th)
                 if os.path.isdir(tdir):
                     self._scan_theme(tdir, rank=themes.index(th))
         for pm in ("/usr/share/pixmaps",):
+            self.watch.add(pm)
             if os.path.isdir(pm):
                 for f in os.listdir(pm):
                     n, ext = os.path.splitext(f)
@@ -117,6 +122,7 @@ class IconIndex:
 
     def _scan_theme(self, tdir, rank):
         for root, _dirs, files in os.walk(tdir):
+            self.watch.add(root)
             rel = os.path.relpath(root, tdir).split(os.sep)
             if any(p.endswith("symbolic") for p in rel):
                 continue
@@ -148,36 +154,80 @@ class IconIndex:
             return None
         cands = sorted(cands, key=lambda c: -c[0])
         for _score, p in cands:
+            self.watch.add(p)  # includes higher-ranked broken links
             if os.path.isfile(p):
                 return p
         return None
 
 
-_ALL_NAMES = []
+def _all_names(watch):
+    """Names offered by any installed theme (other than HyprBro) or pixmaps."""
+    found = set()
+    for root in icon_roots() + ["/usr/share/pixmaps"]:
+        for th in (os.listdir(root) if os.path.isdir(root) else []):
+            if _skipped(th):
+                continue
+            tdir = os.path.join(root, th)
+            if os.path.isfile(tdir):
+                found.add(os.path.splitext(th)[0])
+                continue
+            for _r, _d, files in os.walk(tdir):
+                watch.add(_r)
+                for f in files:
+                    found.add(os.path.splitext(f)[0])
+    return found
 
 
-def name_anywhere(name):
-    """Is there an icon file called `name` in ANY installed theme (other than HyprBro) or pixmaps?"""
-    if not _ALL_NAMES:
-        found = set()
-        for root in icon_roots() + ["/usr/share/pixmaps"]:
-            for th in (os.listdir(root) if os.path.isdir(root) else []):
-                if th in SKIP_THEMES:
-                    continue
-                tdir = os.path.join(root, th)
-                if os.path.isfile(tdir):
-                    found.add(os.path.splitext(th)[0])
-                    continue
-                for _r, _d, files in os.walk(tdir):
-                    for f in files:
-                        found.add(os.path.splitext(f)[0])
-        _ALL_NAMES.append(found)
-    return name in _ALL_NAMES[0]
+def _signature(watch):
+    # Check directories for additions/removals, and candidate files for
+    # replaced links. The builder still hashes the selected images by content.
+    import theme_cache
+    roots = [(d, sorted(t for t in os.listdir(d) if not _skipped(t))) for d in icon_roots()]
+    h = hashlib.sha256(json.dumps([theme_cache._source("icons"), roots]).encode())
+    for path in watch:
+        try:
+            st = os.stat(path)
+            meta = (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns)
+        except OSError:
+            meta = None
+        h.update(json.dumps([path, meta]).encode())
+    return h.hexdigest()
+
+
+def lookup(names, force=False):
+    """Share just the requested lookups between the tile builder and launcher repair."""
+    cache = os.environ.get("HYPRBRO_FIT_THEME_CACHE")
+    path = os.path.join(cache, "apps.json") if cache else None
+    if path and not force:
+        try:
+            with open(path) as f:
+                saved = json.load(f)
+            if (isinstance(saved["paths"], dict) and names <= saved["paths"].keys()
+                    and saved["inputs"] == _signature(saved["watch"])):
+                return saved["paths"], set(saved["inherited"])
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
+    watch = set()
+    idx = IconIndex(watch=watch)
+    paths = {name: idx.best(name) for name in names}
+    missing = {name for name, source in paths.items() if not source}
+    inherited = missing & _all_names(watch) if missing else set()
+    if path:
+        try:
+            watched = sorted(watch)
+            data = dict(watch=watched, inputs=_signature(watched), paths=paths, inherited=sorted(inherited))
+            with tempfile.NamedTemporaryFile(mode="w", dir=cache, delete=False) as f:
+                json.dump(data, f)
+            os.replace(f.name, path)
+        except OSError:
+            pass
+    return paths, inherited
 
 
 # ---------------------------------------------------------------------------------------- loading
 def load_source(path):
     """-> (bytes, mime, rgba_preview_64 as float array HxWx4) or None."""
+    import numpy as np
     import cairo
     import gi
     gi.require_version("Rsvg", "2.0")
@@ -219,6 +269,7 @@ def load_source(path):
 
 def analyze(prev):
     """-> dict(coverage, fullbleed, tint(rgb) or None) from a 64x64 straight-alpha preview."""
+    import numpy as np
     import fitdeck
     a = prev[..., 3]
     coverage = float(a.mean())

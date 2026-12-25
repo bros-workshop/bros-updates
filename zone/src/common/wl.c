@@ -1,6 +1,7 @@
 // wl.c - wayland connection, outputs, layer-shell / xdg surfaces, EGL, input, screencopy, DPMS.
 // SPDX-License-Identifier: MIT
 #include "bro.h"
+#include "../../../core/lib/offscreen_egl.h"
 
 #include "cursor-shape-v1-client-protocol.h"
 #include "ext-idle-notify-v1-client-protocol.h"
@@ -247,9 +248,9 @@ int bro_wl_dispatch_timeout(struct bro_app *a, int ms) {
         wl_display_cancel_read(a->dpy);
         return -1;
     }
-    struct pollfd pfd = {.fd = wl_display_get_fd(a->dpy), .events = POLLIN};
-    int r = poll(&pfd, 1, ms);
-    if (r > 0) {
+    struct pollfd pfd[2] = {{.fd = wl_display_get_fd(a->dpy), .events = POLLIN}, {.fd = STDIN_FILENO, .events = POLLIN}};
+    poll(pfd, a->follow ? 2 : 1, ms);
+    if (pfd[0].revents) {
         if (wl_display_read_events(a->dpy) < 0) return -1;
     } else
         wl_display_cancel_read(a->dpy);
@@ -260,10 +261,13 @@ int bro_wl_dispatch_timeout(struct bro_app *a, int ms) {
 bool bro_egl_init(struct bro_app *a, bool surfaceless) {
     a->surfaceless = surfaceless;
     PFNEGLGETPLATFORMDISPLAYEXTPROC gpd = (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
-    EGLenum platform = surfaceless ? EGL_PLATFORM_SURFACELESS_MESA : EGL_PLATFORM_WAYLAND_KHR;
-    void *native = surfaceless ? EGL_DEFAULT_DISPLAY : (void *)a->dpy;
-    a->edpy = gpd ? gpd(platform, native, NULL) : eglGetDisplay((EGLNativeDisplayType)native);
-    if (a->edpy == EGL_NO_DISPLAY || !eglInitialize(a->edpy, NULL, NULL)) return false;
+    if (surfaceless) {
+        a->edpy = bros_offscreen_display();
+        if (a->edpy == EGL_NO_DISPLAY) return false;
+    } else {
+        a->edpy = gpd ? gpd(EGL_PLATFORM_WAYLAND_KHR, a->dpy, NULL) : eglGetDisplay((EGLNativeDisplayType)a->dpy);
+        if (a->edpy == EGL_NO_DISPLAY || !eglInitialize(a->edpy, NULL, NULL)) return false;
+    }
     eglBindAPI(EGL_OPENGL_ES_API);
     const EGLint attrs[] = {EGL_SURFACE_TYPE, surfaceless ? EGL_PBUFFER_BIT : EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE,
                             EGL_OPENGL_ES3_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,

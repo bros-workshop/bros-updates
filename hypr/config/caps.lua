@@ -20,7 +20,7 @@ end
 
 -- Resolve the active release when Hyprland did not inherit a root. No
 -- resident process and no settings database created just by starting up.
-local function on_load(hl)
+local function on_load(hl, restore)
     if os.getenv("HYPRBRO_NO_LIVE") == "1" then return end
     local started = false
     local function sync()
@@ -30,7 +30,10 @@ local function on_load(hl)
             .. ' && HYPRBRO_ROOT=${HYPRBRO_ROOT:-$("$HOME/.local/bin/bro" --root-path)}'
             .. ' && [ -n "$HYPRBRO_ROOT" ] && exec python3 -IB "$HYPRBRO_ROOT/hardware/lib/caps.py" --sync')
     end
-    hl.on("config.reloaded", sync)
+    hl.on("config.reloaded", function()
+        -- A Deck ride on Halfpipe reads the values again without a new parse.
+        if not restore() then sync() end
+    end)
     hl.on("hyprland.start", sync)
 end
 
@@ -112,7 +115,10 @@ function caps.begin(hl)
             return "selected"
         end
 
-        on_load(hl)
+        on_load(hl, function()
+            return mode ~= "default" and clean(hl.get_config("input.kb_options")) == original
+                and pcall(hl.config, { input = { kb_options = options(mode) } })
+        end)
         return function(op, id, choice)
             if op == "status" then return registry.json(snapshot()) end
             local ticket = pending

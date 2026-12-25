@@ -327,7 +327,7 @@ class QualificationTest(unittest.TestCase):
             trees[HEAD] = old + new.replace(HEAD, PARENT)
             ship.check_root_hook_generation(PARENT, HEAD)  # Body-only change, same executable layout.
 
-    def test_house_source_may_travel_as_a_pinned_attachment(self):
+    def test_house_source_requires_a_matching_attachment(self):
         package = {"name": "bros-demo", "version": "1-1", "arch": "x86_64", "origin": "bros",
                    "filename": "bros-demo-1-1-x86_64.pkg.tar.zst", "sha256": "1" * 64, "size": 10}
         source = {"name": "bros-demo-1-1-source.tar.gz", "sha256": "2" * 64, "size": 20}
@@ -341,12 +341,13 @@ class QualificationTest(unittest.TestCase):
 
         data = "core/update/fixed-release-data"
         with patch.object(ship, "blob", side_effect=blob):
-            self.assertEqual(set(ship.house_artifacts(HEAD)), {f"{data}/packages/{package['filename']}",
-                                                               f"{data}/sources/{source['name']}"})
+            with self.assertRaisesRegex(ship.UpdateError, "matching source"):
+                ship.house_artifacts(HEAD)
             files[ship.PUBLISH_PINS] = json.dumps([source | {"size": 21}])
-            self.assertIn(f"{data}/sources/{source['name']}", ship.house_artifacts(HEAD))
+            with self.assertRaisesRegex(ship.UpdateError, "matching source"):
+                ship.house_artifacts(HEAD)
             files[ship.PUBLISH_PINS] = json.dumps([source])
-            self.assertEqual(set(ship.house_artifacts(HEAD)), {f"{data}/packages/{package['filename']}"})
+            self.assertEqual(set(ship.house_artifacts(HEAD)), {f"{data}/packages/bros-demo.pkg.tar.zst"})
             pins = ship.assets_from_tree(HEAD, NAME, SOURCE, None, Path("/nonexistent"))
             self.assertEqual([(pin["name"], pin["upload"]) for pin in pins], [(source["name"], True)])
 

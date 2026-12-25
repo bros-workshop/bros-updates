@@ -1,0 +1,13 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = linux-cachyos*-nvidia-open
+Target = linux-cachyos
+Target = linux-cachyos-lts
+
+[Action]
+Description = Sign the installed NVIDIA open modules with this computer's key
+When = PostTransaction
+Exec = /usr/lib/bros-install/sign-nvidia-modules

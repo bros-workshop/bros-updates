@@ -15,7 +15,7 @@ for ver in gtk-3.0 gtk-4.0; do
 done
 d="${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env.d"
 if [ -f "$d/50-hyprbro-fit" ]; then   # only rewrite our own drop-in (installed by hooks/install)
-    printf '# HyprBro Fit: bailed -> stock cursor. `bro unbail` rewrites this.\nexport XCURSOR_THEME=Adwaita\nexport XCURSOR_SIZE=%s\nexport HYPRCURSOR_THEME=Adwaita\nexport HYPRCURSOR_SIZE=%s\n' "$size" "$size" >"$d/50-hyprbro-fit"
+    printf '# HyprBro Fit: bailed -> stock cursor. `bro unbail` rewrites this.\nexport XCURSOR_THEME=Adwaita\nexport XCURSOR_SIZE=%s\nexport HYPRCURSOR_THEME=Adwaita\nexport HYPRCURSOR_SIZE=%s\nexport QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-qt6ct}"\n' "$size" "$size" >"$d/50-hyprbro-fit"
 fi
 if fit_live_ok; then
     fit_hyprctl setcursor Adwaita "$size" >/dev/null 2>&1 || true

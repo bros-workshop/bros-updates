@@ -1,24 +1,64 @@
 #!/usr/bin/env bash
 # bro-help: open BrOS Studio to browse and try desktop customizations
 # bro studio check [--json | --markdown] audits customization coverage.
+# bro studio defaults PAGE puts every setting on a page back, like the page's own button.
+# bro studio set changes try|now decides whether a picked setting waits for Keep.
+# bro studio set messages|levels SPOT moves popups. bro studio set apps list|grid lays out the launcher.
 set -eu
 export HYPRBRO_ROOT=${HYPRBRO_ROOT:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}
+changes() {
+  local conf=${HYPRBRO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro}/studio.conf verb=$1 now next
+  [ "${2:-}" = changes ] && [ "$#" -eq "$([ "$verb" = set ] && echo 3 || echo 2)" ] ||
+    { echo "usage: bro studio set changes try|now, bro studio get changes, bro studio unset changes" >&2; exit 2; }
+  if [ "$verb" = get ]; then
+    now=$(sed -n 's/^changes *= *//p' "$conf" 2>/dev/null | tail -n 1)
+    [ "$now" = now ] || now=try
+    echo "$now"; return
+  fi
+  if [ "$verb" = set ]; then
+    case "$3" in try|now) ;; *) echo "bro studio: changes takes try or now" >&2; exit 2 ;; esac
+  fi
+  mkdir -p "${conf%/*}"
+  next=$(mktemp "$conf.XXXXXX")
+  { sed '/^changes *=/d' "$conf" 2>/dev/null || :; [ "$verb" = unset ] || echo "changes = $3"; } >"$next"
+  mv -f "$next" "$conf"
+}
 case "${1:-}" in
-  -h|--help) echo 'bro studio [PAGE [KEY]] | bro studio check'; exit ;;
+  get|set|unset)
+    case "${2:-}" in messages|levels|apps) exec python3 -IB "$HYPRBRO_ROOT/studio/desktop_settings.py" "$@" ;; esac
+    changes "$@"; exit ;;
+  -h|--help) echo 'bro studio [PAGE [KEY]] | bro studio defaults PAGE | bro studio check | bro studio set changes try|now | bro studio set messages|levels SPOT | bro studio set apps list|grid'; exit ;;
+  defaults)
+    [ "$#" -eq 2 ] || { echo "usage: bro studio defaults PAGE" >&2; exit 2; }
+    said=$(python3 -IB "$HYPRBRO_ROOT/studio/model.py" defaults "$2") || { jq -r .error <<<"$said" >&2; exit 1; }
+    exit ;;
   notifications|launcher|osd)
     [ "$#" -eq 1 ] || { echo "Open this page without a key." >&2; exit 2; }
     exec python3 -IB "$HYPRBRO_ROOT/studio/system_controls.py" toggles "$1" ;;
   check) shift; exec python3 -IB "$HYPRBRO_ROOT/studio/check.py" "$@" ;;
 esac
-[ "$#" -le 2 ] || { echo "usage: bro studio [PAGE [KEY]]" >&2; exit 2; }
+surface=studio
+case "${1:-}" in
+  # A page is in Studio or in Toggles. system_controls.py knows which, and comes back here with it.
+  --studio|--toggles) surface=${1#--}; shift ;;
+  ?*)
+    [ "$#" -le 2 ] || { echo "usage: bro studio [PAGE [KEY]]" >&2; exit 2; }
+    exec python3 -IB "$HYPRBRO_ROOT/studio/system_controls.py" open @studio "$@" ;;
+esac
 export STUDIO_PAGE=${1:-}
 export STUDIO_KEY=${2:-}
-export STUDIO_SURFACE=studio STUDIO_ADAPTIVE=1
+export STUDIO_SURFACE=$surface STUDIO_ADAPTIVE=1
+# A page can hold a real program (Guest.qml). This is how the program's frames stay on the graphics card.
+export QT_WAYLAND_HARDWARE_INTEGRATION=linux-dmabuf-v1
 # The window's own log goes to a file, not to the terminal `bro studio` was typed in: Quickshell prints its toolkit
 # notes there (a Qt build-version notice on every start, on a frozen package set).
 log="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/studio/ui.log"
 mkdir -p "${log%/*}" 2>/dev/null || log=/dev/null
 rc=0
-qs -p "$HYPRBRO_ROOT/studio/ui/shell.qml" >"$log" 2>&1 || rc=$?
+# Resolve the movable release link so an update and its first open use
+# the same cache key, and rollback always loads the matching UI.
+STUDIO_QML=$(readlink -f "$HYPRBRO_ROOT/studio/ui/shell.qml")
+export STUDIO_QML STUDIO_COMPILE_ONLY=0
+qs -p "$HYPRBRO_ROOT/studio/launch.qml" >"$log" 2>&1 || rc=$?
 [ "$rc" -eq 0 ] || [ "$rc" -ge 128 ] || echo "bro studio: the window closed with an error. Its log: $log" >&2
 exit "$rc"

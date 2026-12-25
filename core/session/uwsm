@@ -1,0 +1,15 @@
+#!/bin/bash
+# Start an app the way `uwsm app -- COMMAND` does, without loading Python first: shortcuts and the search bar go
+# through it. Same scope, slice and name as uwsm 0.27.2 gives it (app() in its main.py). Desktop entries, options,
+# unusual names and every other command go to uwsm itself.
+name=${3##*/}
+desktop=${XDG_CURRENT_DESKTOP:-uwsm}
+desktop=${desktop%%:*}
+if [[ ${1-} == app && ${2-} == -- && $3 != *.desktop && $3 != *.desktop:* && $name$desktop =~ ^[A-Za-z0-9._-]{1,99}$ &&
+      -z ${UWSM_APP_UNIT_TYPE-}${!DESKTOP_ENTRY_*} ]] && type -P -- "$3" >/dev/null; then
+    shift 2
+    printf -v id %08x "$SRANDOM"
+    exec systemd-run --user --scope --slice=app-graphical.slice --unit="app-${desktop//-/\\x2d}-${name//-/\\x2d}-$id.scope" \
+        --description="$name" --quiet --collect --same-dir -- "$@"
+fi
+exec /usr/bin/uwsm "$@"

@@ -53,6 +53,25 @@ class Preparation(unittest.TestCase):
         self.assertEqual(sys.dont_write_bytecode, before)
 
 
+class Kit(unittest.TestCase):
+    def test_kit_leaves_out_what_speech_never_opens_and_older_releases_keep_theirs(self):
+        import zipfile
+        names = ("scipy/a.py", "hf_xet/a/b.py", "torch/a.py", "torch/bin/test_api", "torch/bin/torch_shm_manager")
+        kept = ["torch/a.py", "torch/bin/torch_shm_manager"]
+        kit, wheel = Path.home() / "trimmed", Path.home() / "kit.whl"
+        with zipfile.ZipFile(wheel, "w") as archive:
+            for name in names:
+                archive.writestr(name, "")
+        found = lambda: sorted(str(p.relative_to(kit)) for p in kit.rglob("*") if p.is_file())
+        jean.unpack(wheel, kit)
+        self.assertEqual(found(), kept)
+        with zipfile.ZipFile(wheel) as archive:
+            archive.extractall(kit)
+        with patch.object(jean, "CACHE", kit):
+            jean.trim()
+        self.assertEqual(found(), ["scipy/a.py", *kept])
+
+
 class IncomingSpeech(unittest.TestCase):
     def test_quiet_voice_gets_a_modest_lift_with_extra_presence(self):
         import numpy as np
@@ -359,6 +378,7 @@ class Hold(unittest.TestCase):
         for line in ("Tell Art, whats filling my disc.", "Reply, T three and twenty five minutes."):
             self.assertEqual(speech.request(line)["text"], line)
         self.assertIn("25 minutes", speech.request("Quiet notifications for twenty five minutes.")["text"])
+        self.assertEqual(speech.request("Set the volume to twenty five.")["text"], "Set the volume to 25")
         self.assertIn("T3", speech.request("Read my latest tea three messages.")["text"])
         self.assertIn("on", speech.request("Turn on the blur behind windows.")["text"])
         self.assertNotIn("review", speech.request("Hey Bro, send it.", "token"))
@@ -434,6 +454,29 @@ class Wake(unittest.TestCase):
             self.assertIsNone(a.record)
             self.assertIsNone(a.detector)
 
+    def test_dot_check_takes_a_frame_that_lands_mid_check_and_rarely_rewrites(self):
+        clock = [5_000_000_000]
+
+        def tick():
+            clock[0] += 2_000_000
+            return clock[0]
+        self.enterContext(patch.object(handsfree, "bar_visible", return_value=True))
+        self.enterContext(patch.object(handsfree, "asked", (None, 0)))
+        self.enterContext(patch.object(handsfree, "framed", (None, "0", "")))
+        with patch.object(handsfree.time, "time_ns", side_effect=tick):
+            handsfree.FRAME.write_text("a 5003 eDP-1")
+            self.assertTrue(handsfree.pulse("a"))
+            first = handsfree.REQUEST.read_text()
+            clock[0] += 200_000_000
+            handsfree.FRAME.write_text("")  # The shell is halfway through writing it.
+            self.assertTrue(handsfree.pulse("a"))
+            self.assertEqual(handsfree.REQUEST.read_text(), first)
+            clock[0] += 100_000_000
+            handsfree.pulse("a")
+            self.assertNotEqual(handsfree.REQUEST.read_text(), first)
+            clock[0] += 800_000_000
+            self.assertFalse(handsfree.pulse("a"))
+
     def test_own_wake_phrase(self):
         import wake_phrase
         self.assertEqual(wake_phrase.check("  hey computer! "), "Hey Computer")
@@ -457,8 +500,9 @@ class Wake(unittest.TestCase):
         monitor = dict(name="eDP-1", focused=True, dpmsStatus=True, reserved=[0, 36, 0, 0])
         with patch.object(talk.desktop, "compositor", return_value=Path.home()), \
              patch.object(talk.desktop, "noctalia_query") as shell, \
-             patch.object(talk.desktop, "hypr_query", side_effect=lambda _, req, size: json.dumps(
-                 workspace if req == b"j/activeworkspace" else [monitor])):
+             patch.object(talk.desktop, "hypr_query", side_effect=lambda _, req, size: "\n\n\n".join(
+                 json.dumps(workspace if part == "j/activeworkspace" else [monitor])
+                 for part in req.decode().removeprefix("[[BATCH]]").split(";")).encode()):
             shell.return_value = b'{"barVisible":true,"locked":false}'
             self.assertTrue(handsfree.bar_visible("eDP-1"))
             self.assertFalse(handsfree.bar_visible("HDMI-1"))

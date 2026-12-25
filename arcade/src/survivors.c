@@ -1901,7 +1901,9 @@ static void draw(void *state,Gfx *g,Rect r,const DrawCtx *dc) {
     Survivors *s=state;
     bool small=dc->preview, full=dc->detail>.75f && !small;
     bool calm=dc->reduce_motion || s->world==SV_MULLET;
-    float k=small?r.w/405:fminf(r.w/1512,r.h/758);
+    // A self-playing exhibit in a tall half-screen tile keeps at least 1000 units of
+    // width around Little Bro and fills the height instead of letterboxing a thin strip.
+    float k=small?r.w/405:fminf(r.w/(dc->exhibit?1000:1512),r.h/758);
     float t=calm?0:s->clock/120.f;
     float w=fminf(r.w,1540*k),h=fminf(r.h,790*k);
     Canvas c={g,r.x+r.w*.5f,r.y+r.h*.5f,k}, map=local(c,-s->pos.x,-s->pos.y,1);

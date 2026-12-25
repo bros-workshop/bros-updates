@@ -119,7 +119,7 @@ class QuietTime(SessionCase):
         self.addCleanup(owner.stop)
 
     def test_whole_request_checked_result_and_return(self):
-        for text in ("Quiet notifications for 25 minutes", "turn on Do Not Disturb for 25 minutes",
+        for text in ("Quiet notifications for 25 minutes", "turn on Do Not Disturb for 25 minutes", "Do not disturb for 25 minutes",
                      "bro notices quiet 25", "Silence my notices for 25m"):
             start = int(time.time())
             result = self.ask(text)

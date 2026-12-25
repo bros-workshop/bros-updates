@@ -12,6 +12,9 @@
 #include <hyprland/src/notification/NotificationOverlay.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/render/Renderer.hpp>
+#if __has_include(<hyprland/src/plugins/Halfpipe.hpp>)
+#include <hyprland/src/plugins/Halfpipe.hpp> // call points; stock Hyprland gets a function hook instead
+#endif
 
 #include "safety.hpp"
 
@@ -137,17 +140,12 @@ namespace {
                 }
             });
             m_handle = handle;
-            installConfigHook();
-            if (m_configHook)
-                m_renderStage = Event::bus()->m_events.render.stage.listen([this](const Event::SRenderStageEvent& event) { dismissConfigBanner(event); });
+            watchBanners();
             return true;
         }
 
         ~Bridge() {
-            if (m_configHook) {
-                HyprlandAPI::removeFunctionHook(m_handle, m_configHook);
-                configBridge = nullptr;
-            }
+            unwatchBanners();
             m_renderStage.reset();
             m_renderPre.reset();
             m_attempts.clear();
@@ -156,10 +154,23 @@ namespace {
         }
 
       private:
-        using QueueCreate = void (*)(ErrorOverlay::COverlay*, std::string, const Config::CGradientValueData&);
         static Bridge* configBridge;
 
-        void installConfigHook() {
+#ifdef HALFPIPE_CALL_POINTS
+        void watchBanners() {
+            if (Halfpipe::bannerQueued.claim(m_handle, &captureConfigBanner))
+                configBridge = this;
+        }
+
+        void unwatchBanners() {
+            Halfpipe::release(m_handle);
+            configBridge = nullptr;
+        }
+#else
+        using QueueCreate = void (*)(ErrorOverlay::COverlay*, std::string, const Config::CGradientValueData&);
+        CFunctionHook* m_configHook = nullptr;
+
+        void watchBanners() {
             for (const auto& function : HyprlandAPI::findFunctionsByName(m_handle, "queueCreate")) {
                 if (!function.demangled.starts_with("ErrorOverlay::COverlay::queueCreate(") ||
                     !function.demangled.ends_with(", Config::CGradientValueData const&)"))
@@ -175,19 +186,53 @@ namespace {
             }
         }
 
+        void unwatchBanners() {
+            if (m_configHook)
+                HyprlandAPI::removeFunctionHook(m_handle, m_configHook);
+            m_configHook = nullptr;
+            configBridge = nullptr;
+        }
+
         static void queueConfigBanner(ErrorOverlay::COverlay* overlay, std::string message, const Config::CGradientValueData& gradient) {
+            const auto original = reinterpret_cast<QueueCreate>(configBridge->m_configHook->m_original);
+            captureConfigBanner(message);
+            original(overlay, std::move(message), gradient);
+        }
+#endif
+
+#ifdef HALFPIPE_CALL_POINTS
+        // Halfpipe's banner is one plain sentence. The errors themselves stay with the configuration manager.
+        static bool isConfigBanner(const std::string& message) {
+            return message == Halfpipe::SETTINGS_BANNER;
+        }
+
+        static bool showsErrors(const std::string&, const std::string&) {
+            return true;
+        }
+#else
+        static bool isConfigBanner(const std::string& message) {
+            return message.starts_with(CONFIG_HEADER);
+        }
+
+        static bool showsErrors(const std::string& message, const std::string& errors) {
+            // ConfigManager truncates the native banner after at most 15 lines.
+            const auto shown = std::string_view(message).substr(CONFIG_HEADER.size());
+            return errors.starts_with(shown.ends_with("\n... more") ? shown.substr(0, shown.size() - 9) : shown);
+        }
+#endif
+
+        // Before the compositor shows any banner of its own.
+        static void captureConfigBanner(const std::string& message) {
             auto& self = *configBridge;
             ++self.m_configGeneration;
             self.m_configPacket.reset();
+            self.m_renderStage.reset();
             self.m_acceptedConfigGeneration = 0;
             self.m_fadeUntil = {};
             try {
-                if (!self.m_inert && message.starts_with(CONFIG_HEADER)) {
+                if (!self.m_inert && isConfigBanner(message)) {
                     const auto errors = Config::mgr()->getErrors();
-                    // ConfigManager truncates the native banner after at most 15 lines.
-                    const auto shown = std::string_view(message).substr(CONFIG_HEADER.size());
-                    const auto clipped = shown.ends_with("\n... more") ? shown.substr(0, shown.size() - 9) : shown;
-                    if (!errors.empty() && errors.starts_with(clipped)) {
+                    if (!errors.empty() && showsErrors(message, errors)) {
                         // Match the normalization used by Hyprland's socket1 configerrors query.
                         const auto raw = Hyprutils::String::CVarList(errors, 0, '\n').join("\n");
                         self.m_configPacket = encode("hyprland-config", "error", raw);
@@ -196,7 +241,6 @@ namespace {
             } catch (...) {
                 // Stock parser and emergency instructions still run if capture fails.
             }
-            reinterpret_cast<QueueCreate>(self.m_configHook->m_original)(overlay, std::move(message), gradient);
         }
 
         void dismissConfigBanner(const Event::SRenderStageEvent& event) {
@@ -207,6 +251,7 @@ namespace {
             // Stock createQueued resets queuedDestroy, so wait until the compositor has drawn the
             // accepted banner before requesting its fade. Unrelated and emergency banners invalidate it.
             m_acceptedConfigGeneration = 0;
+            m_renderStage.reset();
             ErrorOverlay::overlay()->destroy();
             m_fadeUntil = Clock::now() + 1s;
             g_pHyprRenderer->damageMonitor(event.monitor);
@@ -277,7 +322,10 @@ namespace {
                 try {
                     if (attempt.generation != 0) {
                         if (attempt.generation == attempt.owner.m_configGeneration) {
-                            attempt.owner.m_acceptedConfigGeneration = attempt.generation;
+                            auto& owner = attempt.owner;
+                            owner.m_acceptedConfigGeneration = attempt.generation;
+                            owner.m_renderStage = Event::bus()->m_events.render.stage.listen(
+                                [&owner](const Event::SRenderStageEvent& event) { owner.dismissConfigBanner(event); });
                             if (const auto monitor = Desktop::focusState()->monitor())
                                 g_pHyprRenderer->damageMonitor(monitor);
                         }
@@ -372,7 +420,6 @@ namespace {
         std::list<Attempt> m_attempts;
         Clock::time_point m_connectAfter{};
         HANDLE m_handle = nullptr;
-        CFunctionHook* m_configHook = nullptr;
         uint64_t m_configGeneration = 0;
         uint64_t m_acceptedConfigGeneration = 0;
         std::optional<std::string> m_configPacket;

@@ -214,6 +214,23 @@ class Preferences(SessionCase):
             self.assertEqual(launch.call_args.args[0], [str(ROOT / "bin/bro"), "studio", "password"])
             self.assertNotIn("shell", launch.call_args.kwargs)
 
+    def test_names_the_window_a_page_opens_in(self):
+        for text, title, window, opens in (
+                ("change my password", "Open Passwords", "Toggles", ["password"]),
+                ("administrator settings", "Open Boot", "Studio", ["boot"]),
+                ("set bar peace false", "Open Top Shelf", "Toggles", ["topshelf", "peace"]),
+                ("set cursor buttons left", "Open Cursor", "Toggles", ["fit", "buttons"]),
+                ("set style nightlight on", "Open Toggles", "Toggles", ["longboard", "noctalia.nightlight"]),
+                ("set bar weather true", "Open Top Shelf", "Studio", ["topshelf"])):
+            with self.subTest(text=text):
+                card = self.ask(text)
+                self.assertNotIn("{", card["title"] + card["body"])
+                if "Studio" in card["body"] or "Toggles" in card["body"]:
+                    self.assertIn(window, card["body"])
+                with patch("subprocess.Popen") as launch:
+                    self.assertIn(f"I asked {window} to open", self.pick(card, title)["title"])
+                self.assertEqual(launch.call_args.args[0][1:], ["studio", *opens])
+
     def test_battery_real_shelf_layer_and_deck_undo(self):
         question = self.ask("What's the command to hide the battery?")
         self.assertEqual(question["code"], "bro set bar show battery false")
@@ -233,6 +250,23 @@ class Preferences(SessionCase):
         self.assertIn("ts_cell", self.toml.read_text())
         self.owner(question["code"])
         self.assertNotIn("ts_cell", self.toml.read_text())
+
+    def test_claude_and_codex_usage(self):
+        for line in ("Hide the Claude and Codex usage", "Show my Claude usage", "hide the usage meter"):
+            self.assertNotIn("changed", self.ask(line), line)  # no T3 Code, nothing to show
+        cache = Path.home() / ".t3/caches/codex.json"
+        cache.parent.mkdir(parents=True)
+        cache.write_text("{}")
+        self.assertEqual(self.ask("Show the Claude and Codex usage").get("changed"), "bar.show-usage")
+        for line in ("Hide the Claude and Codex usage", "Hide my Codex usage from the bar", "Turn off the usage meter"):
+            result = self.ask(line)
+            self.assertEqual(result.get("changed"), "bar.show-usage", (line, result))
+            self.assertNotIn("ts_usage", self.toml.read_text())
+            back = self.ask("Show the Claude and Codex usage")
+            self.assertEqual(back.get("changed"), "bar.show-usage", back)
+            self.assertIn("ts_usage", self.toml.read_text())
+        for line in ("Don't hide the Claude usage", "How much Claude usage is left?", "hide the Claude and Codex usage if it is low"):
+            self.assertNotIn("changed", self.ask(line), line)
 
     def test_manual_change_at_shelf_write_and_deck_change(self):
         card = self.review("Hide the battery")

@@ -25,7 +25,7 @@ do = [
 "Preview pages" = "hardware/lib/print_window.py"
 "Print" = "hardware/lib/print_window.py"
 "Save as PDF" = "hardware/lib/print_window.py"
-"Look again" = "hardware/lib/print_window.py"
+"Search once" = "hardware/lib/print_window.py"
 "Set one up in Hardware" = "hardware/lib/print_window.py"
 
 [facts]
@@ -52,7 +52,7 @@ The app owns the document. Only the person can choose to print it. BrOS Print ca
 ## Do
 
 1. Press Control and P together in the app. In BrOS Print, choose the printer, copies and pages. Choose **Preview pages**, check them and press **Print**. To change the range after previewing, cancel and open Print again. Firefox and Writer have their own print windows.
-2. If no printer appears, connect it by cable or use the same Wi-Fi. Choose **Look again** or **Set one up in Hardware**. Setup closes Print. In Hardware, click **Find printer** if offered. Check the result with `printer.status`. Return to the app and press Control and P together again.
+2. If no printer appears, connect it by cable or use the same Wi-Fi. Choose **Search once** or **Set one up in Hardware**. Setup closes Print. In Hardware, click **Find printer** if offered. Check the result with `printer.status`. Return to the app and press Control and P together again.
 3. For a file, choose **Save as PDF**. Firefox calls this Save to PDF.
 4. If the printer is out of paper, refill the tray. A job already in the queue can wait. If printing is uncertain, check **My print jobs** and the output tray before sending another copy.
 

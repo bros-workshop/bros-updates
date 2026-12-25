@@ -1,7 +1,9 @@
-"""longboard hooks/deck FILE — apply what no other component owns:
+"""longboard hooks/deck FILE [--paint | --files | --finish] — apply what no other component owns:
 1. Hyprland window look: fragment ~/.config/hypr/hyprbro/20-longboard.lua, then a live eval of it
    (skipped while bailed: the loader skips fragments then, and Bail means effects off).
 2. Noctalia: palette / theme source / wallpaper / night light (see noctalia.py).
+A ride runs --paint first, and --finish once the screen has the new Deck: see noctalia.apply. `bro deck ride`
+tells the shell itself (moment.py), so there --files comes first instead of --paint.
 Idempotent; never prompts; ~0.1-0.5 s."""
 import json
 import os
@@ -19,6 +21,9 @@ def main(argv: list[str]) -> int:
     except (OSError, ValueError) as e:
         print(f"longboard: cannot read deck {path}: {e}", file=sys.stderr)
         return 2
+    part = argv[1].removeprefix("--") if len(argv) > 1 else "all"
+    if part == "finish":
+        return shell(deck, part=part)
     rc = 0
     frag, changed, created = hypr.write_fragment_status(deck)
     err = hypr.luac_check(frag)
@@ -40,25 +45,42 @@ def main(argv: list[str]) -> int:
         print(f"longboard: window look → {frag.name}: {msg}")
         if not ok and msg.startswith("hyprctl eval:"):
             rc = 1
+    # A setting change rides the whole resolved Deck too. Only skip live
+    # work when its actual generated inputs match. Explicit rides, previews
+    # and repairs always reconcile the running shell.
+    edit = os.environ.get("HYPRBRO_DECK_EDIT") == "1"
+    unchanged = False
     try:
         from . import walls
-        st = walls.write_state(deck, walls.hypr_monitors() if env.live_allowed() else [])
+        previous = walls.read_state() if edit else None
+        st = walls.read_state() if part == "files" else {}
+        if st.get("deck") != deck.get("name"):    # moment.py wrote it
+            # None: write_state asks Hyprland only for a Deck with a wallpaper set.
+            st = walls.write_state(deck, None if env.live_allowed() else [])
+        unchanged = previous == st and not noctalia.pending() and not noctalia.held()
         if st["mode"] != "single":
             print(f"longboard: wallpapers → {st['mode']} set of {len(st['cycle'])} (workspace k shows panel (k-1) mod {len(st['cycle'])})")
-        if env.live_allowed():
+        if env.live_allowed() and not unchanged and part != "files":
             walls.nudge_follower()
     except OSError as e:
         print(f"longboard: wallpapers.json: {e}", file=sys.stderr)
+    return max(rc, shell(deck, incremental=unchanged, part=part))
+
+
+def shell(deck: dict, **how) -> int:
     try:
-        notes = noctalia.apply(deck)
+        notes = noctalia.apply(deck, **how)
         for note in notes:
             if os.environ.get("HYPRBRO_VERBOSE") or "FAILED" in note or "not reachable" in note:
                 print(f"longboard: {note}")
+        if "unchanged" in notes:
+            print("longboard: noctalia → unchanged")
+            return 0
         live = not any("not reachable" in n for n in notes)
         print(f"longboard: noctalia → {deck.get('noctalia', {}).get('palette', 'wallpaper')} colors"
               + (", wallpaper set" if "wallpaper.default" in noctalia.wanted(deck) else "")
               + ("" if live else " (baseline file only)"))
     except OSError as e:
         print(f"longboard: noctalia: {e}", file=sys.stderr)
-        rc = 1
-    return rc
+        return 1
+    return 0

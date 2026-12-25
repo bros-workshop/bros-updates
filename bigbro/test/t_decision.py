@@ -10,6 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from t_preferences import SessionCase
 from controls import Control, lookup, notices
+from lingo import env
 import decision
 import session
 import voice_setting
@@ -229,6 +230,8 @@ class Decisions(SessionCase):
             with self.subTest(text=text):
                 self.assertEqual(decision.parse(text).mode, "leave")
                 self.assertEqual(self.ask(text)["title"], w.LEAVE)
+        for text in ("No.", "Nope", "Not now"):
+            self.assertEqual(self.ask(text)["title"], w.LEAVE, text)
         self.assertFalse(self.local.exists())
 
     def test_negated_complaints_investigate_without_permission(self):
@@ -312,6 +315,81 @@ class Decisions(SessionCase):
             with patch("preferences.subprocess.Popen") as launch:
                 self.pick(answer, "Open Wallpapers")
                 self.assertEqual(launch.call_args.args[0][-2:], ["studio", "wallpapers"])
+
+    def test_a_spoken_yes_keeps_the_card_and_approves_nothing(self):
+        card = self.send("dictate", text="Speak while I wait")
+        for text in ("Yes.", "Yes please", "Okay.", "Hey Bro, do it", "Yes, save it."):
+            again = self.send("dictate", text=text)
+            self.assertEqual(again["review"], card["review"], text)
+            self.assertEqual(again["title"], card["title"])
+            self.assertEqual(again["spoken"], "I can’t take a yes by voice. Press Enter.")
+            self.assertEqual(again["prompt"], f"Press Enter or click “{card['confirm']}” to approve this.")
+            self.assertEqual(voice_setting.read(), {})
+        self.assertNotIn("review", self.send("dictate", text="Yes, but not that one"))
+        card = self.send("dictate", text="Speak while I wait")
+        self.send("dictate", text="Yes")
+        self.approve(card)
+        self.assertEqual(voice_setting.read(), {"voice": True})
+        self.assertNotIn("review", self.send("dictate", text="Yes"))  # No card is waiting now.
+
+    def test_common_requests_point_at_what_does_them(self):
+        for text in ("Set a timer for 10 minutes", "Restart my computer", "Check for updates"):
+            card = self.ask(text)
+            self.assertEqual((card["title"], card["body"], card["code"]),
+                             (w.NOT_HERE, w.IN_TERMINAL, "bro " + text.lower()))
+            self.assertNotIn("review", card)
+        code = self.ask("Remind me to call mom's friend in 5 minutes")["code"]
+        self.assertEqual(session.shlex.split(code)[:4], ["bro", "bar", "timer", "5m"])
+        for text, line in (("Lock the screen", "Press Super+L to lock the screen."), ("Take a screenshot", "Super+Print"),
+                           ("Open Firefox", "Super+Space"), ("Thanks!", "Anytime."), ("Thank you", "Anytime.")):
+            card = self.ask(text)
+            self.assertIn(line, card["title"], text)
+            self.assertNotIn("code", card)
+        card = self.ask("Who are you?")
+        self.assertEqual(card["title"], f"I’m {w.UI['name']}.")
+        self.assertEqual([c["id"] for c in card["choices"]], [c["id"] for c in self.ask("Help")["choices"]])
+        self.assertNotEqual(self.ask("Turn the brightness up")["title"], w.NOT_HERE)
+
+    def test_listening_answers_say_what_opens_the_microphone_now(self):
+        hearing = ("Are you listening?", "Are you listening to me?", "Can you hear me?", "Who can hear me?", "Do you record me?",
+                   "Do you send my voice anywhere?", "Do you save what I say?")
+        sharing = ("Is this private?", "Is it private?", "Does anything leave my computer?",
+                   "Does this send my data anywhere?", "Is this computer spying on me?")
+        muted = env.state_dir() / "mixer/microphone-off"
+        muted.parent.mkdir(parents=True, exist_ok=True)
+        t3 = self.enterContext(patch.object(session.advice.shutil, "which", return_value=None))
+        waiting = "I’m listening for “Hey Bro”."
+        off = "Microphone is off. Click the microphone on Top Shelf to turn it on."
+        for kit, mic, wake, title in ((False, False, True, "I can’t hear you."), (True, False, True, off), (True, False, False, off),
+                                      (True, True, True, waiting), (True, True, False, "I listen when you ask, not before.")):
+            voice_setting.save(wake, key="hey_bro")
+            muted.unlink(missing_ok=True) if mic else muted.touch()
+            with patch.object(voice_setting, "kit", return_value=kit):
+                for text in hearing + sharing:
+                    t3.return_value = None
+                    card = self.ask(text)
+                    self.assertEqual(card["title"], title, text)
+                    self.assertIn(w.LEAVES_NOTHING, card["body"])
+                    self.assertNotIn("review", card)
+                    names = [c["text"] for c in card["choices"]]
+                    self.assertEqual("Stop listening for “Hey Bro”" in names, kit and wake, text)
+                    self.assertEqual("Open Privacy" in names, text in sharing, text)
+                    t3.return_value = "/usr/bin/t3"
+                    body = self.ask(text)["body"]
+                    self.assertIn(w.LEAVES_T3, body)
+                    self.assertNotIn(w.LEAVES_NOTHING, body)
+                for text in ("Can you hear me?", "Is this private?"):
+                    self.assertEqual(self.send("dictate", text=text)["spoken"], title)
+                if kit and wake:
+                    self.assertIn("review", self.pick(self.ask("Can you hear me?"), "Stop listening for “Hey Bro”"))
+                for text in ("Stop listening", "Stop listening to me", "Don't listen", "Please do not listen to me"):
+                    card = self.ask(text)
+                    if wake:
+                        plain = self.ask("Turn off Hey Bro")
+                        self.assertEqual((card["title"], card["target"]), (plain["title"], "Off"), text)
+                        self.assertIn("review", card)
+                    else:
+                        self.assertEqual(card["title"], title, text)
 
     def test_question_word_alone_cannot_choose_a_topic(self):
         self.assertEqual(self.ask("Who painted the Mona Lisa?")["title"], w.UNKNOWN)

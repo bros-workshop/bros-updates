@@ -61,7 +61,7 @@ class Settings:
             current = await self.read()
             if not current or (await self.command("hyprctl", "-j", "configerrors")) != errors:
                 return False  # another reload won the race
-            if not json.loads(errors):
+            if not any(json.loads(errors)):  # without a mistake: one empty line
                 self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 with tempfile.NamedTemporaryFile(mode="w", dir=self.path.parent, delete=False) as f:
                     try:

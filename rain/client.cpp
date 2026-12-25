@@ -150,6 +150,7 @@ struct Client {
         }
         if (damage.empty())
             return;
+        joinRects(damage);
         wl_surface_attach(surface, b.wl, 0, 0);
         for (auto r : damage)
             wl_surface_damage_buffer(surface, r.x, r.y, r.w, r.h);
@@ -281,6 +282,7 @@ int main(int argc, char **argv) try {
             s.step();
             auto &pixels = frames[k % 2];
             auto damage = s.paint(pixels.data(), bufferCells[k % 2], prev);
+            joinRects(damage);
             for (auto rect : damage)
                 for (int y = rect.y; y < rect.y + rect.h; ++y) {
                     auto offset = y * s.w + rect.x;
@@ -316,6 +318,7 @@ int main(int argc, char **argv) try {
             scene.step(.0625);
             auto &frame = frames[k % 2];
             auto damage = scene.paint(frame.data(), stale[k % 2], shown, k < 2, 255);
+            joinRects(damage);
             shown = scene.current;
             for (auto rect : damage)
                 for (int y = rect.y; y < rect.y + rect.h; ++y) {

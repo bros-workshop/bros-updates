@@ -1,6 +1,6 @@
 # Apps
 
-Open **Apps** from the launcher or SUPER+X, or choose **Open Apps** in Welcome or Studio. Discover
+Open **Apps** from the launcher or SUPER+X, or choose **Open Apps** in Welcome or Toggles. Discover
 starts with picks including Discord and game tools. Search by app name or what you want to do,
 open an app's details, and choose Install. The details
 card shows the publisher and Flathub verification when supplied, the app's download size when
@@ -39,7 +39,7 @@ launcher. Saved files stay under `$XDG_DATA_HOME/hyprbro/portable/data`, with
 
 Use the normal BrOS release process to ship the Apps, Welcome, and Top Shelf files together.
 The Apps user hook publishes the desktop entry, per-user launcher and autostart overrides,
-and Apps' Studio and Customize action. An integrator can install or roll back those user files
+and Apps' Toggles and Customize action. An integrator can install or roll back those user files
 with the component hook from the activated release root.
 
 ```sh

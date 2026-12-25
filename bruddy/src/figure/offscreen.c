@@ -1,8 +1,12 @@
-// One rendering thread in the desktop worker. EGL owns all GL objects until close.
+// One rendering thread at a time in the desktop worker. EGL owns all GL objects until close.
+#define _GNU_SOURCE
 #define GL_GLEXT_PROTOTYPES
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+#include "../../../core/lib/offscreen_egl.h"
 #include <GL/gl.h>
+#include "../../../core/lib/gl_program.h"
+#include <malloc.h>
 #include <png.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -20,6 +24,7 @@ void figure_close(struct renderer *r) {
         return;
     if (r->display) {
         if (r->context) {
+            eglBindAPI(EGL_OPENGL_API);
             eglMakeCurrent(r->display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
             eglDestroyContext(r->display, r->context);
         }
@@ -28,46 +33,30 @@ void figure_close(struct renderer *r) {
     free(r);
 }
 
-static int attach(GLuint program, GLenum kind, const char *src) {
-    GLuint s = glCreateShader(kind);
-    if (!s)
-        return 0;
-    glShaderSource(s, 1, &src, NULL);
-    glCompileShader(s);
-    GLint ok = 0;
-    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (ok)
-        glAttachShader(program, s);
-    else {
-        char log[1024] = {0};
-        glGetShaderInfoLog(s, sizeof log, NULL, log);
-        fprintf(stderr, "Figure shader: %s\n", log);
-    }
-    glDeleteShader(s);
-    return ok;
+// Any thread may open it. Whichever draws holds the context from then on.
+static int hold(struct renderer *r) {
+    return eglBindAPI(EGL_OPENGL_API) && (eglGetCurrentContext() == r->context ||
+           eglMakeCurrent(r->display, EGL_NO_SURFACE, EGL_NO_SURFACE, r->context));
 }
 
 struct renderer *figure_open(const char *source) {
     struct renderer *r = calloc(1, sizeof *r);
     if (!r)
         return NULL;
-    r->display = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL);
-    if (!r->display || !eglInitialize(r->display, NULL, NULL) || !eglBindAPI(EGL_OPENGL_API))
+    r->display = bros_offscreen_display();
+    if (!r->display || !eglBindAPI(EGL_OPENGL_API))
         goto fail;
-    r->context = eglCreateContext(r->display, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT, NULL);
+    r->context = eglCreateContext(r->display, bros_offscreen_config(r->display, EGL_OPENGL_BIT), EGL_NO_CONTEXT, NULL);
     if (!r->context || !eglMakeCurrent(r->display, EGL_NO_SURFACE, EGL_NO_SURFACE, r->context))
         goto fail;
-    r->program = glCreateProgram();
-    if (!attach(r->program, GL_VERTEX_SHADER,
-                "#version 330 core\nvoid "
-                "main(){gl_Position=vec4(vec2(gl_VertexID==1?3:-1,gl_VertexID==2?3:-1),0,1);}") ||
-        !attach(r->program, GL_FRAGMENT_SHADER, source))
+    const char *vertex = "#version 330 core\nvoid "
+        "main(){gl_Position=vec4(vec2(gl_VertexID==1?3:-1,gl_VertexID==2?3:-1),0,1);}";
+    char log[1024] = {0};
+    r->program = bros_link_program(vertex, source, NULL, log, sizeof log);
+    if (!r->program) {
+        fprintf(stderr, "Figure shader: %s\n", log);
         goto fail;
-    glLinkProgram(r->program);
-    GLint ok = 0;
-    glGetProgramiv(r->program, GL_LINK_STATUS, &ok);
-    if (!ok)
-        goto fail;
+    }
     glUseProgram(r->program);
     r->pose = glGetUniformLocation(r->program, "u");
     r->canvas = glGetUniformLocation(r->program, "canvas");
@@ -84,6 +73,11 @@ struct renderer *figure_open(const char *source) {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE || glGetError() != GL_NO_ERROR)
         goto fail;
+    // The compiler is done until the next login. Hand back what it used, over
+    // 100 MB after an update empties the shader cache.
+    glReleaseShaderCompiler();
+    malloc_trim(0);
+    eglMakeCurrent(r->display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     return r;
 fail:
     figure_close(r);
@@ -94,7 +88,7 @@ fail:
 // in top-down order. BGRA is native Cairo ARGB32 on the release architecture.
 int figure_draw(struct renderer *r, const float *pose, const float *view, int w, int h, void *pixels,
                 uint64_t *ns) {
-    if (!r || !pixels || w < 1 || h < 1 || w > 1024 || h > 1024 || eglGetCurrentContext() != r->context)
+    if (!r || !pixels || w < 1 || h < 1 || w > 1024 || h > 1024 || !hold(r))
         return 0;
     glViewport(0, 0, w, h);
     glUniform2f(r->canvas, w, h);

@@ -34,5 +34,10 @@
   "live": { "wallpaper": "rain" },
   "wallpaper": "wallpaper.jpg",
   "wallpapers": { "variants": ["wallpaper.jpg", "wallpaper-2.jpg", "wallpaper-3.jpg"], "continuation": null },
-  "noctalia": { "palette": "deck", "mode": "dark", "wallpaper_transition": ["pixel", "crt"] }
+  "noctalia": { "palette": "deck", "mode": "dark", "wallpaper_transition": ["pixel", "crt"] },
+  "topshelf": {
+    "profile": "hud", "history_style": "classic", "meter_style": "slashes", "battery_skin": "slashes",
+    "accent_style": "accent", "spark_style": "accent", "workspaces": "numbers",
+    "corners": "square", "trim": "neon", "opacity": 90, "pill_finish": "matte"
+  }
 }

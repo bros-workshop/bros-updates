@@ -33,6 +33,30 @@ Foley, speech, particles and window response share these events. The controller 
 
 `impact` runs from 0 to 1. Author it by the contact's perceived weight, or let the controller use the computed fall speed for a physical drop and 0.45 for other legacy contacts. `surface` is resolved by the controller as `window`, `bar`, `floor` or `air`. Quiet window interiors can have an air berth.
 
+## Request a move
+
+People ask with `bro ask Little Bro to play hacky sack`, `bro ask Little Bro to ride his longboard`
+and `bro ask Little Bro to nod`. Programs can write the same request directly. After the worker is up, atomically replace
+`$XDG_RUNTIME_DIR/hyprbro/bruddy-action.$HYPRLAND_INSTANCE_SIGNATURE`
+with one JSON object, for example `{"action":"hacky sack"}`. The worker consumes
+and removes it. Send one at a time. The short names `sack` and `board` work too.
+
+* `hacky sack` plays the six-second routine. Allow 1.1 seconds to stand up if seated.
+* `longboard` rides the clear upper edge for 7.1 seconds including the dismount.
+  It can follow the sack once the bag stops moving, 4.5 seconds into the trick.
+* `nod` plays the 0.6-second nod in place.
+
+For an isolated stage, start the installed plugin and `python3 -IB bruddy/src/desktop.py`
+with a private runtime, config and state. Use `bruddy.json` with
+`{"enabled":"on","interactivity":"edges","getting_around":"on-foot","head":"match","talk":"off"}`.
+Use a tiled window with room for the board. A narrow gap puts him in front of
+Top Shelf at his chosen height. From there he takes 1.1 seconds to hop down
+inside the window for a standing trick and 1.24 seconds to spring back to his
+quiet spot. The board can still follow the sack directly. Keep overlay windows
+sized to their content. Geometry treats even a transparent panel as an obstacle.
+The worker skips unsafe moves, sampled camps, games and reduced motion. It never
+queues a trick to play later on a different window.
+
 ## Local subscription
 
 Connect a Linux `AF_UNIX`, `SOCK_SEQPACKET` client to the address returned by `motion_events.address(signature)`, where signature is the active compositor's `HYPRLAND_INSTANCE_SIGNATURE`. The abstract address starts with a NUL and is scoped by UID and the first 32 hexadecimal characters of SHA-256 of the UTF-8 signature. The listener checks the peer UID with `SO_PEERCRED`. Subscribers only read. There is no request, replay, or persistent queue.

@@ -11,7 +11,8 @@ if [[ ${1:-} != --inside && ${1:-} != --bad-visudo ]]; then
     for file in lockdead.png lockdead2.png; do echo original > "$work/hypr/$file"; done
     # The jail's /etc is replaced, so the guard (getent passwd) needs the host's account files inside it.
     cp /etc/passwd /etc/group "$work/etc/"
-    world=(bwrap --unshare-all --uid 0 --gid 0 --ro-bind / / --dev /dev --proc /proc
+    world=(bwrap --unshare-all --uid 0 --gid 0 --ro-bind / / --overlay-src /usr --tmp-overlay /usr --tmpfs /usr/lib/hyprbro
+        --dev /dev --proc /proc
         --bind "$work/etc" /etc --tmpfs /run --bind "$work/hypr" /usr/share/hypr
         --bind "$work/local" /usr/local/share --bind "$work/state" /var/lib --bind "$work" "$work")
     "${world[@]}" -- "$0" --inside "$work"
@@ -36,7 +37,7 @@ if [[ $1 == --bad-visudo ]]; then
     if "$hook" >"$work/result" 2>&1; then exit 1; fi
     grep -q 'visudo.*returned non-zero exit status 1' "$work/result"
     cmp "$conf" "$work/original"
-    [[ ! -e $rule ]]
+    [[ ! -e $rule && ! -e /usr/lib/hyprbro/bros-password ]]
     echo 'Failed visudo validation left the policy and sudoers untouched.'
     exit
 fi
@@ -73,7 +74,17 @@ for file in lockdead.png lockdead2.png; do cmp "$comp/recovery/$file" "/usr/shar
 inode=$(stat -c '%i' "$dst")
 "$hook"
 [[ $(stat -c '%i' "$dst") == "$inode" ]]
+editor=/usr/lib/hyprbro/bros-password
+cmp "$policy" "$editor"
+[[ $(stat -c '%a %u %g' "$editor") == '755 0 0' ]]
+echo old > "$editor"
+"$hook"
+cmp "$policy" "$editor"
+"$editor" set tries 10
+[[ $("$policy" get tries) == 10 ]]
+"$editor" set tries 6
 "$hook" --uninstall
+[[ ! -e $editor ]]
 [[ $(readlink "$dst") == site-lock ]]
 for file in lockdead.png lockdead2.png; do grep -qx updated "/usr/share/hypr/$file"; done
 [[ ! -e /etc/pacman.d/hooks/98-bros-lock.hook ]]

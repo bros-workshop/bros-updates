@@ -198,9 +198,10 @@ sc_watch() { # idle -> saver -> lock -> screens off -> input -> screens on -> un
     sleep 2.8
     check "2 s idle while locked -> ZN1 off" "$([ "$(dpms_of ZN1)" = 0 ] && echo ok || echo on)"
     check "-> ZN2 off" "$([ "$(dpms_of ZN2)" = 0 ] && echo ok || echo on)"
+    zenv "$BIN" reload >/dev/null   # what Send does when the charger comes or goes: the next touch still wakes them
     vin move:0.5,0.5 sleep:20 move:0.55,0.55
     sleep 0.5
-    check "input -> screens back on" "$([ "$(dpms_of ZN1)" = 1 ] && [ "$(dpms_of ZN2)" = 1 ] && echo ok || echo off)"
+    check "input -> screens back on, right after a reload in the dark" "$([ "$(dpms_of ZN1)" = 1 ] && [ "$(dpms_of ZN2)" = 1 ] && echo ok || echo off)"
     unlock_test
     expect "unlock -> active" wait_state active 3
     zenv "$BIN" status >"$OUT/status.json"
@@ -270,9 +271,6 @@ sc_inhibit() { # a Wayland idle inhibitor (window rule idle_inhibit = always) ho
     sleep 4.5
     check "inhibitor window: no saver after 4.5 s (idle = 2 s)" "$([ "$(status_field state)" = active ] && echo ok || echo "$(status_field state)")"
     dsp 'hl.dsp.window.close({ window = "class:^zone-inhibitor$" })'
-    # Hyprland 0.57 quirk: a closed window that inhibited through a window RULE keeps inhibiting until the
-    # next recheck (focus change, map, fullscreen). Real protocol inhibitors (mpv, browsers) are re-checked.
-    sleep 0.3; open_term other
     expect "inhibitor gone -> countdown restarts -> saver" wait_state saver 5
     zenv "$BIN" dismiss >/dev/null
     expect "dismiss request -> active" wait_state active 3
@@ -450,7 +448,7 @@ sc_lift() { # zone/hooks/lift + peaceout/hooks/lift driven the way Lift drives t
     lenv() { sbenv "$NSOCK" HYPRLAND_INSTANCE_SIGNATURE="$NSIG" HYPRBRO_ROOT="$ROOT/.." HYPRBRO_LIB="$OUT/nolib" \
         LIFT_TARGET=nested LIFT_MONITOR=ZN1 LIFT_LEVEL=full-send LIFT_STATE_DIR="$LS" "$@"; }
     R="$ROOT/../zone/hooks/lift"
-    check "zone lift list: 4 scenarios (valid JSON)" "$(lenv "$R" list | python3 -c 'import json,sys; d=json.load(sys.stdin); print("ok" if d["lift"]==1 and len(d["scenarios"])==4 else d)')"
+    check "zone lift list: 5 scenarios (valid JSON)" "$(lenv "$R" list | python3 -c 'import json,sys; d=json.load(sys.stdin); print("ok" if d["lift"]==1 and len(d["scenarios"])==5 else d)')"
     lenv "$R" start zone.burnout baseline; sleep 1.5
     hc layers -j | python3 -c "
 import json,sys

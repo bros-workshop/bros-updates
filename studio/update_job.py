@@ -22,6 +22,7 @@ BOOT = Path("/proc/sys/kernel/random/boot_id")
 ACTIVE = {"starting", "running"}
 FAILED = "BrOS couldn’t finish the update. Check for updates again."
 START_FAILED = "The updater couldn’t start. Try again after signing back in."
+UNDO_FAILED = "BrOS couldn’t go back. Open Details & undo to try again."
 
 
 def read(path):
@@ -47,7 +48,7 @@ def offer(facts):
             or facts.get("available") is not True or not isinstance(tag, str) or not RELEASE_TAG.fullmatch(tag)):
         return ""
     fields = [tag, prefs["source"], prefs.get("version"), facts.get("checked_at"),
-              facts.get("download_bytes"), facts.get("packages")]
+              facts.get("download_bytes"), facts.get("checked_oid"), facts.get("packages")]
     return hashlib.sha256(json.dumps(fields).encode()).hexdigest()
 
 
@@ -72,9 +73,13 @@ def view(facts):
             job.update(state="failed", message=START_FAILED)
         elif state == "running":
             if not Path(f"/proc/{job['pid']}").exists():
-                job.update(state="failed", message=FAILED)
+                job.update(state="failed", message=UNDO_FAILED if job.get("undo") else FAILED)
             elif (STATE / job["dialog"] / "open").exists():
                 job["message"] = "Waiting for your password…"
+            elif (STATE / job["dialog"] / "asking").exists():
+                job["message"] = "Waiting for your answer…"
+            elif job.get("undo"):
+                pass
             elif next(STATE.glob("fetch-*"), None):
                 job["message"] = "Downloading and verifying the release…"
             elif next(STATE.glob("packages-*"), None):
@@ -87,9 +92,9 @@ def view(facts):
     elif state == "failed" and job.get("installed") and not facts.get("checked_at"):
         if job["installed"] != facts.get("update", {}).get("version"):
             return result
-    elif not key or job.get("offer") != key:
+    elif not job.get("undo") and (not key or job.get("offer") != key):
         return result
-    result["job"] = {name: job[name] for name in ("state", "message", "checked_at", "summary") if name in job}
+    result["job"] = {name: job[name] for name in ("state", "message", "checked_at", "summary", "undo") if name in job}
     return result
 
 
@@ -109,6 +114,28 @@ def require_live():
         raise ValueError("Updates are unavailable in this sandbox.")
 
 
+def launch(job, message):
+    save(job, "starting", message)
+    try:
+        service(job["token"])
+    except (OSError, subprocess.SubprocessError):
+        save(job, "failed", START_FAILED)
+
+
+def start_undo():
+    """Go back in a unit of its own. It takes minutes, and closing Studio must not end it."""
+    require_live()
+    STATE.mkdir(parents=True, exist_ok=True)
+    with (STATE / "studio.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise ValueError("BrOS is busy. Try again when the other task finishes.") from error
+        launch(dict(undo=True, offer="", token=uuid.uuid4().hex, boot=BOOT.read_text().strip(),
+                    started=time.monotonic()), "Checking the saved release…")
+    return {"job_started": True}
+
+
 def start(key, confirmed=False):
     require_live()
     STATE.mkdir(parents=True, exist_ok=True)
@@ -125,11 +152,7 @@ def start(key, confirmed=False):
         job = dict(offer=key, token=uuid.uuid4().hex, boot=BOOT.read_text().strip(),
                    started=time.monotonic(), checked_at=facts.get("checked_at"),
                    consent=confirmed and previous.get("state") == "metered")
-        save(job, "starting", "Starting the updater…")
-        try:
-            service(job["token"])
-        except (OSError, subprocess.SubprocessError):
-            save(job, "failed", START_FAILED)
+        launch(job, "Starting the updater…")
     return {}
 
 
@@ -149,10 +172,35 @@ def failure(line):
     return FAILED
 
 
+def undo(job, dialog):
+    """Show the lines `bro update undo` prints. It asks first, and it knows how long this takes."""
+    env = os.environ | {"BROS_STUDIO_DIALOG": str(dialog)}
+    env.pop("SUDO_ASKPASS", None)
+    error, back = UNDO_FAILED, ""
+    with subprocess.Popen([BRO, "update", "undo", "--confirm"], env=env, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace") as process:
+        for line in process.stdout:
+            line = line.strip()
+            if line.startswith(("Going back to ", "Putting ")):
+                save(job, "running", line)
+            elif line.startswith("Rolled back."):
+                back = line.removeprefix("Rolled back.").strip()
+            elif line.startswith("bro update:"):
+                error = line.removeprefix("bro update:").strip()
+    if not process.returncode:
+        save(job, "restart", back or "Restart to finish", installed=status()["update"]["version"])
+    elif error.startswith("Undo canceled") or (dialog / "canceled").exists():
+        save(job, "canceled", "Undo canceled.", finished=time.monotonic())
+    else:
+        save(job, "failed", error)
+
+
 def install(job, before, dialog):
     env = os.environ.copy()
     env.pop("SUDO_ASKPASS", None)  # Let sudo_ticket select BrOS’s own dialog.
     env["BROS_STUDIO_DIALOG"] = str(dialog)
+    if before.get("checked_oid"):
+        env["BROS_CHECKED_OID"] = before["checked_oid"]
     restart = False
     error = FAILED
     canceled = False
@@ -168,7 +216,7 @@ def install(job, before, dialog):
                 save(job, "running", "Installing system packages…")
             elif line.startswith(("Updating to ", "Step 2 of 2. Adding ", "Adding the default desktop")):
                 save(job, "running", "Setting up desktop components…")
-            elif line.startswith(("Rolling back", "Restoring the previous")):
+            elif line.startswith("Restoring the previous"):
                 save(job, "running", "Restoring the previous release…")
             elif line.startswith(("Sign out and back in to load the updated system packages.", "Restart required")):
                 restart = True
@@ -197,6 +245,11 @@ def worker(token):
         if not token or job.get("token") != token or job.get("state") != "starting":
             return
         try:
+            if job.get("undo"):
+                with tempfile.TemporaryDirectory(dir=STATE, prefix="dialog-") as folder:
+                    save(job, "running", job["message"], pid=os.getpid(), dialog=Path(folder).name)
+                    undo(job, Path(folder))
+                return
             from update import metered
             facts = status()
             if offer(facts) != job["offer"]:
@@ -205,13 +258,16 @@ def worker(token):
             if not job["consent"] and metered():
                 size = facts.get("download_bytes")
                 amount = f"About {max(1, round(size / 1_000_000))} MB" if type(size) is int and size > 0 else "Size unknown"
-                save(job, "metered", amount + ". Download on this metered connection?")
+                message = amount + ". Download on this metered connection?"
+                if type(size) is int and size == 0:
+                    message = "The release is already downloaded. Continue on this metered connection?"
+                save(job, "metered", message)
                 return
             with tempfile.TemporaryDirectory(dir=STATE, prefix="dialog-") as folder:
                 save(job, "running", "Preparing the release…", pid=os.getpid(), dialog=Path(folder).name)
                 install(job, facts, Path(folder))
         except (OSError, ValueError, KeyError, subprocess.SubprocessError):
-            save(job, "failed", FAILED)
+            save(job, "failed", UNDO_FAILED if job.get("undo") else FAILED)
 
 
 if __name__ == "__main__":

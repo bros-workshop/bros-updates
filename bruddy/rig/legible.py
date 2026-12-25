@@ -8,7 +8,16 @@ Effect pixels (fog, flame edges, glow) are never veiled: the treatment fades out
 """
 from __future__ import annotations
 
-import numpy as np
+
+class _Numpy:
+    """Loads numpy the first time a halo is measured. The 3D figure never needs one."""
+    def __getattr__(self, name):
+        global np
+        import numpy as np
+        return getattr(np, name)
+
+
+np = _Numpy()
 
 TARGET = 0.22          # OKLab distance at or above which a rim pixel counts as legible
 WEAK_SHARE = 0.10      # nothing is drawn unless this share of the rim is weak

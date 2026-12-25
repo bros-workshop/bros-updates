@@ -13,6 +13,9 @@ still|auto|blossoms)
     printf '{"rain_choice":"%s"}\n' "$1" >"$tmp"
     mv -f -- "$tmp" "$choice"
     rm -f -- "$HYPRBRO_STATE/rain.still"
+    if [[ $1 == blossoms && ! -e "$HYPRBRO_STATE/rain.bailed" ]] && bro_live_ok; then
+        systemctl --user start --no-block hyprbro-fx-rain.service
+    fi
     ;;
 status)
     if [[ -e "$HYPRBRO_STATE/rain.still" ]]; then

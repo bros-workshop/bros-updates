@@ -95,7 +95,15 @@ if os.path.basename(sys.argv[2]) == "speech":
 print("start", file=out)
 print("tile", *sys.argv[3:7], file=out)
 for line in sys.stdin:
-    print(line.rstrip(), file=out)
+    text = line.rstrip()
+    if sys.argv[2].startswith("tiles:") and not text.startswith("+"):
+        pose = text.split()[0]
+        label, ident = pose.rsplit("_", 1)
+        header = os.pread(int(sys.argv[2][6:]), 8, int(ident) & 0xffffffff)
+        assert int.from_bytes(header, sys.byteorder) == int(ident)
+        if label != "terrain":
+            text = label
+    print(text, file=out)
 stop()
 """)
     worker.chmod(0o755)

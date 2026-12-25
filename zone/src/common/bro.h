@@ -149,6 +149,7 @@ struct bro_app {
     struct bro_input_cb in;
     // flags
     bool want_input;            // bind seat/pointer/keyboard
+    bool follow;                // Studio hosts this window and speaks on stdin (follow.c)
 };
 
 enum bro_layer_kbd { BRO_KBD_NONE = 0, BRO_KBD_EXCLUSIVE = 1, BRO_KBD_ONDEMAND = 2 };
@@ -156,6 +157,11 @@ enum bro_layer_kbd { BRO_KBD_NONE = 0, BRO_KBD_EXCLUSIVE = 1, BRO_KBD_ONDEMAND =
 bool bro_wl_connect(struct bro_app *a, bool want_input);
 void bro_wl_disconnect(struct bro_app *a);
 int bro_wl_dispatch_timeout(struct bro_app *a, int ms);   // flush + poll + dispatch; returns <0 on error
+// follow.c: a preview inside Studio's page
+void bro_follow_start(struct bro_app *a);
+int bro_follow_read(char *key, size_t nkey, char *value, size_t nvalue);   // 1 a new wish, 0 nothing, -1 the page is gone
+bool bro_follow_desktop(struct bro_capture *c, const char *path, int w, int h);   // the wallpaper as the captured desktop
+bool bro_gl_software(void);
 bool bro_egl_init(struct bro_app *a, bool surfaceless);
 void bro_egl_fini(struct bro_app *a);
 // Create a full-output overlay layer surface. out may be NULL-output (compositor picks) when o->wo == NULL.
@@ -177,7 +183,6 @@ GLuint bro_capture_texture(struct bro_capture *c, bool *swizzle, bool *yflip);
 bool bro_power_set_all(struct bro_app *a, bool on);
 
 // ------------------------------------------------------------------------------------------ GL
-GLuint bro_gl_shader(GLenum type, const char *src, const char *what);
 GLuint bro_gl_program(const char *vs, const char *fs, const char *what);
 GLuint bro_gl_program2(const char *vs, const char *fs_head, const char *fs_body, const char *what);
 extern const char *bro_glsl_fullscreen_vs;   // gl_VertexID triangle, out vec2 uv (0..1, y down = 0 top)

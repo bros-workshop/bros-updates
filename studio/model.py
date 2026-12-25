@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from windows_files import studio_page as windows_files_page  # noqa: E402
 import product_names as products  # noqa: E402
 from welcome import env, picks  # noqa: E402
-from welcome.customize import expand_path, field, read_pages, resolve_image, substitute  # noqa: E402
+from welcome.customize import Places, borrowed, expand_path, field, options, read_pages, resolve_image, substitute  # noqa: E402
 from welcome.runner import Result, run_process  # noqa: E402
 
 PICK_CHAPTERS = {
@@ -49,6 +49,10 @@ SETTING_TYPES = TYPES - {"action", "readonly"}
 # page lists that Deck's own pictures, so a page left open across a ride must never save them onto the next
 # Deck: Golden Era once showed Zalgo's panels that way.
 DECK_BOUND_PAGES = ("windows", "longboard", "wallpapers")
+# These saves wait for a person to type the administrator password, and the startup screens then take a minute
+# to build. Stopping one halfway leaves the startup files changed and the choice unsaved.
+PASSWORD_PAGES = ("boot", "password")
+PASSWORD_WAIT = 1800
 RENDER_FLAGS = {"shot", "size", "verbose", "tour", "single", "out", "only", "name", "scale", "capture",
                 "preview-state", "times"}
 
@@ -74,14 +78,6 @@ def query(argv, timeout: int = 5):
         return json.loads(result.out)
     except ValueError as exc:
         raise ValueError("The owner command returned invalid JSON") from exc
-
-
-def options(page: dict):
-    for section in page["sections"]:
-        if not isinstance(section, dict) or not isinstance(section.get("options"), list):
-            continue
-        yield from (opt for opt in section["options"]
-                    if isinstance(opt, dict) and isinstance(opt.get("key"), str))
 
 
 @cache
@@ -254,7 +250,10 @@ def deck_sample(name: str) -> dict:
             return {}
         pictures = deck.wallpaper_set(resolved)
         window, palette = resolved["window"], resolved["palette"]
+        filmed = Path(resolved["_resolved"]["dir"]) / "desktop.jpg"
         return {
+            "desktop": str(filmed) if filmed.is_file() else "",
+            "film": str(filmed.with_suffix(".mp4")) if filmed.with_suffix(".mp4").is_file() else "",
             "picture": pictures[0] if pictures and Path(pictures[0]).is_file() else "",
             "colors": [colors.strip_alpha(c) for c in palette["rainbow"]],
             "surface": colors.strip_alpha(palette["surface"]),
@@ -304,7 +303,9 @@ def ride_deck(template, value, expected) -> dict:
             return {"ok": False, "saved": True, "partial": True,
                     "error": "Deck saved. Some changes may be missing. Retry to apply them."}
         if after == before:
-            return {"ok": False, "error": "Deck unchanged. " + str(exc)}
+            # "Not now" on a glitch Deck's question is an answer, not a mistake.
+            declined = "ok, not riding " in getattr(exc, "said", "")
+            return {"ok": False, "error": "" if declined else "Deck unchanged. " + str(exc)}
     else:
         if saved_deck() == value:
             return dict(reply, saved=True)
@@ -364,8 +365,6 @@ def confirmation(opt: dict, command: str) -> str:
         return explicit
     if opt.get("destructive") is True or opt.get("root") is True:
         return f"Confirm {opt.get('label') or opt['key']}?"
-    if command == "action" and opt.get("argv", [])[:3] == ["bro", "update", "undo"]:
-        return "Restore the previously installed BrOS release?"
     return ""
 
 
@@ -454,6 +453,14 @@ def reset_from_facts(page: dict, opt: dict) -> bool:
             and valid_argv(opt.get("set")) and valid_argv(opt.get("unset")))
 
 
+def amount(value, unit: str) -> str:
+    """The same words as `amount` in ui/Nav.js: 300 s is 5 min."""
+    if unit.strip() != "s" or value < 60:
+        return f"{value:.9g}{unit}"
+    parts = ((int(value // 3600), "h"), (int(value % 3600 // 60), "min"), (round(value % 60), "s"))
+    return " ".join(f"{n} {name}" for n, name in parts if n)
+
+
 def default_label(opt: dict) -> str:
     if opt["key"] == "update.source":
         return "the release setting"
@@ -464,8 +471,10 @@ def default_label(opt: dict) -> str:
         return "No exceptions"
     if opt.get("choices_from"):
         return "default"
+    if default == 0 and opt.get("zero"):
+        return opt["zero"]
     if opt.get("unit"):
-        return f"{default} {opt['unit']}"
+        return amount(default, opt["unit"])
     return next((c["label"] for c in opt.get("choices", []) if c["value"] == default), str(default))
 
 
@@ -512,7 +521,7 @@ def home_highlights():
         return []
 
 
-class Catalog:
+class Catalog(Places):
     def __init__(self):
         installed = env.data_home() / "hyprbro" / "customize"
         fallback = ROOT / "topshelf" / "plugin" / "assets" / "customize"
@@ -540,16 +549,13 @@ class Catalog:
         self.overrides = env.read_json(env.overrides_file(), {})
         self.recommendations = picks.merged()["picks"]
 
-    def get(self, page_id: str, key: str | None = None):
-        if page_id not in self.pages:
-            raise ValueError(f"Unknown page {page_id!r}")
-        page, path = self.pages[page_id]
-        if key is None:
-            return page, path
-        option = next((opt for opt in options(page) if opt["key"] == key), None)
-        if option is None:
-            raise ValueError(f"Unknown option {key!r} on {page_id}")
-        return page, path, option
+    def names(self, page_id: str, window: str) -> tuple[str, str, str]:
+        """What a page is called in one window: its name, its subtitle and the words that find it."""
+        page, _ = self.get(page_id)
+        nav = page.get("navigation") or {}
+        title = nav.get("title") or page.get("title") or page_id
+        subtitle = window == "toggles" and nav.get("toggles") or nav.get("subtitle", "")
+        return title, subtitle, " ".join([page_id, title, subtitle, *nav.get("aliases", [])])
 
     def local(self, page: dict):
         path = page["store"].get("local")
@@ -564,6 +570,9 @@ class Catalog:
                 if "value" in observed:
                     return observed["value"], "deck" if source[0] == "deck" else "local"
         key = opt.get("read_key") or opt["key"]
+        if isinstance(opt.get("local"), str):
+            # A choice kept in a file of its own, beside the page's.
+            local = env.read_json(store_path(opt["local"]), {})
         flag = opt.get("state_flag")
         if isinstance(flag, dict) and isinstance(flag.get("file"), str):
             if (env.hb_state() / flag["file"]).is_file():
@@ -624,7 +633,7 @@ class Catalog:
         preview = choice.get("preview")
         if isinstance(preview, dict):
             preview = preview.copy()
-            for field_name in ("idle", "tile", "image", "loop", "anim", "animation", "strip", "detail"):
+            for field_name in ("idle", "tile", "image", "busy", "loop", "anim", "animation", "strip", "detail", "reel"):
                 asset = preview.get(field_name)
                 if isinstance(asset, str):
                     preview[field_name] = resolve_image(asset, path.parent, page["id"])
@@ -706,7 +715,7 @@ class Catalog:
         if machine and source != "now":
             # The startup mirror is not evidence of a personal setting.
             result.update(source="pending", changed_from_default=False, inherited_default=True)
-        elif machine or (page.get("contract") == 2 and len(sources) == 1 and sources[0][0] != "deck"
+        elif machine or opt.get("local") or (page.get("contract") == 2 and len(sources) == 1 and sources[0][0] != "deck"
                          and "default" in opt and not opt.get("unset_label")):
             label = default_label(opt)
             own = source == "local"
@@ -755,12 +764,13 @@ class Catalog:
                 # Older shells expose an effective value only. Reset must
                 # remove a personal override, never write a guessed default.
                 own = field(facts, "overrides")[0]
-                own = own.get(opt.get("shell_key")) if isinstance(own, dict) else None
+                own = own.get(opt.get("shell_key", opt["key"])) if isinstance(own, dict) else None
                 result["can_unset"] = result["can_unset"] and type(own) is bool
                 if available and type(own) is bool:
                     result.update(source="local" if own else "default", changed_from_default=own,
                                   inherited_default=not own,
-                                  unset_label="Use desktop settings" if own else "Using desktop settings")
+                                  unset_label=("Use desktop settings" if own else "Using desktop settings")
+                                  if "shell_key" in opt else "Reset to Off" if own else "Off by default")
                     if own:
                         result["undo_value"] = value
             if available and opt["key"] == "update.source" and "_source_record" in facts:
@@ -857,8 +867,9 @@ class Catalog:
                 result["notice"] = result["notice"].replace("the BrOS Noctalia build", "a BrOS update")
         if isinstance(opt.get("facts_waiting_from"), str):
             result["facts_waiting"] = field(facts, opt["facts_waiting_from"])[0] is True
-        if opt.get("inherited_choices_key"):
-            inherited = field(facts, opt["inherited_choices_key"])[0]
+        if opt.get("inherited_choices_key") or opt.get("inherited_choices"):
+            # what is in use while nothing is chosen: from the owner's command, or a list on the page
+            inherited = opt.get("inherited_choices") or field(facts, opt["inherited_choices_key"])[0]
             result["inherits_choices"] = value is None and isinstance(inherited, list)
             if result["inherits_choices"]:
                 result["current"] = inherited
@@ -899,7 +910,7 @@ class Catalog:
         if boombox_audition(page, opt) or (page["id"] == "boombox" and opt["key"] == "pack"):
             output["can_audition"] = True
         output["scope"] = output.get("scope") or ("all-decks" if all_decks(setter)
-                                              else "machine" if page["store"].get("local") or page["store"].get("get") or opt.get("state_flag")
+                                              else "machine" if opt.get("local") or page["store"].get("local") or page["store"].get("get") or opt.get("state_flag")
                                               else "deck")
         output["deck_bound"] = page["id"] in DECK_BOUND_PAGES
         if isinstance(opt.get("preview"), dict):
@@ -930,7 +941,54 @@ class Catalog:
         except (ValueError, OSError) as exc:
             return {}, str(exc)
 
-    def model(self, structure=False) -> dict:
+    def lend(self, page, sections, structure=False):
+        """Put the borrowed settings among the page's own."""
+        for section in page["borrow"]:
+            if section["page"] not in self.pages:
+                continue
+            owner, path = self.pages[section["page"]]
+            local, facts = self.local(owner), {} if structure else self.facts(owner)[0]
+            options_ = [dict(self.render_option(owner, path, opt, local, facts), key=f"{owner['id']}.{opt['key']}", owner=owner["id"],
+                             lender={"id": owner["id"], "title": owner.get("title"), "navigation": owner.get("navigation")})
+                        for key in section["keys"] for opt in options(owner) if opt["key"] == key]
+            # After the section with the pick they belong to, after the one it names, or at the end.
+            pick, after = section.get("for", {}).get("key"), section.get("after")
+            at = next((n for n, s in enumerate(sections) if s["title"] == after or any(o["key"] == pick for o in s["options"])),
+                      len(sections) - 1)
+            sections.insert(at + 1, {k: v for k, v in section.items() if k not in ("page", "keys", "after")} | {"options": options_})
+        return sections
+
+    def view(self, page: dict, window: str) -> dict | None:
+        """A page as one window shows it: only the settings that live there. None when none of them do."""
+        kept, home = set(), page.get("window", "studio")
+        for opt in options(page):
+            if opt.get("owner") and home == window or self.place(page["id"], opt["key"]) == (window, page["id"], opt["key"]):
+                kept.add(opt["key"])
+        if not kept:
+            return None
+        own = {opt["key"] for opt in options(page)}
+
+        def here(ref):
+            if isinstance(ref, list):
+                return [one for one in ref if here(one)]
+            owner, _, key = ref.partition(".")
+            return ref in kept if ref in own else owner in self.pages and self.place(owner, key) == (window, owner, key)
+
+        sections = [dict(section, options=[opt for opt in section["options"] if opt["key"] in kept]) for section in page["sections"]]
+        shown = dict(page, window=window, sections=[section for section in sections if section["options"]])
+        for name in ("main_controls", "pinned"):
+            if name in page:
+                shown[name] = [key for key in page[name] if key in kept]
+        if layout := page.get("one_page"):
+            groups = [dict(g, controls=[here(ref) if isinstance(ref, list) else ref for ref in g["controls"] if here(ref)])
+                      for g in layout["groups"]]
+            shown["one_page"] = dict(layout, groups=[g for g in groups if g["controls"]])
+        nav = page.get("navigation") or {}
+        if window == "toggles" and "toggles" in nav:
+            shown["navigation"] = dict(nav, subtitle=nav["toggles"])
+        return shown
+
+    def model(self, structure=False, window=None) -> dict:
         pages = []
         for page, path in self.pages.values():
             local = self.local(page)
@@ -945,8 +1003,11 @@ class Catalog:
                         and not (page.get("contract") == 2 and str(opt.get("control", "")).startswith("none: "))]
                 if opts:
                     sections.append(dict(section, options=opts))
+            if page.get("borrow"):
+                sections = self.lend(page, sections, structure)
             if sections:
-                rendered = dict(page, sections=sections, fact_error=fact_error)
+                rendered = dict(page, sections=sections, fact_error=fact_error, reads="get" in page["store"] or any(
+                    "get" in self.pages[owner][0]["store"] for _, owner, _ in borrowed(page) if owner in self.pages))
                 if page["id"] == "bigbro":
                     scope_bigbro(rendered, local)
                 if page["id"] == "privacy":
@@ -965,10 +1026,8 @@ class Catalog:
         if motion not in ("full", "less"):
             motion = field(env.read_json(Path("/var/lib/bros-install/welcome-preferences.json")), "motion")[0]
         directory = field(self.deck, "_resolved.dir")[0]
-        hero = Path(directory) / "preview.webp" if isinstance(directory, str) else None
         riding = {key: self.deck.get(key) for key in ("name", "title", "blurb")}
-        riding["image"] = str(hero) if hero and hero.is_file() else None
-        wallpaper = hero.with_name("wallpaper.jpg") if hero else None
+        wallpaper = Path(directory) / "wallpaper.jpg" if isinstance(directory, str) else None
         riding["wallpaper"] = str(wallpaper) if wallpaper and wallpaper.is_file() else None
         # The Deck poster is stock art. The map starts with the first panel
         # of the resolved set, which also accounts for a personal wallpaper.
@@ -976,7 +1035,16 @@ class Catalog:
         panel = panels[0] if isinstance(panels, list) and panels else self.deck.get("wallpaper")
         if isinstance(panel, str) and Path(panel).is_absolute() and Path(panel).is_file():
             riding["desktop"] = panel
-        return {"pages": pages, "palette": env.palette(), "font": font, "riding_deck": riding,
+        # Search in one window finds what the other one has, and opens it there.
+        # A page with an editor of its own opens there from both.
+        shown = {"pages": pages}
+        if window:
+            shown = {"pages": [], "elsewhere": []}
+            for at in (window, "toggles" if window == "studio" else "studio"):
+                for page in pages:
+                    if seen := self.view(page, at):
+                        shown["pages" if at == window and not page.get("own_editor") else "elsewhere"].append(seen)
+        return {**shown, "palette": env.palette(), "font": font, "riding_deck": riding,
                 "home_highlights": home_highlights(),
                 "less_motion": motion == "less" or field(self.deck, "_resolved.less_motion")[0] is True}
 
@@ -1027,7 +1095,7 @@ class Catalog:
                 sample = deck_sample(value)
                 choice["sample"] = sample
                 # Use the same picture in search, the Showroom and the editor.
-                choice["preview"] = {"image": sample.get("picture") or None}
+                choice["preview"] = {"image": sample.get("picture") or None, "loop": sample.get("film") or None}
             if item.get(provider.get("badge")) is True:
                 choice["pick"] = True
             if item.get(provider.get("opt_in")):
@@ -1048,24 +1116,38 @@ class Catalog:
         return {"choices": choices, "current": current, "source": source,
                 "changed_from_default": self.changed(page, opt, current, source)}
 
-    def defaults(self, page: dict) -> dict:
-        if valid_argv(page.get("reset")):
-            return apply(page["reset"], "machine defaults")
+    def shown_defaults(self, page: dict, window: str) -> dict:
+        """Put back what one window shows of a page: its own settings there, and the ones it borrows."""
+        here = {opt["key"] for opt in options(page) if self.place(page["id"], opt["key"]) == (window, page["id"], opt["key"])}
+        jobs = [(page, None if len(here) == sum(1 for _ in options(page)) else here)]
+        if page.get("window") == window:
+            for owner in dict.fromkeys(name for _, name, _ in borrowed(page) if name in self.pages):
+                jobs.append((self.pages[owner][0], {key for _, name, key in borrowed(page) if name == owner}))
+        results = [self.defaults(*job) for job in jobs]
+        failures = [f for result in results for f in result.get("failures", [])]
+        changed = [key for result in results for key in result.get("changed", [])]
+        return {"changed": changed} | ({"ok": False, "error": failures[0]["error"], "failures": failures} if failures else {})
+
+    def defaults(self, page: dict, only: set | None = None) -> dict:
+        if valid_argv(page.get("reset")) and (only is None or page["id"] == "boot"):
+            return apply(page["reset"], "machine defaults", save_wait(page))
         local = self.local(page)
         failures, changed, cleared = [], [], set()
-        if page["store"].get("reset_from_facts") or page["id"] == "privacy":
-            facts, error = self.facts(page)
-            if error:
-                raise ValueError(error)
-        for opt in options(page):
+        facts, error = self.facts(page)
+        if error and (page["store"].get("reset_from_facts") or page["id"] == "privacy"):
+            raise ValueError(error)
+        # Where a wallpaper choice is stored depends on "follow the Deck", so that one goes back last.
+        for opt in sorted(options(page), key=lambda o: o["key"] == "wallpaper.follow_deck"):
             template = unset_template(page, opt)
             if (opt.get("type") not in SETTING_TYPES or not valid_argv(template)
-                    or confirmation(opt, "unset")):
+                    or confirmation(opt, "unset") or only is not None and opt["key"] not in only):
                 continue
             key = opt["key"]
             exists = field(local, key)[1]
             if page["id"] == "privacy":
-                exists = facts.get("overrides", {}).get(opt["shell_key"]) is True
+                exists = facts.get("overrides", {}).get(opt.get("shell_key", key)) is True
+            if opt.get("local"):
+                exists = self.value(page, opt, local)[1] == "local"
             if wallpaper_edit(page, opt) or (page["id"] == "wallpapers" and key == "live.wallpaper"):
                 exists = self.presented_value(page, opt, local)["changed_from_default"]
             if reset_from_facts(page, opt):
@@ -1085,6 +1167,13 @@ class Catalog:
                 deck_key = self.deck_override_key(page, opt, template, "unset")
                 exists = exists or (deck_key is not None and field(all_layer if all_decks(template) else active_layer,
                                                                  deck_key)[1])
+            elif not exists and "get" in page["store"] and not page["store"].get("local_overrides"):
+                # Only the owner's report says what was changed here, like the settings of each pointer effect.
+                if error:
+                    failures.append({"key": key, "error": error})
+                    continue
+                state = self.presented_value(page, opt, local, facts)
+                exists = state["source"] == "now" and state["changed_from_default"]
             if exists:
                 try:
                     if page["id"] in ("privacy", "updates"):
@@ -1388,13 +1477,19 @@ def preview_status(page: dict) -> bool:
     return valid_argv(status) and query(status, timeout=3) is True
 
 
+def save_wait(page: dict) -> int:
+    return PASSWORD_WAIT if page["id"] in PASSWORD_PAGES else 120
+
+
 def apply(argv, label: str, timeout: int = 120, *, cancel_with_parent: bool = False) -> dict:
     ok, why = env.sane()
     if not ok:
         raise ValueError(f"Cannot apply {label}: {why}")
     result = run(argv, timeout, cancel_with_parent=cancel_with_parent)
     if not result.ok:
-        raise ValueError(result.line())
+        refused = ValueError(result.line())
+        refused.said = result.out
+        raise refused
     return {"output": result.line()} if result.out.strip() else {}
 
 
@@ -1434,14 +1529,14 @@ def save_preference(catalog, page, opt, command, raw):
         before, error = catalog.facts(page)
         if error or field(before, read_key)[0] is None:
             raise ValueError(error or "Could not read the saved choice. Reopen Privacy before changing it.")
-        can_reset = type(before.get("overrides", {}).get(opt["shell_key"])) is bool
+        can_reset = type(before.get("overrides", {}).get(opt.get("shell_key", key))) is bool
         if command == "unset" and not can_reset:
             raise ValueError("The current desktop cannot reset this choice. Review it in Settings.")
     result = apply(argv, key)
     after, error = catalog.facts(page)
     observed, present = field(after, read_key)
     if page["id"] == "privacy" and can_reset:
-        own = after.get("overrides", {}).get(opt["shell_key"])
+        own = after.get("overrides", {}).get(opt.get("shell_key", key))
         matched = own is False if command == "unset" else own is True and observed == value
     elif restore:
         matched = after.get("_source_record") == value
@@ -1482,7 +1577,10 @@ def dispatch(args) -> dict:
         return update_job.start(args.offer, args.confirmed)
     catalog = Catalog()
     if command == "model":
-        return catalog.model(args.structure)
+        return catalog.model(args.structure, args.window)
+    if command == "place":
+        window, *at = catalog.place(args.page, args.key)
+        return {"window": window, "page": at[0], "key": at[1]}
     if command == "apps":
         clients = query([os.environ.get("HYPRBRO_HYPRCTL", "hyprctl"), "-j", "clients"]) if env.live_allowed() else []
         apps = sorted({c.get("class") or c.get("initialClass") for c in clients if isinstance(c, dict)} - {None, ""})
@@ -1499,6 +1597,12 @@ def dispatch(args) -> dict:
                     or field(facts, opt.get("read_key") or opt["key"])[1]
                     or opt.get("inherited_choices_key") in facts):
                 values[opt["key"]] = catalog.presented_value(page, opt, local, facts)
+        for owner in {name for _, name, _ in borrowed(page) if name in catalog.pages}:
+            lender = catalog.get(owner)[0]
+            lent, _ = catalog.facts(lender)
+            for _, name, key in borrowed(page):
+                if name == owner:
+                    values[f"{owner}.{key}"] = catalog.presented_value(lender, catalog.get(owner, key)[2], catalog.local(lender), lent)
         return {"values": values, "fact_error": error}
     if command in {"live", "live-close"}:
         template = page.get("live_preview")
@@ -1529,7 +1633,7 @@ def dispatch(args) -> dict:
                 raise ValueError("The preview provider returned a missing frame")
         return {"image": result["image"], "frames": frames}
     if command == "defaults":
-        return catalog.defaults(page)
+        return catalog.shown_defaults(page, args.window) if args.window else catalog.defaults(page)
     if command == "preview-status":
         return {"preview_active": preview_status(page)}
     if command == "import":
@@ -1540,6 +1644,7 @@ def dispatch(args) -> dict:
         return apply(substitute(template, "", None, paths=paths), args.page)
 
     page, path, opt = catalog.get(args.page, args.key)
+    args.key = opt["key"]  # a borrowed setting goes to its owner under its own name
     if opt.get("type") == "readonly":
         raise ValueError(f"{args.page}.{args.key} is read-only")
     if command == "choices":
@@ -1619,10 +1724,13 @@ def dispatch(args) -> dict:
         if command == "set" and deck_picker(page, opt):
             return ride_deck(opt["set"], value_from_json(args.value), expected)
         if not expected or expected != saved_deck():
-            raise ValueError("The Deck changed. Reload settings before editing it.")
+            raise ValueError("The Deck changed, so Studio read it again. Choose again.")
     if command == "action":
         template = opt.get("argv") if opt.get("type") == "action" else None
         value = None
+        if template == ["bro", "update", "undo", "--confirm"]:
+            import update_job
+            return update_job.start_undo()
     elif command == "unset":
         template = unset_template(page, opt) if opt.get("type") in SETTING_TYPES else None
         value = None
@@ -1665,7 +1773,7 @@ def dispatch(args) -> dict:
             template = None
     if not valid_argv(template):
         raise ValueError(f"{args.page}.{args.key} does not support {command}")
-    return apply(substitute(template, args.key, value), args.key, timeout=300 if command == "try" else 120,
+    return apply(substitute(template, args.key, value), args.key, timeout=300 if command == "try" else save_wait(page),
                  cancel_with_parent=command == "try")
 
 
@@ -1676,12 +1784,16 @@ def main() -> int:
     install.add_argument("offer")
     install.add_argument("--confirmed", action="store_true")
     for command in ("model", "facts", "apps", "choices", "set", "unset", "try", "keep", "revert", "action",
-                    "defaults", "import", "preview-status", "render", "candidate", "sound", "audition", "live", "live-close"):
+                    "defaults", "import", "preview-status", "place", "render", "candidate", "sound", "audition", "live", "live-close"):
         sub = commands.add_parser(command)
         if command == "model":
             sub.add_argument("--structure", action="store_true")
+        if command in ("model", "defaults"):
+            sub.add_argument("--window", choices=("studio", "toggles"))
         if command not in ("model", "apps"):
             sub.add_argument("page")
+        if command == "place":
+            sub.add_argument("key", nargs="?", default="")
         if command in ("live", "live-close"):
             sub.add_argument("session")
         if command == "live":

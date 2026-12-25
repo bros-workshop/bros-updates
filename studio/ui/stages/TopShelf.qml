@@ -3,14 +3,40 @@ import "../adaptive" as A
 import "../onepage" as P
 import ".." as Studio
 
-// The owner supplies both frames of each meter strip. Use the still at rest,
-// then play its sample on hover. Nothing samples the person's computer.
+// While changes play on the real bar, the settings in `shows` show the bar itself, large. For the others the owner
+// supplies both frames of each meter strip. Use the still at rest, then play its sample on hover.
 Item {
     id:stage
     property var panel:null
     readonly property bool wide:!!panel?.beside
     readonly property var spot:panel?.shown
-    readonly property string ref:spot?.ref||"meter_layout"
+    readonly property string ref:spot?.ref||panel?.last||"meter_layout"
+    // Where on the bar to look for each setting.
+    readonly property var shows:{
+        const all={},put=(where,keys)=>keys.split(" ").forEach(k=>all[k]=where)
+        put(["left","right"],"profile placement top_margin side_margin corners trim opacity")
+        put(["right"],"pill_finish")
+        put(["ts_spaces|workspaces"],"workspaces")
+        put(["ts_clock|clock|ts_spaces"],"clock_position clock_size clock_style")
+        put(["ts_io|ts_sys"],"meter_layout history_style sparklines spark_style net_spark meter_style segments values meter_colors")
+        put(["ts_sys|left","ts_io"],"rack_split")
+        put(["left"],"extra_start weather")
+        put(["center"],"app_icon_style extra_center island island_events island_hold_ms island_width bar_height")
+        put(["right"],"extra_end power_button show_usage")
+        put(["ts_viz|media|ts_media|right"],"viz")
+        put(["ts_cell|right"],"show_battery battery_skin battery_hearts battery_pixel battery_colors")
+        return all
+    }
+    // What the bar may not be doing just now, from the owner's pictures of it: which part of the picture.
+    readonly property var also:({history_style:Qt.rect(24,84,720,250),battery_skin:Qt.rect(24,186,720,218),
+        battery_hearts:Qt.rect(24,186,720,218),battery_pixel:Qt.rect(24,186,720,218),viz:Qt.rect(42,206,684,162),
+        pill_finish:Qt.rect(40,92,686,252)})
+    readonly property bool more:real&&wide&&frame.height>=195&&(!!media.busy||!!also[ref])
+    readonly property bool real:!!panel?.tries&&!!panel.fitting.live&&(moment||!!shows[ref])&&copy.possible
+        &&!(preview&&(panel.layout.on_click||[]).includes(ref))&&!(moment&&panel.mute)
+    readonly property bool moment:!!panel?.plays.includes(ref)
+    readonly property bool toast:moment&&/^(notify|prism)/.test(ref)
+    readonly property int drop:toast?150:value==="media"||value==="notifications"||ref==="island_width"||ref==="app_icon_style"?100:50
     readonly property var field:panel?.fields[ref]||({})
     readonly property var saved:panel?.value(ref)
     readonly property bool numeric:["slider","number"].includes(field.type)
@@ -24,7 +50,7 @@ Item {
     readonly property bool timing:["period_ms","chill_factor","idle_seconds"].includes(ref)
     readonly property bool diagram:order||colors||timing
     readonly property var list:Array.isArray(saved)?saved:[]
-    readonly property bool preview:multiple?!list.includes(value):value!==saved
+    readonly property bool preview:!!spot&&multiple?!list.includes(value):value!==saved
     readonly property string title:colors&&spot?.value?panel.label("meters",spot.value):choice?.label||field.label||""
     readonly property string hint:field.notice||choice?.help||field.help||""
     readonly property string still:panel?.app.localUrl(media.idle||media.image)||""
@@ -50,6 +76,30 @@ Item {
         height:stage.wide?details.y-y-10:parent.height-12
         readonly property bool compare:stage.wide&&stage.meters&&height>=195
         Rectangle {anchors.fill:parent;radius:7;color:"#111019"}
+        P.BarCopy {
+            id:copy
+            x:stage.wide?10:5;y:x;width:parent.width-2*x
+            height:(stage.more||frame.compare?parent.height/2:parent.height)-2*y
+            heading:stage.more||frame.compare?"On your bar":""
+            panel:stage.panel||({fitting:null});visible:stage.real
+            parts:stage.toast?["center"]:stage.shows[stage.ref]||["left"]
+            moment:stage.moment;frames:stage.toast?130:stage.moment?40:15
+            broad:stage.toast?440:stage.moment?Math.min(480,Number(stage.panel.value("island_width"))||440):240
+            deep:stage.drop+(stage.panel?.value("placement")==="floating"?Number(stage.panel.value("top_margin"))||0:0)
+        }
+        Item {
+            visible:stage.more
+            x:10;y:parent.height/2;width:parent.width-20;height:parent.height/2-8
+            A.Label {
+                id:busy;visible:!!stage.media.busy;height:visible?24:0
+                text:"Under load";font.pixelSize:14;font.weight:Font.DemiBold
+            }
+            Image {
+                y:busy.height;width:parent.width;height:parent.height-y;fillMode:Image.PreserveAspectFit;mipmap:true
+                source:!parent.visible?"":stage.media.busy?stage.panel.app.localUrl(stage.media.busy):stage.still
+                sourceClipRect:stage.media.busy?undefined:stage.also[stage.ref]
+            }
+        }
         // The two rows in the owner's 656 × 168 still use the same scale.
         // Label them separately and keep the loaded example while the first plays.
         Image {
@@ -64,6 +114,7 @@ Item {
                 required property int index
                 x:10;width:frame.width-20;height:Math.min(frame.height/2-8,width*84/656+30)
                 y:(frame.height/2-height)/2+index*frame.height/2
+                visible:index>0||!stage.real
                 A.Label {
                     text:parent.index?"Under load":motion.status===AnimatedImage.Ready?"In motion":"At rest"
                     height:24;font.pixelSize:14;font.weight:Font.DemiBold
@@ -84,12 +135,12 @@ Item {
             id:render
             studio:stage.panel?.app||({page:{}})
             option:stage.field
-            requested:!!stage.panel&&!!stage.spot&&!stage.diagram&&(stage.numeric||stage.multiple||!stage.still)
+            requested:!stage.real&&!!stage.panel&&!!stage.spot&&!stage.diagram&&(stage.numeric||stage.multiple||!stage.still)
             candidate:stage.multiple?(stage.preview?stage.list.concat([stage.value]):stage.list):stage.value
         }
         Image {
             anchors.fill:parent;anchors.margins:6;fillMode:Image.PreserveAspectFit;mipmap:true
-            source:stage.diagram?"":render.image||stage.still
+            source:stage.diagram||stage.real?"":render.image||stage.still
             visible:!frame.compare&&motion.status!==AnimatedImage.Ready
         }
         // Keep every position legible even in the 72 px compact preview.
@@ -156,17 +207,17 @@ Item {
             height:frame.compare?Math.min(parent.height/2-8,width*84/656+30)-25:parent.height-12
             y:frame.compare?(parent.height/2-height+25)/2:6
             fillMode:Image.PreserveAspectFit
-            source:stage.loop;playing:!!stage.loop;asynchronous:true
+            source:stage.real?"":stage.loop;playing:!!source.toString();asynchronous:true
         }
         A.Label {
             anchors.fill:parent;anchors.margins:12;wrapMode:Text.Wrap;horizontalAlignment:Text.AlignHCenter
-            visible:!stage.still&&!render.image&&!stage.loop
+            visible:!stage.real&&!stage.still&&!render.image&&!stage.loop
             text:render.error||stage.hint||stage.title
         }
     }
     A.Label {
         id:details;x:stage.inset;y:parent.height-stage.navHeight-height-12
-        visible:stage.wide;width:parent.width-x*2;height:stage.wide?Math.min(112,parent.height*.2):0
+        visible:stage.wide;width:parent.width-x*2;height:!stage.wide?0:stage.real?undefined:Math.min(112,parent.height*.2)
         wrapMode:Text.Wrap;maximumLineCount:5;color:"#c2d9e8";fontSizeMode:Text.FixedSize
         text:(stage.meters?"Sample readings.  ":"")+stage.hint
     }

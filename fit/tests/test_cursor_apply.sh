@@ -22,7 +22,7 @@ bad() { F=$((F + 1)); echo "  FAIL $*"; }
 for c in hyprctl systemctl notify-send gsettings sudo pkill; do
     printf '#!/bin/sh\necho "%s $*" >>"%s/stubs.log"\n' "$c" "$T" >"$T/stubs/$c"; chmod +x "$T/stubs/$c"
 done
-printf '#!/bin/sh\necho "xcursorgen: broken on purpose" >&2\nexit 1\n' >"$T/broken/xcursorgen"; chmod +x "$T/broken/xcursorgen"
+printf '#!/bin/sh\necho "hyprcursor-util: broken on purpose" >&2\nexit 1\n' >"$T/broken/hyprcursor-util"; chmod +x "$T/broken/hyprcursor-util"
 E=(env -i PATH="$T/stubs:/usr/bin:/bin" HOME="$H" XDG_CONFIG_HOME="$C" XDG_DATA_HOME="$H/.local/share"
    XDG_STATE_HOME="$H/.local/state" XDG_CACHE_HOME="$H/.cache" LANG=C.UTF-8 TMPDIR="$T/tmp" HYPRBRO_ROOT="$ROOT"
    HYPRBRO_NO_LIVE=1 GSETTINGS_BACKEND=memory NO_COLOR=1)
@@ -55,6 +55,7 @@ print(out)
 PY
 
 # every theme the three login/session files name is complete on disk
+forget() { rm -rf "$I/$1" "$I/$1-Still" "$H/.cache/hyprbro/tmp/fit/themes/cursors"; }   # neither installed nor parked
 named() {
     { sed -n 's/^export HYPRCURSOR_THEME=//p' "$C/uwsm/env.d/50-hyprbro-fit"
       sed -n 's/.*"HYPRCURSOR_THEME", "\([^"]*\)".*/\1/p' "$C/hypr/hyprbro/30-fit.lua"
@@ -63,7 +64,7 @@ named() {
 whole() {
     local n bad_=""
     for n in $(named); do
-        [ -f "$I/$n/cursors/default" ] && [ -f "$I/$n/manifest.hl" ] && [ -f "$I/$n/.hyprbro-fit-stamp" ] || bad_="$bad_ $n"
+        [ -f "$I/$n/hyprcursors/default.hlc" ] && [ -f "$I/$n/manifest.hl" ] && [ -f "$I/$n/.hyprbro-fit-stamp" ] || bad_="$bad_ $n"
     done
     [ -z "$bad_" ] || { echo "$bad_"; return 1; }
 }
@@ -91,13 +92,13 @@ for look in ${FIT_TEST_LOOKS:-$LOOKS}; do
     [ "$rc" = 0 ] && ok "$look: the command returned 0 in $ms ms" || bad "$look: exit $rc after $ms ms: $(tail -2 <<<"$out")"
     whole >/dev/null && ok "$look: files name complete themes right after" || bad "$look: files name unfinished $(whole)"
     settle || continue
-    [ "$(named)" = "$base" ] && [ -f "$I/$base/cursors/default" ] && ok "$look: $base landed by itself, files follow" \
+    [ "$(named)" = "$base" ] && [ -f "$I/$base/hyprcursors/default.hlc" ] && ok "$look: $base landed by itself, files follow" \
         || bad "$look: files name $(named | tr '\n' ' '), log: $(tail -2 "$S/cursor-build.log")"
 done
 
 echo "== the command is killed the moment the worker starts"
-rm -rf "$I"/HyprBro-Neon*
 cur set rainbow >/dev/null 2>&1; settle
+forget HyprBro-Neon; rm -f "$S/cursor-progress"
 out=$(python3 "$T/runner.py" "job:$S" "${E[@]}" HYPRBRO_FIT_SYNC=0 FIT_CURSOR_WAIT=60 "$FIT/lib/cursorcli" set neon)
 read -r rc _ <<<"$(head -1 <<<"$out")"
 [ "$rc" = 143 ] && ok "killed like the field report (exit 143)" || bad "kill: exit $rc"
@@ -110,21 +111,22 @@ settle && [ "$(named)" = HyprBro-Neon ] && ok "the drawing survived the kill; Ne
 [ ! -e "$S/$progress_job" ] && ok "completed progress job is removed" || bad "completed job still present"
 
 echo "== a newer pick wins"
-rm -rf "$I"/HyprBro-Black* "$I"/HyprBro-Ice* "$I"/HyprBro-Pink*
+forget HyprBro-Ice; forget HyprBro-Pink
 cur set ice >/dev/null 2>&1
 cur set pink >/dev/null 2>&1
 settle && [ "$(named)" = HyprBro-Pink ] && [ "$(cur get theme)" = HyprBro-Pink ] && ok "two quick picks: pink, the later one" \
     || bad "race: files $(named), saved $(cur get theme)"
 
 echo "== an earlier build of a look is used while the fresh one is drawn"
-echo stale >"$I/HyprBro-Neon/.hyprbro-fit-stamp"; echo stale >"$I/HyprBro-Neon-Still/.hyprbro-fit-stamp"
+cur set neon >/dev/null 2>&1; settle
+echo stale >"$I/HyprBro-Neon/.hyprbro-fit-stamp"; forget HyprBro-Neon-Still
 out=$(cur set neon 2>&1)
 grep -q 'finished set loads by itself' <<<"$out" && grep -q 'skipped.*HyprBro-Neon 48' <<<"$out" \
     && ok "stale Neon goes on screen at once" || bad "stale: $out"
 settle && [ "$(cat "$I/HyprBro-Neon/.hyprbro-fit-stamp")" != stale ] && ok "and is redrawn" || bad "stale not redrawn"
 
 echo "== drawing fails"
-rm -rf "$I"/HyprBro-Chrome*
+forget HyprBro-Chrome
 before=$(named)
 out=$("${E[@]}" PATH="$T/broken:$T/stubs:/usr/bin:/bin" HYPRBRO_FIT_SYNC=0 FIT_CURSOR_WAIT=60 "$FIT/lib/cursorcli" set chrome 2>&1); rc=$?
 [ "$rc" != 0 ] && grep -q 'could not draw' <<<"$out" && ok "the command says it could not draw (exit $rc)" || bad "failure: $rc $out"

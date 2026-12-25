@@ -18,11 +18,12 @@ DEPS     := aquamarine hyprutils hyprlang hyprgraphics hyprcursor pixman-1 libdr
 COMMENT  := \#
 ALLOWED  := $(shell grep -v '^[[:space:]]*$(COMMENT)' install/tested-minors | xargs)
 
-CXXFLAGS ?= -O2 -g
+CXXFLAGS ?= -O2
 CXXFLAGS += -std=c++26 -fPIC -fno-lto -frtti -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -Wno-narrowing -Wno-pointer-arith
 CXXFLAGS += -I$(HYPRLAND_INCLUDE)/.. -I$(HYPRLAND_INCLUDE) -I$(HYPRLAND_INCLUDE)/protocols -I$(HYPRLAND_INCLUDE)/src
 CXXFLAGS += $(shell pkg-config --cflags $(DEPS))
 CXXFLAGS += -DPACER_ALLOWED_MINORS='"$(ALLOWED)"'
+CXXFLAGS += $(EXTRA_CXXFLAGS)
 LDFLAGS  += -shared -Wl,--no-undefined-version
 
 SRC := $(wildcard src/*.cpp)
@@ -44,7 +45,7 @@ test: check-install
 check-install: $(SO)
 	$(CHECK) $(SO)
 
-$(BUILD)/%.o: src/%.cpp src/Pacer.hpp src/Access.hpp install/tested-minors
+$(BUILD)/%.o: src/%.cpp src/Pacer.hpp src/Access.hpp src/PassElements.hpp install/tested-minors
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 

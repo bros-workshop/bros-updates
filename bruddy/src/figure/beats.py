@@ -179,7 +179,14 @@ def turn(v, t):
 def sample(name, t, options, head, scale):
     v = pose(0, 0, head, scale)
     v[0] = t
-    if name in rail.NAMES:
+    if name == "shelf_hop":
+        # The same jump works in both directions. Keep his palms on the
+        # edge until push-off, and fold his knees as he settles back onto it.
+        from .motion import evaluate
+        v = rail.hop(.95+t, head, scale, options["flight"])
+        seat = evaluate(1.84, "sit", head, scale)
+        v[4:67] = mix(v[4:67], seat[4:67], options["seated"])
+    elif name in rail.NAMES:
         v = rail.sample(name, t, options, head, scale)
     elif name in edges.NAMES or (name == "duck" and "reveal" in options):
         edges.apply(v, name, options)
@@ -357,8 +364,10 @@ def plunge(v, t, opt):
     blend_from(v, opt, flight)
     v[66] = 1-ramp(age, -.06, .02)
     if t < hang:
-        v[10] -= .35*(ramp(t, .15, .29)-ramp(t, .42, .53))
-        v[8] *= 1-ramp(t, .39, .55)
+        # Look down and back up within the pause, however long it is.
+        k = hang/.65
+        v[10] -= .35*(ramp(t, .15*k, .29*k)-ramp(t, .42*k, .53*k))
+        v[8] *= 1-ramp(t, .39*k, .55*k)
 
 
 def plan(name, start, end, height, opt):
@@ -385,13 +394,21 @@ def plan(name, start, end, height, opt):
         path = (start, *via, end)
         opt["path"] = [(a, b, dist(a, b)) for a, b in zip(path, path[1:]) if a != b]
         opt["distance"] = sum(length for a, b, length in opt["path"])
-        duration = opt["fold"]+min(1.4, max(.4, opt["distance"]/840))+.5
+        crossing = .24 if opt.get("covered") else min(1.4, max(.4, opt["distance"]/840))
+        duration = opt["fold"]+crossing+.5
     if name == "plunge":
         speed = opt["speed"] = min(520, max(0, opt.get("speed", 0)/scale))
-        hang = opt["hang"] = 0 if speed else .65
-        impact = opt["impact"] = hang+fall_time(max(0, dy)/scale, speed)
-        opt["small"] = dy < 120*scale
-        opt["heap"] = dy >= 280*scale and opt["variant"] % 4 == 0
+        lost = opt.get("lost_support", False)
+        # A vanishing support gets the Bible's coyote time: one beat in midair
+        # with a look down, then a quick drop and a spring, even on a tall
+        # display. Keep the leisurely terminal velocity for voluntary trips.
+        hang = opt["hang"] = 0 if speed else .5 if lost else .65
+        flight = fall_time(max(0, dy)/scale, speed)
+        if lost:
+            flight = min(.84, max(.3, sqrt(max(0, dy)/1400)))
+        impact = opt["impact"] = hang+flight
+        opt["small"] = lost or dy < 120*scale
+        opt["heap"] = not lost and dy >= 280*scale and opt["variant"] % 4 == 0
         duration = impact+(2.36 if opt["heap"] else .35 if opt["small"] else .8)
     opt["duration"] = duration
     return duration
@@ -438,6 +455,8 @@ def place(name, t, opt, start, end, height, bounds, body):
     if name == "plunge":
         flight = max(0, min(t, opt["impact"])-opt["hang"])
         progress = flight/max(.001, opt["impact"]-opt["hang"])
+        if opt.get("lost_support"):
+            return (mix(start[0], end[0], progress), mix(start[1], end[1], progress**2)), direction
         return (mix(start[0], end[0], progress),
                 min(end[1], start[1]+gravity(flight, opt["speed"])*height/96)), direction
     if name in ("scoot", "sidestep"):

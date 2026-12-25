@@ -9,11 +9,10 @@ import subprocess
 import sys
 import time
 
-from gi.repository import Gio, GLib
-
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "boombox")]
-import desktop
+import desktop  # Boombox's, which loads GLib the light way.
+from desktop import Gio, GLib
 import speech
 import voice_setting
 
@@ -408,7 +407,7 @@ class Talk:
             if self.speaking:
                 self.speaking = False
                 self.stop()
-                self.emit(error="Jean is unavailable. Read the answer below.")
+                self.emit(error="Big Bro can’t speak right now. Read the answer below.")
 
     def error(self):
         from handsfree import microphone_off
@@ -472,7 +471,7 @@ class Talk:
             self.expire_after(60)
             self.emit(idle=True)
             if self.automatic:
-                # Jean acknowledges only after pw-play drains and exits.
+                # The voice acknowledges only after pw-play drains and exits.
                 GLib.timeout_add(250, self.follow, self.turn)
             else:
                 BUSY.unlink(missing_ok=True)
@@ -513,11 +512,11 @@ class Talk:
                 self.warm()
                 self.expire_after(60)
                 self.speaking = True
-                self.send([self.turn, speech.answer(event["answer"])])
+                self.send([self.turn, speech.answer(event["answer"], held=not self.automatic)])
                 self.emit(speaking=True)
             except OSError:
                 self.stop()
-                self.emit(error="Jean is unavailable. Read the answer below.")
+                self.emit(error="Big Bro can’t speak right now. Read the answer below.")
         elif event.get("stopSpeech") and (self.speaking or self.cue):
             self.silence()
             BUSY.unlink(missing_ok=True)

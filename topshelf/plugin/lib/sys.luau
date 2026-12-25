@@ -51,7 +51,9 @@ function M.act(argv, cb, fakeStdout, timeoutMs)
     if cb then cb({ exitCode = 0, stdout = fakeStdout or "", stderr = "" }) end
     return true
   end
-  return noctalia.runAsync(argv, cb or function() end, timeoutMs)
+  -- without a callback Noctalia starts the command on its own: a window opened from the bar has no 5 s limit
+  if cb == nil then return noctalia.runAsync(argv) end
+  return noctalia.runAsync(argv, cb, timeoutMs)
 end
 
 -- read-only query; `fake` (a function returning the stdout) stands in for it in the test bed

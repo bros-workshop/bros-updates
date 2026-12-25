@@ -27,7 +27,9 @@ CURVES = {
     "bro_easy": {"type": "spring", "mass": 1, "stiffness": 500, "dampening": 35},
     "bro_pop": {"type": "spring", "mass": 1, "stiffness": 320, "dampening": 17},
     "bro_silk": {"type": "bezier", "points": [[0.22, 1], [0.36, 1]]},
-    "bro_glide": {"type": "spring", "mass": 1, "stiffness": 180, "dampening": 22},
+    # Damped so it stops before it swings back. At 22 it swung back by a hair 0.74 s after a move, and a window
+    # resting on half a pixel (scale 1.5) was drawn one pixel off for 2 or 3 frames: its text jumped.
+    "bro_glide": {"type": "spring", "mass": 1, "stiffness": 180, "dampening": 23.5},
     "bro_snap": {"type": "bezier", "points": [[0.2, 0.9], [0.1, 1]]},
     "bro_slam": {"type": "bezier", "points": [[0.5, 0.9], [0.1, 1.1]]},
     "bro_kick": {"type": "spring", "mass": 1, "stiffness": 420, "dampening": 14},

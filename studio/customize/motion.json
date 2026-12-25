@@ -1,0 +1,13 @@
+{
+  "contract": 1,
+  "id": "motion",
+  "window": "toggles",
+  "title": "Less motion",
+  "icon": "wave-sine",
+  "order": 97,
+  "store": {},
+  "sections": [],
+  "borrow": [
+    {"title": "Motion", "page": "welcome", "keys": ["motion"]}
+  ]
+}

@@ -93,14 +93,16 @@ class Catalog(Browsing, SessionCase):
         more = self.ask("keep going")
         picked = self.pick(more, "Use this one")
         self.assertEqual(picked.get("kind"), "result", picked)
-        self.assertEqual(battery.read().value, "potion")
+        self.assertEqual(battery.label(battery.read().value), more["title"])
         self.assertEqual(self.pick(picked, w.PUT_BACK)["kind"], "result")
         self.assertIs(battery.read().stored, INHERIT)
 
     def test_current_choice_shows_the_named_picture_without_writing(self):
         self.ask("What can the battery look like?")
-        same = self.ask("segments")
-        self.assertEqual(same["title"], "Segments")
+        battery = lookup("bar", "battery-skin")
+        current = battery.label(battery.read().value)  # the Deck's own look
+        same = self.ask(current)
+        self.assertEqual(same["title"], current)
         self.assertTrue(same["listing"]["active"])
         self.assertFalse(same["listing"]["playing"])
         self.assertFalse(self.local.exists())

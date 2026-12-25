@@ -83,6 +83,8 @@ class PreviewTest(unittest.TestCase):
         tools.return_value = ((lambda module: INSTALLED_HYPRLAND_ID if module == "Hyprland" else None),
                               (lambda module: {"_ZN7Example12publicMethodEv"} if module == "Hyprland" else set()))
         self.put(self.config / "updates/config.json", {"channel": "edge", "source": PRIVATE})
+        self.put(self.state / "updates/undo-failure.json", {"time": NOW - 1, "detail":
+                 f"{PRIVATE} fatal error: hyprland/src/plugins/PluginAPI.hpp: No such file or directory"})
         self.write(self.state / "send", "chill\n")
         self.write(self.state / "longboard/current", PRIVATE)
         self.write(self.state / "installed/core", f"path=/home/{PRIVATE}")
@@ -150,6 +152,7 @@ class PreviewTest(unittest.TestCase):
         self.assertIn("signal 11 · ref ", body)
         self.assertIn("noctalia.service · journal error × 1", body)
         self.assertIn("Lingo · ValueError × 1", body)
+        self.assertIn("Update undo · missing Hyprland plugin headers", body)
         self.assertEqual(report["crashes"]["recent"], build_report(MACHINE)["crashes"]["recent"])
         self.assertIn("suggested: bro doctor", body)
         self.assertTrue(body.endswith("\n"))

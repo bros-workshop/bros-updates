@@ -18,29 +18,38 @@ FocusScope {
     signal exitRequested()
     readonly property bool toggles: Quickshell.env("STUDIO_SURFACE") === "toggles"
     property bool desktopSettings: false
+    // A question of Studio's own lies over the page.
+    property bool covered: false
     Process {
         running: true
         command: ["python3", "-IB", Quickshell.env("HYPRBRO_ROOT") + "/studio/system_controls.py", "desktop-capability"]
         stdout: StdioCollector { onStreamFinished: shell.desktopSettings = text.trim() === "1" }
     }
+    // One tooltip serves the whole window. It wears the page's colors, not the toolkit's yellow.
+    Component.onCompleted: {
+        ToolTip.toolTip.palette.toolTipBase = "#203249"
+        ToolTip.toolTip.palette.toolTipText = "#d3dff1"
+    }
     readonly property string product: toggles ? "Toggles" : "Studio"
     readonly property bool split: width < 900
     readonly property int pad: split ? 12 : 21
+    // "‹ Toggles" needs more room than "Studio" in a half-width window.
+    readonly property int brandWidth: split ? (toggles ? 104 : 80) : 133
     readonly property int detailY: 124 + listHeight
     readonly property bool editing: mode === "edit"
     readonly property bool searching: mode === "index" && !!find.text.trim()
     // A page that declares `one_page` keeps every control on one scroll.
-    readonly property bool paged: editing && !toggles && !!studio.page.one_page
+    readonly property bool paged: editing && !!studio.page.one_page
     readonly property bool detail: editing && !paged && (expanded || !focusEditor.supported)
     // Every other page lists its settings beside the editor.
     readonly property var siblings: {
         studio.revision
-        return editing && !paged && !toggles && !focusEditor.grouped ? Routes.index(studio.pages,"",studio.page.id,desktopSettings) : []
+        return editing && !paged && !focusEditor.grouped ? Routes.index(studio.pages,"",studio.page.id) : []
     }
     readonly property bool listed: siblings.length > 1
     readonly property bool listBeside: listed && width >= 1000
     readonly property int listWidth: listBeside ? 226 : 0
-    readonly property int listHeight: listed && !listBeside ? 44 : 0
+    readonly property int listHeight: listed && !listBeside ? (list.parted ? 86 : 44) : 0
     readonly property int detailX: listWidth
     readonly property string backLabel: overviewKey ? Nav.info(studio.page)[2] || "Back"
         : ({index:"Results",directory:"All controls"})[origin] || (toggles ? "Toggles" : "Studio")
@@ -63,7 +72,7 @@ FocusScope {
     readonly property var info: Nav.info(studio.page)
     readonly property var entries: {
         studio.revision
-        return visible && mode === "index" ? Routes.index(studio.pages,find.text,category,desktopSettings) : []
+        return visible && mode === "index" ? Routes.index(studio.pages,find.text,category,studio.elsewhere,desktopSettings) : []
     }
     onSearchingChanged: if(searching) refreshRequested()
     // A shelf command can change the saved layout while Studio is open.
@@ -71,7 +80,7 @@ FocusScope {
     readonly property bool meterResults: searching && entries.some(row => row.id === "topshelf.meter_layout")
     onMeterResultsChanged: if (meterResults) {
         const shelf = studio.pages.find(p => p.id === "topshelf")
-        if (shelf?.store.get && !(shelf.facts_pending && shelf.facts_requested)) {
+        if (shelf?.reads && !(shelf.facts_pending && shelf.facts_requested)) {
             shelf.facts_requested = true
             studio.refreshFacts(shelf,studio.generation)
         }
@@ -82,20 +91,17 @@ FocusScope {
         studio.stopAudition()
         Quickshell.execDetached([studio.rootPath + "/bin/bro"].concat(args))
     }
-    function route(p,o) {
-        if (!p || !o) return ""
-        return Routes.destination(p.id,o.key)
-    }
+    // Found here, shown in the other window.
+    function away(row) {return !!row?.page?.window&&(row.page.window!==product.toLowerCase()||!!row.page.own_editor)}
     function open(row) {
         if (!row || writing) return
         if (row.link) {launch(row.link.args);return}
+        if (away(row)) {launch([row.page.window,row.page.id].concat(row.whole?[]:row.setting.key));return}
         if (studio.spin) {studio.finishSpin(false,()=>open(row));return}
         const p=studio.pages.find(x=>x.id===row.page.id)
         if (!p) return
         const o=studio.options(p).find(x=>x.key===row.setting.key)
         if (!o) return
-        const app=route(p,o)
-        if(app!==product.toLowerCase()){launch([app,p.id,o.key]);return}
         const wasSingle=editing&&single&&studio.page.id===p.id, overview=overviewKey
         if(!editing){
             origin=mode
@@ -125,18 +131,32 @@ FocusScope {
     // A name in the menu opens the page itself.
     function openPage(id) {
         const p=studio.pages.find(x=>x.id===id)
-        if(!p)return
-        const rows=Routes.index(studio.pages,"",id,desktopSettings).filter(r=>r.page.id===id)
-        const here=rows.filter(r=>route(p,r.setting)===product.toLowerCase())
-        const first=key=>here.find(r=>r.setting.key===key)
-        const row=(p.main_controls||[]).map(first).find(Boolean)||first(Nav.featuredOptions[id])
-            ||here.find(r=>["choice","toggle","slider","number","pool","multi","order"].includes(r.setting.type))||here[0]||rows[0]
+        if(!p){
+            const other=studio.elsewhere.find(x=>x.id===id)
+            if(other)launch([other.window,id])
+            return
+        }
+        const rows=Routes.index(studio.pages,"",id), first=key=>rows.find(r=>r.setting.key===key)
+        const row=(p.main_controls||[]).map(first).find(Boolean)||first(p.pinned?.[0])||first(Nav.featuredOptions[id])
+            ||rows.find(r=>["choice","toggle","slider","number","pool","multi","order"].includes(r.setting.type))||rows[0]
         if(row)open(Object.assign({},row,{choice:null,whole:!!p.one_page}))
     }
+    // The page's own card shows how a job goes.
+    Connections {
+        target:shell.studio
+        function onJobStarted(pageId) {
+            shell.single=false
+            shell.openPage(pageId)
+        }
+    }
     // The settings behind a grouped page open in the same editor, with their list.
+    function behind() {
+        const p=studio.page
+        return Routes.index(studio.pages,"",p.id)
+            .find(r=>!p.main_controls?.includes(r.setting.key)&&r.setting.type!=="action")
+    }
     function details() {
-        const p=studio.page, rest=Routes.index(studio.pages,"",p.id,desktopSettings)
-            .find(r=>r.page.id===p.id&&!p.main_controls?.includes(r.setting.key)&&r.setting.type!=="action"&&route(p,r.setting)===product.toLowerCase())
+        const rest=behind()
         if(rest)open(Object.assign({},rest,{choice:null,single:true}))
     }
     function select(key) {
@@ -175,6 +195,10 @@ FocusScope {
         if(writing)return
         if(studio.spin){studio.finishSpin(false);return}
         if(studio.playingSound){studio.stopAudition();return}
+        // The program in the picture had the keys: they come back first.
+        if(editing && focusEditor.guestHeld){focusEditor.forceActiveFocus();return}
+        // Escape takes the outfit off first. A second one leaves.
+        if(editing && studio.fitting.wearing && !studio.fitting.atOnce){studio.fitting.putBack();return}
         if(editing && studio.deckPicker && focusEditor.draft){focusEditor.cancel();return}
         if(editing && focusEditor.rules?.cancelDraft())return
         if(editing && expanded){expanded=false;return}
@@ -206,7 +230,7 @@ FocusScope {
             previous=""
             forceActiveFocus()
         }
-        else if(!editing && mode==="index" && category) browse("directory")
+        else if(!editing && mode==="index" && category && !toggles) browse("directory")
         else if(toggles){launch(["toggles"]);exitRequested()}
         else if(mode==="home")exitRequested()
         else browse("home")
@@ -239,7 +263,19 @@ FocusScope {
             event.accepted=true
         }
     }
-    Rectangle {anchors.fill:parent;color:"#081322"}
+    // The part of the page that opens on the real desktop, in window coordinates. Empty most of the time.
+    readonly property rect mirror:{
+        const r=focusEditor.mirror
+        return editing&&!paged&&r.width?Qt.rect(body.x+focusEditor.x+r.x,body.y+focusEditor.y+r.y,r.width,r.height):Qt.rect(0,0,0,0)
+    }
+    // The ground is painted around that opening.
+    Repeater {
+        model:[Qt.rect(0,0,shell.width,shell.mirror.y),
+            Qt.rect(0,shell.mirror.y,shell.mirror.x,shell.mirror.height),
+            Qt.rect(shell.mirror.x+shell.mirror.width,shell.mirror.y,shell.width-shell.mirror.x-shell.mirror.width,shell.mirror.height),
+            Qt.rect(0,shell.mirror.y+shell.mirror.height,shell.width,shell.height-shell.mirror.y-shell.mirror.height)]
+        Rectangle {required property rect modelData;x:modelData.x;y:modelData.y;width:modelData.width;height:modelData.height;color:"#081322"}
+    }
     Rectangle {
         anchors.left:parent.left;anchors.right:parent.right;height:125
         gradient:Gradient {GradientStop {position:0;color:"#10283b"} GradientStop {position:1;color:"#081322"}}
@@ -249,22 +285,22 @@ FocusScope {
         id: head;x:shell.pad;y:10;height:38;spacing:7
         A.Chip {
             objectName:"showroom"
-            width:shell.split?80:133;height:38
+            width:shell.brandWidth;height:38
             text:shell.toggles?"‹ Toggles":shell.split?"Studio":"BrOS Studio"
             size:shell.split?16:18;picked:shell.mode==="home"||(!shell.toggles&&shell.mode==="index")
             onClicked:shell.toggles?(shell.editing && shell.origin==="toggles"?shell.back():shell.launch(["toggles"])):shell.browse("home")
         }
         A.Chip {
-            id:allControls;visible:!shell.mapHome
+            id:allControls;visible:!shell.mapHome&&!shell.toggles
             width:shell.split?94:128;height:38;text:"All controls"
             picked:shell.mode==="directory"
             onClicked:shell.browse("directory")
         }
         TextField {
             id:find
-            width:shell.width-shell.pad*2-(shell.split?80+92:133+123)-14-(allControls.visible?allControls.width+7:0)-(undoHome.visible?undoHome.width+7:0);height:38
+            width:shell.width-shell.pad*2-shell.brandWidth-(shell.split?92:123)-14-(allControls.visible?allControls.width+7:0)-(undoHome.visible?undoHome.width+7:0);height:38
             leftPadding:10;rightPadding:10
-            placeholderText:width>475?"Search settings    /    Try “meters” or “bigger text”":width-leftPadding-rightPadding>=searchHint.advanceWidth?"Search settings":"Search"
+            placeholderText:width>475?"Search settings    /    Try "+(shell.toggles?"“sleep” or “wake phrase”":"“meters” or “bigger text”"):width-leftPadding-rightPadding>=searchHint.advanceWidth?"Search settings":"Search"
             TextMetrics {id:searchHint;font:find.font;text:"Search settings"}
             Accessible.name:"Search settings"
             placeholderTextColor:"#99bdce";color:"#f4fbff";font.pixelSize:15;font.family:"Inter"
@@ -306,7 +342,7 @@ FocusScope {
         A.Directory {id:directory;landing:home;anchors.fill:parent;visible:shell.mode==="directory";host:shell}
         A.Browser {id:index;anchors.fill:parent;visible:shell.mode==="index";host:shell}
         A.Settings {id:list;visible:shell.listed;host:shell;rows:shell.siblings
-            width:shell.listBeside?shell.listWidth-14:parent.width;height:shell.listBeside?parent.height:38}
+            width:shell.listBeside?shell.listWidth-14:parent.width;height:shell.listBeside?parent.height:shell.listHeight-6}
         StudioEditor {
             id:focusEditor;visible:shell.editing&&!shell.paged;host:shell
             x:shell.listWidth;y:shell.listHeight;width:parent.width-x;height:parent.height-y

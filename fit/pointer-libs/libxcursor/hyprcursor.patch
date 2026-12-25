@@ -1,0 +1,64 @@
+--- a/src/library.c
++++ b/src/library.c
+@@ -21,6 +21,7 @@
+  * PERFORMANCE OF THIS SOFTWARE.
+  */
+ 
++#include "hyprcursor-file.c"
+ #include "xcursorint.h"
+ #include <stdlib.h>
+ #include <string.h>
+@@ -221,7 +222,7 @@
+ #define MAX_INHERITS_DEPTH  32
+ 
+ static FILE *
+-XcursorScanTheme (const char *theme, const char *name)
++XcursorScanTheme (const char *theme, const char *name, int size)
+ {
+     FILE		*f = NULL;
+     char		*full;
+@@ -265,6 +266,8 @@
+ 		    f = fopen (full, "r" FOPEN_CLOEXEC);
+ 		    free (full);
+ 		}
++		if (!f)
++		    f = hyprcursor_open (dir, name, size);
+ 		if (!f && inherits[d + 1].line == NULL)
+ 		{
+ 		    if (d + 1 >= MAX_INHERITS_DEPTH)
+@@ -323,9 +326,9 @@
+ 	returnAddr(NULL);
+ 
+     if (theme)
+-	f = XcursorScanTheme (theme, file);
++	f = XcursorScanTheme (theme, file, size);
+     if (!f)
+-	f = XcursorScanTheme ("default", file);
++	f = XcursorScanTheme ("default", file, size);
+     if (f != NULL && f != XCURSOR_SCAN_CORE)
+     {
+ 	image = XcursorFileLoadImage (f, size);
+@@ -347,9 +350,9 @@
+ 	return NULL;
+ 
+     if (theme)
+-	f = XcursorScanTheme (theme, file);
++	f = XcursorScanTheme (theme, file, size);
+     if (!f)
+-	f = XcursorScanTheme ("default", file);
++	f = XcursorScanTheme ("default", file, size);
+     if (f != NULL && f != XCURSOR_SCAN_CORE)
+     {
+ 	images = _XcursorFileLoadImages (f, size, resized);
+@@ -373,9 +376,9 @@
+ 	returnAddr(NULL);
+ 
+     if (theme)
+-	f = XcursorScanTheme (theme, file);
++	f = XcursorScanTheme (theme, file, size);
+     if (!f)
+-	f = XcursorScanTheme ("default", file);
++	f = XcursorScanTheme ("default", file, size);
+     if (f != NULL && f != XCURSOR_SCAN_CORE)
+     {
+ 	images = XcursorFileLoadImages (f, size);

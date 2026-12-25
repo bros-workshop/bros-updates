@@ -16,6 +16,8 @@ struct zconf {
     char lock_cmd[512];
     char chill[16];      // half | skip  (what Send's chill level does to the saver)
     char power_key[16];  // menu (the power key opens Peace Out; logind ignores it while we run) | logind
+    bool tap_to_sleep;   // the power key on a locked screen puts the computer to sleep
+    bool caffeine_at_sign_in;   // the shelf's Caffeine tile starts each session switched on
 };
 
 void zconf_defaults(struct zconf *z);

@@ -41,9 +41,9 @@ else
             retire_mask "$config/autostart/$id.desktop"
         done
     fi
-    # The factory excludes these. Older installs may still have the vendor
-    # launchers. Leave personal overrides and the live USB installer alone.
-    for dst in "$share/applications/"{cachyos-hello,cachyos-pi,org.cachyos.KernelManager}.desktop; do
+    # The factory excludes the first three. Older installs may still have the vendor
+    # launchers. The rest come with packages other things need. Leave personal overrides and the live USB installer alone.
+    for dst in "$share/applications/"{cachyos-hello,cachyos-pi,org.cachyos.KernelManager,lstopo,qv4l2,qvidcap}.desktop; do
         if [[ ! -e $dst && ! -L $dst ]]; then bro_put "$hidden" "$dst"; fi
     done
     dst="$config/autostart/cachyos-hello.desktop"

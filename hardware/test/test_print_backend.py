@@ -1,6 +1,7 @@
 """Only a positively identified printer can receive an automatic first attempt."""
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -79,3 +80,11 @@ class DocumentDetails(unittest.TestCase):
         self.assertIn("3 pages", owner.documents[8]["info"])
         self.assertNotIn(9, owner.documents)
         self.assertTrue(api.getJobs.call_args.kwargs["my_jobs"])
+
+
+class Plugged(unittest.TestCase):
+    def test_a_printer_keeps_its_link_after_bind(self):
+        """udev drops a link that only "add" names, and automatic setup never sees the printer."""
+        source = Path(backend.__file__).with_name("printing.py").read_text()
+        rules = re.findall(r'ACTION\S+(?=.*SYMLINK\+="bros-printers/)', source)
+        self.assertEqual(rules, ['ACTION!="remove",'] * 3)

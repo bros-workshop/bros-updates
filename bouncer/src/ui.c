@@ -1378,7 +1378,7 @@ static void build_static(struct locker *L, struct output *o, struct output_sprit
         cairo_surface_destroy(glow);
         cairo_surface_destroy(core);
     }
-    if (L->preview) {  // never mistaken for the real lock screen
+    if (L->preview && !L->follow) {  // never mistaken for the real lock screen
         struct textstyle bs = {cfg->font, PANGO_WEIGHT_BOLD, 11 * u, RGBA(0.02, 0.03, 0.05, 1), 0, RGBA(0, 0, 0, 0), 0, 0.12, 0};
         int bw, bh;
         char btxt[160] = "PREVIEW - NOTHING IS LOCKED";

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Rebuild the machine-signed NVIDIA module copies before initramfs generation.
+set -euo pipefail
+umask 077
+state=/var/lib/bros-secureboot
+[[ $EUID == 0 && -s $state/machine.key && -s $state/machine.pem ]]
+shopt -s nullglob
+for tree in /usr/lib/modules/*; do
+    k=${tree##*/}
+    dest="$tree/updates/bros"
+    originals=("$tree"/extramodules/nvidia*.ko.zst)
+    if (("${#originals[@]}" == 0)); then
+        if [[ -d $dest ]]; then
+            rm -f -- "$dest"/nvidia*.ko.zst
+            rmdir "$dest"
+            [[ ! -f $tree/modules.order ]] || depmod "$k"
+        fi
+        continue
+    fi
+    [[ -x /usr/lib/bros-install/sign-file && -s $tree/pkgbase ]]
+    pkg=$(cat "$tree/pkgbase")-nvidia-open
+    mkdir -p "$tree/updates"
+    work=$(mktemp -d "$tree/updates/.bros-XXXXXX")
+    trap 'rm -rf -- "$work"' EXIT
+    for module in "${originals[@]}"; do
+        name=${module##*/}
+        [[ $(pacman -Qqo "$module") == "$pkg" ]]
+        zstd -qd "$module" -o "$work/${name%.zst}"
+        "/usr/lib/bros-install/sign-file" sha512 "$state/machine.key" "$state/machine.pem" "$work/${name%.zst}"
+        [[ $(modinfo -F signer "$work/${name%.zst}") == 'BrOS installed system' ]]
+        zstd -q -T1 -3 --rm "$work/${name%.zst}" -o "$work/$name"
+    done
+    install -d "$dest"
+    for old in "$dest"/nvidia*.ko.zst; do
+        [[ -f "$work/${old##*/}" ]] || rm -f -- "$old"
+    done
+    mv -- "$work"/*.ko.zst "$dest/"
+    rmdir "$work"
+    trap - EXIT
+    depmod "$k"
+    for module in "${originals[@]}"; do
+        name=${module##*/}
+        [[ $(realpath "$(modinfo -k "$k" -n "${name%.ko.zst}")") == "$dest/$name" ]]
+    done
+done

@@ -15,9 +15,11 @@ FocusScope {
     readonly property bool narrow: width < 1080
     readonly property int space: slim ? 6 : 10
     readonly property int inset: slim ? 13 : narrow ? 18 : 25
-    readonly property var cards: catalog.cards || []
-    readonly property var colors: ["#60f3df","#9db2ff","#e69bff","#ffcd78", "#ffae65",
-                                   "#95bfff","#fb96b5","#7aefc2","#71ccff","#fcbb85","#ca9aff"]
+    readonly property var large: catalog.first || []
+    readonly property var groups: catalog.groups || []
+    readonly property var cards: groups.reduce((all, group) => all.concat(group.cards), large)
+    readonly property var colors: ["#60f3df","#9db2ff","#e69bff","#ffcd78", "#ffae65"]
+    readonly property var hues: ["#fb96b5","#71ccff","#7aefc2","#c3a2ff"]
     readonly property var hints: ({
         wifi: "Choose a network. Turning Wi-Fi off disconnects this computer.",
         bluetooth: "Connect a controller or headphones. Turning Bluetooth off disconnects paired devices.",
@@ -25,19 +27,28 @@ FocusScope {
         hardware: "See what’s connected and which controls each device supports.",
         afterglow: "Preview the light at night and choose when the screen gets warmer.",
         notifications: "Choose which messages to save and which can interrupt you.",
-        osd: "Place notifications and control the volume and brightness indicators.",
-        launcher: "Choose an app grid or list and decide whether to remember usage.",
+        osd: "Choose which screen shows messages, and whether volume and brightness show their level.",
+        launcher: "Decide whether the launcher remembers what you open and lists it first.",
         caps: "Keep Caps Lock, turn it off or use it as a second Escape key.",
         shortcuts: "Find a shortcut by what it does, edit a key or restore your previous layout.",
-        privacy: "Choose which desktop features can use the internet.",
+        privacy: "Choose which desktop features can use the internet and whether to keep what you copied.",
         updates: "Check your release and choose how you get updates.",
         password: "Choose when to ask for a password and when to pause after wrong guesses.",
-        saving: "Choose a power profile when plugged in, on battery or in a game.",
+        saving: "Choose power levels, when the screen locks and sleeps, and what the power button does.",
+        clock: "Set the date, the time and the time zone, or have the internet set the clock.",
         report: "Choose what to include when asking for support.",
-        notices: "Choose how to dismiss a notification.",
+        notices: "Hold notices back for a while, check the desktop and read the notice log.",
         fit: "Choose the primary button for your mouse.",
-        zone: "Choose when the screen saver starts on battery or AC power.",
-        bruddy: "Control what Little Bro can see and how he interacts with windows.",
+        boombox: "Hear each sound, pick your own and set how loud they are.",
+        arcade: "Turn game sound and music on or off and set how loud they are.",
+        bigbro: "Choose Big Bro’s wake phrase, his voice and what he checks.",
+        drip: "Leave windows out of the effects by app, title or size.",
+        motion: "Calm the lock screen, window effects, Little Bro, games and notices.",
+        studio: "Choose whether Studio waits for Keep or saves each change.",
+        boot: "Set how long the boot menu waits and how startup hands over to the desktop.",
+        apps: "Find, install, remove and update apps.",
+        backpack: "Back up your files to a USB drive, or bring them back.",
+        walkthrough: "Play a lesson again, change its pace or choose your first-setup route.",
         roam: "Choose how Wi-Fi moves between access points."
     })
     property string pointed: ""
@@ -68,6 +79,11 @@ FocusScope {
         if (!matches.length) return
         index = Math.max(0, Math.min(matches.length-1, index+amount))
         start = Math.floor(index/limit) * limit
+    }
+    // Where one of the large cards is, for the tour's ring around it.
+    function quickSpot(id) {
+        const card = first.children.find(c => c.objectName === "quick-" + id)
+        return card ? Qt.rect(body.x + first.x + card.x, body.y + first.y + card.y, card.width, card.height) : Qt.rect(0,0,0,0)
     }
     function go(e) { if (e) navigate(e.id,e.key || "", e.option || "") }
     function resetSearch() {
@@ -119,7 +135,7 @@ FocusScope {
             }
             onAccepted: if (home.searching) home.go(home.matches[home.index])
         }
-        ControlButton { text: "Studio  ›";onClicked: home.navigate("studio","","");accent: "#e5adff" }
+        ControlButton { text: "Studio  ›";onClicked: home.navigate("@studio","","");accent: "#e5adff" }
     }
     Rectangle {
         id: spectrum
@@ -142,15 +158,15 @@ FocusScope {
             anchors.fill: parent; visible: !home.searching && home.cards.length > 0
             Row {
                 id: first
-                width: parent.width; height: Math.max(150, Math.floor(parent.height * .376))
+                width: parent.width; height: Math.max(home.slim ? 112 : 128, Math.min(196, parent.height - columns.needs(60) - home.space))
                 spacing: home.space
                 Repeater {
-                    model: home.cards.slice(0,4)
+                    model: home.large
                     Entry {
                         required property int index
                         required property var modelData
                         objectName: "quick-" + modelData.id
-                        width: (first.width - 3 * home.space) / 4; height: first.height
+                        width: (first.width + home.space) / home.large.length - home.space; height: first.height
                         entry: modelData; hero: true; condensed: home.narrow; accent: home.colors[index]
                         stateData: home.readings[entry.id] || {}
                         changing: home.changing === entry.id
@@ -160,41 +176,43 @@ FocusScope {
                     }
                 }
             }
-            Item {
-                id: rows
-                anchors {left: parent.left; right: parent.right; top:first.bottom; topMargin: home.space; bottom:parent.bottom}
-                // Afterglow leads the installed controls. Share the last row among
-                // its actual entries, including when a mixed Studio page has no card.
-                readonly property int count: Math.max(0, home.cards.length - 5)
-                readonly property bool split: home.slim && count >= 4
-                readonly property int lines: split ? 2 + Math.ceil((count - 4)/4) : Math.max(1, Math.ceil(count/3))
-                readonly property real cellH: (height + home.space)/lines - home.space
-                readonly property real pitch: (width + home.space)/4
+            // One column under each heading. The cards share its height, and the longest column sets their size.
+            Row {
+                id: columns
+                anchors { left: parent.left; right: parent.right; top: first.bottom; topMargin: home.space; bottom: parent.bottom }
+                spacing: home.slim ? home.space : home.space + 4
+                readonly property int longest: home.groups.reduce((most, group) => Math.max(most, group.cards.length), 1)
+                readonly property int title: 26
+                readonly property int gap: 6
+                readonly property real cellH: Math.min(66, (height - title + gap)/longest - gap)
+                function needs(card) { return title + longest * (card + gap) - gap }
                 Repeater {
-                    model: home.cards.slice(4)
-                    Entry {
+                    model: home.groups
+                    Column {
+                        id: group
                         required property int index
                         required property var modelData
-                        big: index === 0
-                        readonly property int slot: index - 1
-                        readonly property bool beside: rows.split && slot < 4
-                        readonly property int columns: !rows.split ? 3 : beside ? 2 : 4
-                        readonly property int col: slot % columns
-                        readonly property int line: big ? 0 : !rows.split || beside ? Math.floor(slot/columns) :
-                                                    2 + Math.floor((slot-4)/columns)
-                        readonly property int used: Math.min(columns, rows.count - slot + col)
-                        readonly property real stride: rows.pitch * columns / Math.max(1, used)
-                        objectName: "control-" + modelData.id
-                        x: big ? 0 : (4-columns)*rows.pitch + col*stride
-                        y: line * (rows.cellH + home.space)
-                        width: (big ? rows.pitch * (rows.split ? 2 : 1) : stride) - home.space
-                        height: big ? (rows.split ? rows.cellH*2 + home.space : rows.height) : rows.cellH
-                        condensed: home.narrow
-                        entry: modelData
-                        accent: home.colors[(index+4)%home.colors.length]
-                        stateData: home.readings[entry.id] || {}
-                        onClicked: home.go(entry)
-                        onPoint: home.pointed = entry.id
+                        readonly property color hue: home.hues[index % home.hues.length]
+                        width: (columns.width + columns.spacing) / home.groups.length - columns.spacing
+                        spacing: columns.gap
+                        Text {
+                            width: parent.width; height: columns.title - columns.gap
+                            text: group.modelData.title; textFormat: Text.PlainText; elide: Text.ElideRight
+                            font.family: "Inter"; font.weight: Font.DemiBold; font.pixelSize: home.narrow ? 12 : 14
+                            color: Qt.lighter(group.hue, 1.15); leftPadding: 3; verticalAlignment: Text.AlignVCenter
+                            Accessible.role: Accessible.Heading; Accessible.name: text
+                        }
+                        Repeater {
+                            model: group.modelData.cards
+                            Entry {
+                                required property var modelData
+                                objectName: "control-" + modelData.id
+                                width: group.width; height: columns.cellH
+                                condensed: home.narrow; entry: modelData; accent: group.hue
+                                onClicked: home.go(entry)
+                                onPoint: home.pointed = entry.id
+                            }
+                        }
                     }
                 }
             }
@@ -235,7 +253,7 @@ FocusScope {
                             Text {text:hit.modelData.detail;textFormat:Text.PlainText;font.family:"Inter";font.pixelSize:13;color:"#b8cbe0";width:parent.width;elide:Text.ElideRight}
                         }
                         Text {
-                            text:(hit.modelData.id === "studio" ? "Studio" : hit.modelData.id === "hardware" ? "Hardware" :
+                            text:(hit.modelData.id === "@studio" ? "Studio" : hit.modelData.id === "hardware" ? "Hardware" :
                                 ["mixer","bluetooth","wifi"].includes(hit.modelData.id) ? "Top Shelf" : "Toggles") + "   ›"
                             font.family:"Inter";font.pixelSize:13;color:"#63ebdc";Layout.rightMargin:15
                         }

@@ -5,12 +5,14 @@
   "icon": "power",
   "order": 81,
   "store": {"reset_from_facts": true, "get": ["bro", "peace", "get", "--json"]},
+  "guest": ["bro", "peace", "preview", "--follow"],
   "sections": [
     {
       "title": "Sign-in",
       "options": [
         {
           "key": "peaceout.reopen",
+          "guest": false,
           "label": "Reopen my work",
           "type": "choice",
           "default": "ask",
@@ -19,7 +21,7 @@
           "unset": ["bro", "peace", "set", "reopen", "ask"],
           "layout": "tiles",
           "choices": [
-            {"value": "always", "label": "Bring everything back", "preview": {"image": "{root}/peaceout/customize/previews/always.png"}},
+            {"value": "always", "label": "Bring everything back", "help": "Reopens Files, Terminal, Studio, T3 Code and Firefox where you left them.", "preview": {"image": "{root}/peaceout/customize/previews/always.png"}},
             {"value": "ask", "label": "Ask me", "preview": {"image": "{root}/peaceout/customize/previews/ask.png"}},
             {"value": "fresh", "label": "Start fresh", "preview": {"image": "{root}/peaceout/customize/previews/fresh.png"}}
           ]
@@ -31,6 +33,7 @@
       "options": [
         {
           "key": "peaceout.hover",
+          "look": [0.5, 0.5, 1.22],
           "label": "Hover style",
           "help": "Choose how an action lights up when you point to it.",
           "type": "choice",
@@ -43,12 +46,12 @@
               "value": "dial",
               "label": "Dial",
               "pick": true,
-              "preview": {"image": "{root}/peaceout/customize/previews/dial.webp"}
+              "preview": {"image": "{root}/peaceout/customize/previews/dial.jpg"}
             },
             {
               "value": "simple",
               "label": "Simple",
-              "preview": {"image": "{root}/peaceout/customize/previews/simple.webp"}
+              "preview": {"image": "{root}/peaceout/customize/previews/simple.jpg"}
             }
           ]
         }

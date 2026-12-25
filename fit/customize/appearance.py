@@ -4,7 +4,6 @@ from __future__ import annotations
 import configparser
 from functools import cache
 import hashlib
-from html import escape
 import json
 import os
 import re
@@ -37,8 +36,7 @@ ENUMS = {
     "fit.folder_glass": ("aero", "smoked"),
     "fit.color_scheme": ("light", "dark", "deck"),
 }
-APPS = ("utilities-terminal", "system-file-manager", "web-browser", "preferences-system",
-        "accessories-text-editor", "accessories-calculator", "utilities-system-monitor", "multimedia-audio-player",
+APPS = ("utilities-terminal", "system-file-manager", "web-browser", "preferences-system", "accessories-calculator",
         "folder")
 
 
@@ -66,8 +64,7 @@ def font_choices(role):
     for name in PICKS[role]:
         if name in installed:
             yield {"label": name, "value": f"{name} {apply.fmt_size(size)}", "current": name == family,
-                   "pick": name == PICKS[role][0], "help": "BrOS picks",
-                   "image": str(font_image(name, size))}
+                   "pick": name == PICKS[role][0], "image": str(font_image(name, role))}
 
 
 def cached_image(key, render):
@@ -82,20 +79,20 @@ def cached_image(key, render):
     return dest
 
 
-def font_image(family, size):
+def font_image(family, role):
+    """The letters that tell two typefaces apart, big enough to read on a tile."""
     def render(dest):
         sample = dest.with_suffix(".png")
-        markup = f'<span size="24000">{escape(family)}</span>\n\n{PANGRAM}\n{DIGITS}'
-        subprocess.run(["pango-view", "--no-display", "--pixels", "--markup", "--margin=26",
-                        "--background=#151a23", "--foreground=#edf2ff",
-                        f"--font={family}, {max(12, float(size) * 1.5)}", f"--text={markup}",
-                        f"--output={sample}"], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(["pango-view", "--no-display", "--pixels", "--margin=0", "--background=#151a23",
+                        "--foreground=#edf2ff", f"--font={family}, 82",
+                        "--text=" + ("0Oo 1lI" if role == "mono" else "Brag 27"), f"--output={sample}"],
+                       check=True, stdout=subprocess.DEVNULL)
         with Image.open(sample) as image:
-            width = max(384, image.width)
-            canvas = Image.new("RGB", (width, max(round(width * 9 / 16), image.height)), "#151a23")
-            canvas.paste(image, (0, (canvas.height - image.height) // 2))
+            canvas = Image.new("RGB", (384, 216), "#151a23")
+            image.thumbnail((352, 190))
+            canvas.paste(image, ((384 - image.width) // 2, (216 - image.height) // 2))
             canvas.save(dest, quality=92)
-    return cached_image(("font-v3", family, size), render)
+    return cached_image(("font-v5", family, role), render)
 
 
 def themes(kind):
@@ -137,7 +134,8 @@ def bros_icon(deck, name, size):
 def icon_image(name, deck):
     import gi
     gi.require_version("Gtk", "3.0")
-    from gi.repository import Gtk
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, Gtk
     def make(dest):
         canvas = Image.new("RGBA", (384, 216), "#151a23")
         theme = Gtk.IconTheme.new()
@@ -146,22 +144,34 @@ def icon_image(name, deck):
             theme.set_custom_theme(name)
         for i, icon in enumerate(APPS):
             if name == "HyprBro":
-                img = bros_icon(deck, icon, 56)
+                img = bros_icon(deck, icon, 92)
             else:
                 alternatives = {"web-browser": "web-browser-symbolic", "multimedia-audio-player": "audio-x-generic"}
-                info = theme.choose_icon([icon, alternatives.get(icon, icon), icon + "-symbolic"], 56, 0)
+                info = theme.choose_icon([icon, alternatives.get(icon, icon), icon + "-symbolic"], 92, 0)
                 if info is None:
                     continue
-                pix = info.load_icon()
+                pix = info.load_symbolic(Gdk.RGBA(0.86, 0.88, 0.94, 1))[0] if info.is_symbolic() else info.load_icon()
                 img = Image.frombytes("RGBA" if pix.get_has_alpha() else "RGB",
                                       (pix.get_width(), pix.get_height()), pix.get_pixels(),
                                       "raw", "RGBA" if pix.get_has_alpha() else "RGB", pix.get_rowstride())
-                img.thumbnail((56, 56))
-            x, y = (38 + i * 77, 38) if i < 5 else (77 + (i - 5) * 77, 110)
+                img = img.resize((92, 92)) if img.width < 92 else img
+                img.thumbnail((92, 92))
+            x, y = 76 + i % 3 * 116, 9 + i // 3 * 106
             canvas.paste(img, (x - img.width // 2, y), img if img.mode == "RGBA" else None)
         canvas.convert("RGB").save(dest, quality=91)
-    key = ("icons-v3", name, deck["palette"], deck["fit"]["icon_style"], deck["fit"]["folder_glass"])
+    key = ("icons-v4", name, deck["palette"], deck["fit"]["icon_style"], deck["fit"]["folder_glass"])
     return cached_image(key, make)
+
+
+def theme_name(name, folder):
+    if name == "HyprBro":
+        return "BrOS"
+    index = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        index.read(folder / "index.theme", encoding="utf-8")
+        return index["Icon Theme"]["Name"]
+    except (configparser.Error, KeyError, UnicodeError):
+        return name
 
 
 def cursor_image(path):
@@ -197,7 +207,7 @@ def choices(key):
             all_decks = {}
         current = fitdeck.get(all_decks, "fit.color_scheme", "deck")
         return [{"value": value, "label": label, "current": value == current,
-                 "image": str(DIR / "previews" / f"gtk-{shot}.webp")}
+                 "image": str(DIR / "previews" / f"gtk-{shot}.jpg")}
                 for value, label, shot in (("deck", "Follow the deck", "deck"), ("light", "Light", "light"),
                                             ("dark", "Dark", "dark"))]
     found = themes(key)
@@ -215,10 +225,10 @@ def choices(key):
             items.append({"value": name, "label": name, "image": str(image)})
         return items
     if key == "icons":
-        return [{"value": name, "label": name, "image": str(icon_image(name, deck)), "pick": name == "HyprBro"}
-                for name in ("HyprBro", *sorted(set(found) - {"HyprBro"}))]
+        return [{"value": name, "label": theme_name(name, found.get(name)), "image": str(icon_image(name, deck)),
+                 "pick": name == "HyprBro"} for name in ("HyprBro", *sorted(set(found) - {"HyprBro"}))]
     if key == "gtk":
-        return [{"value": name, "label": label, "image": str(DIR / "previews" / f"gtk-{shot}.webp"),
+        return [{"value": name, "label": label, "image": str(DIR / "previews" / f"gtk-{shot}.jpg"),
                  "pick": name == "HyprBro"}
                 for name, label, shot in (("HyprBro", "BrOS", "dark"), ("Adwaita", "Adwaita", "adwaita"),
                                            ("adw-gtk3", "Adwaita for GTK 3", "light"),

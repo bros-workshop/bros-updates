@@ -1,6 +1,11 @@
 {
   "contract": 1,
   "id": "boombox",
+  "window": "toggles",
+  "borrow": [
+    {"title": "Charger", "after": "Chimes", "page": "topshelf", "keys": ["charger_sound"]},
+    {"title": "Burning windows", "after": "Charger", "page": "drip", "keys": ["sound", "sound_volume", "sound_file"]}
+  ],
   "title": "Sounds",
   "subtitle": "Desktop sound packs and cues",
   "icon": "volume",

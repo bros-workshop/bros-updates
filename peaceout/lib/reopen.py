@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -41,13 +43,50 @@ def dispatch(action):
         raise ValueError("Dispatcher refused")
 
 
+class Entry:
+    """One installed app, read the way GLib reads it. GLib itself would stay loaded all day."""
+
+    def __init__(self, path):
+        self.values = values = {}
+        group = None
+        for line in path.read_text(errors="replace").splitlines():
+            line = line.strip()
+            if line.startswith("["):
+                group = line
+            elif group == "[Desktop Entry]" and line[:1] != "#" and "=" in line:
+                key, _, value = line.partition("=")
+                values[key.strip()] = value.strip()
+        self.executable = ""
+        if command := values.get("Exec"):
+            self.executable = shutil.which(shlex.split(command)[0]) or ""
+        if (values.get("Type") != "Application" or command and not self.executable
+                or values.get("TryExec") and not shutil.which(values["TryExec"])):
+            raise ValueError("Unavailable")
+
+    def get_categories(self):
+        return self.values.get("Categories")
+
+    def get_executable(self):
+        return self.executable
+
+    def get_name(self):
+        language = next(filter(None, map(os.environ.get, ("LC_ALL", "LC_MESSAGES", "LANG"))), "").partition(".")[0]
+        names = (f"Name[{language}]", f"Name[{language.partition('_')[0]}]", "Name")
+        return next((self.values[key] for key in names if key in self.values), "another app")
+
+
 def desktop(app):
-    from gi.repository import Gio
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", app):
         return None
-    entry = Gio.DesktopAppInfo.new(app + ".desktop")
-    if entry and entry.get_id() == app + ".desktop" and not entry.get_is_hidden():
-        return entry
+    folders = [os.environ.get("XDG_DATA_HOME") or str(Path.home()/".local/share"),
+               *(os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")]
+    for folder in folders:
+        try:
+            entry = Entry(Path(folder)/"applications"/(app + ".desktop"))
+        except (OSError, ValueError):
+            continue
+        return None if entry.values.get("Hidden") == "true" else entry
+    return None
 
 
 def identity(window):
@@ -55,7 +94,8 @@ def identity(window):
     if app == "org.quickshell":
         # Many unrelated surfaces share the same class.
         args = Path(f"/proc/{int(window['pid'])}/cmdline").read_bytes().split(b"\0")
-        if len(args) < 3 or args[1:2] != [b"-p"] or Path(os.fsdecode(args[2])).resolve() != ROOT/"studio/ui/shell.qml":
+        studio = (ROOT/"studio/launch.qml", ROOT/"studio/ui/shell.qml")
+        if len(args) < 3 or args[1:2] != [b"-p"] or Path(os.fsdecode(args[2])).resolve() not in studio:
             return
         app = STUDIO
     entry = desktop(app)
@@ -142,15 +182,10 @@ def snapshot(since=0):
 def shutting_down():
     # Non-menu restarts also pass through logind. Check only when a changed
     # snapshot would replace a previous one, never on an idle timer.
-    from gi.repository import Gio, GLib
     try:
-        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
-        result = bus.call_sync("org.freedesktop.login1", "/org/freedesktop/login1",
-                               "org.freedesktop.DBus.Properties", "Get",
-                               GLib.Variant("(ss)", ("org.freedesktop.login1.Manager", "PreparingForShutdown")),
-                               None, Gio.DBusCallFlags.NO_AUTO_START, 300, None)
-        return result.unpack()[0]
-    except GLib.Error:
+        return output("busctl", "--system", "--auto-start=no", "--timeout=0.3", "get-property", "org.freedesktop.login1",
+                      "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "PreparingForShutdown") == "b true"
+    except (OSError, subprocess.SubprocessError):
         return False
 
 
@@ -268,7 +303,9 @@ class Session:
             if rows == "crash":
                 await self.report("Reopening was interrupted. BrOS started fresh this time.")
             elif rows:
-                if mode() == "ask" and any(row["app"] in NAMES for row in rows):
+                if not any(row["app"] in NAMES for row in rows):
+                    rows = []  # nothing to offer, so nothing to ask or to apologize for
+                elif mode() == "ask":
                     apps = summary(name(row["app"]) for row in rows if row["app"] in NAMES)
                     env = dict(os.environ, BROS_RETURN=apps)
                     card = await asyncio.create_subprocess_exec("qs", "-p", str(Path(__file__).with_suffix(".qml")),
@@ -329,6 +366,8 @@ class Session:
         seen = set()
         missing, back = [], []
         for row in rows:
+            if row["app"] not in NAMES:
+                continue  # BrOS does not reopen this app, so it cannot fail to
             if row["app"] in (STUDIO, T3):
                 if row["app"] in seen:
                     continue
@@ -338,8 +377,8 @@ class Session:
                 continue
             try:
                 place = Placement.parse(row["place"])
-                if place.display not in screens or row["app"] not in NAMES:
-                    raise ValueError("Missing display or adapter")
+                if place.display not in screens:
+                    raise ValueError("Missing display")
                 grouped[place].append(row)
             except ERRORS:
                 missing.append(name(row["app"]))

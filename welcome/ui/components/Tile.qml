@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import Quickshell
 import qs
 
 // A picture tile (16:9 by default): chamfered, the picture inside, label + one line under it, the BrOS pick star
@@ -15,6 +16,7 @@ FocusScope {
     property bool previewRequested: false
     readonly property bool playing: anim !== "" && !Theme.calm
                                     && (optInMotion ? previewRequested : hot)
+    readonly property bool moving: playing && (film.movie ? film.ready : animImg.status === Image.Ready)
     onAnimChanged: previewRequested = false
     property string glyph: ""
     property int glyphPx: 0
@@ -26,6 +28,7 @@ FocusScope {
     property bool busy: false
     property real ratio: 16 / 9
     property bool showSub: true
+    property int subLines: 1
     property bool enabled_: true
     signal clicked()
     signal tried()
@@ -66,10 +69,30 @@ FocusScope {
             sourceSize.width: 480
             visible: false
         }
+        // a film (a Deck's desktop) plays in Studio's player, which is there only while it plays
+        Loader {
+            id: film
+            anchors.fill: parent
+            readonly property string movie: tile.playing && tile.anim.endsWith(".mp4") ? "file://" + tile.anim : ""
+            readonly property bool ready: !!item && item.ready
+            asynchronous: true
+            onMovieChanged: {
+                source = "";
+                if (movie) setSource("file://" + Quickshell.env("WELCOME_DIR") + "/../studio/ui/VideoPreview.qml",
+                                     { movie: movie, running: true, fillMode: Image.PreserveAspectCrop });
+            }
+        }
+        ShaderEffectSource {
+            id: filmed
+            anchors.fill: parent
+            sourceItem: film.movie ? film : null
+            hideSource: true
+            visible: false
+        }
         AnimatedImage {
             id: animImg
             anchors.fill: parent
-            source: tile.playing ? "file://" + tile.anim : ""
+            source: tile.playing && !film.movie ? "file://" + tile.anim : ""
             fillMode: Image.PreserveAspectCrop
             playing: tile.playing
             asynchronous: true
@@ -87,15 +110,14 @@ FocusScope {
         }
         MultiEffect {
             anchors.fill: parent
-            visible: tile.playing && animImg.status === Image.Ready
-            source: animImg
+            visible: tile.moving
+            source: film.movie ? filmed : animImg
             maskEnabled: true
             maskSource: mask
-            z: 1
         }
         MultiEffect {
             anchors.fill: parent
-            visible: tile.image !== "" && img.status === Image.Ready && !(tile.playing && animImg.status === Image.Ready)
+            visible: tile.image !== "" && img.status === Image.Ready && !tile.moving
             source: img
             maskEnabled: true
             maskSource: mask
@@ -193,8 +215,9 @@ FocusScope {
             visible: tile.showSub && tile.sub !== ""
             width: parent.width
             text: tile.sub
+            wrapMode: tile.subLines > 1 ? Text.Wrap : Text.NoWrap
             elide: Text.ElideRight
-            maximumLineCount: 1
+            maximumLineCount: tile.subLines
             font.family: Theme.fontUi
             font.pixelSize: 12 * Theme.ts
             color: Theme.muted

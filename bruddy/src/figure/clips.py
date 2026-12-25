@@ -164,7 +164,7 @@ class DesktopClips:
             if (action not in {"idle", "sack"} or s.on_ac) and s.world.route_ok(action, s.contact, target, s.height):
                 s.start(action, s.contact, target, now)
                 return True
-        s.prepare_rest(now)
+        s.prepare_rest(now, initial=bool(opt.get("lost_support")))
         return True
 
     def rest(self, s):
@@ -237,6 +237,7 @@ class DesktopClips:
         s.renderer.dimming = self.light
         if self.next_ride is None:
             self.next_ride = now+600+secrets.randbelow(86400)
+        if self.next_shoe is None:
             self.next_shoe = now+600+secrets.randbelow(604800)
         wall = self.split(s)
         if wall != self.seam:

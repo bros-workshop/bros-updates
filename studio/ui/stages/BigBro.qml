@@ -32,9 +32,9 @@ Item {
         if (tool) return field.help || ""
         if (naming) return "Say it, then ask when Mic on appears. Super+B still works."
         if (panel?.unread) return "Choose “Try again” to read your saved settings."
-        if (small) return "Jean is Big Bro’s voice"
+        if (small) return "Big Bro talks and listens"
         return !panel?.fields["bigbro.t3_aloud"] ? "The microphone indicators below are examples. Your choices are saved as you go."
-                     : "For T3 announcements, Jean needs T3 Code running and the local voice kit. Calls and microphone use pause announcements."
+                     : "To read T3 messages, Big Bro needs T3 Code running and the local voice kit. Calls and microphone use pause announcements."
     }
 
     A.Prism { anchors.fill: parent; beam: true; edge: "#4de6ef"; side: "#aa85ff" }
@@ -100,7 +100,7 @@ Item {
         A.Label {
             visible: !stage.small || stage.tool || stage.naming
             width: parent.width
-            text: stage.naming ? "“" + stage.phrase + "”" : stage.tool ? stage.field.label || "" : "Jean is Big Bro’s voice"
+            text: stage.naming ? "“" + stage.phrase + "”" : stage.tool ? stage.field.label || "" : "Big Bro talks and listens"
             elide: Text.ElideRight
             font.pixelSize: stage.naming ? (stage.small ? 22 : 30) : stage.small ? 18 : 25
             font.weight: Font.DemiBold

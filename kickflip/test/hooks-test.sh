@@ -25,7 +25,10 @@ mkdir -p "$sb/tmp" "$sb/.local/state/hyprbro/installed"
 
 # 0. contract: no build -> no fragment
 run install --fragment >/dev/null 2>&1
-[ ! -f "$frag" ] && ok "no build -> no fragment" || bad "fragment written without a build"
+# A PC with Halfpipe always has the packaged module.
+packaged() { compgen -G "/usr/lib/bros-halfpipe/*/hypr-kickflip.so" >/dev/null; }
+if packaged; then [ -f "$frag" ] && ok "packaged module -> fragment" || bad "no fragment for the packaged module"
+else [ ! -f "$frag" ] && ok "no build -> no fragment" || bad "fragment written without a build"; fi
 mkdir -p "$lib"; : >"$lib/hypr-kickflip-000000000000.so"; echo hypr-kickflip-000000000000.so >"$lib/current"
 
 # 1. default fragment (no deck, no rig): enabled, live faces, starfield, golden-era palette
@@ -142,7 +145,8 @@ grep -q 'holo = 0.7,' "$frag" && grep -q 'rays = 0.7,' "$frag" && ok "back to th
 # 5. doctor (no live Hyprland in the sandbox)
 echo hypr-kickflip-missing.so >"$lib/current"
 d=$(run doctor 2>&1); rc=$?
-[ "$rc" = 2 ] && grep -q "missing" <<<"$d" && ok "doctor with a missing build: exit 2 ($d)" || bad "doctor: rc=$rc '$d'"
+if packaged; then [ "$rc" = 0 ] && ok "doctor uses the packaged module: $d" || bad "doctor with the packaged module: rc=$rc '$d'"
+else [ "$rc" = 2 ] && grep -q "missing" <<<"$d" && ok "doctor with a missing build: exit 2 ($d)" || bad "doctor: rc=$rc '$d'"; fi
 echo hypr-kickflip-000000000000.so >"$lib/current"
 d=$(run doctor 2>&1); rc=$?
 [ "$rc" = 0 ] && grep -q "kickflip: ok" <<<"$d" && ok "doctor with a build: $d" || bad "doctor with build: rc=$rc '$d'"

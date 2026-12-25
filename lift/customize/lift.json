@@ -1,6 +1,7 @@
 {
   "contract": 1,
   "id": "lift",
+  "window": "toggles",
   "title": "Lift",
   "icon": "activity",
   "order": 88,

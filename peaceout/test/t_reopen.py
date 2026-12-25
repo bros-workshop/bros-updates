@@ -48,6 +48,15 @@ class Reopen(unittest.TestCase):
         self.assertEqual(json.loads(self.windows.read_bytes()), [])
         self.assertIsNone(r.claim())
 
+    def test_studio_quickshell_entry_points(self):
+        window = {"class": "org.quickshell", "pid": 1}
+        with patch.object(r, "desktop") as entry:
+            entry.return_value.get_categories.return_value = "Settings;"
+            for path in ("studio/launch.qml", "studio/ui/shell.qml", "welcome/ui/shell.qml"):
+                cmd = b"qs\0-p\0" + os.fsencode(ROOT/path) + b"\0"
+                with patch.object(Path, "read_bytes", return_value=cmd):
+                    self.assertEqual(r.identity(window), r.STUDIO if path.startswith("studio/") else None)
+
     def test_card_copy(self):
         self.assertIn("Terminals open in the folders you left.", (ROOT/"peaceout/lib/reopen.qml").read_text())
 
@@ -130,13 +139,29 @@ class Reopen(unittest.TestCase):
             report = AsyncMock()
             session = r.Session(report)
             session.open = AsyncMock(side_effect=OSError("unavailable"))
-            rows = [dict(app=r.TERM, place=unknown), dict(app=r.FILES, place=place)]
+            rows = [dict(app=r.TERM, place=unknown), dict(app=r.FILES, place=place),
+                    dict(app="steam", place=place), dict(app="gcr-prompter", place=place)]
             with patch.object(r, "query", return_value=[display]), patch.object(r, "dispatch"):
                 await session.restore(rows)
             session.open.assert_awaited_once_with(rows[1])
             report.assert_awaited_once_with("Couldn’t reopen Terminal, Files.")
             self.assertFalse((work.state()/"opening").exists())
         asyncio.run(check())
+
+    def test_nothing_to_offer_stays_quiet(self):
+        async def check(mode):
+            report = AsyncMock()
+            session = r.Session(report)
+            with patch.object(r, "claim", return_value=[{"app": "steam"}, {"app": "discord"}]), \
+                 patch.object(session, "restore", AsyncMock()) as restore, patch.object(r, "save"), \
+                 patch.object(r, "mode", return_value=mode):
+                task = asyncio.create_task(session.run())
+                await asyncio.sleep(.1)
+                task.cancel()
+                restore.assert_not_called()
+                report.assert_not_called()
+        for mode in ("ask", "always"):
+            asyncio.run(check(mode))
 
     def test_firefox_restore_is_launch_only(self):
         async def check():

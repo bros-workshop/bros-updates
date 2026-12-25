@@ -113,6 +113,36 @@ def animations(out, shape, paint, fps):
                     duration=[b - a for a, b in zip(times, times[1:])], lossless=True, method=4)
 
 
+def tiles(out, deck):
+    """The small picture on each choice: the pointer itself, with nothing printed on it."""
+    width, height = 288, 146
+    glass = render._glass_bg(width, height)
+    cursors = render.S.by_name(render.S.make_set("sharp"))
+    rainbow = render.paint_for("rainbow", deck)
+    fps = render.naming.deck_border_fps(deck)
+
+    def save(name, art, gap=26):
+        # Centered on the pointer without its glow; its own square leans to the hot spot.
+        boxes = [im.getchannel("A").point(lambda a: 255 * (a > 160)).getbbox() for im in art]
+        x = (width - sum(b[2] - b[0] for b in boxes) - gap * (len(art) - 1)) // 2
+        image = glass.copy()
+        for im, b in zip(art, boxes):
+            put(image, im, (x - b[0], (height - (b[3] - b[1])) // 2 - b[1]))
+            x += b[2] - b[0] + gap
+        image.save(out / f"tile-{name}.jpg", quality=92)
+
+    for look in render.L.ORDER:
+        paint = render.paint_for(look, deck)
+        save(f"look-{look}", [pointer(cursors[n], 128, paint) for n in ("default", "pointer")])
+    for size in SIZES:
+        save(f"size-{size}", [pointer(cursors["default"], size * 4 // 3, rainbow)])
+    # How many pictures each one draws in the same moment.
+    for mode, count in zip(MODES, (4, 2, 1)):
+        phases = render.B.phases(mode, fps)
+        save(f"motion-{mode}", [pointer(cursors["default"], 84, rainbow, phases[i * len(phases) // count])
+                                  for i in range(count)], gap=8)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -126,3 +156,4 @@ if __name__ == "__main__":
     buttons(args.output)
     tilt(args.output, paint)
     animations(args.output, shape, paint, render.naming.deck_border_fps(deck))
+    tiles(args.output, deck)

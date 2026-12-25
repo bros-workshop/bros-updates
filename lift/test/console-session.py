@@ -154,6 +154,8 @@ def exercise(sig, kind, folder):
         assert p.poll() is None, log.read_text()
         return text in log.read_text()
 
+    # A real desktop has its keyboard before Lift starts. Each key() brings a new one, which would wake a deaf console.
+    keyboard = subprocess.Popen([os.environ["LIFT_WTYPE"], "-s", "3600000"], env=t.client_env())
     try:
         wait_for(lambda: log_has("[y/N]"))
         subprocess.run([os.environ["LIFT_HELPER"], "poke", "--count", "1"], env=t.client_env(),
@@ -163,6 +165,7 @@ def exercise(sig, kind, folder):
             wait_for(lambda: log_has("Apps are still busy."))
             wait_for(running_console)
             time.sleep(.5)
+            assert b".get_keyboard(" in trace.read_bytes(), "the console never asked for the keyboard"
             photo("standard-busy")
             key("Return")
             for sid in ("null", "border", "look", "plasma", "window-fx"):
@@ -205,6 +208,8 @@ def exercise(sig, kind, folder):
         assert len(samples) >= 10
         print(f"PASS zero console surface commits during all {len(samples)} instrumented samples.")
     finally:
+        keyboard.kill()
+        keyboard.wait()
         os.close(master)
         if p.poll() is None:
             p.terminate()

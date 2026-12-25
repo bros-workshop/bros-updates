@@ -35,4 +35,16 @@ run_case clean shell
 run_case once shell,shell
 run_case exhausted shell,shell,shell,prompt
 run_case manual shell,shell,shell,prompt,shell
+
+# Forgetting the clipboard happens once per sign-in, before the shell starts. A restarted shell keeps what it had.
+mkdir -p "$HOME/.config/hyprbro" "$HOME/.local/state/noctalia/clipboard/exports"
+echo on >"$HOME/.config/hyprbro/forget-clipboard"
+copied="$HOME/.local/state/noctalia/clipboard/exports/copied.png"
+touch "$copied"
+run_case clean shell
+[[ -e $copied ]] || { echo "a restarted shell lost the clipboard"; exit 1; }
+rm -f "$XDG_RUNTIME_DIR/bros-clipboard-session"
+run_case clean shell
+[[ ! -e $copied ]] || { echo "the clipboard was not forgotten at sign-in"; exit 1; }
+
 run_case disconnect shell

@@ -17,10 +17,10 @@ from unittest.mock import patch
 
 CORE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CORE / "lib"))
-from fixed_release import (FORMAT, NATIVE_RETIREMENTS, PROFILE_FORMAT, REVISION, closure, digest,
+from fixed_release import (FACTORY_STAMPS, FORMAT, NATIVE_RETIREMENTS, PROFILE_FORMAT, REVISION, closure, digest,
                            match_profile, profiles, profile_name, select_manifest, verify_database)
 from fixed_release_adopter import inventory
-from fixed_release_alpm import BlockedDependencies, Transaction
+from fixed_release_alpm import HEADER_TREE, Transaction
 from fixed_release_apply import apply, record
 from fixed_release_recovery import protect, read, recover
 
@@ -106,6 +106,9 @@ class Retirements(unittest.TestCase):
         package = self.local / f"{name}-{version}"
         package.mkdir()
         desc = f"%NAME%\n{name}\n\n%VERSION%\n{version}\n\n%ARCH%\nx86_64\n\n"
+        if name in FACTORY_STAMPS:
+            date, reason = FACTORY_STAMPS[name]
+            desc += f"%INSTALLDATE%\n{date}\n\n%REASON%\n{reason}\n\n"
         if depends:
             desc += f"%DEPENDS%\n{depends}\n\n"
         (package / "desc").write_text(desc)
@@ -334,12 +337,47 @@ class Retirements(unittest.TestCase):
         self.assertEqual(journal["removals"], [])
         self.assertNotIn("paru", journal["retirement_absent"])
 
+    def test_keep_manual_installs_and_their_dependencies(self):
+        self.install("nodejs", "usr/bin/node", depends="ada")
+        self.install("ada", "usr/lib/libada.so")
+        desc = self.local / "nodejs-1-1/desc"
+        desc.write_text(desc.read_text().replace(str(FACTORY_STAMPS["nodejs"][0]), "1800000000"))
+        self.install("c-ares", "usr/lib/libcares.so")
+        desc = self.local / "c-ares-1-1/desc"
+        desc.write_text(desc.read_text().replace("%REASON%\n1", "%REASON%\n0"))
+        self.take_snapshot()
+        self.assertEqual(self.run_apply()["carried_packages"], ["ada", "c-ares", "nodejs"])
+
+    def test_undo_restores_headers_without_treating_drivers_as_headers(self):
+        header = self.install("linux-cachyos-headers", HEADER_TREE + "build/example.h")
+        module = self.root / HEADER_TREE / "updates/bros/nvidia.ko.zst"
+        module.parent.mkdir(parents=True)
+        module.write_bytes(b"driver")
+        self.take_snapshot()
+        self.run_apply()
+        self.assertFalse(header.exists())
+        module.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "Boot or EFI evidence changed"):
+            self.undo()
+        module.write_bytes(b"driver")
+        self.assertTrue(self.undo())
+        self.assertEqual(header.read_text(), "installed linux-cachyos-headers")
+
+    def test_dkms_keeps_the_matching_build_tree(self):
+        self.install("linux-cachyos-headers", "usr/src/linux-cachyos")
+        for name in ("clang", "clang-libs", "compiler-rt", "lld", "llvm", "llvm-lit", "pahole"):
+            self.install(name, f"usr/bin/{name}")
+        self.install("display-dkms", "usr/src/display-1/dkms.conf")
+        self.take_snapshot()
+        journal = self.run_apply()
+        self.assertEqual(journal["removals"], ["noctalia"])
+        self.assertIn("linux-cachyos-headers", journal["carried_packages"])
+
     def test_required_dependency_blocks_retirement(self):
         self.install("octopi", "usr/bin/octopi")
         self.install("viewer", "usr/bin/viewer", depends="octopi")
-        with self.assertRaisesRegex(BlockedDependencies, "octopi.*viewer"):
-            self.run_apply()
-        self.assertFalse((self.state / "journal.json").exists())
+        self.take_snapshot()
+        self.assertEqual(self.run_apply()["carried_packages"], ["octopi", "viewer"])
         self.assertTrue((self.root / "usr/bin/octopi").exists())
 
     def test_retirements_cannot_remove_an_unrelated_etc_path(self):

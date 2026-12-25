@@ -8,24 +8,32 @@ set -euo pipefail
 dropin_guard_home
 deck="${1:-$HYPRBRO_DECK}"
 mkdir -p -- "$DROPIN_STATE"
-"$DROPIN_PY" "$comp/lib/dropin_common.py" entrance-conf "$deck" "$DROPIN_STATE/wordmark.pgm" > "$DROPIN_CONF.new"
-# Only a new account needs this user-side cache. A cache miss leaves the
-# ordinary renderer available without asking anyone to rebuild boot artwork.
-if [[ ! -e $HYPRBRO_STATE/welcome/state.json && ! -s $HYPRBRO_STATE/sessions ]] &&
-        ! grep -q '^mode=none$' "$DROPIN_CONF.new"; then
-    tile="$DROPIN_STATE/first.xrgb"
-    if "$DROPIN_PY" "$comp/lib/entrance_tile.py" "$deck" "$tile" "$DROPIN_CONF.new"; then
-        printf 'first_frame=%s\n' "$tile" >> "$DROPIN_CONF.new"
-    else
-        bro_warn "dropin: could not prepare the first frame. Using the regular entrance."
+# A ride needs only the background and mode for its single compositor
+# reload. The entrance artwork and boot status can follow the desktop.
+if [[ ${2:-} == --fragment ]]; then
+    conf=$("$DROPIN_PY" "$HYPRBRO_ROOT/core/lib/run.py" "$comp/lib/dropin_common.py" entrance-conf "$deck")
+else
+    "$DROPIN_PY" "$comp/lib/ride.py" entrance-conf "$deck" "$DROPIN_STATE/wordmark.pgm" > "$DROPIN_CONF.new"
+    # Only a new account needs this user-side cache. A cache miss leaves the
+    # ordinary renderer available without asking anyone to rebuild boot artwork.
+    if [[ ! -e $HYPRBRO_STATE/welcome/state.json && ! -s $HYPRBRO_STATE/sessions ]] &&
+            ! grep -q '^mode=none$' "$DROPIN_CONF.new"; then
+        tile="$DROPIN_STATE/first.xrgb"
+        if "$DROPIN_PY" "$comp/lib/entrance_tile.py" "$deck" "$tile" "$DROPIN_CONF.new"; then
+            printf 'first_frame=%s\n' "$tile" >> "$DROPIN_CONF.new"
+        else
+            bro_warn "dropin: could not prepare the first frame. Using the regular entrance."
+        fi
     fi
+    mv -f -- "$DROPIN_CONF.new" "$DROPIN_CONF"
+    conf=$(<"$DROPIN_CONF")
 fi
-mv -f -- "$DROPIN_CONF.new" "$DROPIN_CONF"
-mode=$(sed -n 's/^mode=//p' "$DROPIN_CONF")
-bg=$(sed -n 's/^bg=#\{0,1\}//p' "$DROPIN_CONF")
-q() { printf "'%s'" "${1//\'/\'\\\'\'}"; }   # shell-quote for hl.exec_cmd's sh -c
-cmd="$(q "$DROPIN_BIN") --config $(q "$DROPIN_CONF")"
-bro_fragment 80 dropin <<LUA
+if [[ ${2:-} != --finish ]]; then
+    mode=$(sed -n 's/^mode=//p' <<<"$conf")
+    bg=$(sed -n 's/^bg=#\{0,1\}//p' <<<"$conf")
+    q() { printf "'%s'" "${1//\'/\'\\\'\'}"; }   # shell-quote for hl.exec_cmd's sh -c
+    cmd="$(q "$DROPIN_BIN") --config $(q "$DROPIN_CONF")"
+    bro_fragment 80 dropin <<LUA
 -- Drop In (dropin component): desktop entrance + the color Hyprland paints before anything is mapped.
 -- Written by dropin/hooks/deck from the current deck; do not edit (edits are overwritten by \`bro deck\`).
 hl.config({ misc = { background_color = "rgb($bg)" } })
@@ -51,6 +59,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd(entrance .. (fresh and " --wait-welcome" or ""))
 end)
 LUA
+fi
+[[ ${2:-} != --fragment ]] || exit 0
 status=$(dropin_root_status)
 if [ "$status" = pending ]; then
     printf 'The boot screens (Limine, splash, greeter) were made from an older deck.\nRun: bro dropin apply\n' > "$DROPIN_PENDING"

@@ -331,6 +331,26 @@ do
     check("hostile hl: no raise", ok, st)
 end
 
+-- 13b. the last game closed: back to the desktop before it, unless something is open there or came in time
+do
+    local h, closed, active = stub(), nil, nil
+    h.on = function(event, cb) if event == "window.close" then closed = cb end end
+    h.get_active_workspace = function() return active end
+    h.dsp.focus = function(t) return { exec = t.workspace } end
+    L.run(world {}, h)
+    h.fire()
+    local function after(name, windows)
+        active, h.dispatched = { name = name, windows = 1 }, {}
+        closed()
+        active.windows = windows
+        h.fire()
+        return h.dispatched[1]
+    end
+    check("last game closed: previous desktop", after("gaming", 0) == "previous")
+    check("a game opened after its launcher: stay", after("gaming", 1) == nil)
+    check("another desktop: stay", after("2", 0) == nil)
+end
+
 -- 14. Pin: untested Hyprland -> plugins refused (fragments still run), one plain-words note
 do
     local o = world { fragments = { ["10-a.lua"] = "hl.plugin.load('/a.so'); RAN14 = true" } }
@@ -383,6 +403,14 @@ do
     check("plugin_path: no signature -> current", path == o.lib .. "/drip/hypr-drip-new.so", path)
     os.getenv = function(k) if k == "HYPRLAND_INSTANCE_SIGNATURE" then return A .. "_1_2" end return real_getenv(k) end
     local p2 = L.plugin_path(L.paths(o), "drip")
+    local house = L.paths(o)
+    house.halfpipe = o.home .. "/modules"
+    local prefix = house.halfpipe .. "/" .. A .. "/"
+    write(prefix .. "manifest", A .. "_aq_0.16\n")
+    write(prefix .. "hypr-drip.so", "x")
+    check("Halfpipe selects the matching package over local builds", L.plugin_path(house, "drip") == prefix .. "hypr-drip.so")
+    write(prefix .. "manifest", B .. "_aq_0.16\n")
+    check("Halfpipe refuses another identity without falling through to stock", L.plugin_path(house, "drip") == nil)
     os.getenv = function(k) if k == "HYPRLAND_INSTANCE_SIGNATURE" then return string.rep("c", 40) .. "_1_2" end return real_getenv(k) end
     local p3, why3 = L.plugin_path(L.paths(o), "drip")
     os.getenv = real_getenv

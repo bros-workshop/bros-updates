@@ -40,6 +40,8 @@
 #include <hyprland/src/state/MonitorState.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
 
+#include <dlfcn.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -117,7 +119,9 @@ namespace {
         auto& cur  = Access::current(grad);
         auto& prev = Access::previous(grad);
 
-        if ((cur.m_colors.size() < 2 && prev.m_colors.size() < 2) || builtinRotation(grad)) {
+        // `prev` stays multi-color long after a focus fade to a single color has ended. Turning it then would
+        // change nothing on screen, but the border would look new in every frame and glass over it would blur again.
+        if ((cur.m_colors.size() < 2 && (prev.m_colors.size() < 2 || !grad.renderState().transitioning)) || builtinRotation(grad)) {
             ORIGINAL(self, ctx, std::move(mon), a, presentation);
             return;
         }
@@ -313,6 +317,12 @@ namespace {
     // Falls back to damageEntire when the box is too small for strips and corners to make sense.
     uint64_t g_tightDamages = 0, g_fullDamages = 0, g_exactDamages = 0;
 
+    // Halfpipe, BrOS's own Hyprland, draws a turn by itself when nothing else changed: only the ring, straight
+    // into the output, over a kept copy of what lies under it. It decides per frame and otherwise treats the ring
+    // as the same damage. Null on stock Hyprland.
+    using FTurnBorder = void (*)(Monitor::CMonitor&, const PHLWINDOW&, const CRegion&, float angle);
+    const FTurnBorder g_turnBorder = rc<FTurnBorder>(dlsym(RTLD_DEFAULT, "hyprland_turn_border"));
+
     // exact_damage: the pixels the border shader can change, in each monitor's physical pixels,
     // computed exactly like CHyprBorderDecoration::draw + CHyprOpenGLImpl::renderBorder do:
     //   windowBox = assignedBoxGlobal (+ floatingOffset) - monitor pos, expand(-borderSize), * scale, round
@@ -363,7 +373,10 @@ namespace {
                 corners.intersect(QUAD);
                 region.add(corners);
             }
-            m->addDamage(region);
+            if (g_turnBorder)
+                g_turnBorder(*m, w, region, wrapAngle(Access::current(Access::gradient(border)).m_angle + g.phase));
+            else
+                m->addDamage(region);
         }
         g_exactDamages++;
         return true;

@@ -9,6 +9,7 @@ ShellRoot {
     readonly property var helper: ["python3", "-IB", rootPath + "/studio/system_controls.py"]
     property string area: Quickshell.env("TOGGLES_PAGE") || "home"
     property string device: Quickshell.env("HARDWARE_PAGE") || ""
+    property string setting: Quickshell.env("TOGGLES_KEY") || ""
     property string cameFrom: "home"
     property var catalog: ({})
     property var readings: ({})
@@ -43,10 +44,11 @@ ShellRoot {
     function navigate(name, key="", option="") {
         if (opening || changing) return
         error = ""
-        if (["hardware","caps","afterglow","notifications","osd","launcher","home"].includes(name)) {
+        if (["hardware","caps","afterglow","clock","notifications","osd","launcher","home"].includes(name)) {
             if (area === "hardware" && ["caps","afterglow"].includes(name)) cameFrom = "hardware"
             else cameFrom = "home"
             if (name === "hardware") device = key
+            if (name === "clock") setting = key
             area = name
             if (name === "home") refresh()
             return
@@ -101,13 +103,13 @@ ShellRoot {
     }
     Window {
         id: win
-        title: app.area === "hardware" ? "Hardware" : ["notifications","osd","launcher"].includes(app.area) ? "BrOS Studio" : "Toggles"
+        title: app.area === "hardware" ? "Hardware" : "Toggles"
         width: Math.min(1280, Screen.width)
         height: Math.min(760, Screen.height-32)
         minimumWidth: 616; minimumHeight: 600
         visible: true; color:"#08111e"
         onClosing: Qt.quit()
-        onActiveChanged: if (active && app.catalog.cards) app.refresh()
+        onActiveChanged: if (active && app.catalog.groups) app.refresh()
         Shortcut { sequence:"Escape"; onActivated: {
             if (app.area === "hardware" && panel.item) panel.item.back()
             else app.back()
@@ -128,6 +130,7 @@ ShellRoot {
                 if (app.area === "hardware") setSource("file://" + app.rootPath + "/hardware/ui/Hardware.qml", {initialPage:app.device})
                 else if (app.area === "caps") setSource("Caps.qml")
                 else if (app.area === "afterglow") setSource("Afterglow.qml")
+                else if (app.area === "clock") setSource("Clock.qml", {key:app.setting})
                 else if (["notifications","osd","launcher"].includes(app.area))
                     setSource("DesktopAlerts.qml", {section:app.area})
                 else source = ""
@@ -142,7 +145,8 @@ ShellRoot {
         Connections {
             target: panel.item; ignoreUnknownSignals: true
             function onBackRequested() { app.back() }
-            function onNavigateRequested(page) { app.navigate(page) }
+            function onNavigateRequested(page, key) { app.navigate(page, key || "") }
+            function onStudioRequested(area, option) { app.navigate("@studio",area,option) }
         }
         Column {
             visible: panel.active && panel.status === Loader.Error

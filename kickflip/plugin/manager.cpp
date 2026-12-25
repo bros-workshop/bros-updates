@@ -105,8 +105,12 @@ namespace kickflip {
             m_wallsNudge = true;
             armTimer(0.1);
         };
-        // GL objects are created lazily (ensureGL) on the first transition: the plugin may be loaded
-        // before Hyprland's renderer is fully up, and an unused plugin should cost nothing
+        // Have the programs ready before the first swipe, without holding up the session's first frame.
+        // A failure here is not fatal: ensureGL() builds them on the first swipe and goes inert if it cannot.
+        if (config::enabled() && Render::GL::g_pHyprOpenGL && Render::GL::g_pHyprOpenGL->m_eglContext) {
+            makeCurrent();
+            m_renderer.prepare();
+        }
         m_timer = makeShared<CEventLoopTimer>(
             std::nullopt,
             [](SP<CEventLoopTimer>, void*) {
@@ -468,7 +472,7 @@ namespace kickflip {
 
     // --------------------------------------------------------------------------- workspace switches
 
-    void CKickflip::onWorkspaceSwitch(const PHLMONITOR& mon, const PHLWORKSPACE& from, const PHLWORKSPACE& to, int direction) {
+    void CKickflip::onWorkspaceSwitch(const PHLMONITOR& mon, const PHLWORKSPACE& from, const PHLWORKSPACE& to, int direction, int64_t leftNumber) {
         if (!to || isSpecial(to))
             return;
 
@@ -647,8 +651,10 @@ namespace kickflip {
         t = create(mon, std::format("switch {} -> {}", wsName(from), wsName(to)));
         t->keyboard = true;
         m_stats.keyboard++;
+        if (from)
+            leftNumber = workspaceNumber(from);
         if (dir > 0) {
-            t->faces.push_back(SFace{.ws = from, .seed = faceSeed(from, 0)});
+            t->faces.push_back(SFace{.ws = from, .number = leftNumber, .seed = faceSeed(from, 0)});
             for (const auto& ws : path)
                 t->faces.push_back(SFace{.ws = ws, .seed = faceSeed(ws, (int)t->faces.size())});
             t->pos    = 0;
@@ -657,7 +663,7 @@ namespace kickflip {
             // path is in travel order [next after from, ..., to]; positions ascend [to, ..., next, from]
             for (auto it = path.rbegin(); it != path.rend(); ++it)
                 t->faces.push_back(SFace{.ws = *it, .seed = faceSeed(*it, (int)t->faces.size())});
-            t->faces.push_back(SFace{.ws = from, .seed = faceSeed(from, (int)t->faces.size())});
+            t->faces.push_back(SFace{.ws = from, .number = leftNumber, .seed = faceSeed(from, (int)t->faces.size())});
             t->pos    = (double)t->faces.size() - 1;
             t->target = 0;
         }
@@ -823,10 +829,7 @@ namespace kickflip {
     std::string CKickflip::faceWallpaper(const SFace& face) const {
         if (config::wallpapers().empty() || face.isNew)
             return {};
-        const auto WS = face.ws.lock();
-        if (!WS || !WS->numberedID())
-            return {};
-        return config::wallpaperFor((int64_t)*WS->numberedID());
+        return config::wallpaperFor(face.number);
     }
 
     void CKickflip::refreshWallpapers() {
@@ -1052,13 +1055,14 @@ namespace kickflip {
         const auto ACTIVE = mon->m_activeWorkspace;
         auto       it     = m_lastActive.find(mon.get());
         if (it == m_lastActive.end() || m_lastActiveMon[mon.get()] != mon) {
-            m_lastActive[mon.get()]    = ACTIVE;
+            m_lastActive[mon.get()]    = {ACTIVE};
             m_lastActiveMon[mon.get()] = mon;
-        } else if (it->second != ACTIVE) {
-            const auto FROM = it->second.lock();
-            it->second      = ACTIVE;
+        } else if (it->second.ws != ACTIVE) {
+            const auto FROM   = it->second.ws.lock();
+            const auto NUMBER = it->second.number;
+            it->second        = {ACTIVE};
             if (isActive())
-                onWorkspaceSwitch(mon, FROM, ACTIVE);
+                onWorkspaceSwitch(mon, FROM, ACTIVE, 0, NUMBER);
         }
 
         if (!isActive())
@@ -1496,8 +1500,9 @@ namespace kickflip {
                 t.target = std::clamp(t.target - 1, 0, (int)t.faces.size() - 1);
                 return commitTarget(t);
             }
-            face.ws    = ws;
-            face.isNew = false;
+            face.ws     = ws;
+            face.number = workspaceNumber(ws);
+            face.isNew  = false;
         }
         if (!ws || ws == MON->m_activeWorkspace)
             return;
@@ -1511,7 +1516,7 @@ namespace kickflip {
         ws->ready();
         warpStock(ws);
         warpStock(OLD);
-        m_lastActive[MON.get()] = MON->m_activeWorkspace; // our own switch: not a new spin
+        m_lastActive[MON.get()] = {MON->m_activeWorkspace}; // our own switch: not a new spin
         g_pInputManager->unconstrainMouse();
         g_pInputManager->refocus();
     }

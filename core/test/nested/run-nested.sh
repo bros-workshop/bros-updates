@@ -11,6 +11,10 @@ set -uo pipefail
 # shellcheck disable=SC2016  # single-quoted snippets run in the nested sandbox shell on purpose
 REPO=$(cd "$(dirname "$0")/../../.." && pwd)
 SO="$REPO/pacer/build/hypr-pacer.so"
+halfpipe=$(Hyprland --version-json | jq -r 'select(.branch == "halfpipe") | .commit')
+if [[ $halfpipe =~ ^[0-9a-f]{40}$ ]]; then
+    SO=/usr/lib/bros-halfpipe/$halfpipe/hypr-pacer.so
+fi
 mkdir -p "$HOME/.cache/hyprbro/tmp/core" && T=$(mktemp -d "$HOME/.cache/hyprbro/tmp/core/nested-XXXX")
 H="$T/home"
 NPID="" NSIG=""
@@ -36,6 +40,9 @@ cat >"$H/.config/hypr/hyprbro/40-pacer.lua" <<EOF
 local cur = io.open(os.getenv("HOME") .. "/.local/lib/hyprbro/pacer/current"):read("l")
 hl.plugin.load(os.getenv("HOME") .. "/.local/lib/hyprbro/pacer/" .. cur)
 EOF
+if [[ -n $halfpipe ]]; then
+    echo 'HyprBro.load_plugin("pacer")' >"$H/.config/hypr/hyprbro/40-pacer.lua"
+fi
 V=$(sha256sum "$SO" | cut -c1-12)
 cp "$SO" "$H/.local/lib/hyprbro/pacer/hypr-pacer-$V.so"
 echo "hypr-pacer-$V.so" >"$H/.local/lib/hyprbro/pacer/current"
@@ -89,7 +96,7 @@ lj() { jq -r "$1" "$ST/loader.json" 2>/dev/null; }
 log "sandbox $T"
 # 1. clean start: fragment runs, plugin loads through the gate, panic key bound
 start || exit 1
-check "1: pacer loaded (direct hl.plugin.load in a fragment)" pacer_loaded
+check "1: pacer loaded from a fragment" pacer_loaded
 check "1: the load went through the gate (attributed to pacer)" test "$(lj '.plugins[0].comp')" = pacer
 check "1: loader.json written, decision ok" test "$(lj .guard.decision)" = ok
 check "1: fragment recorded ok" test "$(lj '.fragments[0].ok')" = true
@@ -129,6 +136,17 @@ check "6: after a clean exit the guard says ok" test "$(lj .guard.decision)" = o
 check "6: pacer loaded again" pacer_loaded
 stop_clean
 
+if [[ -n $halfpipe ]]; then
+    # A user-local copy, even byte-identical, cannot replace the package.
+    start || exit 1
+    check "8: loaded the packaged Pacer" test "$(lj '.plugins[0].path')" = "$SO"
+    nh plugin unload "$SO"
+    nh plugin load "$H/.local/lib/hyprbro/pacer/hypr-pacer-$V.so" >"$T/refused" 2>&1 || true
+    check "8: Halfpipe refused a local copy before loading" grep -Fq 'does not match this Halfpipe build' "$T/refused"
+    check "8: no stray Pacer" bash -c "! hyprctl -i '$NSIG' plugin list | grep -q hypr-pacer"
+    nh plugin load "$SO"
+    check "8: packaged Pacer loads again" pacer_loaded
+else
 # 8. the adopted machine's move: legacy hand-built pacer (old path, verbatim block) -> HyprBro build (new
 #    path) through pacer's own hook + the reload stamp, live, and back again. Exactly one pacer at any time.
 LEG="$H/.local/lib/hypr-pacer"
@@ -174,6 +192,8 @@ sandboxed HYPRLAND_INSTANCE_SIGNATURE="$NSIG" "$REPO/bin/bro" pacer use hyprbro 
 sleep 3
 check "8: bro pacer use hyprbro: HyprBro build again" bash -c "jq -r '[.plugins[] | select(.loaded) | .path][0]' '$ST/loader.json' | grep -q '/.local/lib/hyprbro/pacer/hypr-pacer-'"
 check "8: …exactly one pacer ($(pacer_count)), compositor alive" bash -c "[ '$(pacer_count)' = 1 ] && kill -0 $NPID"
+
+fi
 
 # 9. reload batching in the real compositor: count configreloaded on the nested socket2 (the perf audit's method)
 cat >"$T/s2count.py" <<'PY'

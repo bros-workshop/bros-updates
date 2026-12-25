@@ -34,7 +34,7 @@ fi
 # Adopted and not rebuilt by HyprBro yet: the setup's own hyprland.lua block keeps loading the old build
 # (same .so path as before the adoption). Judged from persistent state, so deck/send/rebuilt hooks — which
 # don't get HYPRBRO_ADOPT — can never turn it into a fragment that points at a build that doesn't exist.
-adopted_legacy() { [ ! -f "$lib/current" ] && [ -f "$orig" ] && grep -q 'hypr-pacer/loader.lua' "$orig"; }
+adopted_legacy() { ! bro_halfpipe_module pacer && [ ! -f "$lib/current" ] && [ -f "$orig" ] && grep -q 'hypr-pacer/loader.lua' "$orig"; }
 . "$here/lib/config.sh"
 
 write_fragment() {
@@ -45,7 +45,7 @@ write_fragment() {
         rm -f "$tmp"
         return 0
     fi
-    if [ ! -f "$lib/current" ]; then
+    if ! bro_halfpipe_module pacer && [ ! -f "$lib/current" ]; then
         # no build: never write a fragment that points at nothing (Hyprland would unload a loaded pacer)
         bro_remove_fragment pacer
         return 0
@@ -54,6 +54,7 @@ write_fragment() {
     # in locked-in (games are fullscreen; no border is drawn there anyway). idle_pause_seconds (the border
     # stops after that long without input): 60 / 20 / 10. border_period from the deck (0 = static border).
     local fps level div cap idle period enabled=true
+    bro_deck_read
     fps=$(bro_deck '.window.border_fps' 15)
     level="${HYPRBRO_SEND_NOW:-}"   # set by hooks/send (the level being applied right now)
     [ -n "$level" ] || level=$(cat "$HYPRBRO_STATE/send" 2>/dev/null || echo "$HYPRBRO_SEND")
@@ -106,7 +107,16 @@ if [ "${1:-}" = --fragment ]; then write_fragment; exit 0; fi
 
 # --- build (skipped in adopt mode until a rebuild; skipped when a build for this Hyprland exists)
 need_build=1
-if adopted_legacy; then
+if bro_halfpipe_module pacer; then
+    need_build=0
+    bro_put "$here/install/pacer-loader.lua" "$lib/loader.lua" 0644
+    # Written the way `make install` writes it, outside the manifest: an older release never recorded this
+    # file, so update undo would take a recorded copy for ours and remove it, and its loader then refuses Pacer.
+    if ! bro_dry_run; then
+        install -m 0644 "$here/install/tested-minors" "$lib/tested-minors.new"
+        mv -f "$lib/tested-minors.new" "$lib/tested-minors"
+    fi
+elif adopted_legacy; then
     need_build=0
     bro_say "  pacer: adopted — keeps using your existing build in ~/.local/lib/hypr-pacer until the next rebuild"
 elif [ -f "$lib/current" ] && [ -f "$lib/builds" ]; then

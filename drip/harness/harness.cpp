@@ -19,6 +19,9 @@
 //      (Hyprland's surface shader with a blur alpha matte). --noglass skips the blur.
 #include "../plugin/rules.hpp"
 #include "../effect/Effects.hpp"
+#include "../../core/lib/gl_program.h"
+#include "../../core/lib/offscreen_egl.h"
+#include "../../kickflip/plugin/shaders.hpp"
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -68,27 +71,13 @@ static GLuint uploadRGBA(const unsigned char* px, int w, int h, bool premultiply
     return t;
 }
 
-static GLuint compile(GLenum type, const char* src) {
-    GLuint s = glCreateShader(type);
-    glShaderSource(s, 1, &src, nullptr);
-    glCompileShader(s);
-    GLint ok;
-    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        char log[2048];
-        glGetShaderInfoLog(s, sizeof log, nullptr, log);
-        fprintf(stderr, "harness shader: %s\n", log);
+static GLuint program(const char* vs, const char* fs, const char* attribute = "c") {
+    char log[2048] = {};
+    GLuint p = bros_link_program(vs, fs, attribute, log, sizeof log);
+    if (!p) {
+        fprintf(stderr, "preview shader: %s\n", log);
         exit(1);
     }
-    return s;
-}
-
-static GLuint program(const char* vs, const char* fs) {
-    GLuint p = glCreateProgram();
-    glAttachShader(p, compile(GL_VERTEX_SHADER, vs));
-    glAttachShader(p, compile(GL_FRAGMENT_SHADER, fs));
-    glBindAttribLocation(p, 0, "c");
-    glLinkProgram(p);
     return p;
 }
 
@@ -111,6 +100,65 @@ static SFB makeFB(int w, int h) {
     glBindFramebuffer(GL_FRAMEBUFFER, f.fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, f.tex, 0);
     return f;
+}
+
+// The installed preview worker already has the real window renderers.
+// Submit tiny draws too: drivers can defer native code until the first draw.
+static int warmShaders() {
+    using namespace kickflip::shaders;
+    const auto target = makeFB(64, 64);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return 1;
+    glViewport(0, 0, target.w, target.h);
+    // A one-pixel sampler can take a different driver path from window snapshots.
+    const std::vector<unsigned char> white(128 * 96 * 4, 255);
+    const GLuint tex = uploadRGBA(white.data(), 128, 96, false);
+    const std::string face = std::string{FACE_FS_HEAD} + SCANLINES_GLSL + FACE_FS_BODY;
+    const std::string rays = std::string{FACE_FS_HEAD} + SCANLINES_GLSL + RAYS_FS_BODY;
+    const float quad[] = {-1,-1,0,1, 0,0, 0,0,-1,  1,-1,0,1, 1,0, 0,0,-1,
+                          -1, 1,0,1, 0,1, 0,0,-1,  1, 1,0,1, 1,1, 0,0,-1};
+    GLuint vao, vbo;
+    glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
+    glGenBuffers(1, &vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof quad, quad, GL_STATIC_DRAW);
+    for (int i = 0; i < 3; ++i) glEnableVertexAttribArray(i);
+    glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 36, nullptr);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 36, (void*)16);
+    glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, 36, (void*)24);
+    for (GLuint id : {program(FACE_VS, face.c_str(), nullptr), program(BACKDROP_VS, BACKDROP_FS, nullptr),
+                      program(BACKDROP_VS, BLIT_FS, nullptr), program(BACKDROP_VS, rays.c_str(), nullptr)}) {
+        glUseProgram(id);
+        glUniform2f(glGetUniformLocation(id, "uRes"), 64, 64);
+        glUniform2f(glGetUniformLocation(id, "uFacePx"), 64, 64);
+        glUniform1i(glGetUniformLocation(id, "uRainbowN"), 2);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glDeleteProgram(id);
+    }
+    glBindVertexArray(0);
+    glDeleteBuffers(1, &vbo);
+    glDeleteVertexArrays(1, &vao);
+
+    drip::EffectLibrary fx;
+    std::string error, warnings;
+    if (!fx.init(error, warnings)) return 1;
+    drip::FrameInput in;
+    in.windowTex = tex;
+    in.projection[0] = 2.f / target.w;
+    in.projection[4] = -2.f / target.h;
+    in.projection[6] = -1.f;
+    in.projection[7] = 1.f;
+    in.fbSize[0] = target.w;
+    in.fbSize[1] = target.h;
+    in.box[0] = in.box[1] = 8;
+    in.box[2] = in.box[3] = 48;
+    in.progress = in.time = .4f;
+    for (int i = 0; i < drip::kKinds; ++i) fx.draw(static_cast<drip::Kind>(i), in);
+    for (in.fire = 1; in.fire < burn::kFireVariants; ++in.fire)
+        if (fx.prepareFire(in.fire, error)) fx.draw(drip::Kind::BURN, in);
+    glFinish();
+    fx.destroy();
+    return !error.empty() || !warnings.empty() || glGetError() != GL_NO_ERROR;
 }
 
 static void parse2(const char* s, int& a, int& b) {
@@ -141,7 +189,8 @@ int main(int argc, char** argv) {
     float       force = .5f, impact[2] = {.5f,.5f}, cameraAngle = 0.f;
     bool        lessMotion = false;
     drip::SmokeTheme smokeTheme;
-    for (int i = 1; i < argc; i++) {
+    const bool warm = argc == 2 && !strcmp(argv[1], "--warm-shaders");
+    for (int i = 1; !warm && i < argc; i++) {
         std::string a    = argv[i];
         auto        next = [&]() -> const char* {
             if (i + 1 >= argc) {
@@ -223,7 +272,7 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
-    if (winPath.empty() || !ww) {
+    if (!warm && (winPath.empty() || !ww)) {
         fprintf(stderr, "need --window and --wsize\n");
         return 1;
     }
@@ -248,25 +297,27 @@ int main(int argc, char** argv) {
     const bool openFx = drip::isOpenKind(kind);
 
     // Surfaceless EGL + GLES 3.x
-    auto       getPlatformDisplay = (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
-    EGLDisplay dpy                = getPlatformDisplay ? getPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr) : EGL_NO_DISPLAY;
-    if (dpy == EGL_NO_DISPLAY) dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-    if (!eglInitialize(dpy, nullptr, nullptr)) {
+    EGLDisplay dpy = bros_offscreen_display();
+    if (!dpy) {
         fprintf(stderr, "eglInitialize failed\n");
         return 1;
     }
     eglBindAPI(EGL_OPENGL_ES_API);
-    const EGLint cfgAttr[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_NONE};
-    EGLConfig    cfg       = nullptr;
-    EGLint       n         = 0;
-    eglChooseConfig(dpy, cfgAttr, &cfg, 1, &n);
+    EGLConfig cfg = bros_offscreen_config(dpy, EGL_OPENGL_ES3_BIT);
     const EGLint ctxAttr[] = {EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 2, EGL_NONE};
-    EGLContext   ctx       = eglCreateContext(dpy, n ? cfg : nullptr, EGL_NO_CONTEXT, ctxAttr);
+    EGLContext   ctx       = eglCreateContext(dpy, cfg, EGL_NO_CONTEXT, ctxAttr);
     if (ctx == EGL_NO_CONTEXT || !eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, ctx)) {
         fprintf(stderr, "no GLES 3.2 surfaceless context\n");
         return 1;
     }
 
+    if (warm) {
+        const int result = warmShaders();
+        eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        eglDestroyContext(dpy, ctx);
+        eglTerminate(dpy);
+        return result;
+    }
     const auto winPx = readFile(winPath);
     GLuint     bgTex = 0;
     if (!bgPath.empty()) bgTex = uploadRGBA(readFile(bgPath).data(), fbw, fbh, true);

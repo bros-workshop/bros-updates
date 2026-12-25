@@ -765,5 +765,72 @@ class Decision(Base):
             self.assertEqual(list(path.parent.iterdir()), [path])
 
 
+class StartRecord(unittest.TestCase):
+    """What puts the loader's count of missed starts back to 0. Logins are a script of (seconds, desktop up)."""
+
+    def run_start(self, count, *, counted=True, ready=True, logins=(), stop=None, cmdline="rw quiet"):
+        with tempfile.TemporaryDirectory() as temp:
+            temp = Path(temp)
+            starts, seen = temp / "BrOSStart", temp / "BrOSStartCounted"
+            if count is not None:
+                starts.write_bytes(b"\x07\0\0\0" + bytes([count]))
+            if counted:
+                seen.touch()
+            clock = [0.0]
+            script = list(logins)
+
+            def up():
+                return next((state for at, state in reversed(script) if clock[0] >= at), False)
+
+            def wait(readers, _w, _x, limit):
+                changes = [at for at, _ in script if at > clock[0]]
+                moments = changes + ([stop] if stop is not None else []) + ([clock[0] + limit] if limit else [])
+                self.assertTrue(moments, "waits forever with nothing left to happen")
+                clock[0] = min(moments)
+                if clock[0] == stop:
+                    return [readers[0]], [], []
+                return ([readers[1]] if clock[0] in changes else []), [], []
+
+            real = Path.read_text
+            with patch.object(s, "STARTS", starts), patch.object(s, "COUNTED", seen), \
+                    patch.object(s, "graphical_login", side_effect=up), \
+                    patch.object(s, "session_events", return_value=99), patch.object(s.os, "read"), \
+                    patch.object(s.time, "monotonic", side_effect=lambda: clock[0]), patch.object(s.time, "sleep"), \
+                    patch.object(s.select, "select", side_effect=wait), patch.object(s.fcntl, "ioctl"), \
+                    patch.object(s.Path, "read_text", lambda p, *a, **k: cmdline if str(p) == "/proc/cmdline" else real(p, *a, **k)):
+                s.start_record(ready)
+            return starts.read_bytes()[4] if starts.exists() else None, clock[0]
+
+    def test_a_desktop_that_stays_a_minute_clears_the_count(self):
+        self.assertEqual(self.run_start(1, logins=[(5, True)]), (0, 65))
+        self.assertEqual(self.run_start(3, ready=False, logins=[(500, True)]), (0, 560))
+
+    def test_the_first_good_start_creates_the_record(self):
+        self.assertEqual(self.run_start(None, counted=False, logins=[(5, True)]), (0, 65))
+
+    def test_an_orderly_shutdown_counts_as_good(self):
+        self.assertEqual(self.run_start(1, stop=300)[0], 0)
+        self.assertEqual(self.run_start(1, logins=[(5, True)], stop=20)[0], 0)
+        self.assertEqual(self.run_start(1, logins=[(5, True), (30, False)], stop=31)[0], 0)
+
+    def test_a_desktop_that_falls_back_to_sign_in_does_not(self):
+        self.assertEqual(self.run_start(1, logins=[(5, True), (9, False)], stop=60)[0], 1)
+        self.assertEqual(self.run_start(1, ready=False, stop=60)[0], 1)
+        self.assertEqual(self.run_start(1, logins=[(5, True), (9, False), (20, True)])[0], 0)
+
+    def test_only_the_counted_normal_start_is_judged(self):
+        self.assertEqual(self.run_start(0), (0, 0))
+        self.assertEqual(self.run_start(2, counted=False), (2, 0))
+        self.assertEqual(self.run_start(None, counted=False, cmdline="rootflags=subvol=/@/.snapshots/9/snapshot"), (None, 0))
+
+    def test_a_new_login_wakes_the_watch(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(s, "SESSIONS", Path(temp)), s.ExitStack() as scope:
+            events = s.session_events(scope)
+            self.assertFalse(s.select.select([events], [], [], 0)[0])
+            (Path(temp) / ".tmp").touch()
+            (Path(temp) / ".tmp").rename(Path(temp) / "3")
+            self.assertTrue(s.select.select([events], [], [], 5)[0])
+
+
 if __name__ == "__main__":
     unittest.main()

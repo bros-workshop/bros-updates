@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# "Keep this copy" in a saved copy of BrOS started from the startup menu.
+# In copies made up to 12.4 the startup partition check refuses, because "/" is an overlay there and names no drive.
+# Today's check goes in first. The overlay forgets it at the next restart; the copy itself is not changed.
+{
+set -euo pipefail
+core=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd -P)
+sudo /usr/bin/install -m644 -- "$core/lib/boot_identity.py" /usr/local/lib/hyprbro/boot_identity.py
+sudo /usr/bin/limine-snapper-sync --restore --no-mutex
+exit
+}

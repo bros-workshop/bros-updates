@@ -60,6 +60,26 @@ function M.palette()
   return p
 end
 
+-- True when the bar's text is dark, as on a light bar. It reads the text color, not the mode: most Decks have no light
+-- palette and keep their light text in light mode.
+function M.darkText()
+  local r, g, b = parseHex(noctalia.getColor("on_surface"))
+  return r ~= nil and 0.299 * r + 0.587 * g + 0.114 * b < 128
+end
+
+-- Behind a glass pill: night blue under light text, the bar's own light surface under dark text.
+function M.glassFill(tint)
+  local base = if M.darkText() then noctalia.getColor("surface_container_high") else "#111329"
+  return if tint then M.alpha(M.mix(base, tint, 0.1), 0.89) else M.alpha(base, 0xdc / 255)
+end
+
+-- A widget that draws either of those calls this from update(), and asks for an update 450 ms after a change of look,
+-- when its 0.4 s fade is over. The wait to the next one: a look that follows the sun can change without being asked.
+function M.lookWait()
+  local theme = noctalia.getSetting("theme") or {}
+  return if theme.mode == "auto" or theme.shell_mode == "auto" then 60000 else 3600000
+end
+
 -- one color per LED segment
 function M.segmentColors(pal, n, mode)
   local out = {}
@@ -168,6 +188,17 @@ end
 function M.stateDir()
   local d = noctalia.getConfig("state_dir") or "~/.local/state/hyprbro"
   return noctalia.expandPath(d)
+end
+
+-- ------------------------------------------------------------------------------------------ Hyprland
+-- One request, answered as { exitCode, stdout }. Qoopa asks on Hyprland's socket itself; spawning hyprctl for the
+-- same words costs about 12 ms of CPU a time, so it is only the way out for a shell without compositor.request.
+-- `verb` is hyprctl's ("repl", "dispatch"), or "-j" with a query name as `arg`.
+function M.hypr(verb, arg, cb)
+  cb = cb or function() end
+  local wire = if verb == "-j" then "j/" .. arg else "/" .. verb .. " " .. arg
+  if noctalia.compositor.request and noctalia.compositor.request(wire, cb) then return true end
+  return noctalia.runAsync({ "hyprctl", verb, arg }, cb)
 end
 
 -- clamp a number to a sane value

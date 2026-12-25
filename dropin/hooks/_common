@@ -17,7 +17,8 @@ dropin_root_status() {
     local want have
     [ -f "$DROPIN_INSTALLED" ] || { echo not-installed; return; }
     have=$(jq -r '.boot_hash // empty' "$DROPIN_INSTALLED" 2>/dev/null)
-    want=$("$DROPIN_PY" "$comp/lib/dropin_common.py" boot-hash "$HYPRBRO_DECK" "$HYPRBRO_RIG" 2>/dev/null)
+    mkdir -p -- "$DROPIN_STATE"
+    want=$("$DROPIN_PY" "$comp/lib/ride.py" boot-hash "$HYPRBRO_DECK" "$HYPRBRO_RIG" "$DROPIN_STATE/boot-sources" 2>/dev/null)
     [ -n "$have" ] && [ "$have" = "$want" ] && echo current || echo pending
 }
 
@@ -26,12 +27,12 @@ dropin_root_status() {
 # home. core's dry-run jail sets HYPRBRO_IN_JAIL and is fine.
 dropin_guard_home() {
     [ -n "${HYPRBRO_IN_JAIL:-}" ] && return 0
-    local h v
-    h="$(readlink -m "$HOME")/"
-    for v in "$HYPRBRO_STATE" "$HYPRBRO_LIB" "$HYPRBRO_HYPR" "${XDG_CONFIG_HOME:-$HOME}" "${XDG_DATA_HOME:-$HOME}" \
-             "${XDG_CACHE_HOME:-$HOME}" "${XDG_STATE_HOME:-$HOME}"; do
-        case "$(readlink -m "$v")/" in "$h"*) ;; *)
-            bro_err "dropin: refusing to write: $v is outside HOME=$HOME (sandbox HOME without sandbox XDG_* dirs?)"
+    local v real=() places=("$HOME" "$HYPRBRO_STATE" "$HYPRBRO_LIB" "$HYPRBRO_HYPR" "${XDG_CONFIG_HOME:-$HOME}"
+        "${XDG_DATA_HOME:-$HOME}" "${XDG_CACHE_HOME:-$HOME}" "${XDG_STATE_HOME:-$HOME}")
+    mapfile -d '' -t real < <(readlink -zm -- "${places[@]}")   # one process for all of them: a ride waits for this
+    for v in "${!places[@]}"; do
+        case "${real[v]:-}/" in "${real[0]:-/no answer}"/*) ;; *)
+            bro_err "dropin: refusing to write: ${places[v]} is outside HOME=$HOME (sandbox HOME without sandbox XDG_* dirs?)"
             exit 3 ;;
         esac
     done

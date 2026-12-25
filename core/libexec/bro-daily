@@ -3,4 +3,4 @@
 set -euo pipefail
 . "${HYPRBRO_ROOT:?}/core/lib/hooks.sh"
 bro_env_sane
-exec python3 -IB "$HYPRBRO_ROOT/core/lib/daily.py" "$@"
+exec python3 -IB "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/core/lib/daily.py" "$@"

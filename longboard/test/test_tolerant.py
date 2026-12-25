@@ -101,7 +101,7 @@ class Tolerant(unittest.TestCase):
         r = self.bro("deck", "set", "cursor.size", "200", "--all")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("cursor.size: 200 > maximum 128", r.stderr)
-        self.assertIn("cursor.size 200 doesn't work here (above); nothing was saved", r.stderr)
+        self.assertIn("cursor.size 200 doesn't work here: cursor.size: 200 > maximum 128; nothing was saved", r.stderr)
         self.assertNotIn("override not saved", r.stderr)
         self.assertFalse(self.overrides.exists())
         # an authored deck with an invalid value still refuses to ride

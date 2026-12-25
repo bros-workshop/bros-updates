@@ -13,8 +13,11 @@ hyprland          0.57.2       hold
 aquamarine        0.16.0       hold
 hyprutils         0.14.4       hold
 hyprlang          0.6.8        hold
-hyprgraphics      0.6.0        hold
+hyprgraphics      0.7.0        hold
 hyprcursor        0.1.14       hold
-hyprwayland-scanner 0.4.6      -
+hyprwire          0.3.1        hold
+hyprtoolkit       0.7.0        hold
+hyprland-guiutils 0.2.2        hold
+hyprland-protocols 0.8.0       -
 noctalia          5.6.0        -
 quickshell        0.3.2        -

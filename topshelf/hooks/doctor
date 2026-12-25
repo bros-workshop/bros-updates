@@ -59,7 +59,7 @@ if [ "${HYPRBRO_DOCTOR_READ_ONLY:-0}" = 1 ] && ! bro_bailed && bro_live_ok &&
     [ "${HYPRBRO_NO_SYSTEMCTL:-0}" != 1 ] && ! bro_dry_run &&
     bro_timeout 3 systemctl --user is-active --quiet graphical-session.target; then
     if ! ts_live; then
-        problems+=("Noctalia is not running"); rc=1
+        problems+=("Top Shelf is not running"); rc=1
     elif [[ $(bro_timeout 3 noctalia msg plugin "$TS_ID:pulse" all ping 2>/dev/null) != "ok: dispatched "* ]]; then
         problems+=("Pulse IPC unavailable"); rc=1
     fi

@@ -11,7 +11,7 @@ Item {
     width: 220; height: 150
     readonly property bool horiz: dir === "right" || dir === "left" || dir === "horizontal"
     property real t: 0
-    NumberAnimation on t { from: 0; to: 1; duration: 1500; loops: Animation.Infinite; running: gg.running && !Theme.calm; easing.type: Easing.InOutCubic }
+    NumberAnimation on t { from: 0; to: 1; duration: 1500; loops: Animation.Infinite; running: gg.running && gg.visible && !Theme.calm; easing.type: Easing.InOutCubic }
 
     // the touchpad outline
     Chamfer {

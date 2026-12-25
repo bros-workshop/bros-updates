@@ -28,7 +28,7 @@ FocusScope {
     function resolve(ref) {
         const own=app.options(page).find(o=>o.key===ref)
         if(own)return {page:page,option:own}
-        const at=ref.indexOf("."),other=app.pages.find(p=>p.id===ref.slice(0,at))
+        const at=ref.indexOf("."),other=app.known(ref.slice(0,at))
         const option=other&&app.options(other).find(o=>o.key===ref.slice(at+1))
         return option?{page:other,option:option}:null
     }
@@ -54,6 +54,66 @@ FocusScope {
             }
     }
 
+    // A page with `try_on` plays every change on the real thing, and Keep saves them (Fitting.qml). Otherwise a click
+    // is a save.
+    readonly property var fitting:app.fitting
+    readonly property bool tries:fitting.on
+    readonly property bool trying:tries&&fitting.wearing&&!fitting.atOnce
+    readonly property string outfit:{
+        const keys=fitting.picked.filter(k=>fitting.worn[k])
+        if(keys.length!==1)return keys.length+" settings"
+        const name=fields[keys[0]]?.label||"",now=label(keys[0],value(keys[0]))
+        return name===now?name:name+" "+now
+    }
+    // The last thing touched. The stage stays on it.
+    property string last:""
+    // Pointing at a choice shows it on the real thing until the pointer leaves. A choice in `on_click` moves the windows,
+    // and with them the tile under the pointer, so it waits for the click.
+    property string peeked:""
+    property var done:null
+    readonly property var pointed:{
+        const field=tries&&fitting.live&&shown&&!sliding&&!same(done,shown)&&!(layout.on_click||[]).includes(shown.ref)?fields[shown.ref]:null
+        if(!field||!["choice","toggle","multi","order"].includes(field.type))return null
+        const now=value(shown.ref),list=["multi","order"].includes(field.type)
+        if(list?!now||now.includes(shown.value):shown.value===now)return null
+        if(list&&now.length&&plays.includes(shown.ref))return null
+        return {[shown.ref]:list?now.concat([shown.value]):shown.value}
+    }
+    onPointedChanged:{
+        const want=pointed?JSON.stringify(pointed):""
+        if(want===peeked)return
+        peeked=want
+        // A click on the choice has just put it on for good.
+        if(!want&&shown&&same(done,shown))return
+        fitting.ask({peek:pointed})
+    }
+    onShownChanged:{
+        if(!same(done,shown))done=null
+        if(shown&&!sliding)Qt.callLater(play,shown.ref,shown.value)
+    }
+    // Some settings show only when something happens. Pointing at one makes it happen, once and for a moment.
+    readonly property var plays:layout.plays||[]
+    // It can't always: the island is off, or notifications are on hold. Then the stage has a picture.
+    property bool mute:false
+    readonly property bool ready:tries&&fitting.live
+    onReadyChanged:if(ready&&shown&&!sliding)Qt.callLater(play,shown.ref,shown.value)
+    function play(ref,v){if(ready&&plays.includes(ref))fitting.ask({play:{[ref]:v}},reply=>mute=!reply.ok)}
+    function wear(ref,v) {
+        last=ref
+        done=shown
+        fitting.wear(ref,v)
+    }
+    // Once the strip is there, what was just clicked is still in view.
+    onTryingChanged:if(trying)Qt.callLater(()=>{
+        const item=cell(last)
+        if(!item)return
+        const under=item.mapToItem(column,0,0).y+item.height+10-scroll.contentY-scroll.height
+        if(under<=0)return
+        glide.stop()
+        glide.to=scroll.contentY+under
+        app.calm?scroll.contentY=glide.to:glide.start()
+    })
+
     // A click shows at once. Saves go out one after another behind it.
     property var drafts:({})
     property var queue:[]
@@ -61,6 +121,9 @@ FocusScope {
     property var trail:[]
     function value(ref) {
         if(drafts[ref]!==undefined)return drafts[ref]
+        // What is tried on is asked here, so a moving slider does not build every control's field again.
+        const on=tries?fitting.worn[ref]:undefined
+        if(on)return on.now
         const field=fields[ref]
         return field?field.current??field.default:undefined
     }
@@ -81,6 +144,12 @@ FocusScope {
     function set(ref,v,back) {
         const field=fields[ref],now=queue.find(j=>j.ref===ref)?.value??(sending?.ref===ref?sending.value:field?.current??field?.default)
         if(!field||field.loading)return
+        if(tries){
+            wear(ref,v)
+            if(drafts[ref]!==undefined)hold(ref,undefined)
+            if(field.type==="slider")play(ref,v)
+            return
+        }
         if(v===now&&!back){hold(ref,drafts[ref]===undefined?undefined:v);return}
         if(!back){
             const owner=resolve(ref),prior=app.snapshot(owner.page,owner.option)
@@ -92,7 +161,10 @@ FocusScope {
         queue=queue.filter(j=>j.ref!==ref).concat([{ref:ref,op:back?.reset?"unset":"set",value:v,undoing:!!back}])
         pump()
     }
+    // A moving slider.
+    function drag(ref,v){tries&&!plays.includes(ref)?wear(ref,v):hold(ref,v)}
     function undo() {
+        if(tries){trying?fitting.putBack():fitting.undo();return}
         if(!trail.length)return
         const last=trail[trail.length-1]
         trail=trail.slice(0,-1)
@@ -101,6 +173,11 @@ FocusScope {
     }
     // An unset asks the owner to resolve the active Deck and profile again.
     function reset(ref) {
+        if(tries){
+            last=ref
+            fitting.ask({unset:ref},()=>{if(fitting.atOnce)fitting.keep()})
+            return
+        }
         const previous=value(ref)
         trail=trail.concat([{ref:ref,value:previous,reset:false}]).slice(-40)
         hold(ref,undefined)
@@ -262,6 +339,7 @@ FocusScope {
         const item=cell(ref)
         if(!item)return false
         if(bar&&tapped?.ref!==ref)tapped=null
+        last=ref
         if(layout.fold&&requested!==ref){
             requested=ref
             Qt.callLater(()=>{if(requested===ref)reveal(ref,focus)})
@@ -277,6 +355,7 @@ FocusScope {
         glide.to=Math.max(0,Math.min(y-inset,column.height-scroll.height+scroll.bottomMargin))
         app.calm?scroll.contentY=glide.to:glide.start()
         lit=ref
+        locate()
         glowing.restart()
         if(!bar&&focus)item.take()
         return true
@@ -309,7 +388,8 @@ FocusScope {
     Item {
         id:head;width:parent.width;height:44
         A.Chip {
-            id:backButton;visible:!!panel.host;y:5;width:visible?(panel.bar&&panel.host.backLabel==="All controls"?112:panel.beside?92:84):0
+            // The window's own "‹ Toggles" already goes back there.
+            id:backButton;visible:!!panel.host&&!(panel.host.toggles&&panel.host.backLabel==="Toggles");y:5;width:visible?(panel.bar&&panel.host.backLabel==="All controls"?112:panel.beside?92:84):0
             text:"‹ "+(panel.host?.backLabel||"Back")
             onClicked:panel.host.back()
         }
@@ -360,8 +440,8 @@ FocusScope {
                 }
             }
             A.Chip {
-                width:74;text:"Undo";enabled:panel.trail.length>0
-                hint:panel.trail.length?(panel.fields[panel.trail[panel.trail.length-1].ref]?.label||"")+" back to "+panel.label(panel.trail[panel.trail.length-1].ref,panel.trail[panel.trail.length-1].value):""
+                width:74;text:"Undo";enabled:panel.tries?!panel.trying&&panel.fitting.kept.length>0:panel.trail.length>0
+                hint:panel.trail.length&&!panel.tries?(panel.fields[panel.trail[panel.trail.length-1].ref]?.label||"")+" back to "+panel.label(panel.trail[panel.trail.length-1].ref,panel.trail[panel.trail.length-1].value):""
                 onClicked:panel.undo()
             }
             A.Chip {
@@ -373,6 +453,16 @@ FocusScope {
                     MenuItem {
                         text:panel.page.reset_label||"Machine defaults…"
                         onTriggered:panel.bar?resetShelf.open():panel.defaultsRequested()
+                    }
+                    MenuItem {
+                        text:"Try it on first";checkable:true;autoExclusive:true;checked:!panel.fitting.atOnce
+                        visible:panel.fitting.offered&&!!panel.fitting.choice.option;height:visible?implicitHeight:0
+                        onTriggered:panel.fitting.manner("try")
+                    }
+                    MenuItem {
+                        text:"Apply right away";checkable:true;autoExclusive:true;checked:panel.fitting.atOnce
+                        visible:panel.fitting.offered&&!!panel.fitting.choice.option;height:visible?implicitHeight:0
+                        onTriggered:panel.fitting.manner("now")
                     }
                     MenuItem {text:"Reload settings";onTriggered:panel.app.load(false)}
                 }
@@ -431,7 +521,10 @@ FocusScope {
         let at=0
         const edge=scroll.contentY+(bar?8:scroll.height*.3)
         for(let g=0;g<groups.count;g++)if((groups.itemAt(g)?.y??0)<=edge)at=g
-        section=scroll.atYEnd&&groups.count?groups.count-1:at
+        if(scroll.atYEnd&&groups.count)at=groups.count-1
+        // Several groups can be in view. The control someone arrived at says which one it is.
+        for(let g=0;lit&&g<groups.count;g++)if(groups.itemAt(g)?.find(lit))at=g
+        section=at
     }
     function jump(index) {
         if(bar)tapped=null
@@ -455,7 +548,7 @@ FocusScope {
         id:scroll
         // Room at the edge keeps the arrival light whole.
         x:(panel.beside?theater.width+panel.gap:0)-8;y:panel.beside?theater.y:theater.y+theater.height+8
-        width:parent.width-x;height:parent.height-y;topMargin:0
+        width:parent.width-x;height:parent.height-y-(strip.visible?strip.height+6:0);topMargin:0
         contentWidth:width;contentHeight:column.height
         // Stop at a complete row below the fixed header on short screens.
         bottomMargin:{
@@ -492,6 +585,26 @@ FocusScope {
                     width:column.width;panel_:panel;spec:panel.layout.groups[index]
                 }
             }
+        }
+    }
+    // Said once, where the buttons are: something is being tried on.
+    Rectangle {
+        id:strip
+        visible:panel.trying
+        x:scroll.x+8;y:parent.height-height;width:parent.width-x;height:55;radius:9
+        gradient:Gradient {
+            orientation:Gradient.Horizontal
+            GradientStop {position:0;color:Qt.alpha(panel.glow,.26)}
+            GradientStop {position:1;color:Qt.alpha(panel.glow,.05)}
+        }
+        A.Label {
+            x:14;width:choose.x-x-10;height:parent.height;font.pixelSize:panel.beside?18:16;font.weight:Font.DemiBold
+            color:"#f4fbff";text:panel.fitting.error||"Trying on "+panel.outfit
+        }
+        Row {
+            id:choose;anchors.right:parent.right;anchors.rightMargin:10;anchors.verticalCenter:parent.verticalCenter;spacing:7
+            A.Chip {objectName:"put-back";height:37;width:98;size:14;text:"Put back";onClicked:panel.fitting.putBack()}
+            A.Chip {objectName:"keep";height:37;width:92;size:14;primary:true;accent:panel.glow;text:"Keep";onClicked:panel.fitting.keep()}
         }
     }
     // The edge of the scroll fades into the page.

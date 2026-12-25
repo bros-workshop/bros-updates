@@ -187,12 +187,25 @@ class ServiceReadiness(unittest.TestCase):
         self.register("rain", "roam")
         rain = "hyprbro-fx-rain.service"
         self.unit(rain)
+        self.assertIn((0, rain, "still picture in this deck"), self.check())
+        (self.state / "deck.json").write_text('{"live": {"wallpaper": "rain"}}')
         (self.state / "rain-choice.json").write_text('{"rain_choice": "still"}')
         (self.state / "roam.off").touch()
         self.assertEqual(self.check(repair=True), [
             (0, rain, "started"), (0, "hyprbro-roam.service", "turned off")])
         (self.state / "rain.level").write_text("chill")
         self.assertIn((0, rain, "paused by Send"), self.check())
+
+    def test_units_with_a_start_condition_are_kept_from_older_updaters(self):
+        # 12.4's updater ended "The release is installed. See bro doctor for the desktop service problems
+        # above." on every still-picture Deck, because the new rain unit rightly did not start.
+        for metadata in sorted(ROOT.glob("*/component.json")):
+            hook = metadata.parent / "hooks/install"
+            if hook.is_file() and "\nExecCondition=" in hook.read_text():
+                self.assertEqual(json.loads(metadata.read_text()).get("services", []), [], metadata.parent.name)
+        self.register("rain")
+        self.assertIn(("rain", "hyprbro-fx-rain.service", True, None),
+                      list(readiness.declared_units(ROOT, self.state, self.config)))
 
     def test_boombox_resumes_without_a_session_chime(self):
         self.register("boombox")

@@ -7,11 +7,10 @@ T_NAME=release
 . "$(dirname "$0")/lib.sh"
 set -u
 t_world release
-# This fixture exercises an app-only listener handoff. A system release
-# requires its own desktop evidence and activation in the separate tests.
-mv "$R/core/update/fixed-release.json" "$W/system-release.json" || exit 1
 rel="$HOME/.local/lib/hyprbro/release"
 check "before any release: services get the repo as root" test "$("$R/bin/bro" release root)" = "$R"
+# A published tree carries its system release, which has its own tests. These cover the services' copy of the app.
+rm -f "$R/core/update/fixed-release.json"
 g() { git -C "$R" -c user.name=t -c user.email=t@example.invalid "$@" >/dev/null 2>&1; }
 g init -q && g add -A && g commit -qm one
 c1=$(git -C "$R" rev-parse --short=12 HEAD)
@@ -119,10 +118,10 @@ if [[ $EUID != 0 ]]; then
     touch "$oldcache/lim.pyc"
     chmod 555 "$oldcache"
     check "inaccessible stale bytecode does not block release activation" bash -c '"$1" release >"$2" 2>&1' _ "$R/bin/bro" "$W/prune.out"
-    check "prune reports the obsolete release" grep -F "could not finish pruning $rel/$c1" "$W/prune.out"
-    chmod 755 "$oldcache"
+    check "prune reports the obsolete release" grep -F "could not finish pruning $rel/.gone.$c1" "$W/prune.out"
+    chmod 755 "$rel/.gone.$c1/dropin/limine/__pycache__"
     "$R/bin/bro" release >/dev/null 2>&1
-    check "later successful prune removes only the obsolete release" bash -c "[ ! -e '$rel/$c1' ] && [ -d '$rel/$c2' ] && [ -d '$rel/$c3' ]"
+    check "later successful prune removes only the obsolete release" bash -c "[ ! -e '$rel/$c1' ] && [ ! -e '$rel/.gone.$c1' ] && [ -d '$rel/$c2' ] && [ -d '$rel/$c3' ]"
 fi
 t_fake_component svc 40
 jq '. + {services: ["hyprbro-svc.service"]}' "$R/svc/component.json" >"$W/c.json" && mv "$W/c.json" "$R/svc/component.json"
@@ -140,6 +139,8 @@ cat >"$W/stubs/systemctl" <<'VOICE'
 echo "systemctl $* at $(readlink "$HOME/.local/lib/hyprbro/release/current")" >>"$CALLS"
 if [[ $2 == is-active ]]; then [[ $4 == bros-t3-aloud.service ]]; else exit 0; fi
 VOICE
+printf '#!/usr/bin/env bash\necho "systemd-run $*" >>"$CALLS"\n' >"$W/stubs/systemd-run"
+chmod +x "$W/stubs/systemd-run"
 voice_switch() {
     HYPRBRO_NO_LIVE=0 HYPRBRO_HYPR_SIG=fakesig HYPRBRO_NO_SYSTEMCTL=0 HYPRBRO_STAGED_UPDATE=1 \
         HYPRBRO_UPDATE_COMPONENT_CONTROLLER=1 HYPRBRO_UPDATE_WAITS_FOR_SERVICES=1 \
@@ -148,9 +149,19 @@ voice_switch() {
 : >"$CALLS"
 check "staging the release doesn't change active listeners" voice_switch "$c2"
 check "no early restarts" test ! -s "$CALLS"
+find "$rel/$c3" -name "*.pyc" -delete  # as BrOS 12.4 and earlier unpacked a release
 check "update finishes the listener handoff" voice_switch "$c3" --restart
+check "  …with the release compiled first" bash -c "compgen -G '$rel/$c3/core/lib/__pycache__/update.*.pyc'"
 check "only the active T3 reader refreshes, on the selected release" test \
     "$(grep -F 'restart' "$CALLS")" = "systemctl --user try-restart bros-t3-aloud.service at $c3"
+
+check "update cleans up afterward, at idle priority" grep -E \
+    '^systemd-run .*CPUSchedulingPolicy=idle .*/release/current/core/lib/release_store.py tidy ' "$CALLS"
+check "sign-in would finish that cleanup" test -e "$rel/.tidy"
+mkdir -p "$rel/$c1"
+check "cleanup runs by itself" env -u HYPRBRO_INSTALL_LOCKED python3 -IB "$rel/current/core/lib/release_store.py" tidy "$R"
+check "  …and leaves the two releases, and nothing to finish" bash -c \
+    "[ ! -e '$rel/$c1' ] && [ ! -e '$rel/.tidy' ] && [ -d '$rel/$c2' ] && [ -d '$rel/$c3' ]"
 
 # the installer makes the release before the component hooks run; a full uninstall takes it away
 t_world release2

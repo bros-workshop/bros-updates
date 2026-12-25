@@ -7,20 +7,23 @@
   "order": 10,
   "reset_label": "Reset Top Shelf…",
   "reset_prompt": "Clear all your Top Shelf edits and use the defaults?",
+  "try_on": ["python3", "-I", "{root}/topshelf/lib/tryon.py"],
   "one_page": {
     "stage": "TopShelf",
+    "on_click": ["profile", "placement"],
+    "plays": ["app_icon_style", "island", "island_events", "island_hold_ms", "island_width", "bar_height", "notify_style", "prism_speed", "prism_motion", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum", "prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost"],
     "groups": [
       {"title": "Meters", "controls": ["meter_layout", "meters", "rack_split", "history_style", "sparklines", "spark_style", "net_spark", "meter_style", "segments", "values", "meter_colors", "meter_color_overrides"]},
-      {"title": "Battery", "controls": ["show_battery", "battery_skin", "battery_hearts", "battery_pixel", "battery_colors", "send_panel"]},
+      {"title": "Battery", "controls": ["show_battery", "battery_skin", "battery_hearts", "battery_pixel", "battery_colors"]},
       {"title": "Bar style", "controls": ["profile", "placement", "top_margin", "side_margin", "corners", "trim", "opacity", "pill_finish", "app_icon_style", "accent_style"]},
       {"title": "Workspaces", "controls": ["workspaces"]},
-      {"title": "Clock", "controls": ["clock_position", "clock_size", "clock_date", "clock_format"]},
+      {"title": "Clock", "controls": ["clock_position", "clock_size", "clock_style"]},
       {"title": "Island", "controls": ["island", "island_events", "island_hold_ms", "island_width", "bar_height"]},
-      {"title": "Widgets", "controls": ["extra_start", "extra_center", "extra_end", "weather", "viz", "power_button", "bluetooth_panel"]},
-      {"title": "Notifications", "controls": ["notify_style", "toasts", "charger_sound"]},
+      {"title": "Widgets", "controls": ["extra_start", "extra_center", "extra_end", "show_usage", "weather", "viz", "power_button"]},
+      {"title": "Notifications", "controls": ["notify_style"]},
       {"title": "Prism", "controls": ["test_prism_notification", "prism_speed", "prism_motion", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum"]},
       {"title": "Typeset", "controls": ["prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost", "test_typeset_notification"]},
-      {"title": "Fine tuning", "controls": ["period_ms", "chill_factor", "idle_seconds", "pause_fullscreen", "replace_panels", "panels", "peace"]}
+      {"title": "Fine tuning", "controls": ["replace_panels", "panels"]}
     ],
     "fold": [
       {"controls": ["meters", "rack_split", "history_style", "sparklines", "spark_style", "net_spark", "meter_style", "segments", "values", "meter_colors", "meter_color_overrides"], "key": "meter_layout", "is": ["labels-right"], "why": "This layout sets its own meters", "go": "Build your own", "set": "labels-right"},
@@ -70,6 +73,7 @@
       "options": [
         {
           "key": "bluetooth_panel",
+          "see": "@bluetooth",
           "label": "Bluetooth and controllers",
           "help": "Pair devices, check connections or preview supported controller layouts.",
           "type": "action",
@@ -100,13 +104,19 @@
               "value": "deck",
               "label": "Deck tint",
               "help": "Matches the deck. You spot each app by its shape.",
-              "preview": {"image": "assets/customize/examples/app_icon_style-deck.webp"}
+              "preview": {
+                "image": "assets/customize/examples/app_icon_style-deck.webp",
+                "tile": "assets/customize/examples/app_icon_style-deck-tile.png"
+              }
             },
             {
               "value": "original",
               "label": "Original colors",
               "help": "Keeps each app's colors so you can spot it by color as well as shape.",
-              "preview": {"image": "assets/customize/examples/app_icon_style-original.webp"}
+              "preview": {
+                "image": "assets/customize/examples/app_icon_style-original.webp",
+                "tile": "assets/customize/examples/app_icon_style-original-tile.png"
+              }
             }
           ]
         },
@@ -121,7 +131,9 @@
               "label": "Cockpit",
               "help": "meters right, island in the center",
               "preview": {
-                "image": "assets/customize/examples/profile-cockpit.webp"
+                "image": "assets/customize/examples/profile-cockpit.webp",
+                "idle": "assets/customize/examples/profile-cockpit-bar.png",
+                "tile": "assets/customize/examples/profile-cockpit-tile.png"
               },
               "pick": true
             },
@@ -130,7 +142,9 @@
               "label": "Heads-up display",
               "help": "every meter, no island",
               "preview": {
-                "image": "assets/customize/examples/profile-hud.png"
+                "image": "assets/customize/examples/profile-hud.png",
+                "idle": "assets/customize/examples/profile-hud-bar.png",
+                "tile": "assets/customize/examples/profile-hud-tile.png"
               }
             },
             {
@@ -138,7 +152,9 @@
               "label": "Island",
               "help": "minimal bar, everything in the island",
               "preview": {
-                "image": "assets/customize/examples/profile-island.webp"
+                "image": "assets/customize/examples/profile-island.webp",
+                "idle": "assets/customize/examples/profile-island-bar.png",
+                "tile": "assets/customize/examples/profile-island-tile.png"
               }
             },
             {
@@ -146,7 +162,9 @@
               "label": "Arcade",
               "help": "Deck name, battery HP and a large clock over workspace dots",
               "preview": {
-                "image": "assets/customize/examples/profile-arcade.png"
+                "image": "assets/customize/examples/profile-arcade.png",
+                "idle": "assets/customize/examples/profile-arcade-bar.png",
+                "tile": "assets/customize/examples/profile-arcade-tile.png"
               }
             },
             {
@@ -154,7 +172,9 @@
               "label": "Neon glass",
               "help": "Floating glass with a glowing edge and values above the meters",
               "preview": {
-                "image": "assets/customize/examples/profile-neon.png"
+                "image": "assets/customize/examples/profile-neon.png",
+                "idle": "assets/customize/examples/profile-neon-bar.png",
+                "tile": "assets/customize/examples/profile-neon-tile.png"
               }
             }
           ],
@@ -182,7 +202,8 @@
               "label": "Gems",
               "help": "a light follows the cube, around the back on a wrap",
               "preview": {
-                "image": "assets/customize/examples/workspaces-gems.webp"
+                "image": "assets/customize/examples/workspaces-gems.webp",
+                "tile": "assets/customize/examples/workspaces-gems-tile.png"
               },
               "pick": true
             },
@@ -191,7 +212,8 @@
               "label": "Cube",
               "help": "a miniature prism that turns with the real cube",
               "preview": {
-                "image": "assets/customize/examples/workspaces-cube.webp"
+                "image": "assets/customize/examples/workspaces-cube.webp",
+                "tile": "assets/customize/examples/workspaces-cube-tile.png"
               }
             },
             {
@@ -199,7 +221,8 @@
               "label": "Classic pills",
               "help": "Mark each workspace with a pill.",
               "preview": {
-                "image": "assets/customize/examples/workspaces-classic.webp"
+                "image": "assets/customize/examples/workspaces-classic.webp",
+                "tile": "assets/customize/examples/workspaces-classic-tile.png"
               }
             },
             {
@@ -207,7 +230,8 @@
               "label": "Dots",
               "help": "The wide pill marks the current workspace.",
               "preview": {
-                "image": "assets/customize/examples/workspaces-dots.png"
+                "image": "assets/customize/examples/workspaces-dots.png",
+                "tile": "assets/customize/examples/workspaces-dots-tile.png"
               }
             },
             {
@@ -215,7 +239,8 @@
               "label": "Numbers",
               "help": "Show the workspace number and highlight the current one.",
               "preview": {
-                "image": "assets/customize/examples/workspaces-numbers.png"
+                "image": "assets/customize/examples/workspaces-numbers.png",
+                "tile": "assets/customize/examples/workspaces-numbers-tile.png"
               }
             }
           ],
@@ -238,6 +263,25 @@
       "title": "Extra widgets",
       "options": [
         {
+          "key": "show_usage",
+          "label": "Claude and Codex usage",
+          "help": "See how much of this week's allowance is left. The tick shows how much of the week is left. It needs T3 Code.",
+          "type": "choice",
+          "default": false,
+          "choices": [
+            {
+              "value": true,
+              "label": "Show",
+              "preview": { "image": "assets/customize/examples/show_usage-true.png" }
+            },
+            {
+              "value": false,
+              "label": "Hide",
+              "preview": { "image": "assets/customize/examples/show_usage-false.png" }
+            }
+          ]
+        },
+        {
           "key": "extra_start",
           "label": "Start widgets",
           "help": "Select widgets to add. Select them again to remove them.",
@@ -248,70 +292,80 @@
               "value": "active_window",
               "label": "Window title",
               "preview": {
-                "image": "assets/customize/examples/extra_start-active_window.webp"
+                "image": "assets/customize/examples/extra_start-active_window.webp",
+                "tile": "assets/customize/examples/extra_start-active_window-tile.png"
               }
             },
             {
               "value": "battery",
               "label": "Battery",
               "preview": {
-                "image": "assets/customize/examples/extra_start-battery.webp"
+                "image": "assets/customize/examples/extra_start-battery.webp",
+                "tile": "assets/customize/examples/extra_start-battery-tile.png"
               }
             },
             {
               "value": "clock",
               "label": "Clock",
               "preview": {
-                "image": "assets/customize/examples/extra_start-clock.webp"
+                "image": "assets/customize/examples/extra_start-clock.webp",
+                "tile": "assets/customize/examples/extra_start-clock-tile.png"
               }
             },
             {
               "value": "media",
               "label": "Now playing",
               "preview": {
-                "image": "assets/customize/examples/extra_start-media.webp"
+                "image": "assets/customize/examples/extra_start-media.webp",
+                "tile": "assets/customize/examples/extra_start-media-tile.png"
               }
             },
             {
               "value": "network",
               "label": "Network",
               "preview": {
-                "image": "assets/customize/examples/extra_start-network.webp"
+                "image": "assets/customize/examples/extra_start-network.webp",
+                "tile": "assets/customize/examples/extra_start-network-tile.png"
               }
             },
             {
               "value": "notifications",
               "label": "Notifications",
               "preview": {
-                "image": "assets/customize/examples/extra_start-notifications.webp"
+                "image": "assets/customize/examples/extra_start-notifications.webp",
+                "tile": "assets/customize/examples/extra_start-notifications-tile.png"
               }
             },
             {
               "value": "tray",
               "label": "System tray",
               "preview": {
-                "image": "assets/customize/examples/extra_start-tray.webp"
+                "image": "assets/customize/examples/extra_start-tray.webp",
+                "tile": "assets/customize/examples/extra_start-tray-tile.png"
               }
             },
             {
               "value": "volume",
               "label": "Volume",
               "preview": {
-                "image": "assets/customize/examples/extra_start-volume.webp"
+                "image": "assets/customize/examples/extra_start-volume.webp",
+                "tile": "assets/customize/examples/extra_start-volume-tile.png"
               }
             },
             {
               "value": "weather",
               "label": "Weather",
               "preview": {
-                "image": "assets/customize/examples/extra_start-weather.webp"
+                "image": "assets/customize/examples/extra_start-weather.webp",
+                "tile": "assets/customize/examples/extra_start-weather-tile.png"
               }
             },
             {
               "value": "workspaces",
               "label": "Workspaces",
               "preview": {
-                "image": "assets/customize/examples/extra_start-workspaces.webp"
+                "image": "assets/customize/examples/extra_start-workspaces.webp",
+                "tile": "assets/customize/examples/extra_start-workspaces-tile.png"
               }
             }
           ],
@@ -339,70 +393,80 @@
               "value": "active_window",
               "label": "Window title",
               "preview": {
-                "image": "assets/customize/examples/extra_center-active_window.webp"
+                "image": "assets/customize/examples/extra_center-active_window.webp",
+                "tile": "assets/customize/examples/extra_center-active_window-tile.png"
               }
             },
             {
               "value": "battery",
               "label": "Battery",
               "preview": {
-                "image": "assets/customize/examples/extra_center-battery.webp"
+                "image": "assets/customize/examples/extra_center-battery.webp",
+                "tile": "assets/customize/examples/extra_center-battery-tile.png"
               }
             },
             {
               "value": "clock",
               "label": "Clock",
               "preview": {
-                "image": "assets/customize/examples/extra_center-clock.webp"
+                "image": "assets/customize/examples/extra_center-clock.webp",
+                "tile": "assets/customize/examples/extra_center-clock-tile.png"
               }
             },
             {
               "value": "media",
               "label": "Now playing",
               "preview": {
-                "image": "assets/customize/examples/extra_center-media.webp"
+                "image": "assets/customize/examples/extra_center-media.webp",
+                "tile": "assets/customize/examples/extra_center-media-tile.png"
               }
             },
             {
               "value": "network",
               "label": "Network",
               "preview": {
-                "image": "assets/customize/examples/extra_center-network.webp"
+                "image": "assets/customize/examples/extra_center-network.webp",
+                "tile": "assets/customize/examples/extra_center-network-tile.png"
               }
             },
             {
               "value": "notifications",
               "label": "Notifications",
               "preview": {
-                "image": "assets/customize/examples/extra_center-notifications.webp"
+                "image": "assets/customize/examples/extra_center-notifications.webp",
+                "tile": "assets/customize/examples/extra_center-notifications-tile.png"
               }
             },
             {
               "value": "tray",
               "label": "System tray",
               "preview": {
-                "image": "assets/customize/examples/extra_center-tray.webp"
+                "image": "assets/customize/examples/extra_center-tray.webp",
+                "tile": "assets/customize/examples/extra_center-tray-tile.png"
               }
             },
             {
               "value": "volume",
               "label": "Volume",
               "preview": {
-                "image": "assets/customize/examples/extra_center-volume.webp"
+                "image": "assets/customize/examples/extra_center-volume.webp",
+                "tile": "assets/customize/examples/extra_center-volume-tile.png"
               }
             },
             {
               "value": "weather",
               "label": "Weather",
               "preview": {
-                "image": "assets/customize/examples/extra_center-weather.webp"
+                "image": "assets/customize/examples/extra_center-weather.webp",
+                "tile": "assets/customize/examples/extra_center-weather-tile.png"
               }
             },
             {
               "value": "workspaces",
               "label": "Workspaces",
               "preview": {
-                "image": "assets/customize/examples/extra_center-workspaces.webp"
+                "image": "assets/customize/examples/extra_center-workspaces.webp",
+                "tile": "assets/customize/examples/extra_center-workspaces-tile.png"
               }
             }
           ],
@@ -430,70 +494,80 @@
               "value": "active_window",
               "label": "Window title",
               "preview": {
-                "image": "assets/customize/examples/extra_end-active_window.webp"
+                "image": "assets/customize/examples/extra_end-active_window.webp",
+                "tile": "assets/customize/examples/extra_end-active_window-tile.png"
               }
             },
             {
               "value": "battery",
               "label": "Battery",
               "preview": {
-                "image": "assets/customize/examples/extra_end-battery.webp"
+                "image": "assets/customize/examples/extra_end-battery.webp",
+                "tile": "assets/customize/examples/extra_end-battery-tile.png"
               }
             },
             {
               "value": "clock",
               "label": "Clock",
               "preview": {
-                "image": "assets/customize/examples/extra_end-clock.webp"
+                "image": "assets/customize/examples/extra_end-clock.webp",
+                "tile": "assets/customize/examples/extra_end-clock-tile.png"
               }
             },
             {
               "value": "media",
               "label": "Now playing",
               "preview": {
-                "image": "assets/customize/examples/extra_end-media.webp"
+                "image": "assets/customize/examples/extra_end-media.webp",
+                "tile": "assets/customize/examples/extra_end-media-tile.png"
               }
             },
             {
               "value": "network",
               "label": "Network",
               "preview": {
-                "image": "assets/customize/examples/extra_end-network.webp"
+                "image": "assets/customize/examples/extra_end-network.webp",
+                "tile": "assets/customize/examples/extra_end-network-tile.png"
               }
             },
             {
               "value": "notifications",
               "label": "Notifications",
               "preview": {
-                "image": "assets/customize/examples/extra_end-notifications.webp"
+                "image": "assets/customize/examples/extra_end-notifications.webp",
+                "tile": "assets/customize/examples/extra_end-notifications-tile.png"
               }
             },
             {
               "value": "tray",
               "label": "System tray",
               "preview": {
-                "image": "assets/customize/examples/extra_end-tray.webp"
+                "image": "assets/customize/examples/extra_end-tray.webp",
+                "tile": "assets/customize/examples/extra_end-tray-tile.png"
               }
             },
             {
               "value": "volume",
               "label": "Volume",
               "preview": {
-                "image": "assets/customize/examples/extra_end-volume.webp"
+                "image": "assets/customize/examples/extra_end-volume.webp",
+                "tile": "assets/customize/examples/extra_end-volume-tile.png"
               }
             },
             {
               "value": "weather",
               "label": "Weather",
               "preview": {
-                "image": "assets/customize/examples/extra_end-weather.webp"
+                "image": "assets/customize/examples/extra_end-weather.webp",
+                "tile": "assets/customize/examples/extra_end-weather-tile.png"
               }
             },
             {
               "value": "workspaces",
               "label": "Workspaces",
               "preview": {
-                "image": "assets/customize/examples/extra_end-workspaces.webp"
+                "image": "assets/customize/examples/extra_end-workspaces.webp",
+                "tile": "assets/customize/examples/extra_end-workspaces-tile.png"
               }
             }
           ],
@@ -607,7 +681,7 @@
         },
         {
           "key": "meters",
-          "visible_when": {"key": "profile", "value": "cockpit"},
+          "for": {"key": "profile", "value": "cockpit"},
           "label": "Meters and their order",
           "help": "For one Cockpit rack in Build your own. Tap to add or remove a meter, then use the arrows to move it.",
           "type": "order",
@@ -732,7 +806,8 @@
               "pick": true,
               "help": "12-second peaks keep short spikes visible but hide dips.",
               "preview": {
-                "image": "assets/customize/examples/history_style-columns.png"
+                "image": "assets/customize/examples/history_style-columns.png",
+                "tile": "assets/customize/examples/history_style-columns-tile.png"
               }
             },
             {
@@ -740,7 +815,8 @@
               "label": "Now and peak",
               "help": "Compare load with its average and peak, without a timeline.",
               "preview": {
-                "image": "assets/customize/examples/history_style-range.png"
+                "image": "assets/customize/examples/history_style-range.png",
+                "tile": "assets/customize/examples/history_style-range-tile.png"
               }
             },
             {
@@ -748,7 +824,8 @@
               "label": "Trend signs",
               "help": "A symbol shows the trend but leaves out its duration.",
               "preview": {
-                "image": "assets/customize/examples/history_style-signs.png"
+                "image": "assets/customize/examples/history_style-signs.png",
+                "tile": "assets/customize/examples/history_style-signs-tile.png"
               }
             },
             {
@@ -756,7 +833,8 @@
               "label": "Dials",
               "help": "Four averages smooth out short bursts.",
               "preview": {
-                "image": "assets/customize/examples/history_style-dials.png"
+                "image": "assets/customize/examples/history_style-dials.png",
+                "tile": "assets/customize/examples/history_style-dials-tile.png"
               }
             },
             {
@@ -764,7 +842,8 @@
               "label": "Classic",
               "help": "Numbers and thin traces take more space.",
               "preview": {
-                "image": "assets/customize/examples/history_style-classic.png"
+                "image": "assets/customize/examples/history_style-classic.png",
+                "tile": "assets/customize/examples/history_style-classic-tile.png"
               }
             }
           ],
@@ -788,21 +867,27 @@
               "value": "led",
               "label": "LEDs",
               "preview": {
-                "image": "assets/customize/examples/meter_style-led.webp"
+                "image": "assets/customize/examples/meter_style-led.png",
+                "busy": "assets/customize/examples/meter_style-led-bar.png",
+                "tile": "assets/customize/examples/meter_style-led-tile.png"
               }
             },
             {
               "value": "bar",
               "label": "Bars",
               "preview": {
-                "image": "assets/customize/examples/meter_style-bar.webp"
+                "image": "assets/customize/examples/meter_style-bar.png",
+                "busy": "assets/customize/examples/meter_style-bar-bar.png",
+                "tile": "assets/customize/examples/meter_style-bar-tile.png"
               }
             },
             {
               "value": "ring",
               "label": "Rings",
               "preview": {
-                "image": "assets/customize/examples/meter_style-ring.webp"
+                "image": "assets/customize/examples/meter_style-ring.png",
+                "busy": "assets/customize/examples/meter_style-ring-bar.png",
+                "tile": "assets/customize/examples/meter_style-ring-tile.png"
               }
             },
             {
@@ -810,12 +895,14 @@
               "label": "Slashes",
               "help": "Five diagonal steps with hollow outlines where the bar is empty.",
               "preview": {
-                "image": "assets/customize/examples/meter_style-slashes.png"
+                "image": "assets/customize/examples/meter_style-slashes.png",
+                "busy": "assets/customize/examples/meter_style-slashes-bar.png",
+                "tile": "assets/customize/examples/meter_style-slashes-tile.png"
               }
             }
           ],
           "preview": {
-            "image": "assets/customize/examples/meter_style-led.webp",
+            "image": "assets/customize/examples/meter_style-led.png",
             "argv": [
               "python3",
               "-I",
@@ -829,7 +916,7 @@
         },
         {
           "key": "segments",
-          "visible_when": {"key": "meter_style", "value": "led"},
+          "for": {"key": "meter_style", "value": "led"},
           "label": "LED segments",
           "help": "How many steps each LED meter shows.",
           "type": "slider",
@@ -861,14 +948,18 @@
               "value": true,
               "label": "On",
               "preview": {
-                "image": "assets/customize/examples/values-true.webp"
+                "image": "assets/customize/examples/values-true.webp",
+                "busy": "assets/customize/examples/values-true-bar.png",
+                "tile": "assets/customize/examples/values-true-tile.png"
               }
             },
             {
               "value": false,
               "label": "Off",
               "preview": {
-                "image": "assets/customize/examples/values-false.webp"
+                "image": "assets/customize/examples/values-false.webp",
+                "busy": "assets/customize/examples/values-false-bar.png",
+                "tile": "assets/customize/examples/values-false-tile.png"
               }
             }
           ],
@@ -910,7 +1001,7 @@
         },
         {
           "key": "rack_split",
-          "visible_when": {"key": "profile", "value": "cockpit"},
+          "for": {"key": "profile", "value": "cockpit"},
           "label": "Meters on both sides",
           "help": "Two fixed groups take more work to refresh.",
           "type": "toggle",
@@ -943,21 +1034,27 @@
               "value": "deck",
               "label": "Rainbow",
               "preview": {
-                "image": "assets/customize/examples/meter_colors-deck.webp"
+                "image": "assets/customize/examples/meter_colors-deck.webp",
+                "busy": "assets/customize/examples/meter_colors-deck-bar.png",
+                "tile": "assets/customize/examples/meter_colors-deck-tile.png"
               }
             },
             {
               "value": "heat",
               "label": "Heat",
               "preview": {
-                "image": "assets/customize/examples/meter_colors-heat.webp"
+                "image": "assets/customize/examples/meter_colors-heat.webp",
+                "busy": "assets/customize/examples/meter_colors-heat-bar.png",
+                "tile": "assets/customize/examples/meter_colors-heat-tile.png"
               }
             },
             {
               "value": "accent",
               "label": "Accent",
               "preview": {
-                "image": "assets/customize/examples/meter_colors-accent.webp"
+                "image": "assets/customize/examples/meter_colors-accent.webp",
+                "busy": "assets/customize/examples/meter_colors-accent-bar.png",
+                "tile": "assets/customize/examples/meter_colors-accent-tile.png"
               }
             }
           ],
@@ -1055,14 +1152,18 @@
               "value": "rainbow",
               "label": "Rainbow edge",
               "preview": {
-                "image": "assets/customize/examples/accent_style-rainbow.webp"
+                "image": "assets/customize/examples/accent_style-rainbow.webp",
+                "idle": "assets/customize/examples/accent_style-rainbow-bar.png",
+                "tile": "assets/customize/examples/accent_style-rainbow-tile.png"
               }
             },
             {
               "value": "accent",
               "label": "One color",
               "preview": {
-                "image": "assets/customize/examples/accent_style-accent.webp"
+                "image": "assets/customize/examples/accent_style-accent.webp",
+                "idle": "assets/customize/examples/accent_style-accent-bar.png",
+                "tile": "assets/customize/examples/accent_style-accent-tile.png"
               }
             }
           ],
@@ -1090,21 +1191,27 @@
               "value": "rainbow",
               "label": "Rainbow by value",
               "preview": {
-                "image": "assets/customize/examples/spark_style-rainbow.webp"
+                "image": "assets/customize/examples/spark_style-rainbow.webp",
+                "busy": "assets/customize/examples/spark_style-rainbow-bar.png",
+                "tile": "assets/customize/examples/spark_style-rainbow-tile.png"
               }
             },
             {
               "value": "time",
               "label": "Rainbow along time",
               "preview": {
-                "image": "assets/customize/examples/spark_style-time.webp"
+                "image": "assets/customize/examples/spark_style-time.webp",
+                "busy": "assets/customize/examples/spark_style-time-bar.png",
+                "tile": "assets/customize/examples/spark_style-time-tile.png"
               }
             },
             {
               "value": "accent",
               "label": "One color",
               "preview": {
-                "image": "assets/customize/examples/spark_style-accent.webp"
+                "image": "assets/customize/examples/spark_style-accent.webp",
+                "busy": "assets/customize/examples/spark_style-accent-bar.png",
+                "tile": "assets/customize/examples/spark_style-accent-tile.png"
               }
             }
           ],
@@ -1132,21 +1239,27 @@
               "value": "split",
               "label": "Down cool, up warm",
               "preview": {
-                "image": "assets/customize/examples/net_spark-split.webp"
+                "image": "assets/customize/examples/net_spark-split.webp",
+                "busy": "assets/customize/examples/net_spark-split-bar.png",
+                "tile": "assets/customize/examples/net_spark-split-tile.png"
               }
             },
             {
               "value": "mirror",
               "label": "Mirrored",
               "preview": {
-                "image": "assets/customize/examples/net_spark-mirror.webp"
+                "image": "assets/customize/examples/net_spark-mirror.webp",
+                "busy": "assets/customize/examples/net_spark-mirror-bar.png",
+                "tile": "assets/customize/examples/net_spark-mirror-tile.png"
               }
             },
             {
               "value": "accent",
               "label": "Two colors",
               "preview": {
-                "image": "assets/customize/examples/net_spark-accent.webp"
+                "image": "assets/customize/examples/net_spark-accent.webp",
+                "busy": "assets/customize/examples/net_spark-accent-bar.png",
+                "tile": "assets/customize/examples/net_spark-accent-tile.png"
               }
             }
           ],
@@ -1197,17 +1310,24 @@
             {
               "value": true,
               "label": "Show",
-              "preview": { "image": "assets/customize/examples/show_battery-true.png" }
+              "preview": {
+                "image": "assets/customize/examples/show_battery-true.png",
+                "tile": "assets/customize/examples/show_battery-true-tile.png"
+              }
             },
             {
               "value": false,
               "label": "Hide",
-              "preview": { "image": "assets/customize/examples/show_battery-false.png" }
+              "preview": {
+                "image": "assets/customize/examples/show_battery-false.png",
+                "tile": "assets/customize/examples/show_battery-false-tile.png"
+              }
             }
           ]
         },
         {
           "key": "send_panel",
+          "see": "saving",
           "label": "Battery Send controls",
           "help": "Click the battery to pick a level. Middle-click or scroll to cycle.",
           "type": "action",
@@ -1231,56 +1351,64 @@
               "label": "Boost",
               "pick": true,
               "preview": {
-                "image": "assets/customize/examples/battery_skin-boost.png"
+                "image": "assets/customize/examples/battery_skin-boost.png",
+                "tile": "assets/customize/examples/battery_skin-boost-tile.png"
               }
             },
             {
               "value": "hearts",
               "label": "Hearts",
               "preview": {
-                "image": "assets/customize/examples/battery_skin-hearts.png"
+                "image": "assets/customize/examples/battery_skin-hearts.png",
+                "tile": "assets/customize/examples/battery_skin-hearts-tile.png"
               }
             },
             {
               "value": "coins",
               "label": "Coins",
               "preview": {
-                "image": "assets/customize/examples/battery_skin-coins.png"
+                "image": "assets/customize/examples/battery_skin-coins.png",
+                "tile": "assets/customize/examples/battery_skin-coins-tile.png"
               }
             },
             {
               "value": "ammo",
               "label": "Ammo",
               "preview": {
-                "image": "assets/customize/examples/battery_skin-ammo.png"
+                "image": "assets/customize/examples/battery_skin-ammo.png",
+                "tile": "assets/customize/examples/battery_skin-ammo-tile.png"
               }
             },
             {
               "value": "reactor",
               "label": "Reactor",
               "preview": {
-                "image": "assets/customize/examples/battery_skin-reactor.png"
+                "image": "assets/customize/examples/battery_skin-reactor.png",
+                "tile": "assets/customize/examples/battery_skin-reactor-tile.png"
               }
             },
             {
               "value": "segments",
               "label": "Segments",
               "preview": {
-                "image": "assets/customize/examples/battery_skin-segments.png"
+                "image": "assets/customize/examples/battery_skin-segments.png",
+                "tile": "assets/customize/examples/battery_skin-segments-tile.png"
               }
             },
             {
               "value": "potion",
               "label": "Potion",
               "preview": {
-                "image": "assets/customize/examples/battery_skin-potion.png"
+                "image": "assets/customize/examples/battery_skin-potion.png",
+                "tile": "assets/customize/examples/battery_skin-potion-tile.png"
               }
             },
             {
               "value": "slashes",
               "label": "Slashes",
               "preview": {
-                "image": "assets/customize/examples/battery_skin-slashes.png"
+                "image": "assets/customize/examples/battery_skin-slashes.png",
+                "tile": "assets/customize/examples/battery_skin-slashes-tile.png"
               }
             }
           ],
@@ -1298,7 +1426,7 @@
           "type": "choice",
           "default": "five",
           "help": "A quarter heart represents 5% with five hearts or 8⅓% with three.",
-          "visible_when": {
+          "for": {
             "key": "battery_skin",
             "value": "hearts"
           },
@@ -1307,14 +1435,16 @@
               "value": "five",
               "label": "Five hearts",
               "preview": {
-                "image": "assets/customize/examples/battery_hearts-five.png"
+                "image": "assets/customize/examples/battery_hearts-five.png",
+                "tile": "assets/customize/examples/battery_hearts-five-tile.png"
               }
             },
             {
               "value": "three",
               "label": "Three hearts",
               "preview": {
-                "image": "assets/customize/examples/battery_hearts-three.png"
+                "image": "assets/customize/examples/battery_hearts-three.png",
+                "tile": "assets/customize/examples/battery_hearts-three-tile.png"
               }
             }
           ],
@@ -1332,7 +1462,7 @@
           "type": "toggle",
           "default": false,
           "help": "Use a sharp pixel grid for Boost, Hearts, Coins and Ammo.",
-          "visible_when": {
+          "for": {
             "key": "battery_skin",
             "values": [
               "boost",
@@ -1346,14 +1476,16 @@
               "value": false,
               "label": "Smooth",
               "preview": {
-                "image": "assets/customize/examples/battery_pixel-false.png"
+                "image": "assets/customize/examples/battery_pixel-false.png",
+                "tile": "assets/customize/examples/battery_pixel-false-tile.png"
               }
             },
             {
               "value": true,
               "label": "Pixel art",
               "preview": {
-                "image": "assets/customize/examples/battery_pixel-true.png"
+                "image": "assets/customize/examples/battery_pixel-true.png",
+                "tile": "assets/customize/examples/battery_pixel-true-tile.png"
               }
             }
           ],
@@ -1375,28 +1507,32 @@
               "value": null,
               "label": "Like the meters",
               "preview": {
-                "image": "assets/customize/examples/battery_colors-auto.webp"
+                "image": "assets/customize/examples/battery_colors-auto.webp",
+                "tile": "assets/customize/examples/battery_colors-auto-tile.png"
               }
             },
             {
               "value": "deck",
               "label": "Rainbow",
               "preview": {
-                "image": "assets/customize/examples/battery_colors-deck.webp"
+                "image": "assets/customize/examples/battery_colors-deck.webp",
+                "tile": "assets/customize/examples/battery_colors-deck-tile.png"
               }
             },
             {
               "value": "heat",
               "label": "Heat",
               "preview": {
-                "image": "assets/customize/examples/battery_colors-heat.webp"
+                "image": "assets/customize/examples/battery_colors-heat.webp",
+                "tile": "assets/customize/examples/battery_colors-heat-tile.png"
               }
             },
             {
               "value": "accent",
               "label": "Accent",
               "preview": {
-                "image": "assets/customize/examples/battery_colors-accent.webp"
+                "image": "assets/customize/examples/battery_colors-accent.webp",
+                "tile": "assets/customize/examples/battery_colors-accent-tile.png"
               }
             }
           ],
@@ -1429,14 +1565,16 @@
               "value": true,
               "label": "On",
               "preview": {
-                "image": "assets/customize/examples/island-true.webp"
+                "image": "assets/customize/examples/island-true.webp",
+                "tile": "assets/customize/examples/island-true-tile.png"
               }
             },
             {
               "value": false,
               "label": "Off",
               "preview": {
-                "image": "assets/customize/examples/island-false.webp"
+                "image": "assets/customize/examples/island-false.webp",
+                "tile": "assets/customize/examples/island-false-tile.png"
               }
             }
           ],
@@ -1464,6 +1602,7 @@
               "label": "Volume",
               "preview": {
                 "image": "assets/customize/examples/island_events-volume.webp",
+                "tile": "assets/customize/examples/island_events-volume-tile.png",
                 "loop": "assets/customize/examples/event-volume-motion.webp"
               }
             },
@@ -1472,6 +1611,7 @@
               "label": "Brightness",
               "preview": {
                 "image": "assets/customize/examples/island_events-brightness.webp",
+                "tile": "assets/customize/examples/island_events-brightness-tile.png",
                 "loop": "assets/customize/examples/event-brightness-motion.webp"
               }
             },
@@ -1480,6 +1620,7 @@
               "label": "Tracks",
               "preview": {
                 "image": "assets/customize/examples/island_events-media.webp",
+                "tile": "assets/customize/examples/island_events-media-tile.png",
                 "loop": "assets/customize/examples/event-media-motion.webp"
               }
             },
@@ -1488,6 +1629,7 @@
               "label": "Charger",
               "preview": {
                 "image": "assets/customize/examples/island_events-charging.webp",
+                "tile": "assets/customize/examples/island_events-charging-tile.png",
                 "loop": "assets/customize/examples/event-charging-motion.webp"
               }
             },
@@ -1496,6 +1638,7 @@
               "label": "Recording",
               "preview": {
                 "image": "assets/customize/examples/island_events-recording.webp",
+                "tile": "assets/customize/examples/island_events-recording-tile.png",
                 "loop": "assets/customize/examples/event-recording-motion.webp"
               }
             },
@@ -1504,6 +1647,7 @@
               "label": "Send level",
               "preview": {
                 "image": "assets/customize/examples/island_events-send.webp",
+                "tile": "assets/customize/examples/island_events-send-tile.png",
                 "loop": "assets/customize/examples/event-send-motion.webp"
               }
             },
@@ -1512,6 +1656,7 @@
               "label": "Deck",
               "preview": {
                 "image": "assets/customize/examples/island_events-deck.webp",
+                "tile": "assets/customize/examples/island_events-deck-tile.png",
                 "loop": "assets/customize/examples/event-deck-motion.webp"
               }
             },
@@ -1520,6 +1665,7 @@
               "label": "Timers",
               "preview": {
                 "image": "assets/customize/examples/island_events-timer.webp",
+                "tile": "assets/customize/examples/island_events-timer-tile.png",
                 "loop": "assets/customize/examples/event-timer-motion.webp"
               }
             },
@@ -1528,6 +1674,7 @@
               "label": "Notifications",
               "preview": {
                 "image": "assets/customize/examples/island_events-notifications.webp",
+                "tile": "assets/customize/examples/island_events-notifications-tile.png",
                 "loop": "assets/customize/examples/event-notifications-motion.webp"
               }
             }
@@ -1646,6 +1793,7 @@
               "help": "the island mirrors them; no actions, no sound, ignores Do Not Disturb",
               "preview": {
                 "image": "assets/customize/examples/island_events-notifications.webp",
+                "tile": "assets/customize/examples/notify_style-island-tile.png",
                 "loop": "assets/customize/examples/event-notifications-motion.webp"
               }
             },
@@ -1669,6 +1817,7 @@
         },
         {
           "key": "toasts",
+          "see": "popups.messages",
           "label": "Notification position",
           "type": "choice",
           "default": "top_center",
@@ -1712,14 +1861,16 @@
               "value": true,
               "label": "On",
               "preview": {
-                "image": "assets/customize/examples/viz-true.webp"
+                "image": "assets/customize/examples/viz-true.webp",
+                "tile": "assets/customize/examples/viz-true-tile.png"
               }
             },
             {
               "value": false,
               "label": "Off",
               "preview": {
-                "image": "assets/customize/examples/viz-false.webp"
+                "image": "assets/customize/examples/viz-false.webp",
+                "tile": "assets/customize/examples/viz-false-tile.png"
               }
             }
           ],
@@ -1856,21 +2007,24 @@
               "value": null,
               "label": "Follow shell",
               "preview": {
-                "image": "assets/customize/examples/weather-auto.webp"
+                "image": "assets/customize/examples/weather-auto.webp",
+                "tile": "assets/customize/examples/weather-auto-tile.png"
               }
             },
             {
               "value": true,
               "label": "Show",
               "preview": {
-                "image": "assets/customize/examples/weather-true.webp"
+                "image": "assets/customize/examples/weather-true.webp",
+                "tile": "assets/customize/examples/weather-true-tile.png"
               }
             },
             {
               "value": false,
               "label": "Hide",
               "preview": {
-                "image": "assets/customize/examples/weather-false.webp"
+                "image": "assets/customize/examples/weather-false.webp",
+                "tile": "assets/customize/examples/weather-false-tile.png"
               }
             }
           ],
@@ -1917,14 +2071,16 @@
               "value": true,
               "label": "On",
               "preview": {
-                "image": "assets/customize/examples/power_button-true.webp"
+                "image": "assets/customize/examples/power_button-true.webp",
+                "tile": "assets/customize/examples/power_button-true-tile.png"
               }
             },
             {
               "value": false,
               "label": "Off",
               "preview": {
-                "image": "assets/customize/examples/power_button-false.webp"
+                "image": "assets/customize/examples/power_button-false.webp",
+                "tile": "assets/customize/examples/power_button-false-tile.png"
               }
             }
           ],
@@ -1969,14 +2125,18 @@
               "value": "house",
               "label": "House style",
               "preview": {
-                "image": "assets/customize/examples/panels-house.png"
+                "image": "assets/customize/examples/panels-house.png",
+                "idle": "assets/customize/examples/panels-house-bar.png",
+                "tile": "assets/customize/examples/panels-house-tile.png"
               }
             },
             {
               "value": "keep",
               "label": "Stock",
               "preview": {
-                "image": "assets/customize/examples/panels-keep.png"
+                "image": "assets/customize/examples/panels-keep.png",
+                "idle": "assets/customize/examples/panels-keep-bar.png",
+                "tile": "assets/customize/examples/panels-keep-tile.png"
               }
             }
           ],
@@ -2824,14 +2984,18 @@
               "value": "attached",
               "label": "Attached",
               "preview": {
-                "image": "assets/customize/examples/placement-attached.png"
+                "image": "assets/customize/examples/placement-attached.png",
+                "idle": "assets/customize/examples/placement-attached-bar.png",
+                "tile": "assets/customize/examples/placement-attached-tile.png"
               }
             },
             {
               "value": "floating",
               "label": "Floating",
               "preview": {
-                "image": "assets/customize/examples/placement-floating.png"
+                "image": "assets/customize/examples/placement-floating.png",
+                "idle": "assets/customize/examples/placement-floating-bar.png",
+                "tile": "assets/customize/examples/placement-floating-tile.png"
               }
             }
           ],
@@ -2905,21 +3069,24 @@
               "value": "round",
               "label": "Round",
               "preview": {
-                "image": "assets/customize/examples/corners-round.png"
+                "image": "assets/customize/examples/corners-round.png",
+                "tile": "assets/customize/examples/corners-round-tile.png"
               }
             },
             {
               "value": "cut",
               "label": "Cut",
               "preview": {
-                "image": "assets/customize/examples/corners-cut.png"
+                "image": "assets/customize/examples/corners-cut.png",
+                "tile": "assets/customize/examples/corners-cut-tile.png"
               }
             },
             {
               "value": "square",
               "label": "Square",
               "preview": {
-                "image": "assets/customize/examples/corners-square.png"
+                "image": "assets/customize/examples/corners-square.png",
+                "tile": "assets/customize/examples/corners-square-tile.png"
               }
             }
           ],
@@ -2971,28 +3138,32 @@
               "value": "clear",
               "label": "Clear",
               "preview": {
-                "image": "assets/customize/examples/pill_finish-clear.png"
+                "image": "assets/customize/examples/pill_finish-clear.png",
+                "tile": "assets/customize/examples/pill_finish-clear-tile.png"
               }
             },
             {
               "value": "prism",
               "label": "Prism",
               "preview": {
-                "image": "assets/customize/examples/pill_finish-prism.png"
+                "image": "assets/customize/examples/pill_finish-prism.png",
+                "tile": "assets/customize/examples/pill_finish-prism-tile.png"
               }
             },
             {
               "value": "crystal",
               "label": "Crystal",
               "preview": {
-                "image": "assets/customize/examples/pill_finish-crystal.png"
+                "image": "assets/customize/examples/pill_finish-crystal.png",
+                "tile": "assets/customize/examples/pill_finish-crystal-tile.png"
               }
             },
             {
               "value": "matte",
               "label": "Matte",
               "preview": {
-                "image": "assets/customize/examples/pill_finish-matte.png"
+                "image": "assets/customize/examples/pill_finish-matte.png",
+                "tile": "assets/customize/examples/pill_finish-matte-tile.png"
               }
             }
           ],
@@ -3020,21 +3191,24 @@
               "value": "none",
               "label": "None",
               "preview": {
-                "image": "assets/customize/examples/trim-none.png"
+                "image": "assets/customize/examples/trim-none.png",
+                "tile": "assets/customize/examples/trim-none-tile.png"
               }
             },
             {
               "value": "line",
               "label": "Thin line",
               "preview": {
-                "image": "assets/customize/examples/trim-line.png"
+                "image": "assets/customize/examples/trim-line.png",
+                "tile": "assets/customize/examples/trim-line-tile.png"
               }
             },
             {
               "value": "neon",
               "label": "Neon",
               "preview": {
-                "image": "assets/customize/examples/trim-neon.png"
+                "image": "assets/customize/examples/trim-neon.png",
+                "tile": "assets/customize/examples/trim-neon-tile.png"
               }
             }
           ],
@@ -3067,21 +3241,24 @@
               "value": "layout",
               "label": "Follow layout",
               "preview": {
-                "image": "assets/customize/examples/clock_position-layout.png"
+                "image": "assets/customize/examples/clock_position-layout.png",
+                "tile": "assets/customize/examples/clock_position-layout-tile.png"
               }
             },
             {
               "value": "left",
               "label": "Left",
               "preview": {
-                "image": "assets/customize/examples/clock_position-left.png"
+                "image": "assets/customize/examples/clock_position-left.png",
+                "tile": "assets/customize/examples/clock_position-left-tile.png"
               }
             },
             {
               "value": "center",
               "label": "Center",
               "preview": {
-                "image": "assets/customize/examples/clock_position-center.png"
+                "image": "assets/customize/examples/clock_position-center.png",
+                "tile": "assets/customize/examples/clock_position-center-tile.png"
               }
             }
           ],
@@ -3109,21 +3286,24 @@
               "value": "small",
               "label": "Small",
               "preview": {
-                "image": "assets/customize/examples/clock_size-small.png"
+                "image": "assets/customize/examples/clock_size-small.png",
+                "tile": "assets/customize/examples/clock_size-small-tile.png"
               }
             },
             {
               "value": "normal",
               "label": "Normal",
               "preview": {
-                "image": "assets/customize/examples/clock_size-normal.png"
+                "image": "assets/customize/examples/clock_size-normal.png",
+                "tile": "assets/customize/examples/clock_size-normal-tile.png"
               }
             },
             {
               "value": "large",
               "label": "Large",
               "preview": {
-                "image": "assets/customize/examples/clock_size-large.png"
+                "image": "assets/customize/examples/clock_size-large.png",
+                "tile": "assets/customize/examples/clock_size-large-tile.png"
               }
             }
           ],
@@ -3141,64 +3321,32 @@
           }
         },
         {
-          "key": "clock_date",
-          "label": "Clock date",
-          "help": "Include the day and date alongside the time.",
-          "default": "show",
+          "key": "clock_style",
+          "label": "Clock style",
+          "aliases": ["two-line clock", "date under the time", "stacked clock", "big clock"],
+          "help": "The clock on one line, or the time large with the date under it.",
+          "default": "one-line",
           "type": "choice",
           "choices": [
             {
-              "value": "show",
-              "label": "Show date",
+              "value": "one-line",
+              "label": "One line",
               "preview": {
-                "image": "assets/customize/examples/clock_date-show.png"
+                "image": "assets/customize/examples/clock_style-one-line.png",
+                "tile": "assets/customize/examples/clock_style-one-line-tile.png"
               }
             },
             {
-              "value": "hide",
-              "label": "Time only",
+              "value": "two-lines",
+              "label": "Two lines",
               "preview": {
-                "image": "assets/customize/examples/clock_date-hide.png"
+                "image": "assets/customize/examples/clock_style-two-lines.png",
+                "tile": "assets/customize/examples/clock_style-two-lines-tile.png"
               }
             }
           ],
           "preview": {
-            "image": "assets/customize/examples/clock_date-show.png",
-            "argv": [
-              "python3",
-              "-I",
-              "{root}/topshelf/plugin/bin/shelf-preview.py",
-              "{key}",
-              "{json}",
-              "--output",
-              "{output}"
-            ]
-          }
-        },
-        {
-          "key": "clock_format",
-          "label": "Clock format",
-          "help": "Choose how the clock counts hours.",
-          "default": "24h",
-          "type": "choice",
-          "choices": [
-            {
-              "value": "12h",
-              "label": "12 hour",
-              "preview": {
-                "image": "assets/customize/examples/clock_format-12h.png"
-              }
-            },
-            {
-              "value": "24h",
-              "label": "24 hour",
-              "preview": {
-                "image": "assets/customize/examples/clock_format-24h.png"
-              }
-            }
-          ],
-          "preview": {
-            "image": "assets/customize/examples/clock_format-24h.png",
+            "image": "assets/customize/examples/clock_style-one-line.png",
             "argv": [
               "python3",
               "-I",

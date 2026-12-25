@@ -61,6 +61,20 @@ one failure doesn't stop the others; it refuses `install`/`install-root`. Runner
 iterate `bro hooks list HOOK` (one directory per line) instead of all directories, give each hook
 `HYPRBRO_BATCH=1`, and end with `bro hooks commit` (one reload or one round of evals — §5) unless they were
 themselves called inside a batch (`HYPRBRO_BATCH` already set).
+LongBoard uses `bro_run_ride` for full Deck changes. Its painters run side by side and write files: LongBoard (then
+Kickflip, which reads its wallpaper list), Top Shelf, Drip, Pacer, Send, Drop In's startup background, and Fit as far
+as the pointer and its fragment. Once all of that is on disk, everything a person sees changes at one moment. On
+Halfpipe `bro_ride_commit` sends `core/lib/deck-switch.lua`: the compositor takes the rewritten fragments' values and
+the pointer in one frame, the one that brings the shell's new bar and wallpaper (`longboard/lib/longboard/moment.py`),
+and `reload.log` says `switch <- who`. When it declines, and on stock Hyprland, the ride reloads as before. So a deck
+hook writes and queues its fragment and sends the compositor nothing itself. What changes inside programs comes next:
+Fit's icons and app colors, Fluid, Lingo, Rain and Welcome. The command returns there. LongBoard's
+remaining shell settings (`--finish`), Drop In's entrance artwork and the hooks for helper windows follow in `bro_finish_ride`, detached and at low priority
+(`$HYPRBRO_STATE/ride-finish.log`). A newer ride takes over an older one's leftovers, and `ride.unfinished` lets the
+next sign-in complete a ride a restart cut short. Without a session, during a staged update or with
+`HYPRBRO_RIDE_SYNC=1` everything finishes before the command returns and failures count in its exit status. A
+component with a deck hook that `bro_run_ride` does not know makes the whole ride run in component order.
+
 **Self-guard** (recommended for every runtime hook, required if you can be called directly):
 `. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_installed <comp> || exit 0`.
 
@@ -154,6 +168,8 @@ dead entries as crash evidence and attributes them.
 - Rig: `$HYPRBRO_RIG`. `caps.*` = what the machine can have; `now.*` = this second. Read
   with `bro_rig '<jq>' <default>`; always work without it.
 - Deck: `$HYPRBRO_DECK` ([deck schema](../longboard/schema/deck.schema.json)); `bro_deck '<jq>' <default>`.
+  A hook that asks for many plain keys calls `bro_deck_read` first: one jq for all of them.
+- Python started from a hook: `bro_py FILE ARGS` uses the compiled copy a release carries (`python3 FILE` never does).
 - Send levels: `full-send` (everything) · `chill` (cheaper: fewer frames, shorter tails) · `locked-in` (off).
 
 ## 8. Bail
@@ -179,7 +195,9 @@ Everything in the repo is American English: docs, comments, user-facing strings,
 **Decision (round 4):** what runs by itself on a machine runs a **release**, never the working tree. That covers
 services, timers and path units, the `bro` on your PATH, and the hooks they start. A release is a snapshot of
 committed HEAD in `$HYPRBRO_LIB/release/<commit>/`, behind a stable symlink `release/current`, with the previous
-one kept for `bro release rollback`. Why: a restart (a crash, a login, a test, `systemctl restart`) loads
+one kept for `bro release rollback`. Both share disk space with each other and the checkout, and older
+ones go once an update has finished (`core/lib/release_store.py`). Files no PC reads, such as tests, are listed in
+`core/update/not-installed` and stay in the repository. Why: a restart (a crash, a login, a test, `systemctl restart`) loads
 whatever its code dir holds at that instant. From a checkout that agents are editing, that can be a half-saved
 file. That's how Send's daemon went down once, and how a live `bro install` exited 2 without a word on
 2026-11-25. A release only changes through an explicit step: `bro release` (after you commit), `bro update`
@@ -191,7 +209,9 @@ file. That's how Send's daemon went down once, and how a live `bro install` exit
 - **Services**: write `ExecStart=` / `Environment=HYPRBRO_ROOT=` with `$(bro_release_root)` (release/current,
   or the checkout before the first release), and list your units in component.json, e.g.
   `"services": ["hyprbro-sendd.service"]`. `bro release --restart` / `bro update` / `bro install`
-  (when the release changed) `try-restart` exactly those. Compiled daemons you install into `$HYPRBRO_LIB/<comp>`
+  (when the release changed) `try-restart` exactly those. A unit with its own start condition (`ExecCondition=`)
+  goes in `"services_on_demand"` instead: the 12.4 updater checks a new release's `"services"` by its own rules
+  and reports such a unit as a problem when it rightly did not start. Compiled daemons you install into `$HYPRBRO_LIB/<comp>`
   (fluid, bouncer, zone) are already installed copies. Keep them that way, and when they call `bro`, call
   `~/.local/bin/bro`, not `$HYPRBRO_ROOT/bin/bro`.
 - Don't hand paths inside `release/<commit>/` to anything long-lived. Use `$HYPRBRO_ROOT/...` (= release/current

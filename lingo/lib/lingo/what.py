@@ -475,7 +475,21 @@ def how(cat, words, p) -> tuple[list[str], int]:
         if others:
             lines = lines[:-1] + ui.chips(p, "also", ["bro how " + o["id"].split(":", 1)[1] for o in others], W) + [""]
         return lines, 0
-    # no recipe: maybe it's a thing to explain
+    # no recipe: a task the desktop does when told ("restart", "mute discord") has its command's card
+    from .grammar import resolve
+    said, status = resolve(q, cat)
+    if status == "ok" and not said[0].guessed:
+        argv = said[0].argv
+        for n in range(len(argv), 0, -1):
+            card = cat.get("bro " + " ".join(argv[:n]))
+            if card and card["kind"] == "command":
+                return render_item(cat, card, p), 0
+    # maybe it's a thing to explain; "take a screenshot" is about the screenshot
+    thing = " ".join(w for w in q.split()[1:] if w not in ("a", "an", "the", "my"))
+    if thing:
+        named = cat.search(thing, kinds={"key", "command", "concept"}, limit=1)
+        if named and named[0][0] >= 1000:
+            return render_item(cat, named[0][1], p), 0
     any_hit = cat.search(q, limit=1)
     if any_hit and any_hit[0][0] >= 600:
         return render_item(cat, any_hit[0][1], p), 0
@@ -546,6 +560,8 @@ def cli_what(argv) -> int:
         else:
             words.append(a)
         i += 1
+    if len(words) > 2 and words[0] == "does" and words[-1].rstrip("?") == "do":  # "what does bail do"
+        words = words[1:-1]
     if lst:
         lines, rc = listing(cat, lst, p)
     elif not words:

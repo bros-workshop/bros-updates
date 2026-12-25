@@ -7,7 +7,6 @@ import qs
 
 ShellRoot {
     id: app
-    property real reveal: 0
     property bool expanded: false
     property bool closing: false
     property bool ready: false
@@ -289,7 +288,7 @@ ShellRoot {
         points = []
         frame = {}
         expanded = true
-        reveal = 1
+        lens.reveal = 1
         send({type: "open"})
         dashboard.focusField()
     }
@@ -298,7 +297,7 @@ ShellRoot {
         send({type: "fold"})
         expanded = false
         sampling = false
-        reveal = 0
+        lens.reveal = 0
         view = {}
         points = []
         frame = {}
@@ -312,15 +311,11 @@ ShellRoot {
         if (!waiting) send({type: "fold"})
         closing = true
         nextItem.stop()
-        reveal = 0
+        lens.reveal = 0
         // Hide immediately. A direct request can be saving or checking a change, too.
         if (waiting) return
         if (Theme.calm || !expanded) Qt.quit()
         else quitSoon.start()
-    }
-    Behavior on reveal {
-        enabled: !Theme.calm
-        NumberAnimation { duration: app.closing ? 155 : 310; easing.type: Easing.InOutCubic }
     }
     Timer {
         id: nextItem
@@ -369,7 +364,7 @@ ShellRoot {
     }
     Process {
         id: worker
-        command: ["python3", "-ISB", Quickshell.env("HYPRBRO_ROOT") + "/bigbro/session.py"]
+        command: ["python3", "-ISB", Quickshell.env("HYPRBRO_ROOT") + "/core/lib/run.py", Quickshell.env("HYPRBRO_ROOT") + "/bigbro/session.py"]
         stdinEnabled: true
         running: true
         stdout: SplitParser { onRead: line => app.receive(JSON.parse(line)) }
@@ -402,36 +397,28 @@ ShellRoot {
         implicitWidth: Math.min(1152, Math.round((screen?.width ?? 1280) * 0.84))
         implicitHeight: Math.min(779, (screen?.height ?? 720) - 53)
         mask: Region {
-            item: casing
+            item: lens.casing
             Region { item: handle }
         }
         Shortcut { sequences: ["Escape", "Meta+Escape"]; onActivated: app.dismiss() }
-        Item {
+        CrystalLens {
             id: lens
             anchors.horizontalCenter: parent.horizontalCenter
             y: 16
-            width: 280 + app.reveal * (panel.width - 288)
-            height: 56 + app.reveal * (panel.height - 77)
-            // Seat the lens across the top edge. Leave its upper arc
-            // clear of the header and keep the diamonds out of the input mask.
-            Glass {
-                id: casing
-                y: 20 * app.reveal
-                width: parent.width
-                height: parent.height - y
-                reveal: app.reveal
-                opacity: (handle.luminous || app.closing) ? app.reveal : 1
-            }
+            openWidth: panel.width - 8
+            openHeight: panel.height - 21
+            luminous: handle.luminous
+            closing: app.closing
             Dashboard {
                 id: dashboard
-                y: casing.y
+                y: lens.casing.y
                 session: app
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: (panel.width - 8) / scale
                 height: (panel.height - 41) / scale
                 scale: Math.min(1, (panel.width - 8) / 894, (panel.height - 41) / 554)
                 transformOrigin: Item.Top
-                opacity: Math.max(0, (app.reveal - 0.88) / 0.12)
+                opacity: lens.contentOpacity
                 visible: opacity > 0
                 enabled: app.expanded && !app.closing
             }

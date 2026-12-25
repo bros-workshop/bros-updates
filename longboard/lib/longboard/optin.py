@@ -14,8 +14,8 @@ and riding that deck IS the opt-in. The guarantees (each one tested in longboard
    a personal choice is its own opt-in.
 3. **Never automatic.** Opt-in decks are never the default deck, never a BrOS pick, never in any rotation
    (`rotation()` is the one list for "surprise me", shuffles and daily picks), and every picker labels them
-   with the class's mark ("glitches on purpose"): `bro deck list`, its JSON, the GTK picker, Customize, the
-   preview card and the deck's own blurb (lint enforces the blurb).
+   with the class's mark ("glitches on purpose"): `bro deck list`, its JSON, the GTK picker, Customize and
+   the deck's own blurb (lint enforces the blurb).
 4. **One heads-up.** The first ride of an opt-in deck shows one friendly heads-up and asks (terminal: y/N;
    no terminal: a small window; neither: refused until `--yes`). The yes is remembered per deck.
 5. **Leaving puts it back.** Riding a deck without the class ends the session: every component re-applies

@@ -1,15 +1,18 @@
 // hypr-drip: HyprBro's window FX plugin for Hyprland 0.57 - entry points, hooks and event wiring.
 //
-// Close effects (burn, scatter, glitch-out) - hypr-burn's design, unchanged:
-//   1. Desktop::CWindowFadeout::create  (static) - when Hyprland turns a closing window into a fadeout we decide
-//      whether it gets a close effect. If yes we keep the fadeout (and so its snapshot FB) ourselves and return
-//      nullptr, so Hyprland never adds it to Desktop::fadingOutState() and never runs its own fade for it.
-//   2. Render::IHyprRenderer::renderFadeouts(ctx, monitor, plane, workspace, eSceneMode) - after Hyprland's own
-//      fadeouts for that plane we add one render-pass element per matching effect, at the same z-position.
-//   3. CCloseTrackpadGesture::end (optional) - restores the fade alpha so swipe-closes get the effect.
-//   These hooks are OPTIONAL as a group: if they cannot be installed (e.g. hypr-burn is still loaded and owns
-//   them - Hyprland refuses to hook a function twice), close effects are off and drop-ins still work.
-// Open effects ("drop-ins") need no hooks at all: window.openLate event + Hyprland's public window-transformer
+// Close effects (burn, scatter, glitch-out) - hypr-burn's design, unchanged. Halfpipe calls these three at its
+// call points (<hyprland/src/plugins/Halfpipe.hpp>); on stock Hyprland a function hook does the same:
+//   1. adoptClosing, from Desktop::CWindowFadeout::create - when Hyprland turns a closing window into a fadeout we
+//      decide whether it gets a close effect. If yes we keep the fadeout (and so its snapshot FB) ourselves and
+//      Hyprland gets none, so it never adds it to Desktop::fadingOutState() and never runs its own fade for it.
+//   2. addEffects, after Render::IHyprRenderer::renderFadeouts(ctx, monitor, plane, workspace, eSceneMode) - after
+//      Hyprland's own fadeouts for that plane we add one render-pass element per matching effect, at the same
+//      z-position.
+//   3. restoreSwipeFade, before CCloseTrackpadGesture::end (optional) - restores the fade alpha so swipe-closes get
+//      the effect.
+//   They are OPTIONAL as a group: if another module has them (e.g. hypr-burn is still loaded), close effects are
+//   off and drop-ins still work.
+// Open effects ("drop-ins") need none of this: window.openLate event + Hyprland's public window-transformer
 // API (see open_manager.hpp).
 // Everything else is public API: config values V2, notifications, the event bus (render.pre for damage,
 // monitor removal, config reload), an event-loop timer as a cleanup safety net and the frame pacer's timer
@@ -27,6 +30,9 @@
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
 #include <hyprland/src/render/Renderer.hpp>
+#if __has_include(<hyprland/src/plugins/Halfpipe.hpp>)
+#include <hyprland/src/plugins/Halfpipe.hpp>
+#endif
 
 #include "close_manager.hpp"
 #include "config.hpp"
@@ -42,10 +48,12 @@
 #include <dlfcn.h>
 #include <type_traits>
 
+#ifndef HALFPIPE_CALL_POINTS
 // The public static we hook must keep exactly this signature; if Hyprland changes it, fail the BUILD.
 static_assert(std::is_same_v<decltype(&Desktop::CWindowFadeout::create),
                              SP<Desktop::CWindowFadeout> (*)(PHLWINDOW, SP<Render::IFramebuffer>, float, SP<Render::IFramebuffer>)>,
               "Desktop::CWindowFadeout::create changed signature: re-check the hook in plugin/main.cpp");
+#endif
 
 DRIP_NS_BEGIN
 
@@ -59,28 +67,7 @@ DRIP_NS_BEGIN
         };
 
         eState         g_state       = eState::NOT_LOADED;
-        CFunctionHook* g_createHook  = nullptr;
-        CFunctionHook* g_renderHook  = nullptr;
-        CFunctionHook* g_gestureHook = nullptr; // optional: swipe-to-close support
         bool           g_closeHooked = false;   // close effects available
-
-        using GestureEndFn = void (*)(void*, const ITrackpadGesture::STrackpadGestureEnd&);
-        constexpr const char* SYM_GESTURE_END = "_ZN21CCloseTrackpadGesture3endERKN16ITrackpadGesture19STrackpadGestureEndE";
-
-        using CreateFn         = SP<Desktop::CWindowFadeout> (*)(PHLWINDOW, SP<Render::IFramebuffer>, float, SP<Render::IFramebuffer>);
-        using RenderFadeoutsFn = void (*)(void*, Render::CRenderContext&, PHLMONITOR, Desktop::eFadeoutPlane, PHLWORKSPACE, Render::eSceneMode);
-
-        // Exact (mangled) symbols for Hyprland 0.57.x. The mangled name encodes every parameter type, so a
-        // signature change in a future release makes the lookup fail -> close effects off, never a mismatched call.
-        constexpr const char* SYM_CREATE = "_ZN7Desktop14CWindowFadeout6createEN9Hyprutils6Memory14CSharedPointerINS_4View7CWindowEEENS3_IN6Render12IFramebufferEEEfS9_";
-        constexpr const char* SYM_RENDER_FADEOUTS = "_ZN6Render13IHyprRenderer14renderFadeoutsERNS_14CRenderContextEN9Hyprutils6Memory14CSharedPointerIN7Monitor8CMonitorEEEN7"
-                                                    "Desktop13eFadeoutPlaneENS5_IN9Workspace12CHLWorkspaceEEENS_10eSceneModeE";
-
-#ifdef HYPRDRIP_TEST_BAD_SYMBOL // failure-injection build only (plugin/dev-build.sh --variant bad-symbol)
-        constexpr const char* SYM_CREATE_LOOKUP = "_ZN7Desktop14CWindowFadeout6createEv_does_not_exist";
-#else
-        constexpr const char* SYM_CREATE_LOOKUP = SYM_CREATE;
-#endif
 
         struct {
             CHyprSignalListener renderPre, monitorRemoved, monitorDestroyed, configReloaded, windowOpen, windowClose, pointerMove;
@@ -118,40 +105,22 @@ DRIP_NS_BEGIN
             }
         }
 
-        void* findSymbol(const char* mangled, std::string& err) {
-            if (void* p = dlsym(RTLD_DEFAULT, mangled); p)
-                return p;
-            for (const auto& f : HyprlandAPI::findFunctionsByName(PHANDLE, mangled)) {
-                if (f.signature == mangled && f.address)
-                    return f.address;
-            }
-            err = std::string("Hyprland symbol not found (API changed?): ") + mangled;
-            return nullptr;
-        }
+        // ------------------------------------------------------------------------------ close effects
 
-        // --------------------------------------------------------------------------------- hooks
-
-        SP<Desktop::CWindowFadeout> hkCreate(PHLWINDOW window, SP<Render::IFramebuffer> snapshot, float sourceAlpha, SP<Render::IFramebuffer> workspaceSnapshot) {
-            const auto ORIG    = g_createHook ? (CreateFn)g_createHook->m_original : nullptr;
-            auto       fadeout = ORIG ? ORIG(window, snapshot, sourceAlpha, workspaceSnapshot) : SP<Desktop::CWindowFadeout>{};
-            LOG(Log::DEBUG, "[hypr-drip] window closing: fadeout {}, snapshot {}, alpha {:.2f} (fadeout alpha {:.2f})", !!fadeout, !!snapshot, sourceAlpha,
-                fadeout ? fadeout->alpha() : -1.F);
-            if (!fadeout || g_state != eState::ACTIVE || !g_burns)
-                return fadeout;
-
+        // true: ours now, Hyprland's fadingOutState never sees it
+        bool adoptClosing(const PHLWINDOW& window, const SP<Desktop::CWindowFadeout>& fadeout, float sourceAlpha) {
+            LOG(Log::DEBUG, "[hypr-drip] window closing: alpha {:.2f} (fadeout alpha {:.2f})", sourceAlpha, fadeout->alpha());
+            if (g_state != eState::ACTIVE || !g_burns)
+                return false;
             try {
-                if (g_burns->adopt(window, fadeout, sourceAlpha))
-                    return nullptr; // ours now: Hyprland's fadingOutState never sees it
+                return g_burns->adopt(window, fadeout, sourceAlpha);
             } catch (const std::exception& e) { goInert(std::string("exception while adopting a window: ") + e.what()); } catch (...) {
                 goInert("unknown exception while adopting a window");
             }
-            return fadeout;
+            return false;
         }
 
-        void hkRenderFadeouts(void* thisptr, Render::CRenderContext& ctx, PHLMONITOR monitor, Desktop::eFadeoutPlane plane, PHLWORKSPACE workspace, Render::eSceneMode mode) {
-            if (const auto ORIG = g_renderHook ? (RenderFadeoutsFn)g_renderHook->m_original : nullptr; ORIG)
-                ORIG(thisptr, ctx, monitor, plane, workspace, mode);
-
+        void addEffects(Render::CRenderContext& ctx, PHLMONITOR monitor, Desktop::eFadeoutPlane plane, PHLWORKSPACE workspace, Render::eSceneMode mode) {
             if (g_state != eState::ACTIVE || !g_burns || g_burns->count() == 0)
                 return;
 
@@ -162,7 +131,7 @@ DRIP_NS_BEGIN
             }
         }
 
-        void hkGestureEnd(void* thisptr, const ITrackpadGesture::STrackpadGestureEnd& e) {
+        void restoreSwipeFade() {
             try {
                 if (g_state == eState::ACTIVE && (config::enabled() || config::shatterReducedMotion())) {
                     const auto W = Desktop::focusState()->window();
@@ -175,8 +144,6 @@ DRIP_NS_BEGIN
                     }
                 }
             } catch (...) { goInert("exception in swipe-close hook"); }
-            if (const auto ORIG = g_gestureHook ? (GestureEndFn)g_gestureHook->m_original : nullptr; ORIG)
-                ORIG(thisptr, e);
         }
 
         // -------------------------------------------------------------------------------- events
@@ -254,6 +221,81 @@ DRIP_NS_BEGIN
 
         // ------------------------------------------------------------------------------ init/exit
 
+#ifdef HALFPIPE_CALL_POINTS
+        void removeHooks() {
+            Halfpipe::release(PHANDLE);
+            g_closeHooked = false;
+        }
+
+        // Failure is not fatal: drop-ins keep working.
+        bool installCloseHooks(std::string& err) {
+#ifdef HYPRDRIP_TEST_BAD_SYMBOL // failure-injection build only (plugin/dev-build.sh --variant bad-symbol)
+            err = "no call point in this test build";
+            return false;
+#endif
+            // the drawing point first: a window adopted without it would vanish
+            if (!Halfpipe::afterFadeouts.claim(PHANDLE, &addEffects) || !Halfpipe::windowClosing.claim(PHANDLE, &adoptClosing)) {
+                err = "another module has the close effects";
+                removeHooks();
+                return false;
+            }
+            Halfpipe::swipeCloseEnding.claim(PHANDLE, &restoreSwipeFade);
+            g_closeHooked = true;
+            return true;
+        }
+#else
+        // Stock Hyprland has no call points: hook the three functions.
+        CFunctionHook* g_createHook  = nullptr;
+        CFunctionHook* g_renderHook  = nullptr;
+        CFunctionHook* g_gestureHook = nullptr; // optional: swipe-to-close support
+
+        using GestureEndFn = void (*)(void*, const ITrackpadGesture::STrackpadGestureEnd&);
+        constexpr const char* SYM_GESTURE_END = "_ZN21CCloseTrackpadGesture3endERKN16ITrackpadGesture19STrackpadGestureEndE";
+
+        using CreateFn         = SP<Desktop::CWindowFadeout> (*)(PHLWINDOW, SP<Render::IFramebuffer>, float, SP<Render::IFramebuffer>);
+        using RenderFadeoutsFn = void (*)(void*, Render::CRenderContext&, PHLMONITOR, Desktop::eFadeoutPlane, PHLWORKSPACE, Render::eSceneMode);
+
+        // Exact (mangled) symbols for Hyprland 0.57.x. The mangled name encodes every parameter type, so a
+        // signature change in a future release makes the lookup fail -> close effects off, never a mismatched call.
+        constexpr const char* SYM_CREATE = "_ZN7Desktop14CWindowFadeout6createEN9Hyprutils6Memory14CSharedPointerINS_4View7CWindowEEENS3_IN6Render12IFramebufferEEEfS9_";
+        constexpr const char* SYM_RENDER_FADEOUTS = "_ZN6Render13IHyprRenderer14renderFadeoutsERNS_14CRenderContextEN9Hyprutils6Memory14CSharedPointerIN7Monitor8CMonitorEEEN7"
+                                                    "Desktop13eFadeoutPlaneENS5_IN9Workspace12CHLWorkspaceEEENS_10eSceneModeE";
+
+#ifdef HYPRDRIP_TEST_BAD_SYMBOL // failure-injection build only (plugin/dev-build.sh --variant bad-symbol)
+        constexpr const char* SYM_CREATE_LOOKUP = "_ZN7Desktop14CWindowFadeout6createEv_does_not_exist";
+#else
+        constexpr const char* SYM_CREATE_LOOKUP = SYM_CREATE;
+#endif
+
+        void* findSymbol(const char* mangled, std::string& err) {
+            if (void* p = dlsym(RTLD_DEFAULT, mangled); p)
+                return p;
+            for (const auto& f : HyprlandAPI::findFunctionsByName(PHANDLE, mangled)) {
+                if (f.signature == mangled && f.address)
+                    return f.address;
+            }
+            err = std::string("Hyprland symbol not found (API changed?): ") + mangled;
+            return nullptr;
+        }
+
+        SP<Desktop::CWindowFadeout> hkCreate(PHLWINDOW window, SP<Render::IFramebuffer> snapshot, float sourceAlpha, SP<Render::IFramebuffer> workspaceSnapshot) {
+            const auto ORIG    = g_createHook ? (CreateFn)g_createHook->m_original : nullptr;
+            auto       fadeout = ORIG ? ORIG(window, snapshot, sourceAlpha, workspaceSnapshot) : SP<Desktop::CWindowFadeout>{};
+            return fadeout && adoptClosing(window, fadeout, sourceAlpha) ? nullptr : fadeout;
+        }
+
+        void hkRenderFadeouts(void* thisptr, Render::CRenderContext& ctx, PHLMONITOR monitor, Desktop::eFadeoutPlane plane, PHLWORKSPACE workspace, Render::eSceneMode mode) {
+            if (const auto ORIG = g_renderHook ? (RenderFadeoutsFn)g_renderHook->m_original : nullptr; ORIG)
+                ORIG(thisptr, ctx, monitor, plane, workspace, mode);
+            addEffects(ctx, monitor, plane, workspace, mode);
+        }
+
+        void hkGestureEnd(void* thisptr, const ITrackpadGesture::STrackpadGestureEnd& e) {
+            restoreSwipeFade();
+            if (const auto ORIG = g_gestureHook ? (GestureEndFn)g_gestureHook->m_original : nullptr; ORIG)
+                ORIG(thisptr, e);
+        }
+
         void removeHooks() {
             if (g_gestureHook)
                 HyprlandAPI::removeFunctionHook(PHANDLE, g_gestureHook);
@@ -309,6 +351,7 @@ DRIP_NS_BEGIN
                 LOG(Log::WARN, "[hypr-drip] {}; swipe-closes get the normal animation", gerr);
             return true;
         }
+#endif
 
         void teardown() {
             g_listeners = {};
@@ -423,7 +466,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         });
         if (Render::GL::g_pHyprOpenGL && Render::GL::g_pHyprOpenGL->m_eglContext) {
             Render::GL::g_pHyprOpenGL->makeEGLCurrent();
-            if (!fx::ensure(err)) {
+            // the programs are built beside the start of the session, not before its first frame
+            if (!fx::begin([](const std::string& why) { goInert(why); }) && !fx::ensure(err)) {
                 failInit("effects failed to initialize: " + err);
                 return INFO;
             }

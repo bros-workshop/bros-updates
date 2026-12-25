@@ -53,5 +53,7 @@ qoopa/*
 !qoopa/tests/notification_click_test.cpp
 !qoopa/tests/prism_timeline_test.cpp
 tools/public-replacements.tsv colour_scheme interface_branding_colour randomise_memory  # upstream key names inside exact text patches
-# Exact upstream Haskell package name and artifact URLs in the lock.
+# A Haskell package, named by its authors.
+core/lib/fixed_release.py colour
 core/update/fixed-release-data/lock.json colour
+core/update/fixed-release.json colour

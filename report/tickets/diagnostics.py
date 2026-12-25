@@ -13,8 +13,14 @@ SECRET = re.compile(
     r"\b(?:password|passwd|secret|token|api[_ -]?key|authorization|cookie)[\x22\x27]?\s*[:=].*$|"
     r"\b(?:bearer|basic)\s+[a-z0-9+/=._-]{6,})"
 )
-PATH = re.compile(r"(?<![A-Za-z0-9])/(?:[^\s<>\x22\x27,;:)]+)(?:/[^\s<>\x22\x27,;:)]+)*")
-ADDRESS = re.compile(r"(?i)\b(?:[\w.%+-]+@[\w.-]+\.[a-z]{2,}|(?:\d{1,3}\.){3}\d{1,3}|(?:[a-f0-9]{2}:){5}[a-f0-9]{2})\b")
+PATH = re.compile(  # What people name themselves may have spaces, so there it runs to the last folder or file ending.
+    r"(?<![A-Za-z0-9])/(?:(?:home|media|mnt|run/media)/[^<>\x22\x27,;:)\n]*(?:/|\.[a-z0-9]{1,5}\b)[^\s<>\x22\x27,;:)]*|"
+    r"(?:[^\s<>\x22\x27,;:)]+)(?:/[^\s<>\x22\x27,;:)]+)*)"
+)
+ADDRESS = re.compile(
+    r"(?i)\b(?:[\w.%+-]+@[\w.-]+\.[a-z]{2,}\b|(?:\d{1,3}\.){3}\d{1,3}\b|(?:[a-f0-9]{1,4}:){3,7}[a-f0-9]{1,4}\b|"
+    r"[a-f0-9]{1,4}(?::[a-f0-9]{1,4})*::(?:[a-f0-9]{1,4}\b:?)*)"
+)
 URL = re.compile(r"(?i)\b(?:https?|ftp|ssh|file)://[^\s<>\x22\x27]+")
 
 
@@ -66,7 +72,7 @@ UNITS = {
 
 
 def collect(category):
-    from preview import _hardware
+    from preview import _directories, _hardware, _undo_failure
     config = Path(os.environ.get("HYPRBRO_CONFIG") or
                   Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "hyprbro")
     hardware = _hardware(config)
@@ -84,9 +90,12 @@ def collect(category):
     else:
         args = [arg for unit in UNITS[category] for arg in ("-u", unit)]
         logs = command(["journalctl", "--user", *flags, *args], limit=8000, timeout=5)
+    undo = _undo_failure(_directories()[1]) if category == "update" else {}
+    reason = undo.get("detail")
     result = "\n\n".join((
         "BrOS version\n" + (version or "Unavailable"),
         "Hardware summary\n" + json.dumps(hardware, indent=2),
+        *(["Last failed update undo (past seven days)\n" + reason[-8192:]] if isinstance(reason, str) else []),
         "bro doctor\n" + (doctor or "Unavailable"),
         "Selected log messages from the past two hours\n" + (logs or "No matching messages available"),
     ))

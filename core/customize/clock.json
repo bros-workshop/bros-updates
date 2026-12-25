@@ -1,0 +1,173 @@
+{
+  "contract": 1,
+  "id": "clock",
+  "window": "toggles",
+  "own_editor": true,
+  "title": "Clock",
+  "icon": "clock",
+  "order": 85,
+  "store": {
+    "get": [
+      "bro",
+      "clock",
+      "get"
+    ]
+  },
+  "sections": [
+    {
+      "title": "Date and time",
+      "options": [
+        {
+          "key": "clock.time",
+          "type": "text",
+          "label": "Set it by hand",
+          "aliases": [
+            "date",
+            "time",
+            "set the time",
+            "wrong time"
+          ],
+          "help": "Set the date and the time yourself.",
+          "placeholder": "2026-12-24 15:15",
+          "pattern": "[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}",
+          "validation_message": "Type a date and time like 2026-12-24 15:15.",
+          "max_bytes": 16,
+          "try": false,
+          "preview": {
+            "image": "{root}/core/customize/clock/hand.svg"
+          },
+          "set": [
+            "bro",
+            "clock",
+            "set",
+            "time",
+            "{value}"
+          ]
+        },
+        {
+          "key": "clock.internet",
+          "type": "toggle",
+          "label": "Set it from the internet",
+          "aliases": [
+            "time server",
+            "network time",
+            "NTP",
+            "automatic time",
+            "sync"
+          ],
+          "summary": {
+            "on": "Set from the internet",
+            "off": "Set by hand"
+          },
+          "card_help": "Asks time.cloudflare.com for the time while this PC is online.",
+          "help": "Asks time.cloudflare.com for the time while this PC is online. Cloudflare sees this PC’s internet address.",
+          "default": false,
+          "try": false,
+          "preview": {
+            "image": "{root}/core/customize/clock/internet.svg"
+          },
+          "set": [
+            "bro",
+            "clock",
+            "set",
+            "internet",
+            "{json}"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "On the bar",
+      "options": [
+        {
+          "key": "clock.bar",
+          "type": "text",
+          "label": "What the bar’s clock says",
+          "aliases": [
+            "clock format",
+            "date format",
+            "12-hour clock",
+            "24-hour clock",
+            "AM and PM",
+            "military time",
+            "show the date",
+            "hide the date",
+            "seconds",
+            "weekday",
+            "top shelf clock"
+          ],
+          "help": "Type the clock the way you want it to look, like WED DEC 12 3:45 PM.",
+          "placeholder": "WED DEC 12 3:45 PM",
+          "max_bytes": 120,
+          "try": false,
+          "preview": {
+            "image": "{root}/core/customize/clock/bar.svg"
+          },
+          "set": [
+            "bro",
+            "clock",
+            "set",
+            "bar",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "clock",
+            "set",
+            "bar",
+            "deck"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Time zone",
+      "options": [
+        {
+          "key": "clock.zone",
+          "type": "choice",
+          "label": "Time zone",
+          "aliases": [
+            "timezone",
+            "city",
+            "daylight saving"
+          ],
+          "help": "Pick a city that keeps your time.",
+          "try": false,
+          "choices_from": {
+            "argv": [
+              "bro",
+              "clock",
+              "zones"
+            ],
+            "value": "value",
+            "label": "label",
+            "help": "help"
+          },
+          "preview": {
+            "image": "{root}/core/customize/clock/zone.svg"
+          },
+          "set": [
+            "bro",
+            "clock",
+            "set",
+            "zone",
+            "{value}"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Who sets the clock",
+      "options": [
+        {
+          "key": "clock.server",
+          "type": "readonly",
+          "label": "Time server",
+          "default": "time.cloudflare.com",
+          "preview": "none: This names the server the clock asks when the internet sets it."
+        }
+      ]
+    }
+  ]
+}

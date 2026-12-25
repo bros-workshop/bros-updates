@@ -23,6 +23,7 @@
 #   bro lock private         nothing about notifications while locked: no count and no arrival glint (every deck)
 #   bro lock thumbs          redraw HyprBro Customize's lock screen thumbnails (after a deck switch)
 # Exit codes: 0 unlocked (or locked, with -d), 1 could not lock, 3 already locked, 4 locker kept crashing.
+# bro-help: lock the screen, or change how the lock screen looks
 set -uo pipefail
 self="$(readlink -f "${BASH_SOURCE[0]}")"
 comp="$(dirname "$(dirname "$self")")"

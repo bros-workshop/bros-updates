@@ -1,6 +1,6 @@
 # System Notices
 
-Open **System Notices** in BrOS Studio or SUPER+X → Customize to choose the BrOS cards or the original style, pick a corner, change reading time, or open the local details log. From the console:
+Open **System Notices** in BrOS Studio or SUPER+X → Customize to choose the BrOS cards or the original style, pick a corner or change reading time. Quiet time and the local details log are in **Toggles → Notices**. From the console:
 
 ```sh
 bro show my notice settings
@@ -18,7 +18,9 @@ The desktop shell owns the Do Not Disturb timer. Choose from one minute to seven
 
 At 100%, info cards last six seconds. Heads-up and problem cards last ten. Click a card to open its details in the notice log. The × button and middle-click dismiss the card. Change the shared notification click preference under **System Notices → Notification clicks**. A maximum of three share the stack. Problems take priority, including during Do Not Disturb. A problem's edge brightens once on arrival when full motion is enabled.
 
-The active deck supplies the colors. The card summarizes what happened and gives a next step. The original message goes into a private, rotating log at `$HYPRBRO_STATE/notices.jsonl` (by default `~/.local/state/hyprbro/notices.jsonl`). The log command reads both the current file and its preceding generation.
+The active deck supplies the colors. The card summarizes what happened and gives a next step. The original message goes into a private, rotating log at `$HYPRBRO_STATE/notices.jsonl` (by default `~/.local/state/hyprbro/notices.jsonl`). The log command reads both the current file and its preceding generation. The log window (`bro notices log --dialog`) lists the same notices by day, newest first: what happened, the next step, when, and the original message.
+
+Studio's System Notices page shows the real cards. `bin/cards.py` prints two of them, drawn by `core/lib/notices/render.py` in the Deck's colors, and `studio/ui/NoticeSample.qml` puts them on the wallpaper with the receiver's margins and times. The still pictures and `swipe.mp4` were recorded from the desktop itself.
 
 ## How Hyprland hands off notices
 

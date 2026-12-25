@@ -134,7 +134,7 @@ struct fx_effect {
     // Optional (NULL = none). The glitch half of the pass ("The pass" below): drawn after draw_distort() into a
     // fourth buffer of the same size, cleared to "nothing" (red = green = 128/255, blue = 0).
     void (*draw_glitch)(void *state, const struct fx_input *in);
-    // Optional support report after drawing the extra strips. Return false for the legacy reach
+    // Optional support report: after drawing the strips when direct_strips, else before. Return false for the legacy reach
     // fallback. An empty footprint is valid. The pass region covers both distortion and glitch.
     bool (*extra_footprint)(void *state, const struct fx_input *in, struct fx_footprint *front, struct fx_footprint *pass);
     // Draw extra strips at viewport_y. Restore that origin after temporary FBOs.
@@ -200,6 +200,8 @@ __attribute__((unused)) static void fx_pass_describe(const struct fx_pass *p);
 
 // Slot entry points used by the patched cursor-fluid.c (defined in slot.c).
 struct output;
+#define FX_JOIN 3  // damage boxes handed to the compositor per frame, at most
+static int fx_join_rects(EGLint *rects, int n, int max);
 static void fx_config_reset(void);
 static bool fx_config_key(const char *k, const char *v);
 static bool fx_on(void);        // a non-plasma effect draws (plasma's code paths are skipped)
@@ -218,4 +220,7 @@ static void fx_note_windows(const struct winfo *w, int n);  // called by refresh
 // Helpers for effects (defined in slot.c).
 __attribute__((unused)) static bool fx_data_path(const char *file, char *out, size_t outsz);  // data file next to the binary
 __attribute__((unused)) static GLuint fx_program(const char *vs_src, const char *fs_src);       // compile + link (exits on error)
+// Programs an effect links itself: kept for the daemon's life, by the address of the two sources (0 = not linked yet).
+__attribute__((unused)) static GLuint fx_program_kept(const char *vs_src, const char *fs_src);
+__attribute__((unused)) static GLuint fx_program_keep(const char *vs_src, const char *fs_src, GLuint program);
 __attribute__((unused)) static void fx_hex(unsigned rgb, float out[3]);                         // 0xrrggbb -> 0..1

@@ -10,12 +10,12 @@ from .window_demo import spin
 
 
 def apply_look(args):
-    if args.preset == "default" or args.preset.startswith("{"):
+    if args.preset == "default" or looks.PRESETS[args.group].get(args.preset) == {} or args.preset.startswith("{"):
         # A group reset drops only the group's keys. Undo can also put back
         # the sparse combination that was in use before applying a preset.
         allowed = looks.fields(args.group)
         existing = {}
-        if args.preset != "default":
+        if args.preset.startswith("{"):
             witness = json.loads(args.preset)
             # Python accepts NaN and overflowed floats on input. Neither can
             # be saved as a number in the Deck's JSON settings.

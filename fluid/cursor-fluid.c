@@ -42,6 +42,7 @@
 #define _GNU_SOURCE
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+#include <malloc.h>
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
 #include <ctype.h>
@@ -64,6 +65,7 @@
 
 #include "ext-idle-notify-v1-client-protocol.h"
 #include "viewporter-client-protocol.h"
+#include "hyprland-surface-v1-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 
 // ---------------------------------------------------------------- configuration
@@ -146,6 +148,7 @@ static struct {
 };
 
 #include "effects/fx.h"  // HyprBro mouse effects (fluid/EFFECTS.md)
+#include "effects/tryon.h"  // HyprBro: what Studio is trying on
 
 static void trim(char *s) {
     char *e = s + strlen(s);
@@ -175,7 +178,7 @@ static void load_config(void) {
     snprintf(effect_path, sizeof effect_path, "%s.effect", path);  // HyprBro effects: bro set mouse ...
     const char *paths[4] = {path, look_path, effect_path, level_path};
     for (int pi = 0; pi < 4; pi++) {
-    FILE *f = fopen(paths[pi], "r");
+    FILE *f = tryon_open(pi, paths[pi]);
     if (!f) continue;
     char line[256];
     while (fgets(line, sizeof line, f)) {
@@ -651,21 +654,27 @@ static GLuint link_program(GLuint vs, const char *fs_src) {
     return p;
 }
 
+static GLuint plasma_program(int i) {
+    if (!programs[i]) {
+        const char *srcs[P_COUNT] = {clear_src, splat_src, advection_src, divergence_src, curl_src,
+                                     vorticity_src, pressure_src, gradient_subtract_src, display_src, reduce_src, block_max_src,
+                                     divergence2_src, pressure2_src, gradient2_src, divergence4_src, pressure4_src,
+                                     gradient4_src, display_look_src};
+        GLuint vs = compile(GL_VERTEX_SHADER, i == P_SPLAT ? splat_vertex_src : vertex_src);
+        programs[i] = link_program(vs, srcs[i]);
+        glDeleteShader(vs);
+    }
+    return programs[i];
+}
+
 static void init_gl(void) {
     const char *ext = (const char *)glGetString(GL_EXTENSIONS);
     if (!ext || (!strstr(ext, "GL_EXT_color_buffer_half_float") && !strstr(ext, "GL_EXT_color_buffer_float"))) {
         fprintf(stderr, "cursor-fluid: GPU cannot render to half-float textures\n");
         exit(1);
     }
-    GLuint vs = compile(GL_VERTEX_SHADER, vertex_src);
-    GLuint splat_vs = compile(GL_VERTEX_SHADER, splat_vertex_src);
-    const char *srcs[P_COUNT] = {clear_src, splat_src, advection_src, divergence_src, curl_src,
-                                 vorticity_src, pressure_src, gradient_subtract_src, display_src, reduce_src, block_max_src,
-                                 divergence2_src, pressure2_src, gradient2_src, divergence4_src, pressure4_src,
-                                 gradient4_src, display_look_src};
-    for (int i = 0; i < P_COUNT; i++) programs[i] = link_program(i == P_SPLAT ? splat_vs : vs, srcs[i]);
-    glDeleteShader(vs);
-    glDeleteShader(splat_vs);
+    // The plasma needs its programs at once. An effect links the few it borrows when it first uses them.
+    for (int i = 0; i < P_COUNT && !fx_on(); i++) plasma_program(i);
     static const float quad[] = {-1, -1, 1, -1, -1, 1, 1, 1};
     glGenVertexArrays(1, &quad_vao);
     glBindVertexArray(quad_vao);
@@ -679,7 +688,7 @@ static void init_gl(void) {
 
 static GLuint cur_prog;
 static void use(int p) {
-    cur_prog = programs[p];
+    cur_prog = plasma_program(p);
     glUseProgram(cur_prog);
 }
 static GLint U(const char *name) { return glGetUniformLocation(cur_prog, name); }
@@ -1354,6 +1363,7 @@ static struct wl_registry *registry;
 static struct wl_compositor *compositor;
 static struct zwlr_layer_shell_v1 *layer_shell;
 static struct wp_viewporter *viewporter;
+static struct hyprland_surface_manager_v1 *hypr_surfaces;
 static struct wl_subcompositor *subcompositor;
 static struct wl_shm *shm;
 static EGLDisplay egl_display = EGL_NO_DISPLAY;
@@ -1378,6 +1388,7 @@ struct output {
     // surface
     struct wl_surface *surface;  // EGL, frame callbacks and damage
     struct wl_surface *layer_parent;
+    struct hyprland_surface_v1 *parent_hint;
     struct wl_subsurface *subsurface;
     struct wp_viewport *parent_viewport;
     struct wl_buffer *parent_buffer;
@@ -1452,9 +1463,11 @@ static void destroy_surface(struct output *o) {
     if (o->surface) wl_surface_destroy(o->surface);
     o->surface = NULL;
     if (o->parent_viewport) wp_viewport_destroy(o->parent_viewport);
+    if (o->parent_hint) hyprland_surface_v1_destroy(o->parent_hint);
     if (o->layer_parent) wl_surface_destroy(o->layer_parent);
     if (o->parent_buffer) wl_buffer_destroy(o->parent_buffer);
     o->parent_viewport = NULL;
+    o->parent_hint = NULL;
     o->layer_parent = NULL;
     o->parent_buffer = NULL;
     o->parent_width = o->parent_height = 0;
@@ -1538,6 +1551,15 @@ static void create_effect_child(struct output *o, struct wl_region *empty) {
     o->parent_buffer = pixel;
     o->surface = child;
     o->subsurface = role;
+    // The parent has nothing to show, yet Hyprland blends it over everything the effect touches. Say that all its
+    // visible pixels lie outside its one-pixel buffer (an empty region would mean "not known"), and it is left out.
+    if (hypr_surfaces) {
+        struct wl_region *outside = wl_compositor_create_region(compositor);
+        wl_region_add(outside, 1, 1, 1, 1);
+        o->parent_hint = hyprland_surface_manager_v1_get_hyprland_surface(hypr_surfaces, o->layer_parent);
+        hyprland_surface_v1_set_visible_region(o->parent_hint, outside);
+        wl_region_destroy(outside);
+    }
     if (!fx_on()) fx_pass_write();  // the plasma does its own pacing
 }
 
@@ -1665,6 +1687,8 @@ static void registry_global(void *data, struct wl_registry *r, uint32_t name, co
         shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
     } else if (!strcmp(iface, wp_viewporter_interface.name)) {
         viewporter = wl_registry_bind(r, name, &wp_viewporter_interface, 1);
+    } else if (version >= 2 && !strcmp(iface, hyprland_surface_manager_v1_interface.name)) {
+        hypr_surfaces = wl_registry_bind(r, name, &hyprland_surface_manager_v1_interface, 2);
     } else if (!strcmp(iface, wl_output_interface.name)) {
         if (version < 4) {
             fprintf(stderr, "cursor-fluid: wl_output v4 required\n");
@@ -2149,6 +2173,7 @@ static bool cursor_pos(double *x, double *y) {
 
 static PFNEGLSWAPBUFFERSWITHDAMAGEKHRPROC swap_with_damage = NULL;
 static bool dbg_full_damage, dbg_check, dbg_rects;  // CF_FULL_DAMAGE, CF_DAMAGE_CHECK, CF_DEBUG_RECTS (read once)
+static bool dbg_stats;                              // someone reads the damage statistics: --bench, CF_DEBUG, CF_DAMAGE_LOG
 
 #define DAMAGE_MAX_RECTS 192
 struct damage {
@@ -2175,6 +2200,43 @@ static void dilate_cells(const unsigned char *src, unsigned char *dst, int gw, i
             for (int j = y - ry < 0 ? 0 : y - ry, e = y + ry >= gh ? gh - 1 : y + ry; j <= e && !v; j++) v = tmp[j * gw + x];
             if (v) dst[y * gw + x] = 1;
         }
+}
+
+// Maximum over the (2R + 1)^2 cells around each one, clipped to the grid, in time that does not depend on R:
+// running maxima of blocks of 2R + 1 from both sides, along the rows and then over whole rows at once.
+static void window_max(float *v, int gw, int gh, int R) {
+    static float fwd[GRID_W * GRID_MAX_H], back[GRID_W * GRID_MAX_H];
+    const int k = 2 * R + 1;
+#define MAX2(a, b) ((a) > (b) ? (a) : (b))
+    for (int y = 0; y < gh; y++) {
+        float *in = v + y * gw, f[GRID_W], b[GRID_W];
+        for (int i = 0; i < gw; i++) f[i] = i % k ? MAX2(f[i - 1], in[i]) : in[i];
+        for (int i = gw - 1; i >= 0; i--) b[i] = i == gw - 1 || (i + 1) % k == 0 ? in[i] : MAX2(b[i + 1], in[i]);
+        for (int i = 0; i < gw; i++) {
+            // the window spans at most one block edge; a clipped one can lie inside a single block
+            const int lo = i > R ? i - R : 0, hi = i + R < gw ? i + R : gw - 1;
+            in[i] = lo / k != hi / k ? MAX2(b[lo], f[hi]) : lo % k == 0 ? f[hi] : b[lo];
+        }
+    }
+    for (int y = 0; y < gh; y++) {
+        const float *in = v + y * gw;
+        float *f = fwd + y * gw;
+        if (y % k == 0) memcpy(f, in, gw * sizeof *f);
+        else for (int x = 0; x < gw; x++) f[x] = MAX2(f[x - gw], in[x]);
+    }
+    for (int y = gh - 1; y >= 0; y--) {
+        const float *in = v + y * gw;
+        float *b = back + y * gw;
+        if (y == gh - 1 || (y + 1) % k == 0) memcpy(b, in, gw * sizeof *b);
+        else for (int x = 0; x < gw; x++) b[x] = MAX2(b[x + gw], in[x]);
+    }
+    for (int y = 0; y < gh; y++) {
+        const int lo = y > R ? y - R : 0, hi = y + R < gh ? y + R : gh - 1;
+        const float *f = fwd + hi * gw, *b = back + lo * gw;
+        if (lo / k != hi / k) for (int x = 0; x < gw; x++) v[y * gw + x] = MAX2(b[x], f[x]);
+        else memcpy(v + y * gw, lo % k == 0 ? f : b, gw * sizeof *v);
+    }
+#undef MAX2
 }
 
 // Visibility bound at step S into mask (OR). Returns false if no grid is old enough.
@@ -2206,8 +2268,7 @@ static bool damage_bound(const struct output *o, long S, unsigned char *mask) {
         for (int k = 0; k < N; k++) if (g->vis[k] >= VIS_ON) mask[k] = 1;
         return true;
     }
-    static float spd[GRID_W * GRID_MAX_H], vl[GRID_W * GRID_MAX_H], tmp[GRID_W * GRID_MAX_H];
-    static unsigned char faint[GRID_W * GRID_MAX_H], ftmp[GRID_W * GRID_MAX_H];
+    static float vl[GRID_W * GRID_MAX_H], faint[GRID_W * GRID_MAX_H];
     static int dist[GRID_W * GRID_MAX_H];
     // distance from a cell rect to a point, logical px (rows count from the bottom)
 #define CELL_DIST(cx, cy, px, py, out)                                                                        \
@@ -2218,75 +2279,60 @@ static bool damage_bound(const struct output *o, long S, unsigned char *mask) {
         (void)ddx;                                                                                           \
     } while (0)
     // local speed bound: the grid's plus the velocity the new splats add there
-    float smax = 0;
-    for (int y = 0; y < gh; y++)
-        for (int x = 0; x < gw; x++) {
-            float v = g->spd[y * gw + x] / 255.0f * 4.0f * SPEED_RANGE + 0.5f;
-            for (int j = 0; j < nspl; j++) {
-                const typeof(o->splats[0]) *sp = &o->splats[idx[j]];
+    for (int k = 0; k < N; k++) {
+        vl[k] = g->spd[k] / 255.0f * 4.0f * SPEED_RANGE + 0.5f;
+        faint[k] = g->vis[k];
+    }
+    for (int j = 0; j < nspl; j++) {
+        const typeof(o->splats[0]) *sp = &o->splats[idx[j]];
+        const double py = o->height - sp->y;
+        // only the cells its quad can touch
+        const int x0 = (int)fmax(0, floor((sp->x - hqv) / cw) - 1), x1 = (int)fmin(gw - 1, floor((sp->x + hqv) / cw) + 1);
+        const int y0 = (int)fmax(0, floor((py - hqv) / ch) - 1), y1 = (int)fmin(gh - 1, floor((py + hqv) / ch) + 1);
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++) {
                 double dd;
-                CELL_DIST(x, y, sp->x, o->height - sp->y, dd);
-                if (dd <= hqv) v += sp->speed * (float)exp(-dd * dd / rpx2);
+                CELL_DIST(x, y, sp->x, py, dd);
+                if (dd <= hqv) vl[y * gw + x] += sp->speed * (float)exp(-dd * dd / rpx2);
             }
-            spd[y * gw + x] = v;
-            if (v > smax) smax = v;
-        }
+    }
+    float smax = 0;
+    for (int k = 0; k < N; k++) smax = vl[k] > smax ? vl[k] : smax;
     // Any dye reaching a cell traveled at most CARRY_SAFETY * smax * n px, so a box max of the local
-    // speeds over that reach bounds the speed along its way.
-    int R = (int)ceil(CARRY_SAFETY * smax * n / cs) + 1;
-    for (int y = 0; y < gh; y++)
-        for (int x = 0; x < gw; x++) {
-            float m = 0;
-            for (int i = x - R < 0 ? 0 : x - R, e = x + R >= gw ? gw - 1 : x + R; i <= e; i++) m = fmaxf(m, spd[y * gw + i]);
-            tmp[y * gw + x] = m;
-        }
-    for (int y = 0; y < gh; y++)
-        for (int x = 0; x < gw; x++) {
-            float m = 0;
-            for (int j = y - R < 0 ? 0 : y - R, e = y + R >= gh ? gh - 1 : y + R; j <= e; j++) m = fmaxf(m, tmp[j * gw + x]);
-            vl[y * gw + x] = m;
-        }
+    // speeds over that reach bounds the speed along its way. Likewise the faint dye (below 0.5/255) that
+    // may sit there by S.
+    const int R = (int)ceil(CARRY_SAFETY * smax * n / cs) + 1;
+    window_max(vl, gw, gh, R);
+    if (nspl) window_max(faint, gw, gh, R);
     // Chebyshev distance (cells) to the nearest visible cell, two passes
     const int BIG = 1 << 20;
     for (int k = 0; k < N; k++) dist[k] = g->vis[k] >= VIS_ON ? 0 : BIG;
-    for (int y = 0; y < gh; y++)
-        for (int x = 0; x < gw; x++) {
-            int *d = &dist[y * gw + x];
-            for (int dy = -1; dy <= 0; dy++)
-                for (int dx = -1; dx <= 1; dx++) {
-                    if (dy == 0 && dx >= 0) continue;
-                    int xx = x + dx, yy = y + dy;
-                    if (xx < 0 || yy < 0 || xx >= gw) continue;
-                    if (dist[yy * gw + xx] + 1 < *d) *d = dist[yy * gw + xx] + 1;
-                }
+    for (int y = 0; y < gh; y++) {
+        int *d = dist + y * gw;
+        for (int x = 0; x < gw && y; x++) {
+            const int *up = d - gw;
+            int m = up[x];
+            if (x && up[x - 1] < m) m = up[x - 1];
+            if (x + 1 < gw && up[x + 1] < m) m = up[x + 1];
+            if (m + 1 < d[x]) d[x] = m + 1;
         }
-    for (int y = gh - 1; y >= 0; y--)
-        for (int x = gw - 1; x >= 0; x--) {
-            int *d = &dist[y * gw + x];
-            for (int dy = 0; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++) {
-                    if (dy == 0 && dx <= 0) continue;
-                    int xx = x + dx, yy = y + dy;
-                    if (xx < 0 || yy >= gh || xx >= gw) continue;
-                    if (dist[yy * gw + xx] + 1 < *d) *d = dist[yy * gw + xx] + 1;
-                }
+        for (int x = 1; x < gw; x++) if (d[x - 1] + 1 < d[x]) d[x] = d[x - 1] + 1;
+    }
+    for (int y = gh - 1; y >= 0; y--) {
+        int *d = dist + y * gw;
+        for (int x = 0; x < gw && y + 1 < gh; x++) {
+            const int *up = d + gw;
+            int m = up[x];
+            if (x && up[x - 1] < m) m = up[x - 1];
+            if (x + 1 < gw && up[x + 1] < m) m = up[x + 1];
+            if (m + 1 < d[x]) d[x] = m + 1;
         }
-    // faint dye (below 0.5/255) that may sit there by S: box max over the reach
-    for (int y = 0; y < gh; y++)
-        for (int x = 0; x < gw; x++) {
-            unsigned char m = 0;
-            for (int i = x - R < 0 ? 0 : x - R, e = x + R >= gw ? gw - 1 : x + R; i <= e; i++) if (g->vis[y * gw + i] > m) m = g->vis[y * gw + i];
-            ftmp[y * gw + x] = m;
-        }
-    for (int y = 0; y < gh; y++)
-        for (int x = 0; x < gw; x++) {
-            unsigned char m = 0;
-            for (int j = y - R < 0 ? 0 : y - R, e = y + R >= gh ? gh - 1 : y + R; j <= e; j++) if (ftmp[j * gw + x] > m) m = ftmp[j * gw + x];
-            faint[y * gw + x] = m;
-        }
+        for (int x = gw - 2; x >= 0; x--) if (d[x + 1] + 1 < d[x]) d[x] = d[x + 1] + 1;
+    }
     for (int y = 0; y < gh; y++)
         for (int x = 0; x < gw; x++) {
             const int k = y * gw + x;
+            if (mask[k]) continue;  // the other step already shows here
             const double carry = CARRY_SAFETY * vl[k] * n;
             if (dist[k] == 0 || (dist[k] < BIG && (dist[k] - 1) * cs < carry)) { mask[k] = 1; continue; }
             if (!nspl) continue;
@@ -2328,13 +2374,16 @@ static void compute_damage(const struct output *o, struct damage *d) {
     int n = 0;
     for (int k = 0; k < gw * gh; k++) n += d->mask[k];
     d->frac = (double)n / (gw * gh);
-    static unsigned char ex[GRID_W * GRID_MAX_H];
-    memset(ex, 0, sizeof ex);
-    dilate_cells(d->mask, ex, gw, gh, (int)ceil(blur_expand_px / ((double)o->width / gw)),
-                 (int)ceil(blur_expand_px / ((double)o->height / gh)));
-    int ne = 0;
-    for (int k = 0; k < gw * gh; k++) ne += ex[k];
-    d->frac_blur = (double)ne / (gw * gh);
+    d->frac_blur = 0;
+    if (dbg_stats) {
+        static unsigned char ex[GRID_W * GRID_MAX_H];
+        memset(ex, 0, sizeof ex);
+        dilate_cells(d->mask, ex, gw, gh, (int)ceil(blur_expand_px / ((double)o->width / gw)),
+                     (int)ceil(blur_expand_px / ((double)o->height / gh)));
+        int ne = 0;
+        for (int k = 0; k < gw * gh; k++) ne += ex[k];
+        d->frac_blur = (double)ne / (gw * gh);
+    }
     if (n == 0) return;  // nothing visible before or now: an empty damage
     // Rectangles: runs per row, merged with the row below when they span the same columns.
     int open_x0[GRID_W], open_x1[GRID_W], open_y0[GRID_W], nopen = 0;
@@ -2496,7 +2545,7 @@ static void present(struct output *o, double still, int fps, int steps) {
         } else {
             if (dbg_rects)
                 fprintf(stderr, "rect0 (EGL, bottom-left) %d,%d %dx%d of %dx%d\n", d.rects[0], d.rects[1], d.rects[2], d.rects[3], o->bw, o->bh);
-            ok = swap_with_damage(egl_display, o->egl_surface, d.rects, d.nrects);
+            ok = swap_with_damage(egl_display, o->egl_surface, d.rects, fx_join_rects(d.rects, d.nrects, FX_JOIN));
         }
     }
     if (!ok) eglSwapBuffers(egl_display, o->egl_surface);
@@ -2846,7 +2895,32 @@ static void reload_config(void) {
     pal_n = -1;
     look_epoch++;
     fx_reloaded();  // HyprBro effects
-    fprintf(stderr, "cursor-fluid: config reloaded (looks and knobs apply now; grid sizes and layer at the next start)\n");
+    if (!tryon.worn)  // a drag reloads many times a second
+        fprintf(stderr, "cursor-fluid: config reloaded (looks and knobs apply now; grid sizes and layer at the next start)\n");
+}
+
+// Asleep for half a minute with every surface gone: give back what a first frame does not need. The driver lets go
+// of buffers it keeps for reuse only when it draws and frees again later, so an effect's go in three small steps.
+// The plasma keeps them, it would wait for them on waking. The compiler's tables are only needed to compile.
+#define TIDY_STEPS 3
+static void tidy_asleep(int left) {
+    if (!eglMakeCurrent(egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, egl_context)) return;
+    if (fx_on() && gl_ready) {
+        GLuint tex, fb = make_rgba8_target(256, 256, &tex);
+        glDisable(GL_SCISSOR_TEST);
+        glDisable(GL_BLEND);
+        glViewport(0, 0, 256, 256);
+        use(P_CLEAR);
+        blit(fb);
+        glFinish();
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fb);
+        glDeleteTextures(1, &tex);
+        glFinish();
+    }
+    if (left == 1) glReleaseShaderCompiler();
+    eglMakeCurrent(egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    if (left == 1) malloc_trim(0);
 }
 
 int main(int argc, char **argv) {
@@ -2909,16 +2983,26 @@ int main(int argc, char **argv) {
     dbg_full_damage = getenv("CF_FULL_DAMAGE") != NULL;
     dbg_check = getenv("CF_DAMAGE_CHECK") != NULL;
     dbg_rects = getenv("CF_DEBUG_RECTS") != NULL;
+    dbg_stats = bench_mode || damage_log || getenv("CF_DEBUG");
     if (getenv("CF_BENCH_SPEED")) bench_speed = atof(getenv("CF_BENCH_SPEED"));
+    if (!bench_mode) tryon_listen();
 
     double last_gx = NAN, last_gy = NAN;
     double next_poll = 0;
+    double windows_every = 2.0;
+    bool stroking = false;  // the pointer moved between the last two samples
+    int tidy_left = 0;      // steps of tidy_asleep() owed since something was last drawn
     int wl_fd = wl_display_get_fd(display);
+    // A pointer moved by a program is no input and wakes nobody. Sleeping before it was seen to move once would miss
+    // it altogether, so keep looking, four times a second, until it moves or half a minute has passed.
+    double look_until = now_s() + 30.0;
 
     while (running) {
-        if (reload_pending) {  // HyprBro
-            reload_pending = 0;
+        bool hup = reload_pending;  // HyprBro
+        if (hup) reload_pending = 0;
+        if (tryon_due(hup)) {
             reload_config();
+            tryon_shown();
         }
         double t = now_s();
         if (bench_mode && t - bench_t0 > bench_secs) {
@@ -2956,20 +3040,27 @@ int main(int argc, char **argv) {
         bool any_active = false;
         wl_list_for_each(o, &outputs, link) any_active |= o->active;
 
+        // A stroke needs the pointer once per frame, right before it draws.
+        bool frame_due = false;
+        if (stroking)
+            wl_list_for_each(o, &outputs, link)
+                frame_due |= o->active && o->configured && !o->frame_pending && o->surface && t >= o->next_frame;
+
         bool sampled = false;
-        if (sample_now || t >= next_poll) {
-            sample_now = false;
+        if (sample_now || frame_due || t >= next_poll) {
+            sample_now = stroking = false;
             double gx, gy;
             if (cursor_pos(&gx, &gy)) {
                 sampled = true;
                 bool moved = !isnan(last_gx) && (gx != last_gx || gy != last_gy);
                 bool tracking = moved || any_active;
+                stroking = moved && !bench_mode;
                 if (tracking && cfg.pause_in_fullscreen && t - last_fullscreen_query > 0.5) refresh_fullscreen();
                 // v5: re-check every 0.5 s while an output is hidden or runs a lowered dye grid (a window
                 // closing there must bring full quality back quickly), else every 2 s as before
                 bool fast = false;
                 wl_list_for_each(o, &outputs, link) fast |= o->hidden || o->hide_seen > 0 || (o->active && o->level >= 2);
-                double every = fast ? 0.5 : 2.0;
+                double every = windows_every = fast ? 0.5 : 2.0;
                 // A game can appear or take focus while the pointer is stationary.
                 if (((tracking && (cfg.pause_for_games || cfg.opacity_scaling)) ||
                      (moved && cfg.render_scale == -2.0f)) && t - last_game_query > every)
@@ -2996,6 +3087,7 @@ int main(int argc, char **argv) {
                     double lx = (gx - o->gx) * (o->width > 0 ? o->width / o->gw : 1.0);
                     double ly = (gy - o->gy) * (o->height > 0 ? o->height / o->gh : 1.0);
                     if (moved) {
+                        look_until = 0;
                         if (!o->has_last) {
                             o->lx = lx;
                             o->ly = ly;
@@ -3026,7 +3118,16 @@ int main(int argc, char **argv) {
                 last_gx = gx;
                 last_gy = gy;
             }
-            next_poll = t + (any_active ? 1.0 / cfg.fps : 1.0 / cfg.idle_poll_hz);
+            // Between frames of a stroke nothing reads the pointer. With no input at all it cannot move: only the
+            // window and game checks above still need a turn, and the next input wakes the loop at once.
+            next_poll = t + (!any_active ? 1.0 / cfg.idle_poll_hz : stroking ? 0.05 : 1.0 / cfg.fps);
+            if (any_active && input_idle && !bench_mode) {
+                double check = t + 1.0;
+                if (cfg.pause_in_fullscreen) check = fmin(check, last_fullscreen_query + 0.501);
+                if (cfg.pause_for_games || cfg.opacity_scaling) check = fmin(check, last_game_query + windows_every + 0.001);
+                if (cfg.follow_send) check = fmin(check, last_level_check + 2.001);
+                next_poll = fmax(next_poll, check);
+            }
         }
 
         wl_list_for_each(o, &outputs, link) {
@@ -3059,8 +3160,19 @@ int main(int argc, char **argv) {
             pfd.events |= POLLOUT;
         }
         bool park = input_idle && !bench_mode && !any_active && sampled && !geometry_dirty;
+        if (park && now_s() < look_until) {
+            park = false;
+            next_poll = now_s() + 0.25;
+            timeout = 250;
+        }
+        if (any_active) tidy_left = TIDY_STEPS;
+        if (park && tidy_left) timeout = tidy_left == TIDY_STEPS ? 30000 : 2000;
         struct timespec wait = {.tv_sec = timeout / 1000, .tv_nsec = (timeout % 1000) * 1000000L};
-        int r = ppoll(&pfd, 1, park ? NULL : &wait, &previous);
+        struct pollfd fds[3] = {pfd, {.fd = tryon.door, .events = POLLIN}, {.fd = tryon.hand, .events = POLLIN}};
+        int r = ppoll(fds, 3, park && !tidy_left ? NULL : &wait, &previous);
+        pfd = fds[0];
+        if (r > 0) tryon_tend(fds[1].revents, fds[2].revents);
+        if (park && tidy_left && r == 0) tidy_asleep(tidy_left--);
         if (r > 0 && (pfd.revents & POLLIN)) {
             if (wl_display_read_events(display) < 0) break;
         } else {

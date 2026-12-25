@@ -10,6 +10,22 @@ identity=$(stat -Lc '%d:%i' -- "$socket") || exec noctalia
 same_session() {
     [[ -S $socket && $(stat -Lc '%d:%i' -- "$socket" 2>/dev/null) == "$identity" ]]
 }
+# The shell's saved history opens with a key of its own. Look after it only when it is missing or older history waits.
+history_settled() {
+    local folder=${XDG_STATE_HOME:-$HOME/.local/state}/noctalia key=
+    [[ -f ${XDG_CONFIG_HOME:-$HOME/.config}/noctalia/bros-storage.toml ]] || return 0
+    [[ -r $folder/storage.key ]] && IFS= read -r -d '' key <"$folder/storage.key"
+    [[ $key =~ ^[0-9a-f]{64}$'\n'?$ ]] && ! compgen -G "$folder/locked-history-*" >/dev/null
+}
+saved_history() { python3 -IB "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/core/session/saved_history.py" "$1" || :; }
+history_settled || saved_history ready
+# Forget the clipboard is once per sign-in. A shell that starts again in the same one keeps what it had.
+seen=$XDG_RUNTIME_DIR/bros-clipboard-session
+if [[ $(cat -- "$seen" 2>/dev/null) != "$identity" ]]; then
+    choice=$(cat -- "${HYPRBRO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro}/forget-clipboard" 2>/dev/null)
+    [[ $choice != on ]] || saved_history forget
+    printf '%s\n' "$identity" >"$seen"
+fi
 retries=0
 while same_session; do
     started=$SECONDS

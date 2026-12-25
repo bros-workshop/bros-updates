@@ -6,7 +6,9 @@ choices, `labels` re-words them, and option-level `set`/`get`/`try` override the
 page store is meant for Customize's own live window (Bouncer's `--preview`)."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
 
 from . import env, picks as picks_mod, runner
@@ -297,7 +299,7 @@ def choices_from(m: dict) -> tuple[list, object]:
 
 
 def deck_choices(m: dict) -> tuple[list, object]:
-    """Decks: `bro deck list --json` + each deck's preview card."""
+    """Decks: `bro deck list --json`, with the picture and the film of each one's desktop."""
     r = runner.run(["bro", "deck", "list", "--json"], timeout=30, quiet=True)
     out, cur = [], None
     try:
@@ -310,12 +312,16 @@ def deck_choices(m: dict) -> tuple[list, object]:
         if d.get("error"):
             continue
         c = {"value": d["name"], "label": d.get("title") or d["name"], "help": d.get("blurb", "")}
-        ddir = Path(d.get("path", "")).parent
-        prev = ddir / "preview.webp"
-        if prev.exists() and qt_webp():
-            c["image"] = str(prev)
-        elif (ddir / "wallpaper.jpg").exists():
-            c["image"] = str(ddir / "wallpaper.jpg")
+        shown = d.get("picture") or ""
+        art = Path(d.get("path", "")).parent / "wallpaper.jpg"
+        if shown and (not shown.endswith(".webp") or qt_webp()):
+            c["image"] = shown
+        elif art.exists():
+            c["image"] = str(art)
+        if d.get("film"):
+            c["anim"] = d["film"]
+        if d.get("opt_in"):
+            c["opt_in"] = True
         if d.get("current"):
             cur = d["name"]
         out.append(c)
@@ -360,12 +366,13 @@ def label(obj: dict, guide: str) -> str:
 def resolve_chapter(cid: str, st: dict, data: dict | None = None, *, only=None) -> dict:
     data = data or chapters()
     ch = chapter(cid, data)
+    if "no_touchpad" in ch and not env.rig_get("caps.gestures", True):
+        ch = {**ch, **ch["no_touchpad"]}
     guide = st.get("guide", "lilbro")
     pk = picks_mod.load()
-    opts = []
-    for opt in ch.get("options", []):
-        if only is not None and opt["id"] not in only:
-            continue  # avoid running getters for hidden options
+    pages()
+
+    def resolve(opt):
         m = merged(opt)
         ok, why = availability(m)
         cur = None
@@ -413,7 +420,13 @@ def resolve_chapter(cid: str, st: dict, data: dict | None = None, *, only=None) 
              "tab": opt.get("tab"), "cols": m.get("cols"), "ratio": m.get("ratio"), "footer": bool(m.get("footer")),
              "span": m.get("span"), "show_sub": m.get("show_sub", True), "try_label": m.get("try_label", ""),
              "try_kind": m.get("try_kind", "")}
-        opts.append(o)
+        return o
+
+    # Skip the getters of hidden options. The rest ask their owners side by side: Sounds alone runs a hundred commands,
+    # and one after another they left Next looking dead for 20 seconds.
+    shown = [opt for opt in ch.get("options", []) if only is None or opt["id"] in only]
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+        opts = list(pool.map(resolve, shown))
     return {"id": ch["id"], "kicker": ch.get("kicker", ""), "stage": ch.get("stage", "desktop"),
             "title": ch["title"]["bro" if guide == "lilbro" else "plain"], "title_bro": ch["title"]["bro"],
             "title_plain": ch["title"]["plain"], "sub": ch.get("sub", ""),

@@ -19,7 +19,7 @@ case "${1:-}" in
             *) exit 64 ;;
         esac
         for _ in {1..16}; do
-            if response=$(timeout 90 notify-send -a BrOS -u critical -h boolean:suppress-sound:true \
+            if response=$(timeout 90 notify-send -a BrOS -u critical -t 90000 -h boolean:suppress-sound:true \
                     -A "restore=$action" "$title" "Your desktop stopped unexpectedly. You can keep working." 2>/dev/null); then
                 [[ $response == restore ]] && exec "$HYPRBRO_ROOT/bin/bro" unbail
                 exit 0
@@ -35,7 +35,7 @@ case "${1:-}" in
 esac
 bro_env_sane || exit 78
 # This action must still be available if the log volume has no space.
-python3 -IB "$HYPRBRO_ROOT/core/session/startup.py" &
+python3 -IB "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/core/session/startup.py" &
 # Setup can offer the same review once. A journal means a move already approved.
 if [[ -f "$HYPRBRO_ROOT/installer/migrate/move_in_screen.py" &&
       ( -f "$HOME/.local/state/hyprbro/move-in/plan" || -f "/run/bros/move-in/$UID/offer" ) ]]; then
@@ -49,6 +49,21 @@ log="$HYPRBRO_STATE/session.log"
 [ -f "$log" ] && [ "$(stat -c %s "$log")" -gt 262144 ] && mv -f "$log" "$log.1"
 exec >>"$log" 2>&1
 echo "== $(date -Is) session start"
+# Warm the effect programs in the background at idle CPU and disk priority, so
+# the desktop never waits on it. Never after a crash pause or in Locked In.
+if bro_live_ok && ! bro_bailed && [[ -n ${XDG_RUNTIME_DIR:-} && $HYPRBRO_SEND != locked-in ]]; then
+    flock -n "$XDG_RUNTIME_DIR/bros-warm-shaders.lock" chrt --idle 0 ionice -c 3 nice -n 19 \
+        python3 -IB "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/core/session/warm-shaders.py" </dev/null &
+fi
+# Decks nobody has ridden yet: draw what they need, or finish what signing out or a power cut stopped.
+if [[ -e "$HYPRBRO_STATE/fit/unready" ]] && bro_live_ok; then
+    systemctl --user start --no-block hyprbro-fit-ready.service || true
+fi
+# An update cleans up after itself in the background. Finish that here if signing out or a power cut stopped it.
+if [[ -e "$HYPRBRO_LIB/release/.tidy" ]] && bro_live_ok; then
+    (sleep 120; exec chrt --idle 0 ionice -c 3 nice -n 19 python3 -IB "$HYPRBRO_ROOT/core/lib/release_store.py" \
+        tidy "$(bro_repo)") </dev/null &
+fi
 # A recovery can finish just before this user's session opens. Wait for the
 # session notice socket in the background, without delaying startup chores.
 if [[ -d /run/bros-sign-in && -r /proc/sys/kernel/random/boot_id ]]; then
@@ -85,10 +100,23 @@ if [[ -d /run/bros-sign-in && -r /proc/sys/kernel/random/boot_id ]]; then
         echo "Sign-in notice receiver was unavailable."
     ) &
 fi
-"$HYPRBRO_ROOT/bin/bro" spot --quiet || echo "spot failed ($?)"
+# The desktop is drawing its first picture now. Let it have the processor first.
+nice -n 10 "$HYPRBRO_ROOT/bin/bro" spot --quiet || echo "spot failed ($?)"
 [ -s "$HYPRBRO_STATE/mixer/overrides.json" ] && { "$HYPRBRO_ROOT/bin/bro" mixer reconcile || echo "mixer reconcile: exit $?"; }
 if bro_installed longboard && [ -x "$HYPRBRO_ROOT/longboard/bin/bro-longboard" ]; then
     for _ in $(seq 1 40); do pgrep -u "$(id -u)" -x noctalia >/dev/null && break; sleep 0.5; done
-    "$HYPRBRO_ROOT/bin/bro" longboard reapply --if-pending || echo "longboard reapply --if-pending: exit $?"
+    # Longboard leaves this file when a ride could not reach Noctalia.
+    if [[ -e $HYPRBRO_STATE/longboard/noctalia-pending ]]; then
+        "$HYPRBRO_ROOT/bin/bro" longboard reapply --if-pending || echo "longboard reapply --if-pending: exit $?"
+    fi
+fi
+# A Deck change cut short by a restart still owes its entrance artwork, or the look itself.
+if [ -s "$HYPRBRO_STATE/ride.unfinished" ]; then
+    chrt --idle -p 0 $$ >/dev/null 2>&1 || true
+    owed=$(cat "$HYPRBRO_STATE/ride.unfinished")
+    case "$owed" in
+        paint*) HYPRBRO_RIDE_SYNC=1 bro_run_ride "$HYPRBRO_DECK" ;;
+        *) bro_finish_ride "$HYPRBRO_DECK" "$owed" ;;
+    esac || echo "finish ride: exit $?"
 fi
 echo "== done"

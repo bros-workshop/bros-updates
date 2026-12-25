@@ -5,6 +5,7 @@ After=graphical-session.target
 Requisite=graphical-session.target
 
 [Service]
+# Always open, never started on demand: only a Wayland client hears that the person went idle. C, about 1.5 MB.
 Type=notify
 NotifyAccess=main
 ExecStart=%h/.local/lib/hyprbro/zone/hyprbro-zone watch

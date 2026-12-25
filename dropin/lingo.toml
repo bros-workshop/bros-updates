@@ -228,8 +228,24 @@ run = "boot set limine.branding {text}"
 theme = "screens"
 
 [[phrase]]
-say = ["boot menu waits {number} seconds", "boot menu timeout {number}", "show the boot menu for {number} seconds"]
+say = ["show the startup menu for {number} seconds", "show the boot menu for {number} seconds", "startup menu waits {number} seconds", "boot menu waits {number} seconds", "boot menu timeout {number}"]
 run = "boot set limine.timeout {number}"
+theme = "screens"
+
+[[phrase]]
+say = ["skip the startup menu", "skip the boot menu", "hide the startup menu", "hide the boot menu", "start without the startup menu"]
+run = "boot set limine.timeout skip"
+theme = "screens"
+summary = "tap Escape as the PC starts to open it any time"
+
+[[phrase]]
+say = ["always skip the startup menu", "always skip the boot menu", "skip the startup menu even with windows"]
+run = "boot set limine.timeout always"
+theme = "screens"
+
+[[phrase]]
+say = ["show the startup menu every time", "show the boot menu every time", "keep the startup menu open", "wait at the startup menu"]
+run = "boot set limine.timeout wait"
 theme = "screens"
 
 [[phrase]]
@@ -272,6 +288,7 @@ key = "dropin.limine.branding"
 command = "boot set limine.branding"
 [[setting]]
 key = "dropin.limine.timeout"
+summary = "skip or show the startup menu"
 command = "boot set limine.timeout"
 [[setting]]
 key = "dropin.limine.resolution"
@@ -310,9 +327,9 @@ args = [{name = "KEY", values = ["limine.style", "limine.timeout", "splash", "ro
 
 [[command]]
 path = "boot unset"
-summary = "restore the deck or system default for one boot setting"
+summary = "restore the deck or system default for one boot setting, or all of them"
 safety = "careful"
-args = [{name = "KEY", values = ["limine.style", "limine.timeout", "splash", "rotation", "entrance", "entrance_duration", "entrance_wordmark", "handover", "greeter", "limine.branding", "limine.resolution", "limine.wallpaper", "limine.wordmark", "ready_timeout", "min_layers"], summary = "boot setting"}]
+args = [{name = "KEY", values = ["all", "limine.style", "limine.timeout", "splash", "rotation", "entrance", "entrance_duration", "entrance_wordmark", "handover", "greeter", "limine.branding", "limine.resolution", "limine.wallpaper", "limine.wordmark", "ready_timeout", "min_layers"], summary = "boot setting"}]
 
 [[phrase]]
 say = ["let my deck choose the entrance", "use the deck entrance"]

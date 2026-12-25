@@ -571,14 +571,15 @@ def _events(limit_hours: float = 72) -> list[tuple[float, str, str]]:
         if kind == "send":
             return at, f"power level → **{name}**", ""
         if kind == "recovery":
-            return at, name, ""
+            return at, "you bailed" if name.startswith("bail start") else "you unbailed", ""
         if kind == "setup":
             return at, f"bro {name} ran", ""
         if kind == "component":
             return at, f"**{name}** installed", f"bro uninstall --only {name}"
         return at, f"package {kind}: {name} {version}", "pkg"
 
-    return [describe(row) for row in change_records(limit_hours)]
+    return [describe(row) for row in change_records(limit_hours)
+            if row.kind != "recovery" or row.name.startswith(("bail start", "unbail done"))]
 
 
 def _fit(p, text: str, w: int) -> str:
@@ -654,13 +655,12 @@ def ask(p, question: str, default_no: bool = True) -> bool:
     if os.environ.get("BRO_YES") == "1":
         return True
     try:
-        fd = os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY)
+        with open("/dev/tty", "w") as out, open("/dev/tty") as answer:   # one "r+" file cannot be a terminal
+            out.write(question + (" [y/N] " if default_no else " [Y/n] "))
+            out.flush()
+            a = answer.readline().strip().lower()
     except OSError:
         return False
-    with os.fdopen(fd, "r+", buffering=1) as t:
-        t.write(question + (" [y/N] " if default_no else " [Y/n] "))
-        t.flush()
-        a = t.readline().strip().lower()
     return a in ("y", "yes", "yeah", "yep", "sure", "do it") or (a == "" and not default_no)
 
 
@@ -716,7 +716,8 @@ def cli_kill(argv) -> int:
         return _help(catalog.load(), "kill", p)
     force = "--force" in argv
     yes = "--yes" in argv
-    name = next((a for a in argv if not a.startswith("-")), "")
+    words = " ".join(a for a in argv if not a.startswith("-")).split()
+    name = " ".join(words[1:] if len(words) > 1 and words[0].lower() in ("the", "my") else words)
     if name.lower() in PROTECTED:
         print(p.markup(f"  Not killing **{name}**: the desktop needs it. (If it's frozen: `SUPER + CTRL + ALT + B`, then `bro doctor`.)"))
         return 1
@@ -744,7 +745,8 @@ def cli_kill(argv) -> int:
 
 
 def last_change() -> tuple[str, list[str], str] | None:
-    """(what happened, canonical undo argv, explanation) for the newest undoable change, or None."""
+    """(what happened, canonical undo argv, explanation) for the newest undoable change, or None. A setting has
+    no undo of its own yet: its argv is empty."""
     cands = []
     b = state.bail()
     from datetime import datetime
@@ -771,6 +773,15 @@ def last_change() -> tuple[str, list[str], str] | None:
                       "power level back to automatic"))
     if state.lift_restore_pending():
         cands.append((time.time(), "a benchmark was interrupted", ["lift", "restore"], "put back the settings it changed"))
+
+    def written(f):
+        return f.stat().st_mtime if f.is_file() else 0
+    wall = env.state_dir() / "longboard" / "wallpaper-undo.json"
+    if (state._json(wall, {}) or {}).get("last"):
+        cands.append((written(wall), "you changed the wallpaper", ["wallpaper", "undo"], "back to what you had"))
+    # A setting rides the same Deck again, so no ride is recorded. A wallpaper writes both files.
+    if written(env.config_dir() / "deck-overrides.json") > max([written(wall)] + [c[0] for c in cands]) + 2:
+        return "you changed a setting", [], ""
     if not cands:
         return None
     cands.sort(key=lambda c: -c[0])
@@ -798,6 +809,9 @@ def cli_undo(argv) -> int:
         print(p.markup("  Nothing I can safely undo right now. Every way back: `bro oops`."))
         return 1
     what, cmd, why = lc
+    if not cmd:
+        print(p.markup("  Your last change was a setting. `bro undo` takes back Deck rides and wallpapers; `bro oops` lists each setting you changed and how to drop it."))
+        return 1
     canon = "bro " + " ".join(cmd)
     if "--yes" not in argv and not ask(p, p.markup(f"  Last change: {what}. Undo it with `{canon}` ({why})?")):
         print("  left it as it is")

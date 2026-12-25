@@ -22,6 +22,7 @@ import move_in as m
 from move_in import io, local_copy
 
 UNAVAILABLE = "BrOS didn't find Windows on this PC."
+PASSWORD = "Move In needs your password to open the Windows drive."
 HOME_TYPES = {"btrfs", "ext4", "xfs", "f2fs"}
 
 
@@ -155,43 +156,74 @@ class Blocked(ValueError):
         self.restart = restart
 
 
+class NoPassword(ValueError):
+    """The password window was closed, or the password was wrong."""
+
+
 class WindowsDrive:
     """Ask the drive helper for Windows and hold it open while Move In runs.
 
-    The helper unmounts when this process closes it or goes away, even after a crash.
+    One helper serves the whole move, so the password is asked once. It unmounts
+    when this process closes it or goes away, even after a crash.
     """
     def __init__(self, helper=HELPER):
         self.helper = helper
         self.proc = None
+        self.answered = self.held = False
         self.status = {}
 
     def available(self):
         return self.helper.is_file()
 
+    @property
+    def running(self):
+        """False when the next question needs the password again."""
+        return self.answered and self.proc is not None and self.proc.poll() is None
+
+    def ask(self, question):
+        if not self.running:
+            self.answered = self.held = False
+            self.proc = subprocess.Popen(["pkexec", "--disable-internal-agent", str(self.helper), "open"],
+                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, close_fds=True)
+        try:
+            self.proc.stdin.write(question + "\n")
+            self.proc.stdin.flush()
+            line = self.proc.stdout.readline()
+        except BrokenPipeError:
+            line = ""
+        if line.startswith("{"):
+            self.answered = True
+            return json.loads(line)
+        proc, self.proc = self.proc, None
+        if proc is None:
+            raise NoPassword(PASSWORD)  # Closed while the password window was up.
+        # pkexec's own answers: 126 for a closed window, 127 for a refusal.
+        if proc.wait() in (126, 127):
+            raise NoPassword(PASSWORD)
+        raise ValueError(UNAVAILABLE)
+
     def scan(self):
-        result = subprocess.run(["pkexec", str(self.helper), "scan"], capture_output=True, text=True,
-                                timeout=300, stdin=subprocess.DEVNULL, close_fds=True)
-        lines = result.stdout.splitlines()
-        io.require(result.returncode == 0 and lines, UNAVAILABLE)
-        data = json.loads(lines[0])
+        data = self.ask("scan")
         return data["drives"], data["steps"]
 
     def hold(self, drive, profile):
-        self.close()
-        self.proc = subprocess.Popen(["pkexec", str(self.helper), "hold", drive["partuuid"], profile],
-                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, close_fds=True)
-        line = self.proc.stdout.readline()
-        self.status = json.loads(line) if line.startswith("{") else {"state": "missing"}
+        if self.held and self.running:
+            self.ask("close")
+        self.held = False
+        self.status = self.ask(f"hold {drive['partuuid']} {profile}")
         if self.status["state"] in ("bitlocker", "open"):
             raise Blocked(self.status["step"], restart=self.status["state"] != "open")
         io.require(self.status["state"] not in ("missing", "busy"), UNAVAILABLE)
+        self.held = True
         return self.status
 
     def close(self):
         proc, self.proc = self.proc, None
+        self.held = False
         if proc and proc.poll() is None:
             try:
-                proc.stdin.write("close\n")
+                if not self.answered:
+                    proc.terminate()  # Takes the password window away. Afterwards it is root's, and ends by itself.
                 proc.stdin.close()
             except OSError:
                 pass
@@ -209,6 +241,19 @@ def choices(drives, saved=None):
                 and d.get("serial") == saved["source"][0][0]]
         return mine[:1]
     return usable
+
+
+def still_here(saved):
+    """Is a saved move's Windows partition in this PC? Reads sysfs only, so it needs no password."""
+    start, size = saved["source"][0][1:3]
+    for part in Path("/sys/class/block").iterdir():
+        try:
+            if ((part / "partition").is_file() and int((part / "start").read_text()) == start
+                    and int((part / "size").read_text()) * 512 == size):
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def blocked_step(drives, steps):

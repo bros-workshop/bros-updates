@@ -29,10 +29,19 @@ for line in LINES:
     assert set(needs) <= FACTS.keys(), line
     assert when != "worried" or line["mood"] == "calm", line
     assert re.fullmatch(r"[A-Z][A-Za-z ,.?’-]*[.?]", line["words"]), line
-    assert len(spoken(line)) <= 6, line  # Jean mumbles long lines
+    assert len(spoken(line)) <= 6, line  # he mumbles long lines
 assert len({line["id"] for line in LINES}) == len(LINES), "an id is used twice"
 assert {need for line in LINES for need in line["needs"]} == FACTS.keys(), "a fact has no line"
 for a, b in itertools.combinations(LINES, 2):
     ratio = difflib.SequenceMatcher(None, spoken(a), spoken(b), autojunk=False).ratio()
     assert ratio < .8, f"too alike: {a['id']} and {b['id']}: {a['words']} / {b['words']}"
 print(f"{len(LINES)} lines, {len(FACTS)} facts: ok")
+
+# People only ever meet Big Bro. The voice's own name stays in the credits its license requires.
+TOP = pathlib.Path(__file__).resolve().parents[2]
+VOICE = "Je" "an"
+named = [str(path.relative_to(TOP)) for folder in ("bigbro", "studio", "core", "lingo", "welcome", "walkthrough", "session")
+         for path in (TOP / folder).rglob("*")
+         if path.is_file() and (path.suffix in {".py", ".qml", ".json", ".toml", ".md", ".js"} or path.parent.name in {"bin", "hooks"})
+         and path != TOP / "bigbro/voice/CREDITS.md" and re.search(rf"\b{VOICE}\b", path.read_text(errors="ignore"))]
+assert not named, f"call him Big Bro, not {VOICE}: {named}"

@@ -180,7 +180,7 @@ if [ "$mode" = bail ]; then
         hc eval 'hl.config({ decoration = { screen_shader = "" } })' >/dev/null 2>&1 && say "  ✓ screen shader off"
         if hc reload >/dev/null 2>&1; then say "  ✓ config reloaded without fragments (plugins drop out)"; else say "  ! hyprctl reload failed (Hyprland not answering?) — next login comes up bailed anyway"; fi
         # leftovers: plugins loaded by hand (hyprctl plugin load) are not dropped by a reload
-        for so in "$lib"/*/*.so "$HOME/.local/lib/hypr-burn/hypr-burn.so" "$HOME/.local/lib/hypr-pacer"/hypr-pacer*.so; do
+        for so in /usr/lib/bros-halfpipe/"${sig%%_*}"/*.so "$lib"/*/*.so "$HOME/.local/lib/hypr-burn/hypr-burn.so" "$HOME/.local/lib/hypr-pacer"/hypr-pacer*.so; do
             [ -e "$so" ] || continue
             hc plugin unload "$so" >/dev/null 2>&1 && say "  ✓ unloaded ${so##*/}"
         done

@@ -148,6 +148,7 @@ def layout(grid, tree, selected=0, branding="", secondary=(True, False, True), e
         if w <= cols - 2:
             texts.append(Text((cols - w) // 2, 1, branding, "branding"))
             regions["branding"] = ((cols - w) // 2, 1, w)
+            regions["ringed"] = branding.find("O")
     lines = visible_lines(tree)
     window = rows - 8 - header_offset
     tree_offset = 0

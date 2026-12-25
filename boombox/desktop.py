@@ -3,9 +3,11 @@
 import json
 import os
 import socket
+import sys
 from pathlib import Path
 
-import gi
+sys.path.append(str(Path(__file__).resolve().parents[1] / "core/lib"))
+import light_gi  # noqa: F401  Before gi.repository.
 from gi.repository import Gio, GLib
 
 from settings import RUNTIME

@@ -218,8 +218,12 @@ C plain dropin shuffle -- orbit,w | grep -qx orbit,warp && ok || no "comma lists
 C plain deck import -- "" | grep -qx __files__ && ok || no "FILE args ask the shell for files"
 C plain send apply -- "" >/dev/null; C plain send -- "" | grep -qx apply && no "hidden subcommands are offered" || ok
 C plain what -- pal | grep -qx palette && ok || no "what -> things"
-t0=$(date +%s%N); C fish deck ride -- "" >/dev/null; t1=$(date +%s%N)
-ms=$(( (t1 - t0) / 1000000 )); [ "$ms" -lt 250 ] && ok || no "completion engine took ${ms} ms"
+ms=9999  # the best of three, so a busy computer does not count as a slow engine
+for _ in 1 2 3; do
+    t0=$(date +%s%N); C fish deck ride -- "" >/dev/null; t1=$(date +%s%N)
+    t=$(( (t1 - t0) / 1000000 )); [ "$t" -lt "$ms" ] && ms=$t
+done
+[ "$ms" -lt 250 ] && ok || no "completion engine took ${ms} ms"
 echo "  completion engine: ${ms} ms"
 for sh in fish zsh bash; do J "$H" "$LG" gen "$sh" >"$W/gen.$sh" 2>/dev/null && ok || no "gen $sh"; done
 fish -n "$W/gen.fish" && ok || no "generated fish completions don't parse"
@@ -305,6 +309,10 @@ for m in what why how where keys sup oops rig palette term lingo; do
 done
 XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-oops" >/dev/null 2>&1 && ok || no "bro oops runs"
 XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-rig" >/dev/null 2>&1; [ $? -le 1 ] && ok || no "bro rig runs without a rig"
+XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-what" does bail "do" >"$W/does.txt" 2>&1 && grep -qF "bro bail" "$W/does.txt" && ok || no "bro what does bail do"
+for t in "take a screenshot|Print" "lock the screen|bro lock" "restart my computer|bro peace" "save battery|bro send chill"; do
+    XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-how" "do i ${t%%|*}" >"$W/how.txt" 2>&1 && grep -qF "${t#*|}" "$W/how.txt" && ok || no "bro how do i ${t%%|*}"
+done
 RH=$(world rig)
 cp "$repo/core/test/fixtures/rigs/oz-hybrid.json" "$RH/.config/hyprbro/rig.json" 2>/dev/null && {
     XENV="NO_COLOR=1" J "$RH" "$lingo/bin/bro-rig" >"$W/rig.txt" 2>&1 && grep -q "Your rig" "$W/rig.txt" && ok || no "bro rig with a fixture rig"; }
@@ -369,7 +377,7 @@ luac5.5 -p "$HH/.config/hypr/hyprbro/70-lingo.lua" && ok || no "installed fragme
 # shellcheck disable=SC2016  # the literal ${WAYLAND_DISPLAY} the fragment carries
 grep -qF -- '--single-instance --instance-group "hyprbro-term-${WAYLAND_DISPLAY:-x}"' "$HH/.config/hypr/hyprbro/70-lingo.lua" && ok || no "single-instance terminal, one per session"
 grep -q "deck 'golden-era' at level full-send" "$HH/.config/hyprbro/lingo/kitty.conf" && ok || no "kitty profile from the deck"
-grep -q "^transparent_background_colors" "$HH/.config/hyprbro/lingo/kitty.conf" && ok || no "smoked-glass panel color"
+grep -qE "^transparent_background_colors #[0-9a-f]{6}@[0-9.]+$" "$HH/.config/hyprbro/lingo/kitty.conf" && ok || no "smoked-glass panel color, and only that one: the background there draws a frame around the text"
 XENV="HYPRBRO_COMPONENT=lingo" J "$HH" "$lingo/hooks/install" >/dev/null 2>&1 && ok || no "install is idempotent"
 J "$HH" "$lingo/hooks/doctor" >"$W/doctor.txt" 2>&1 && ok || { no "doctor after install: $(cat "$W/doctor.txt")"; }
 # catalog drift is a note, never "degraded"
@@ -393,12 +401,12 @@ tail -n1 "$HH/.local/state/hyprbro/lingo/deck-history" | grep -q hellfire && ok 
 XENV="HYPRBRO_COMPONENT=lingo" J "$HH" "$lingo/hooks/send" chill && ok || no "send hook"
 # the level file is Send's to write; the hook takes the level it was given
 grep -q '^cursor_trail 0' "$HH/.config/hyprbro/lingo/kitty.conf" && ok || no "chill: no cursor trail"
-grep -q '^background_opacity 0.72' "$HH/.config/hyprbro/lingo/kitty.conf" && ok || no "chill: chill glass"
-XENV="HYPRBRO_COMPONENT=lingo" J "$HH" "$lingo/hooks/send" locked-in && grep -q '^background_opacity 0.94' "$HH/.config/hyprbro/lingo/kitty.conf" && ok || no "locked-in: near-opaque"
+grep -q '^background_opacity 0.52' "$HH/.config/hyprbro/lingo/kitty.conf" && ok || no "chill: chill glass"
+XENV="HYPRBRO_COMPONENT=lingo" J "$HH" "$lingo/hooks/send" locked-in && grep -q '^background_opacity 0.88' "$HH/.config/hyprbro/lingo/kitty.conf" && ok || no "locked-in: near-opaque"
 XENV="HYPRBRO_COMPONENT=lingo" J "$HH" "$lingo/hooks/send" full-send && grep -q '^cursor_trail 3' "$HH/.config/hyprbro/lingo/kitty.conf" && ok || no "full-send: trail back"
 J "$HH" "$lingo/hooks/send" bogus >/dev/null 2>&1 && no "send accepted a bogus level" || ok
 XENV="HYPRBRO_COMPONENT=lingo" J "$HH" "$lingo/hooks/bail" && grep -q '^background_opacity 1$' "$HH/.config/hyprbro/lingo/kitty.conf" && grep -q '^cursor_trail 0' "$HH/.config/hyprbro/lingo/kitty.conf" && ok || no "bail: opaque, no trail"
-XENV="HYPRBRO_COMPONENT=lingo" J "$HH" "$lingo/hooks/unbail" && grep -q '^background_opacity 0.64' "$HH/.config/hyprbro/lingo/kitty.conf" && ok || no "unbail: glass back"
+XENV="HYPRBRO_COMPONENT=lingo" J "$HH" "$lingo/hooks/unbail" && grep -q '^background_opacity 0.41' "$HH/.config/hyprbro/lingo/kitty.conf" && ok || no "unbail: glass back"
 # business (color-neutral): opaque
 python3 -I -c "
 import json; d=json.load(open('$repo/longboard/decks/business/deck.json')); d['name']='business'
@@ -475,6 +483,27 @@ while IFS='|' read -r text want; do
     got=$(XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-say" --dry-run $text 2>/dev/null)
     [ "$got" = "$want" ] && ok || no "say '$text' -> '$got' (want '$want')"
 done <"$here/sentences.txt"
+# one key runs a suggestion, so it is never the opposite of what was said
+for text in "cancel the restart" "restart the bar" "never restart" "stop the update"; do
+    # shellcheck disable=SC2086
+    got=$(J "$H" "$H/bin/bro" $text 2>&1 </dev/null)
+    grep -Eq '[0-9]\. bro (peace|lock|update)' <<<"$got" && no "'$text' offers: $got" || ok
+done
+# a size or a weight is never saved as a font's name
+for text in "make the font bold" "make the font a lot bigger" "terminal font bigger"; do
+    # shellcheck disable=SC2086
+    got=$(XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-say" --dry-run $text 2>/dev/null)
+    grep -q font <<<"$got" && no "'$text' names a font: $got" || ok
+done
+got=$(J "$H" "$H/bin/bro" undo that 2>&1 </dev/null)
+grep -q "Lost me" <<<"$got" && no "undo that: $got" || ok
+got=$(J "$H" "$H/bin/bro" kill the no-such-app 2>&1 </dev/null)
+grep -q "called no-such-app " <<<"$got" && ok || no "kill the no-such-app: $got"
+got=$(J "$H" "$H/bin/bro" help)
+grep -E '^  (\S+\.py|sendd|[a-z-]+ *$)' <<<"$got" && no "bro help lists something nobody types, or a move without its line" || ok
+for move in bar fx cursor icons kickflip; do
+    J "$H" "$H/bin/bro" "$move" --help 2>&1 | grep -q "bro $move" && ok || no "bro $move --help shows no card"
+done
 # British input is understood, American is printed (HOUSE-STYLE 13). Spelled by parts so the repo's spelling
 # fixer can't turn the input American and hollow the test out.
 brit="col""ours"
@@ -777,6 +806,17 @@ fi
 XENV="SHELL=/usr/bin/zsh" J "$SH" python3 -I -S -c "import pwd, os, sys; sys.path.insert(0, '$lingo/lib'); from lingo import brot; sh = pwd.getpwuid(os.getuid()).pw_shell; sys.exit(0 if brot.user_shell() == sh else 1)" \
     && ok || no "user_shell() must be the passwd login shell, not \$SHELL"
 
+# USR1 ends a kitty that is still starting: a reload leaves that one alone and reaches one that is ready a moment later
+J "$SH" python3 -I -S -c "
+import os, signal, subprocess, sys, time; sys.path.insert(0, '$lingo/lib')
+from lingo import brot
+os.environ.pop('HYPRBRO_NO_LIVE', None)
+late = 'import signal,sys,time; time.sleep(.3); signal.signal(signal.SIGUSR1, lambda *a: sys.exit(7)); time.sleep(20)'
+young, ready = subprocess.Popen(['sleep', '20']), subprocess.Popen([sys.executable, '-I', '-S', '-c', late])
+brot.term_pids = lambda: [ready.pid, young.pid]
+n = brot.reload_terms(); time.sleep(.2); alive = young.poll() is None; young.kill()
+sys.exit(0 if (n, alive, ready.wait(5)) == (1, True, 7) else 1)" && ok || no "a color reload ends a terminal that is still starting"
+
 # =========================================================================================== dispatcher patch
 suite dispatcher
 PR="$W/patched-root"; mkdir -p "$PR/bin"; for d in "$repo"/*/; do d="${d%/}"; [ "${d##*/}" = bin ] || ln -s "$d" "$PR/${d##*/}"; done
@@ -816,6 +856,7 @@ grep -q "^pair deck ride" "$lingo/catalog/routes" && no "routes shadow a real su
 # =========================================================================================== highlight
 suite highlight
 check "truecolor command recognition and fallback colors" J "$H" python3 -B "$here/highlight_check.py"
+check "Studio's terminal shows a setting without saving it" J "$H" python3 -B "$here/preview_check.py"
 GR "
 import sys
 sys.path.insert(0, '$lingo/term')
@@ -832,11 +873,11 @@ J "$H" "$LG" gen zsh-hl >"$W/hl.zsh" 2>&1 && zsh -n "$W/hl.zsh" && ok || no "zsh
 {
     echo "source '$W/hl.zsh'"
     sed -n '/^__bro_valid() {/,/^}/p' "$lingo/shell/zsh/bro.zsh"
-    echo 'for s in "ride the hellfire deck" "make it chill" "why is my fan loud" "deck ride hellfire" "i'"'"'m good now"; do __bro_valid "$s" && print "yes $s" || print "no $s"; done'
-    echo 'for s in "ride the" "zorp blorp" "turn off the"; do __bro_valid "$s" && print "yes $s" || print "no $s"; done'
+    echo 'for s in "ride the hellfire deck" "make it chill" "why is my fan loud" "deck ride hellfire" "i'"'"'m good now" "turn off hey bro"; do __bro_valid "$s" && print "yes $s" || print "no $s"; done'
+    echo 'for s in "ride the" "zorp blorp" "turn off the" "turn off"; do __bro_valid "$s" && print "yes $s" || print "no $s"; done'
 } >"$W/zv.zsh"
 J "$H" zsh -f "$W/zv.zsh" >"$W/zv.out" 2>&1
-[ "$(grep -c '^yes' "$W/zv.out")" = 5 ] && [ "$(grep -c '^no' "$W/zv.out")" = 3 ] && ok || no "zsh validity: $(tr '\n' ';' <"$W/zv.out")"
+[ "$(grep -c '^yes' "$W/zv.out")" = 6 ] && [ "$(grep -c '^no' "$W/zv.out")" = 4 ] && ok || no "zsh validity: $(tr '\n' ';' <"$W/zv.out")"
 J "$H" "$lingo/bin/bro-term" --print-config >"$W/kc.txt"
 grep -q "^watcher .*kitty_watcher.py" "$W/kc.txt" && ok || no "kitty profile loads the marker watcher"
 grep -q "^mark1_foreground #" "$W/kc.txt" && ok || no "mark colors from the deck"
@@ -855,7 +896,8 @@ XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-load" >"$W/load.txt" 2>&1 && grep -q "P
 XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-hogs" >"$W/hogs.txt" 2>&1 && grep -q "CPU" "$W/hogs.txt" && ok || no "hogs"
 printf '[%s] [ALPM] upgraded hyprland (0.57.1-1 -> 0.57.2-1)\n' "$(date +%Y-%m-%dT%H:%M:%S%z)" >"$W/pacman.log"
 printf '%s\thellfire\n' "$(date -Is)" >>"$H/.local/state/hyprbro/lingo/deck-history"
-XENV="NO_COLOR=1 LINGO_PACMAN_LOG=$W/pacman.log" J "$H" "$lingo/bin/bro-changes" >"$W/ch.txt" 2>&1 && grep -q "hyprland" "$W/ch.txt" && grep -q "rode the hellfire deck" "$W/ch.txt" && ok || no "changes: $(head -5 "$W/ch.txt")"
+printf '%s bail start (from_key=0 sig=43528b8a)\n' "$(date '+%F %T')" >"$H/.local/state/hyprbro/bail.log"
+XENV="NO_COLOR=1 LINGO_PACMAN_LOG=$W/pacman.log" J "$H" "$lingo/bin/bro-changes" >"$W/ch.txt" 2>&1 && grep -q "hyprland" "$W/ch.txt" && grep -q "rode the hellfire deck" "$W/ch.txt" && grep -q "you bailed" "$W/ch.txt" && ! grep -q from_key "$W/ch.txt" && ok || no "changes: $(head -5 "$W/ch.txt")"
 # changes: one row per pacman run, the desktop's own packages first and bold, plurals, newest 14 + a count
 python3 - "$W/pacman2.log" <<'PYC'
 import sys, time
@@ -888,6 +930,26 @@ printf '%s\tgolden-era\n%s\thellfire\n' "$(date -Is -d '-2 min')" "$(date -Is)" 
 echo hellfire >"$H/.local/state/hyprbro/longboard/current"
 ROOT_OVERRIDE="$FR2" XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-undo" </dev/null >"$W/u1.txt" 2>&1; grep -q STUB-BRO "$W/u1.txt" && no "undo ran without a yes" || ok
 ROOT_OVERRIDE="$FR2" XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-undo" --yes </dev/null >"$W/u2.txt" 2>&1; grep -q "STUB-BRO deck ride golden-era" "$W/u2.txt" && ok || no "undo --yes rides the deck before ($(cat "$W/u2.txt"))"
+# The question itself, in a real terminal.
+J "$H" python3 -I -S -c "
+import os, pty, sys; sys.path.insert(0, '$lingo/lib')
+pid, fd = pty.fork()
+if not pid:
+    from lingo import stats
+    os.environ.pop('BRO_YES', None); os._exit(0 if stats.ask(None, 'Undo it?') else 3)
+os.write(fd, b'y\n'); seen = b''
+try:
+    while more := os.read(fd, 1024): seen += more
+except OSError: pass
+sys.exit(b'Undo it? [y/N]' not in seen or os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))" && ok || no "a yes in a terminal is not taken"
+# A newer wallpaper is what "undo that" takes back, and a newer setting never offers the ride or the wallpaper.
+printf '%s\tgolden-era\n%s\thellfire\n' "$(date -Is -d '-9 min')" "$(date -Is -d '-8 min')" >"$H/.local/state/hyprbro/lingo/deck-history"
+echo '{"last": "x", "records": {}}' >"$H/.local/state/hyprbro/longboard/wallpaper-undo.json"
+echo '{}' >"$H/.config/hyprbro/deck-overrides.json"; touch -d '-5 min' "$H/.config/hyprbro/deck-overrides.json" "$H/.local/state/hyprbro/longboard/wallpaper-undo.json"
+ROOT_OVERRIDE="$FR2" XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-undo" --yes </dev/null >"$W/u5.txt" 2>&1; grep -q "STUB-BRO wallpaper undo" "$W/u5.txt" && ok || no "undo after a wallpaper ($(cat "$W/u5.txt"))"
+touch "$H/.config/hyprbro/deck-overrides.json"
+ROOT_OVERRIDE="$FR2" XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-undo" --yes </dev/null >"$W/u6.txt" 2>&1; grep -q "Your last change was a setting" "$W/u6.txt" && ! grep -q STUB-BRO "$W/u6.txt" && ok || no "undo after a setting ($(cat "$W/u6.txt"))"
+rm -f "$H/.config/hyprbro/deck-overrides.json" "$H/.local/state/hyprbro/longboard/wallpaper-undo.json"
 # An explicitly named operation must never undo the latest Deck ride.
 ROOT_OVERRIDE="$FR2" XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-undo" the new shortcuts </dev/null >"$W/u3.txt" 2>&1
 grep -q "STUB-BRO shortcuts old" "$W/u3.txt" && ok || no "undo shortcuts chose the wrong action ($(cat "$W/u3.txt"))"

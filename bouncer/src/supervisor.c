@@ -424,6 +424,6 @@ static int supervise(int argc, char **argv) {
 
 int supervisor_main(int argc, char **argv) {
     int rc = supervise(argc, argv);
-    LOGI("supervisor exit %d", rc);
+    log_msg('L', "supervisor exit %d", rc);
     return rc;
 }

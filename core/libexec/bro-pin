@@ -88,9 +88,26 @@ write_allow() {
     allow_list >"$PIN/allow.new" && mv -f "$PIN/allow.new" "$PIN/allow"
 }
 
+# Halfpipe owns the entire module set. Verify the installed bytes without
+# touching the stock build records that undo and still-running sessions use.
+halfpipe_set() {
+    local commit abi directory
+    commit=$(jq -er '.commit | select(test("^[0-9a-f]{40}$"))' <<<"$1") || return 1
+    abi=$(jq -er '.abiHash' <<<"$1") || return 1
+    directory="$(roles_root)/usr/lib/bros-halfpipe/$commit"
+    [[ $abi == "$commit"_* && -f $directory/manifest && $(head -n1 "$directory/manifest") == "$abi" ]] || return 1
+    (
+        cd "$directory" || exit 1
+        diff -q <(tail -n +3 manifest | awk '{print $2}' | LC_ALL=C sort) \
+            <(printf '%s\n' hypr-{bruddy,drip,kickflip,notices,outline,pacer,showoff-mixer}.so) >/dev/null &&
+            tail -n +3 manifest | sha256sum --check --strict --status
+    )
+}
+
 # ------------------------------------------------------------------------------------------- record
 record() { # COMP [COMMIT VERSION]: builds line for COMP's current .so
     local comp="$1" commit="${2:-}" ver="${3:-}" dir cur
+    if bro_halfpipe_module "$comp"; then return 0; fi
     dir="$HYPRBRO_LIB/$comp"
     cur=$(head -n1 "$dir/current" 2>/dev/null) || { bro_err "pin: $comp has no current build ($dir/current)"; return 1; }
     cur="${cur##*/}"
@@ -134,6 +151,16 @@ rebuild() { # [--from-hook] [COMP...]
         echo "untested $ver $(date +%s)" >"$PIN/state"
         return 0
     fi
+    if [[ $(jq -r '.branch' <<<"$j") == halfpipe ]]; then
+        if ! halfpipe_set "$j"; then
+            say "Halfpipe's modules do not match. Restore the previous BrOS update."
+            echo "Halfpipe's modules do not match. Run bro update undo." >"$PIN/notice"
+            return $((from_hook ? 0 : 1))
+        fi
+        say "Halfpipe supplies all seven matching modules. No local build needed."
+        echo "Halfpipe ${commit:0:12} verified" >"$PIN/state"
+        return 0
+    fi
     src="$HYPRBRO_ROOT"
     if [ "$from_hook" = 1 ] && git -C "$HYPRBRO_ROOT" rev-parse -q --verify HEAD >/dev/null 2>&1; then
         # build what is committed, never a half-edited working tree
@@ -175,6 +202,7 @@ rebuild() { # [--from-hook] [COMP...]
         built=$((built + 1))
         say "ok $name: built and installed for Hyprland $ver"
     done < <(plugin_components)
+    [ "$src" = "$HYPRBRO_ROOT" ] || rm -rf -- "$src"
     if [ "$from_hook" = 1 ]; then
         if [ "$failed" -eq 0 ]; then
             echo "Hyprland updated to $ver. HyprBro rebuilt its plugins ($built) for it, all good." >"$PIN/notice"
@@ -257,26 +285,34 @@ status() { # [verify]
     [ -n "$inst" ] || problems+=("can't query the installed Hyprland")
     # shellcheck disable=SC2046
     if [ -n "$inst" ] && ! minor_allowed "$inst" $(allow_list); then problems+=("installed Hyprland $inst is not on the tested list: plugins stay off"); fi
-    if [ -n "$run" ] && [ -n "$inst" ] && [ "$commit_run" != "$commit_inst" ]; then problems+=("running Hyprland $run differs from installed $inst: log out and back in"); fi
+    if [ -n "$run" ] && [ -n "$inst" ] && [ "$commit_run" != "$commit_inst" ]; then problems+=("the installed Hyprland is not the one running: log out and back in"); fi
     [ "$mode" = status ] && echo "  plugins"
-    while IFS= read -r d; do
-        name="${d##*/}"
-        cur=$(head -n1 "$HYPRBRO_LIB/$name/current" 2>/dev/null || true)
-        line=$(awk -F'\t' -v f="${cur##*/}" '$1 == f' "$HYPRBRO_LIB/$name/builds" 2>/dev/null | tail -n1 || true)
-        local bc
-        bc=$(cut -f2 <<<"$line")
-        if [ -z "$cur" ] && grep -qs 'hypr-pacer/loader.lua\|hypr-burn' "$HYPRBRO_HYPR/hyprbro/"[0-9]*"-$name.lua"; then
-            [ "$mode" = status ] && printf '    %-12s adopted legacy build (its own loader checks it; bro pin rebuild %s moves it to HyprBro)\n' "$name" "$name"
-        elif [ -z "$cur" ]; then
-            problems+=("$name: not built")
-            [ "$mode" = status ] && printf '    %-12s not built\n' "$name"
-        elif [ -n "$bc" ] && [ -n "$commit_inst" ] && [ "$bc" != "$commit_inst" ]; then
-            problems+=("$name: built for another Hyprland (${bc:0:12}); run: bro pin rebuild $name")
-            [ "$mode" = status ] && printf '    %-12s %s built for %s — STALE\n' "$name" "${cur##*/}" "${bc:0:12}"
+    if [[ $(jq -r '.branch' <<<"$ij" 2>/dev/null) == halfpipe ]]; then
+        if halfpipe_set "$ij"; then
+            [ "$mode" != status ] || echo "    seven modules verified for Halfpipe ${commit_inst:0:12}"
         else
-            [ "$mode" = status ] && printf '    %-12s %s%s\n' "$name" "${cur##*/}" "${bc:+ (for ${bc:0:12})}"
+            problems+=("Halfpipe module verification failed. Run bro update undo.")
         fi
-    done < <(plugin_components)
+    else
+        while IFS= read -r d; do
+            name="${d##*/}"
+            cur=$(head -n1 "$HYPRBRO_LIB/$name/current" 2>/dev/null || true)
+            line=$(awk -F'\t' -v f="${cur##*/}" '$1 == f' "$HYPRBRO_LIB/$name/builds" 2>/dev/null | tail -n1 || true)
+            local bc
+            bc=$(cut -f2 <<<"$line")
+            if [ -z "$cur" ] && grep -qs 'hypr-pacer/loader.lua\|hypr-burn' "$HYPRBRO_HYPR/hyprbro/"[0-9]*"-$name.lua"; then
+                [ "$mode" = status ] && printf '    %-12s adopted legacy build (its own loader checks it; bro pin rebuild %s moves it to HyprBro)\n' "$name" "$name"
+            elif [ -z "$cur" ]; then
+                problems+=("$name: not built")
+                [ "$mode" = status ] && printf '    %-12s not built\n' "$name"
+            elif [ -n "$bc" ] && [ -n "$commit_inst" ] && [ "$bc" != "$commit_inst" ]; then
+                problems+=("$name: built for another Hyprland (${bc:0:12}); run: bro pin rebuild $name")
+                [ "$mode" = status ] && printf '    %-12s %s built for %s — STALE\n' "$name" "${cur##*/}" "${bc:0:12}"
+            else
+                [ "$mode" = status ] && printf '    %-12s %s%s\n' "$name" "${cur##*/}" "${bc:+ (for ${bc:0:12})}"
+            fi
+        done < <(plugin_components)
+    fi
     [ "$mode" = status ] && [ -f "$PIN/state" ] && echo "  last rebuild: $(cat "$PIN/state")"
     if [ ${#problems[@]} -eq 0 ]; then
         [ "$mode" = verify ] && echo "Pinned and verified: plugins match Hyprland ${inst:-?}. Send it."

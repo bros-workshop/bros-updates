@@ -22,7 +22,7 @@ do = [
 ]
 
 [facts]
-"doesn't lock at all while it knows a game is running" = ["zone/README.md", "(a game is running): nothing at all happens, not even the lock"]
+"doesn't lock at all while it knows a game is running" = ["zone/README.md", "a film or a game: it asks the compositor or the desktop, or Send says `locked-in` | held | held | held |"]
 "five minutes on the charger" = ["zone/config/zone.example.toml", "ac.idle", 300]
 "three on battery" = ["zone/config/zone.example.toml", "battery.idle", 180]
 

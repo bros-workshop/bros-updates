@@ -320,6 +320,8 @@ print("fixed release bootstrap: shallow signed handoff, signer pin, predecessor 
 sys.path.insert(0, str(script.parents[1] / "lib"))
 import fixed_release_recovery
 
+# The service starts only while the move's stage is there; finishing the move removes it (below).
+assert f"\nConditionPathExists={boot.STATE}/legacy-stage\n".encode() in boot.LEGACY_BOOT
 boot.INSTALL = base
 boot.STATE = base / "state"
 boot.STATE.mkdir(mode=0o700)

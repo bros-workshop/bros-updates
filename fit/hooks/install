@@ -53,11 +53,16 @@ fit_build_folderthumb
 bro_step "fit: GTK, Qt, kitty and fonts follow the deck"
 result=$(fit_apply_toolkit "$HYPRBRO_SEND")
 fit_record_apply "$result"
+bro_put "$FIT_DIR/toolkit/qview.conf" "${XDG_CONFIG_HOME:-$HOME/.config}/qView.conf"
 fit_launcher_watch on
 fit_fragment "$HYPRBRO_SEND"
 read -r theme size _anim _stance < <(fit_cursor_target "$HYPRBRO_SEND")
 bro_bailed || fit_cursor_live "$theme" "$size"
+fit_tidy --all
 fit_py "$FIT_DIR/lib/pairing.py" mark
+# The other Decks: now in a session, else at the end of the update or the first sign-in.
+touch "$FIT_STATE/unready"
+if fit_cursor_managed; then fit_ready; fi
 # {root} in preview paths is the release root.
 for page in fit appearance; do
     jq --arg root "$HYPRBRO_ROOT" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' "$FIT_DIR/customize/$page.json" |

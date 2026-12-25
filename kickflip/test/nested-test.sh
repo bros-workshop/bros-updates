@@ -1525,6 +1525,22 @@ sc_emptyfaces() (
         hc -j kickflip > "$OUT/$stage.json"
         status "$stage"
     done
+    # Desktop 5 is not kept: Hyprland destroys it, empty, as it is left. Its face still shows its own picture.
+    # Desktop 4 would prove nothing: its picture is the one the test shell shows behind everything.
+    emptyfaces_fragment continuation; hc reload
+    for _ in {1..80}; do kf | grep -q '3 ready' && break; sleep .1; done
+    for stage in gone-key gone-swipe; do
+        dsp 'hl.dsp.focus({ workspace = 5 })'; wait_idle
+        test "$(active_ws)" = 5
+        case "$stage" in
+            gone-key) dsp 'hl.dsp.focus({ workspace = 3 })'; sleep .1 ;;
+            gone-swipe) kf test swipe 3 205:400:80; for _ in {1..80}; do [[ "$(active_ws)" == 3 ]] && break; sleep .02; done ;;
+        esac
+        kf test pose -0.5 1; sleep .4; shot "$stage"
+        hc -j workspaces | jq -e 'all(.[]; .id != 5)' >/dev/null
+        python3 -I "$ROOT/test/empty-face.py" "$OUT/$stage.png" "$deck/wallpaper-2.jpg" || failed=1
+        kf test pose off; kf test drop; sleep .3
+    done
     for stage in initial single; do
         jq -e '.active and .wrap and (.walls | not) and .faces=="live" and .wallpapers.ready==0' "$OUT/$stage.json" >/dev/null
     done

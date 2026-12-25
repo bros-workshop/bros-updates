@@ -26,6 +26,7 @@ begin() {
     cat >"$OUT/bin/stub" <<EOF
 #!/bin/sh
 echo "\$(date +%s.%N) \$*" >>"$OUT/actions.log"
+[ ! -e "$OUT/refuse" ]
 EOF
     chmod +x "$OUT/bin/stub"
 }
@@ -200,6 +201,11 @@ print('ok' if a.mean()<10 and (band>70).sum()>150 else 'mean %.1f, text px %d'%(
     local seen=no; for _ in $(seq 1 20); do layers_ns | grep -q hyprbro-peace-sendoff && seen=yes; sleep 0.05; done
     wait_exit 4
     check "inhibited sleep: no send-off, stub called at once" "$([ $seen = no ] && action_called sleep && echo ok || echo "send-off=$seen")"
+    # logind refuses while the app holds its block: the person hears which app it is
+    touch "$OUT/refuse"
+    penv PEACEOUT_TEST_WARN="T3 Code blocks sleep: Agents are working" "$BIN" sleep >>"$OUT/peace.log" 2>&1
+    check "refused sleep names the app" "$(grep -q 'refused sleep: T3 Code blocks sleep: Agents are working' "$OUT/peace.log" && echo ok || echo 'no word')"
+    rm "$OUT/refuse"
     grep -h "send-off\|confirmed\|asking\|resumed" "$OUT/peace.log"
     end
 }
@@ -256,6 +262,11 @@ sc_holdout() { # a window that asks before closing stops the shutdown; confirmin
     CLIENT_PIDS+=($!)
     for _ in $(seq 1 60); do hc clients 2>/dev/null | grep -q "class: holdout" && break; sleep 0.1; done
     sleep 0.5
+    run_peace
+    wait_layer hyprbro-peace; sleep 0.4
+    vin type:p; sleep 0.2; vin key:Return; sleep 0.5; vin key:Escape
+    wait_exit 1
+    check "Esc while the apps close: stays, menu gone" "$([ "$RC" = 0 ] && ! [ -s "$OUT/actions.log" ] && echo ok || echo "rc=$RC")"
     run_peace
     wait_layer hyprbro-peace; sleep 0.4
     vin type:p; sleep 0.2; vin key:Return

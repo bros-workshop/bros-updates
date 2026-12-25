@@ -48,11 +48,24 @@ def block(path):
 
 def inventory(root):
     source = command("/usr/bin/findmnt", "-nro", "SOURCE", "--nofsroot", "--mountpoint", root)
-    system = block(source)
     rows = json.loads(command("/usr/bin/lsblk", "--json", "--list", "--output",
                               "KNAME,PKNAME,MAJ:MIN,TYPE,PTUUID,PARTTYPE,PARTUUID,FSTYPE,UUID,"
-                              "WWN,SERIAL,LABEL,PARTLABEL,MOUNTPOINTS"))
-    return rows["blockdevices"], system
+                              "WWN,SERIAL,LABEL,PARTLABEL,MOUNTPOINTS"))["blockdevices"]
+    if root == Path("/") and source == "overlay":
+        return rows, saved_copy(rows, Path("/proc/cmdline").read_text())
+    return rows, block(source)
+
+
+def saved_copy(rows, cmdline):
+    """A saved copy started from the menu has an overlay as its root. The options it started with name the drive."""
+    options = dict(word.split("=", 1) for word in cmdline.split() if "=" in word)
+    check(re.fullmatch(r"subvol=/?@/\.snapshots/[1-9][0-9]*/snapshot", options["rootflags"]))
+    tag, _, value = options["root"].partition("=")
+    if tag != "UUID":
+        return block(options["root"])
+    drives = [row["maj:min"] for row in rows if row.get("uuid") == value]
+    check(len(drives) == 1)
+    return drives[0]
 
 
 def mounted(boot):

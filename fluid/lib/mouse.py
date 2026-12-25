@@ -11,10 +11,13 @@ lists the deck in `decks`, else the plasma. An effect you pick (`set effect NAME
     mouse.py set glass every|paced|held       how often what moves behind frosted glass (the bar, see-through
                                               windows) catches up; one setting for the plasma and every effect
     mouse.py reset [PARAM|all]                back to the effect's own default
-    mouse.py deck-sync                        (fluid/hooks/deck) the new deck's pairing and palette, live
+    mouse.py deck-sync                        the new deck's pairing and palette, live
+    mouse.py ride                             (fluid/hooks/deck) plasma.py deck-sync, then ours. Exit status:
+                                              1 the plasma failed, 2 the mouse effect did, 3 both
     mouse.py colors EFFECT PALETTE [DECK]     the resolved color keys, as `--set k=v` lines (fxbook, tests)
     mouse.py preview PARAM VALUE --output PNG Studio's one-shot preview of the effect in use (fxbook)
     mouse.py live SESSION KEY JSON [--replay] Studio's disposable live preview (page level); SESSION --close
+    mouse.py wear [plasma]                    Studio's live try-on: one line of JSON each way (fluid/lib/tryon.py)
 
 Files: your pick and settings live in $HYPRBRO_STATE/fluid/mouse.json; cursor-fluid reads the result from
 ~/.config/cursor-fluid/config.effect (between config.look and Send's config.level). Plasma with nothing else to
@@ -38,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
     import effect_store
     import plasma  # (home/conf/state dirs, live reload, write rules)
+    import tryon
 finally:
     sys.path.pop(0)
 
@@ -51,6 +55,7 @@ BUILTIN = {
     "none": {"name": "none", "title": "Nothing", "blurb": "nothing follows the mouse", "params": [], "decks": [],
              "preview": "mouse-none"},
 }
+STILLS = {"plasma": "classic.jpg", "none": "mouse-none.png"}  # the two that no renderer draws
 # How often what an effect paints behind frosted glass (the bar, see-through windows) is refreshed while it moves:
 # cursor-fluid's `glass_updates` (EFFECTS.md). Refreshing it repaints the whole monitor, so it is the main cost of an
 # effect under tiled see-through windows. One setting for the plasma and every effect. paced is the default and
@@ -471,8 +476,8 @@ def cmd_get(cat, st, d, what) -> int:
     raise Problem("nothing called %r here (effect, source, glass, %s)" % (what, ", ".join(k for k in snap if k not in ("effect", "source", "paired", "deck", "glass"))))
 
 
-@effect_store.edit
-def cmd_set(cat, st, d, what, value) -> int:
+def put(cat, st, d, what, value) -> str:
+    """Change one setting in st, unsaved. Returns what to call it."""
     if what == "glass":
         v = value.strip().lower().replace("-", " ").replace("_", " ")
         v = GLASS_WORDS.get(v, v)
@@ -483,9 +488,7 @@ def cmd_set(cat, st, d, what, value) -> int:
             st.pop("glass", None)
         else:
             st["glass"] = v
-        save_state(st)
-        print("glass: %s — %s" % (v, apply(cat, st, d)))
-        return 0
+        return "glass: " + v
     if what == "effect":
         v = effect_id(value.strip().lower())
         if v in ("default", "deck", "normal", "deck default", "deck-default", "deck_default"):
@@ -494,11 +497,8 @@ def cmd_set(cat, st, d, what, value) -> int:
             st["effect"] = v
         else:
             raise Problem("effects: %s, or default (each deck's own pick)" % " | ".join(cat))
-        save_state(st)
         name, src = current(cat, st, d)
-        print("mouse effect: %s (%s) — %s" % (name, "yours, on every deck" if src == "yours" else "the deck's pick",
-                                              apply(cat, st, d)))
-        return 0
+        return "mouse effect: %s (%s)" % (name, "yours, on every deck" if src == "yours" else "the deck's pick")
     name, _ = current(cat, st, d)
     eff_name, pname = (what.split(".", 1) if "." in what else (name, what))
     if eff_name not in cat:
@@ -506,9 +506,7 @@ def cmd_set(cat, st, d, what, value) -> int:
     if pname == "preset":  # a named starting point from the effect's manifest: every setting in one go
         pick = preset_named(cat[eff_name], value)
         st.setdefault("params", {})[eff_name] = preset_params(cat[eff_name], pick)
-        save_state(st)
-        print("%s preset: %s — %s" % (eff_name, pick.get("label", pick["name"]), apply(cat, st, d)))
-        return 0
+        return "%s preset: %s" % (eff_name, pick.get("label", pick["name"]))
     p = param(cat[eff_name], pname)
     if not p:
         names = [x["name"] for x in cat[eff_name].get("params", [])]
@@ -524,17 +522,15 @@ def cmd_set(cat, st, d, what, value) -> int:
         st["params"][eff_name].pop(pname, None)
     else:
         st["params"][eff_name][pname] = v
-    save_state(st)
-    print("%s %s: %s — %s" % (eff_name, pname, fmt(v), apply(cat, st, d)))
-    return 0
+    return "%s %s: %s" % (eff_name, pname, fmt(v))
 
 
-@effect_store.edit
-def cmd_reset(cat, st, d, what) -> int:
+def unset(cat, st, d, what) -> str:
+    """Forget one setting in st, unsaved. Returns what to call it."""
     if what == "effect":
-        return cmd_set(cat, st, d, "effect", "deck-default")
+        return put(cat, st, d, "effect", "deck-default")
     if what == "glass":
-        return cmd_set(cat, st, d, "glass", GLASS_DEFAULT)
+        return put(cat, st, d, "glass", GLASS_DEFAULT)
     name, _ = current(cat, st, d)
     if what and "." in what and what.split(".", 1)[0] in cat:
         name, what = what.split(".", 1)
@@ -546,8 +542,22 @@ def cmd_reset(cat, st, d, what) -> int:
         if not param(cat.get(name, {}), what):
             raise Problem("%s has no setting %r" % (name, what))  # bro mouse reset hackerman.density works too
         st.get("params", {}).get(name, {}).pop(what, None)
+    return "%s: %s back to default" % (name, what or "all settings")
+
+
+@effect_store.edit
+def cmd_set(cat, st, d, what, value) -> int:
+    label = put(cat, st, d, what, value)
     save_state(st)
-    print("%s: %s back to default — %s" % (name, what or "all settings", apply(cat, st, d)))
+    print("%s — %s" % (label, apply(cat, st, d)))
+    return 0
+
+
+@effect_store.edit
+def cmd_reset(cat, st, d, what) -> int:
+    label = unset(cat, st, d, what)
+    save_state(st)
+    print("%s — %s" % (label, apply(cat, st, d)))
     return 0
 
 
@@ -595,7 +605,7 @@ def cmd_preview(cat, st, d, key, value, output) -> int:
     """One small still of a candidate (Studio's option-level argv): the effect in use, or EFFECT.SETTING's effect."""
     name, over, _ = live_candidate(cat, st, d, {}, setting_key(key), value)
     if name in ("plasma", "none"):
-        still = HERE / "previews" / ("classic.jpg" if name == "plasma" else "off.jpg")
+        still = HERE / "previews" / STILLS[name]
         shutil.copyfile(still, output)
         return 0
     tmp = tempfile.mkdtemp(prefix="mouse-preview.")
@@ -787,11 +797,11 @@ def cmd_live(cat, st, d, argv) -> int:
         Path(tmp.name).replace(sdir / "candidate.json")
 
     if name in ("plasma", "none"):
-        still = HERE / "previews" / {"plasma": "classic.jpg", "none": "off.jpg"}.get(name, "off.jpg")
-        out = sdir / ("still-%d.jpg" % time.monotonic_ns())
+        still = HERE / "previews" / STILLS[name]
+        out = sdir / ("still-%d%s" % (time.monotonic_ns(), still.suffix))
         shutil.copyfile(still, out)
         remember()
-        for old in sorted(sdir.glob("still-*.jpg"), key=lambda p: p.stat().st_mtime_ns)[:-2]:
+        for old in sorted(sdir.glob("still-*"), key=lambda p: p.stat().st_mtime_ns)[:-2]:
             old.unlink(missing_ok=True)
         print(json.dumps({"ok": True, "image": str(out)}))
         return 0
@@ -826,7 +836,23 @@ def cmd_live(cat, st, d, argv) -> int:
 
 
 # ------------------------------------------------------------------------------------------------ main
+def ride() -> int:
+    """Both halves of a deck change. One failing never stops the other."""
+    failed = 0
+    for bit, sync in ((1, plasma.main), (2, main)):
+        try:
+            failed |= bit if sync(["deck-sync"]) else 0
+        except Exception as error:  # noqa: BLE001
+            print("bro %s: %s" % ("plasma" if bit == 1 else "mouse", error), file=sys.stderr)
+            failed |= bit
+    return failed
+
+
 def main(argv: list[str]) -> int:
+    if argv == ["ride"]:
+        return ride()
+    if argv in (["wear"], ["wear", "plasma"]):
+        return tryon.main(sys.modules[__name__], "fluid." if argv[1:] else "")
     cat = catalog()
     if argv and argv[0] in ("set", "reset", "deck-sync"):
         try:
@@ -870,7 +896,7 @@ def dispatch(argv, cat, st, d):
             return cmd_preview(cat, st, d, rest[0], rest[1], rest[3])
         if cmd == "live":
             return cmd_live(cat, st, d, rest)
-        raise Problem("unknown move %r (effects | get | set | reset | colors | preview | live)" % cmd)
+        raise Problem("unknown move %r (effects | get | set | reset | colors | preview | live | wear)" % cmd)
     except Problem as e:
         print("bro mouse: %s" % e, file=sys.stderr)
         return 2

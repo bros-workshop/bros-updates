@@ -45,8 +45,12 @@ printf 'name=welcome\n' >"$SB/.local/state/hyprbro/installed/welcome"
 d=$(wenv "${H[@]}" "$TR/welcome/hooks/doctor"); rc=$?
 [ $rc -le 1 ] && ok "doctor ($rc): $d" || no "doctor $rc: $d"
 # bail during the panic lesson: records the pass, closes the UI (a stand-in process), unbail clears the marker
-sleep 300 & dummy=$!
-mkdir -p "$SB/.local/state/hyprbro/welcome"; echo $dummy >"$SB/.local/state/hyprbro/welcome/ui.pid"; echo panic >"$SB/.local/state/hyprbro/welcome/lesson"
+sleep 300 & other=$!
+mkdir -p "$SB/.local/state/hyprbro/welcome"; echo $other >"$SB/.local/state/hyprbro/welcome/ui.pid"
+wenv "${H[@]}" "$TR/welcome/hooks/bail"; sleep 0.3
+kill -0 $other 2>/dev/null && { ok "bail leaves a program that took over Welcome's old number alone"; kill $other; } || no "bail closed another program"
+(exec -a "$TR/welcome/ui/shell.qml" sleep 300) & dummy=$!
+echo $dummy >"$SB/.local/state/hyprbro/welcome/ui.pid"; echo panic >"$SB/.local/state/hyprbro/welcome/lesson"
 wenv "${H[@]}" "$TR/welcome/hooks/bail"; sleep 0.3
 kill -0 $dummy 2>/dev/null && { no "bail left the UI running"; kill $dummy; } || ok "bail closed Welcome"
 [ -f "$SB/.local/state/hyprbro/welcome/lesson-panic-done" ] && ok "bail during the panic lesson counts as a pass" || no "panic lesson not recorded"
@@ -70,7 +74,7 @@ printf 'name=welcome\n' >"$SB/.local/state/hyprbro/installed/welcome"
 echo '{"name": "golden-era"}' >"$OUT/deck.json"
 wenv "${H[@]}" "$TR/welcome/hooks/deck" "$OUT/deck.json"
 [ ! -e "$SB/.local/state/hyprbro/welcome/nudge" ] && ok "deck hook: Welcome closed -> writes nothing" || no "deck hook wrote while closed"
-sleep 300 & dummy=$!; echo $dummy >"$SB/.local/state/hyprbro/welcome/ui.pid"
+(exec -a "$TR/welcome/ui/shell.qml" sleep 300) & dummy=$!; sleep 0.2; echo $dummy >"$SB/.local/state/hyprbro/welcome/ui.pid"
 wenv "${H[@]}" "$TR/welcome/hooks/deck" "$OUT/deck.json"; m1=$(stat -c %Y.%N "$SB/.local/state/hyprbro/welcome/nudge" 2>/dev/null; stat -c %i "$SB/.local/state/hyprbro/welcome/nudge" 2>/dev/null)
 sleep 1.1; wenv "${H[@]}" "$TR/welcome/hooks/deck" "$OUT/deck.json"; m2=$(stat -c %Y.%N "$SB/.local/state/hyprbro/welcome/nudge" 2>/dev/null; stat -c %i "$SB/.local/state/hyprbro/welcome/nudge" 2>/dev/null)
 [ -n "$m1" ] && [ "$m1" = "$m2" ] && ok "deck hook: same deck twice -> one write" || no "deck hook rewrote the same deck ($m1 / $m2)"

@@ -22,10 +22,9 @@ def _sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
-def portable_deck(name: str) -> tuple[dict, Path | None, Path | None]:
-    """Flattened deck (no overrides) + wallpaper file + preview file."""
+def portable_deck(name: str) -> tuple[dict, dict[str, Path], Path | None]:
+    """Flattened deck (no overrides) + its pictures by their name in the archive + preview file."""
     full = deckmod.resolve(name, use_overrides=False)
-    src_dir = Path(full["_resolved"]["dir"])
     links = deckmod.chain(name)
     out: dict = {}
     for _n, _p, d, _o, raw in links:
@@ -34,27 +33,44 @@ def portable_deck(name: str) -> tuple[dict, Path | None, Path | None]:
     out["name"] = name
     out["schema_version"] = 1
     wp = full.get("wallpaper") or ""
-    wall = Path(wp) if wp and Path(wp).is_file() else None
-    if wall is not None:
-        out["wallpaper"] = "wallpaper" + wall.suffix.lower()
+    pics: dict[str, Path] = {}
+    if wp and Path(wp).is_file():
+        out["wallpaper"] = "wallpaper" + Path(wp).suffix.lower()
+        pics[out["wallpaper"]] = Path(wp)
     else:
         out.pop("wallpaper", None)
-    prev = None
-    for cand in (src_dir / name / "preview.webp", src_dir / "preview.webp"):
-        if cand.is_file():
-            prev = cand
-            break
-    return out, wall, prev
+    sets = out.get("wallpapers")
+    for mode in ("continuation", "variants"):
+        if not isinstance(sets, dict) or not isinstance(sets.get(mode), list):
+            continue
+        names = []
+        for p in (Path(x) for x in sets[mode] if isinstance(x, str) and Path(x).is_file()):
+            fname = next((k for k, v in pics.items() if v == p), f"wallpaper-{len(pics) + 1}{p.suffix.lower()}")
+            pics[fname] = p
+            names.append(fname)
+        sets.pop(mode)
+        if names:
+            sets[mode] = names
+    return out, pics, deckmod.picture(links[0][1], name)
+
+
+def card(picture: Path) -> bytes:
+    """An importer takes a Deck's picture under one name and in one format: preview.webp."""
+    if picture.suffix == ".webp":
+        return picture.read_bytes()
+    from PIL import Image
+    out = io.BytesIO()
+    Image.open(picture).save(out, "WEBP", quality=88)
+    return out.getvalue()
 
 
 def export(name: str, dest: Path) -> Path:
     name = deckmod.canonical(name)
-    body, wall, prev = portable_deck(name)
+    body, pics, prev = portable_deck(name)
     files: dict[str, bytes] = {"deck.json": (json.dumps(body, indent=2) + "\n").encode()}
-    if wall:
-        files[body["wallpaper"]] = wall.read_bytes()
+    files.update({k: v.read_bytes() for k, v in pics.items()})
     if prev:
-        files["preview.webp"] = prev.read_bytes()
+        files["preview.webp"] = card(prev)
     manifest = {"format": FORMAT, "version": 1, "name": name, "exported": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                 "files": {k: _sha(v) for k, v in files.items()}}
     files["MANIFEST.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
@@ -155,6 +171,8 @@ def import_(path: Path, as_name: str | None = None, force: bool = False) -> tupl
     errs = schema.validate(deckmod.strip_nulls({k: v for k, v in body.items() if k != "extends"}))
     if errs:
         raise ImportError_("deck.json does not validate:\n  " + "\n  ".join(errs))
+    if not force and (ours := deckmod.ours(name)):
+        raise ImportError_(f"{ours} is a BrOS Deck. Import yours under its own name: bro deck import FILE --as NAME")
     dest = env.user_decks_dir() / name
     if dest.exists() and not force:
         raise ImportError_(f"a user deck {name!r} already exists (use --as NEW or --force)")

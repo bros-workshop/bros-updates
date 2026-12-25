@@ -757,7 +757,9 @@ static void hf_perlin_octave(float *dst, int period, uint32_t seed, float amp) {
     free(gx);
     free(gy);
 }
-static GLuint hf_noise_texture(void) {
+static GLuint hf_noise_texture(void) {  // always the same picture: made once, kept for the daemon's life
+    static GLuint kept;
+    if (kept) return kept;
     unsigned char *rgba = malloc(HF_NOISE * HF_NOISE * 4);
     float *ch = malloc(sizeof(float) * HF_NOISE * HF_NOISE);
     for (int c = 0; c < 4; c++) {
@@ -788,7 +790,7 @@ static GLuint hf_noise_texture(void) {
     glBindTexture(GL_TEXTURE_2D, 0);
     free(rgba);
     free(ch);
-    return t;
+    return kept = t;
 }
 
 // Compile without exiting on error (create() returns NULL and the plasma takes over).
@@ -813,6 +815,8 @@ static GLuint hf_stage(GLenum type, const char *body) {
     return s;
 }
 static GLuint hf_link(const char *vs_body, const char *fs_body) {
+    GLuint kept = fx_program_kept(vs_body, fs_body);
+    if (kept) return kept;
     GLuint vs = hf_stage(GL_VERTEX_SHADER, vs_body), fs = vs ? hf_stage(GL_FRAGMENT_SHADER, fs_body) : 0;
     if (!vs || !fs) {
         if (vs) glDeleteShader(vs);
@@ -839,20 +843,16 @@ static GLuint hf_link(const char *vs_body, const char *fs_body) {
     if ((l = glGetUniformLocation(p, "uField")) >= 0) glUniform1i(l, 1);
     if ((l = glGetUniformLocation(p, "uGas")) >= 0) glUniform1i(l, 2);
     if ((l = glGetUniformLocation(p, "uShape")) >= 0) glUniform1i(l, 3);
-    return p;
+    return fx_program_keep(vs_body, fs_body, p);
 }
 
 static void hellfire_destroy(void *st) {
     struct hellfire *s = st;
     if (!s) return;
     if (s->live) hf_live_outputs--;
-    GLuint progs[] = {s->p_field, s->p_ground, s->p_flames, s->p_part, s->p_gas, s->p_fire, s->p_glow, s->p_heat};
     if (s->gas_tex) glDeleteTextures(1, &s->gas_tex);
     if (s->shape_tex) glDeleteTextures(1, &s->shape_tex);
     if (s->gas_fbo) glDeleteFramebuffers(1, &s->gas_fbo);
-    for (size_t i = 0; i < sizeof progs / sizeof progs[0]; i++)
-        if (progs[i]) glDeleteProgram(progs[i]);
-    if (s->noise) glDeleteTextures(1, &s->noise);
     if (s->field_tex) glDeleteTextures(1, &s->field_tex);
     if (s->field_fbo) glDeleteFramebuffers(1, &s->field_fbo);
     if (s->inst_vbo) glDeleteBuffers(1, &s->inst_vbo);
@@ -971,9 +971,8 @@ static void *hellfire_create(const struct fx_input *in) {
 // Build the shape the fire wraps from a cursor image (RGBA8, row-major, top-left origin, straight or premultiplied
 // alpha) and its hotspot: a 64x64 alpha mask (solid body: alpha >= 50%) resampled to fit, its signed distance field,
 // the emission points (edge texels with outward normals and weights, interior texels), center of mass and bounds.
-// GL context current. The live cursor feed can call this again whenever the cursor image changes.
-static void hf_set_cursor_shape(struct hellfire *s, const unsigned char *rgba, int w, int h, int hot_x, int hot_y) {
-    struct hf_shape *S = &s->shape;
+// tex: HF_SHAPE x HF_SHAPE RGBA8, the mask and the distance for the shaders.
+static void hf_build_shape(struct hf_shape *S, unsigned char *tex, const unsigned char *rgba, int w, int h, int hot_x, int hot_y) {
     const int N = HF_SHAPE;
     float side = (float)(w > h ? w : h);
     S->img_h = (float)h;
@@ -1016,22 +1015,12 @@ static void hf_set_cursor_shape(struct hellfire *s, const unsigned char *rgba, i
             float dd = nb ? sqrtf(best) : 32;
             d[y * N + x] = m[y * N + x] >= 0.5f ? -dd : dd + 0.5f;
         }
-    unsigned char *tex = malloc(N * N * 4);
     for (int i = 0; i < N * N; i++) {
         float g = 0.5f + d[i] / 32.0f;
         tex[4 * i] = (unsigned char)(fminf(fmaxf(m[i], 0), 1) * 255);
         tex[4 * i + 1] = (unsigned char)(fminf(fmaxf(g, 0), 1) * 255);
         tex[4 * i + 2] = tex[4 * i + 3] = 0;
     }
-    if (!s->shape_tex) glGenTextures(1, &s->shape_tex);
-    glBindTexture(GL_TEXTURE_2D, s->shape_tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, N, N, 0, GL_RGBA, GL_UNSIGNED_BYTE, tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    free(tex);
     // emission points, center of mass, bounds
     S->ne = S->ni = 0;
     S->ewsum = 0;
@@ -1065,6 +1054,34 @@ static void hf_set_cursor_shape(struct hellfire *s, const unsigned char *rgba, i
     S->cx = (float)(sx / cnt) + 0.5f;
     S->cy = (float)(sy / cnt) + 0.5f;
     S->rad = sqrtf((float)cnt / 3.14159f);
+}
+
+// GL context current. Called again whenever the cursor image changes. The last two shapes are remembered: every
+// wake asks for the baked arrow and then for the live cursor, and both are usually the ones it had before.
+static void hf_set_cursor_shape(struct hellfire *s, const unsigned char *rgba, int w, int h, int hot_x, int hot_y) {
+    static struct { uint64_t key; struct hf_shape shape; unsigned char tex[HF_SHAPE * HF_SHAPE * 4]; } kept[2];
+    static int oldest;
+    uint64_t key = 1469598103934665603ull;
+    const int head[4] = {w, h, hot_x, hot_y};
+    for (int i = 0; i < 4; i++) key = (key ^ (unsigned)head[i]) * 1099511628211ull;
+    for (size_t i = 0, n = (size_t)w * h * 4; i < n; i++) key = (key ^ rgba[i]) * 1099511628211ull;
+    if (!key) key = 1;
+    int k = kept[0].key == key ? 0 : kept[1].key == key ? 1 : -1;
+    if (k < 0) {
+        k = oldest;
+        hf_build_shape(&kept[k].shape, kept[k].tex, rgba, w, h, hot_x, hot_y);
+        kept[k].key = key;
+    }
+    oldest = !k;
+    s->shape = kept[k].shape;
+    if (!s->shape_tex) glGenTextures(1, &s->shape_tex);
+    glBindTexture(GL_TEXTURE_2D, s->shape_tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, HF_SHAPE, HF_SHAPE, 0, GL_RGBA, GL_UNSIGNED_BYTE, kept[k].tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 // The stand-in until the compositor feeds the real cursor (or when it cannot read the cursor's pixels): the Hellfire

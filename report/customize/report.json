@@ -1,6 +1,7 @@
 {
   "contract": 1,
   "id": "report",
+  "window": "toggles",
   "title": "Bro Signal",
   "icon": "antenna-bars-4",
   "order": 84,

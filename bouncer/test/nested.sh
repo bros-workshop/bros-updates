@@ -2,7 +2,7 @@
 . "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # test/nested.sh - run Bouncer (the TEST build, password "hunter2") inside a NESTED Hyprland and capture it.
 #
-#   test/nested.sh SCENARIO...      basic glass kill double sleep multi plain norule wrongs lockout
+#   test/nested.sh SCENARIO...      basic glass kill double sleep multi lastdisplay plain norule wrongs lockout
 #
 # Safety: talks to its own nested instance only (hyprctl -i <its signature>, WAYLAND_DISPLAY=<its socket>).
 # The test binary itself refuses to lock any compositor whose pid is in BOUNCER_TEST_FORBID_PID: every
@@ -344,6 +344,20 @@ sc_multi() { # full scene on the focused output, clock-only elsewhere; hot-plug 
     wait_lock 5; local rc=$RC
     finish_shots
     check "multi: unlock exit code 0" "$([ "$rc" = 0 ] && echo ok || echo "rc=$rc")"
+}
+
+sc_lastdisplay() { # every display goes away and one comes back (a monitor switched off): the slider returns with it
+    lock_bg --no-anim
+    sleep 1.5
+    hc output remove BNC1 >/dev/null; sleep 0.5
+    hc output create headless BNC1 >/dev/null
+    sleep 1.8; shot 10-back; finish_shots
+    # the track's label is near white on a dark field; a clock-only display has nothing down there
+    local bright; bright=$(magick "$OUT/10-back.png" -gravity south -crop '30%x10%+0+20' -colorspace gray -format '%[fx:maxima>0.6]' info:)
+    check "lastdisplay: the returning display has the slider" "$([ "$bright" = 1 ] && echo ok || echo "nothing at the bottom")"
+    vin type:hunter2 key:Return
+    wait_lock 5; local rc=$RC
+    check "lastdisplay: unlock exit code 0" "$([ "$rc" = 0 ] && echo ok || echo "rc=$rc")"
 }
 
 sc_plain() {

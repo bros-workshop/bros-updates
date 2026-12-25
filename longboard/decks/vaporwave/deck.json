@@ -36,5 +36,6 @@
   "bouncer": { "background": "nightmarket", "ambient": "bokeh", "fonts": "orbitron", "slide_text": "slide to cruise" },
   "wallpaper": "wallpaper.jpg",
   "wallpapers": { "continuation": ["wallpaper.jpg", "wallpaper-2.jpg", "wallpaper-3.jpg"] },
-  "noctalia": { "palette": "deck", "mode": "dark", "wallpaper_transition": ["wipe", "stripes"] }
+  "noctalia": { "palette": "deck", "mode": "dark", "wallpaper_transition": ["wipe", "stripes"] },
+  "topshelf": { "profile": "neon", "battery_skin": "coins", "spark_style": "time", "net_spark": "mirror", "pill_finish": "prism" }
 }

@@ -422,8 +422,9 @@ class App(Gtk.Application):
 
     def do_command_line(self, command):
         args = command.get_arguments()[1:]
-        if len(args) == 1 and os.path.isabs(args[0]):
-            return self.open_file(args[0])
+        named = command.create_file_for_arg(args[0]).get_path() if len(args) == 1 and args[0] not in ACTIONS else None
+        if named and (os.path.isabs(args[0]) or os.path.isfile(named)):
+            return self.open_file(named)
         if len(args) == 2 and args[0] == "open":
             return self.open_file(command.create_file_for_arg(args[1]).get_path())
         if args and (len(args) != 1 or args[0] not in ACTIONS):

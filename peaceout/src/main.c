@@ -15,6 +15,7 @@ static int usage(void) {
             "  hyprbro-peace ACTION [--force] [--no-anim] [--no-close]\n"
             "                                          shutdown reboot soft logout lock sleep firmware windows bootmenu:\n"
             "                                          close apps (stops if one holds out), send-off, then the action\n"
+            "  hyprbro-peace preview --follow          the menu in Studio's page: every pick plays, none of them acts\n"
             "  hyprbro-peace actions                   what this machine offers (JSON)\n"
             "  hyprbro-peace render --out DIR [--size WxH] [--desktop PNG]   offscreen frames\n",
             PEACE_VERSION);
@@ -50,6 +51,11 @@ int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--check-windows")) {
         o.only_action = "windows";
         o.check_only = true;
+        return peace_menu_main(&o);
+    }
+    if (argc > 1 && !strcmp(argv[1], "preview")) {
+        peace_show_only = true;
+        if (argc != 3 || strcmp(argv[2], "--follow")) return usage();
         return peace_menu_main(&o);
     }
     const char *cmd = NULL;

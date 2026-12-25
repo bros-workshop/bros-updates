@@ -36,7 +36,7 @@ itself — you only need these after installing apps or to change the cursor sta
 """
 examples = [["bro icons", "tiles for newly installed apps"], ["bro cursor goofy", "left-handed cursors, remembered"], ["bro style status", "one line"]]
 see = ["concept:cursor", "concept:icons"]
-validate = { kind = "source", files = ["fit/bin/bro-fit", "fit/lib/cursorcli"], subs = "case", ignore = [] }
+validate = { kind = "source", files = ["fit/bin/bro-fit", "fit/lib/cursorcli"], subs = "case", ignore = ["--follow"] }  # the window in Studio
 flags = [{ name = "--home", arg = "DIR", summary = "(first argument) run against a throwaway HOME" }]
 
 [[command]]
@@ -85,7 +85,7 @@ flags = [
     { name = "--sync", summary = "wait until every variant is built (scripts, tests)" },
 ]
 see = ["concept:cursor"]
-validate = { kind = "source", files = ["fit/lib/cursorcli"], subs = "case", ignore = ["flags", "animation"] }   # `flags` = the internal arm for the old flag form
+validate = { kind = "source", files = ["fit/lib/cursorcli"], subs = "case", ignore = ["flags", "animation", "apply"] }   # `flags` = the internal arm for the old flag form
 
 [[command]]
 path = "cursor list"
@@ -185,6 +185,13 @@ args = [{ name = "DIR", optional = true, summary = "output folder (default ~/.ca
 path = "style status"
 summary = "one status line"
 safety = "read"
+
+[[command]]
+path = "style ready"
+summary = "draw the icons and pointers of the Decks you have not ridden yet"
+safety = "changes"
+hidden = true
+body = "Runs as `hyprbro-fit-ready.service` at idle priority after an update, a ride, a new app or a changed setting. Not for typing."
 
 [[command]]
 path = "style help"
@@ -375,12 +382,12 @@ run = "style set cursor.animation still"
 theme = "the look"
 
 [[phrase]]
-say = ["glass icons", "make the icons glass|glassy", "icons on dark glass"]
+say = ["glass icons", "use (the) glass icons", "make the icons glass|glassy", "icons on dark glass"]
 run = "deck set --all fit.icon_style glass"
 theme = "the look"
 
 [[phrase]]
-say = ["candy icons", "make the icons candy|colorful|saturated", "colorful icons", "bright icon tiles"]
+say = ["candy icons", "use (the) candy icons", "make the icons candy|colorful|saturated", "colorful icons", "bright icon tiles"]
 run = "deck set --all fit.icon_style candy"
 theme = "the look"
 
@@ -420,14 +427,24 @@ run = "style set fit.color_scheme dark"
 theme = "the look"
 
 [[phrase]]
-say = ["use (the font) {text} for everything", "make the font {text}", "ui font {text}", "change the font to {text}"]
-run = "deck set --all fit.font_ui {text}"
+say = ["use {font} for everything", "use the font {font} for everything", "make the font {font}", "ui font {font}", "change the font to {font}", "set the font to {font}"]
+run = "deck set --all fit.font_ui {font}"
 theme = "the look"
 summary = "the interface font, family and size (\"Inter 11\")"
 
 [[phrase]]
-say = ["use {text} for code", "code font {text}", "terminal font {text}", "make the code|terminal|mono font {text}"]
-run = "deck set --all fit.font_mono {text}"
+say = ["bigger|larger|huge text|font", "make the text|font bigger|larger|huge"]
+run = "style set fit.font_ui_size 13"
+theme = "the look"
+
+[[phrase]]
+say = ["smaller|tiny text|font", "make the text|font smaller|tiny", "normal text|font size"]
+run = "style set fit.font_ui_size 11"
+theme = "the look"
+
+[[phrase]]
+say = ["use {font} for code", "code font {font}", "terminal font {font}", "make the code|terminal|mono font {font}"]
+run = "deck set --all fit.font_mono {font}"
 theme = "the look"
 
 [[phrase]]
@@ -504,7 +521,7 @@ theme = "the look"
 summary = "the deck's two accent colors; follows the deck"
 
 [[phrase]]
-say = ["make the cursor|pointer|mouse rainbow", "rainbow cursor|pointer", "back to the rainbow cursor", "spinning rainbow cursor"]
+say = ["make the cursor|pointer|mouse rainbow", "use the rainbow cursor|pointer", "rainbow cursor|pointer", "back to the rainbow cursor", "spinning rainbow cursor"]
 run = "cursor set rainbow"
 theme = "the look"
 summary = "the spinning deck rainbow (house default)"
@@ -671,12 +688,12 @@ run = "deck set --all fit.gtk {text}"
 theme = "the look"
 
 [[phrase]]
-say = ["set the interface font size to {number}", "make the interface text {number} points"]
+say = ["set the interface font size to {number}", "make the interface text {number} points", "make the font (size) {number}", "change the font (size) to {number}"]
 run = "style set fit.font_ui_size {number}"
 theme = "the look"
 
 [[phrase]]
-say = ["set the monospace font size to {number}", "make the code text {number} points"]
+say = ["set the monospace font size to {number}", "make the code text {number} points", "code|terminal font {number}", "make the code|terminal|mono font {number}"]
 run = "style set fit.font_mono_size {number}"
 theme = "the look"
 

@@ -8,12 +8,19 @@
 // Hyprland build saw them.
 
 #include <hyprland/src/render/decorations/CHyprBorderDecoration.hpp>
+#include <hyprland/src/render/decorations/CHyprDropShadowDecoration.hpp>
+#include <hyprland/src/render/decorations/CHyprInnerGlowDecoration.hpp>
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/output/MonitorFrameScheduler.hpp>
 
 namespace Pacer::Access {
     // CHyprBorderDecoration::m_gradient
     CAnimatedDecorationGradient& gradient(CHyprBorderDecoration& deco);
+    // the same members of the shadow and the inner glow
+    CAnimatedDecorationGradient& gradient(CHyprDropShadowDecoration& deco);
+    CAnimatedDecorationGradient& gradient(CHyprInnerGlowDecoration& deco);
+    PHLWINDOWREF&                window(CHyprDropShadowDecoration& deco);
+    PHLWINDOWREF&                window(CHyprInnerGlowDecoration& deco);
 
     // CHyprBorderDecoration::assignedBoxGlobal() (private; the border's outer box, global logical coords)
     CBox assignedBoxGlobal(CHyprBorderDecoration& deco);

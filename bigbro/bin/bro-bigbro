@@ -39,7 +39,7 @@ case "${1:-}" in
         if [[ $# == 1 ]]; then
             export HYPRBRO_BIGBRO_PAGE=brightness
         else
-            exec python3 -ISB "$HYPRBRO_ROOT/bigbro/session.py" "$@"
+            exec python3 -ISB "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/bigbro/session.py" "$@"
         fi ;;
     backup)
         if [[ $# == 1 ]]; then
@@ -67,7 +67,7 @@ case "${1:-}" in
             exit 2
         fi ;;
     @storage) export HYPRBRO_BIGBRO_PAGE=storage ;;
-    get|set|unset) exec python3 -ISB "$HYPRBRO_ROOT/bigbro/voice_setting.py" "$@" ;;
+    get|set|unset) exec python3 -ISB "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/bigbro/voice_setting.py" "$@" ;;
     ?*) echo 'Usage: bro big bro' >&2; exit 2 ;;
 esac
 # One instrument per desktop. The descriptor is released on exit.

@@ -1,6 +1,6 @@
 BUILD ?= build
 PKGS    := wayland-client wayland-egl egl glesv2
-CFLAGS  ?= -O2 -g
+CFLAGS  ?= -O2
 CFLAGS  += -Wall -Wextra -Wno-unused-parameter -std=gnu11 $(shell pkg-config --cflags $(PKGS)) -I$(BUILD)
 LDLIBS  += $(shell pkg-config --libs $(PKGS)) -lm
 XML     := proto/wlr-layer-shell-unstable-v1.xml

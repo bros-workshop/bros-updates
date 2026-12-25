@@ -44,7 +44,7 @@
   },
   "zone": { "saver": "plasma" },
   "dropin": { "plymouth": "verbose", "entrance": "crt-warmup" },
-  "topshelf": { "meter_style": "led", "accent_style": "rainbow", "spark_style": "rainbow", "net_spark": "split" },
+  "topshelf": { "profile": "arcade", "battery_skin": "potion", "accent_style": "rainbow", "spark_style": "rainbow", "net_spark": "mirror" },
   "less_motion": {
     "drip": { "open": "none", "close": "none" },
     "bouncer": { "clock_style": "neon", "crt_kicks": false, "crt": "subtle", "crt_humbar": 0.0 },

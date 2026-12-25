@@ -478,6 +478,9 @@ void lk_output_added(struct locker *L, struct output *o) {
         wl_create_lock_surface(L, o);
         if (L->locked_event && lk_reveal_len(L) > 0 && !scene_reveal(L)) wl_create_overlay(L, o);
         if (L->cfg.others == OTHERS_FULL) o->main = true;
+        // The only display went away and came back (a monitor switched off): the password field returns with it.
+        struct output *m = lk_main_output(L);
+        if (m && !m->main) set_main(L, m);
     }
     stage_plan(L);
 }
@@ -489,7 +492,7 @@ void lk_output_removed(struct locker *L, struct output *o) {
     if (o->main) {
         o->main = false;
         struct output *x;
-        wl_list_for_each(x, &L->outputs, link) if (x != o) { x->main = true; x->dirty = true; break; }
+        wl_list_for_each(x, &L->outputs, link) if (x != o) { set_main(L, x); break; }
     }
 }
 
@@ -819,6 +822,7 @@ bool lk_overlay_map_scene(struct locker *L, struct output *o) {
     return true;
 }
 
+static void follow_relock(struct locker *L);
 static void do_unlock(struct locker *L) {
     double reveal = lk_reveal_len(L);
     struct output *o;
@@ -829,7 +833,7 @@ static void do_unlock(struct locker *L) {
             lk_dirty_all(L);
             return;
         }
-        if (L->preview_reveal_t0 > 0 && now - L->preview_reveal_t0 < lk_reveal_len(L) + 0.25) return;
+        if (L->preview_reveal_t0 > 0 && now - L->preview_reveal_t0 < lk_reveal_len(L) + (L->follow ? 0.8 : 0.25)) return;
         L->preview_reveal_t0 = 0;
         L->ui.word_canceled = false;
         L->ui.word_start = 0;
@@ -841,6 +845,7 @@ static void do_unlock(struct locker *L) {
         leave_password_mode(L);
         L->ui.last_input = now_s();
         lk_dirty_all(L);
+        follow_relock(L);
         return;
     }
     if (reveal > 0 && L->use_gl && scene_reveal(L) && L->unlock_at <= 0) {
@@ -959,6 +964,8 @@ static void finish_gesture(struct locker *L) {
     } else enter_password_mode(L);
 }
 
+static void follow_hands(struct locker *L);
+static void follow_relock(struct locker *L);
 static void process_key(struct locker *L, uint32_t key, bool repeat) {
     if (!L->xkb_state || L->state != LS_LOCKED) return;
     struct ui *ui = &L->ui;
@@ -967,7 +974,8 @@ static void process_key(struct locker *L, uint32_t key, bool repeat) {
     bool alt = xkb_state_mod_name_is_active(L->xkb_state, XKB_MOD_NAME_ALT, XKB_STATE_MODS_EFFECTIVE) > 0;
     bool logo = xkb_state_mod_name_is_active(L->xkb_state, XKB_MOD_NAME_LOGO, XKB_STATE_MODS_EFFECTIVE) > 0;
     touch_input(L);
-    if (L->preview && ((ctrl && (sym == XKB_KEY_q || sym == XKB_KEY_Q)) || (sym == XKB_KEY_Escape && ui->mode == UM_SLIDE))) {
+    follow_hands(L);
+    if (L->preview && !L->follow && ((ctrl && (sym == XKB_KEY_q || sym == XKB_KEY_Q)) || (sym == XKB_KEY_Escape && ui->mode == UM_SLIDE))) {
         L->want_exit = true;  // a preview closes like any window
         return;
     }
@@ -1102,6 +1110,7 @@ static int button_at(struct locker *L, struct output *o, double lx, double ly) {
 static void press_at(struct locker *L, struct output *o, double lx, double ly) {
     struct ui *ui = &L->ui;
     touch_input(L);
+    follow_hands(L);
     if (L->state != LS_LOCKED || !o) return;
     bool locked_out = input_locked_out(L);
     if (!o->main) {  // clicked on a clock-only monitor: the full scene moves there
@@ -1522,6 +1531,14 @@ static void handle_ctl(struct locker *L) {
         close(c);
         stage_plan(L);
         lk_dirty_all(L);
+    } else if (!strcmp(buf, "held")) {  // the power key asked for sleep and something holds it. Never says what.
+        if (L->state == LS_LOCKED && !L->ui.cooldown_until && !L->ui.authenticating) {
+            L->ui.last_input = now_s();
+            set_message(L, MSG_INFO, "Can\xe2\x80\x99t sleep yet. Something is still running.");
+            L->ui.note_until = now_s() + 4.0;
+        }
+        write_full(c, "ok\n", 3);
+        close(c);
     } else if (!strcmp(buf, "calm")) {  // bail: stop every effect for the rest of this lock
         L->cfg.send = SEND_LOCKED_IN;
         L->cfg.no_anim = true;
@@ -1566,6 +1583,9 @@ static void poll_jobs(struct locker *L) {
 }
 
 static void preview_reload(struct locker *L);
+static void follow_step(struct locker *L, double now);
+static void follow_read(struct locker *L);
+static bool follow_waits(const struct locker *L);
 static void start_wallpaper(struct locker *L);
 static int run(struct locker *L) {
     while (!L->want_exit) {
@@ -1592,7 +1612,7 @@ static int run(struct locker *L) {
             wl_list_for_each(o, &L->outputs, link) o->clock_due = true;
         }
         // password field folds back when left alone
-        if (L->ui.mode == UM_PASSWORD && !L->ui.authenticating && now - L->ui.last_input > L->cfg.password_seconds) {
+        if (L->ui.mode == UM_PASSWORD && !L->follow && !L->ui.authenticating && now - L->ui.last_input > L->cfg.password_seconds) {
             LOGD("password entry folded after being idle");
             leave_password_mode(L);
         }
@@ -1609,6 +1629,7 @@ static int run(struct locker *L) {
             char none[4] = "";
             auth_result(L, L->preview_fail ? AUTH_FAIL : AUTH_OK, none);
         }
+        if (follow_waits(L) && now >= L->act_at) follow_step(L, now);
         gems_gc(&L->ui.gems, now);
         if (L->state == LS_REVEAL && now - L->ui.reveal_t0 >= lk_reveal_len(L) + 0.02) {
             struct output *o;
@@ -1619,6 +1640,10 @@ static int run(struct locker *L) {
             break;
         }
         if (L->state == LS_DONE) break;
+        if (L->ui.note_until > 0 && now >= L->ui.note_until) {   // checked at least once a second (cooldown_checked)
+            L->ui.note_until = 0;
+            if (L->ui.msg_kind == MSG_INFO) set_message(L, MSG_HINT, NULL);
+        }
         poll_jobs(L);
         // the lock animation starts with the first frame actually rendered
         if (L->state <= LS_LOCKED && (!L->preview || L->ui.cooldown_until) &&
@@ -1653,7 +1678,7 @@ static int run(struct locker *L) {
             if (timeout < 0 || tr < timeout) timeout = tr;
         }
         if (L->ui.sliding_axis && (timeout < 0 || timeout > 60)) timeout = 60;
-        if (L->ui.mode == UM_PASSWORD && !L->ui.authenticating) {
+        if (L->ui.mode == UM_PASSWORD && !L->follow && !L->ui.authenticating) {
             int tp = (int)ceil((L->ui.last_input + L->cfg.password_seconds - now) * 1000) + 5;
             if (tp < 0) tp = 0;
             if (timeout < 0 || tp < timeout) timeout = tp;
@@ -1673,13 +1698,19 @@ static int run(struct locker *L) {
             if (tp < 0) tp = 0;
             if (timeout < 0 || tp < timeout) timeout = tp;
         }
+        if (follow_waits(L)) {
+            int ta = (int)ceil((L->act_at - now) * 1000) + 1;
+            if (ta < 0) ta = 0;
+            if (timeout < 0 || ta < timeout) timeout = ta;
+        }
         int st = services_timeout_ms(L->svc);
         if (st >= 0 && (timeout < 0 || st < timeout)) timeout = st;
 
         struct pollfd pfd[16];
         int n = 0;
         pfd[n++] = (struct pollfd){wl_display_get_fd(L->display), POLLIN, 0};
-        int auth_i = -1, ctl_i = -1, wp_i = -1, art_i = -1, ino_i = -1;
+        int auth_i = -1, ctl_i = -1, wp_i = -1, art_i = -1, ino_i = -1, say_i = -1;
+        if (L->follow) { say_i = n; pfd[n++] = (struct pollfd){STDIN_FILENO, POLLIN, 0}; }
         if (L->preview && L->inotify_fd > 0) { ino_i = n; pfd[n++] = (struct pollfd){L->inotify_fd, POLLIN, 0}; }
         if (L->auth.fd >= 0) { auth_i = n; pfd[n++] = (struct pollfd){L->auth.fd, POLLIN, 0}; }
         if (L->ctl_fd >= 0) { ctl_i = n; pfd[n++] = (struct pollfd){L->ctl_fd, POLLIN, 0}; }
@@ -1717,6 +1748,7 @@ static int run(struct locker *L) {
         }
         if (auth_i >= 0 && pfd[auth_i].revents) auth_finished(L);
         if (ino_i >= 0 && (pfd[ino_i].revents & POLLIN)) preview_reload(L);
+        if (say_i >= 0 && pfd[say_i].revents) follow_read(L);
         (void)wp_i;
         (void)art_i;
         if (n > svc_i || services_timeout_ms(L->svc) == 0) services_dispatch(L->svc);
@@ -1774,7 +1806,12 @@ static void sigterm(int sig) {
 static void preview_config(struct locker *L) {
     config_defaults(&L->cfg);
     config_load(&L->cfg);
-    for (int i = 0; i < L->n_cli; i++)
+    if (L->follow) {  // the option on show is seen at its best, as in the stills
+        preview_overrides(L);
+        config_motif(&L->cfg, L->show_motif);
+        L->cfg.send = SEND_FULL;
+        L->cfg.bailed = false;
+    } else for (int i = 0; i < L->n_cli; i++)
         if (!config_apply_cli(&L->cfg, L->cli_k[i], L->cli_v[i])) fprintf(stderr, "preview: --%s %s: not applied\n", L->cli_k[i], L->cli_v[i]);
     if (L->tour && tour_scene(L->tour_i)) config_apply_cli(&L->cfg, "background", tour_scene(L->tour_i)->name);
     config_finish(&L->cfg);
@@ -1814,16 +1851,35 @@ static void tour_step(struct locker *L, int dir) {
     if (d) fprintf(stderr, "tour %d/%d: %s - %s\n", L->tour_i + 1, n, d->name, d->title);
 }
 
+// An option for the other monitors is seen on one of them: the window plays the second screen.
+static void follow_plan(struct locker *L) {
+    static struct output hero = {.main = true};
+    struct output *o = wl_container_of(L->outputs.next, o, link);
+    bool other = !strcmp(L->show, "background.ambient") || !strcmp(L->show, "monitors.others");
+    snprintf(o->name, sizeof o->name, "%s", other ? "PREVIEW-2" : L->cfg.main_output[0] ? L->cfg.main_output : "PREVIEW-1");
+    snprintf(hero.name, sizeof hero.name, "%s", L->cfg.main_output[0] ? L->cfg.main_output : "PREVIEW-1");
+    if (other) wl_list_insert(&L->outputs, &hero.link);
+    o->main = !other || L->cfg.others == OTHERS_FULL;
+    L->hero_hint = other ? &hero : o;
+    stage_plan(L);
+    if (other) wl_list_remove(&hero.link);
+}
+
 static void preview_apply(struct locker *L) {
     char wp[PATH_MAX], next[PATH_MAX];
     lk_wallpaper_path(&L->cfg, wp);
     preview_config(L);
-    fprintf(stderr, "preview: options reloaded (preset %s)\n", L->cfg.preset);
+    if (!L->follow) fprintf(stderr, "preview: options reloaded (preset %s)\n", L->cfg.preset);
     struct output *o;
     wl_list_for_each(o, &L->outputs, link) {
         if (o->spr) {
             o->spr->built_static = false;
             o->spr->atlas.ok = false;
+        }
+        o->dirty = true;
+        if (L->follow) {  // a scene that is still the right one runs on (stage_plan), and words leave the wallpaper be
+            if (strncmp(L->show, "text.", 5)) o->bg_w = 0;
+            continue;
         }
         if (L->gl) scene_release(&o->scn);
         memset(&o->scn, 0, sizeof o->scn);
@@ -1837,8 +1893,206 @@ static void preview_apply(struct locker *L) {
     L->ui.clock_version++;
     L->ui.status_version++;
     L->ui.media_version++;
-    stage_plan(L);
+    if (L->follow) follow_plan(L);
+    else stage_plan(L);
     lk_dirty_all(L);
+}
+
+// ---- preview --follow: Studio shows the window inside its page and names the option in hand, one JSON object a
+// line: {"show": KEY, "value": VALUE}. The screen then does what that option is about, again and again, until a
+// hand takes over. The end of stdin is the end of the page.
+enum follow_act { ACT_NONE, ACT_HANDS, ACT_AGAIN, ACT_UNLOCK, ACT_MISS, ACT_GLINT, ACT_KICK, ACT_WORD, ACT_SLIDE };
+
+static enum follow_act follow_act_for(const char *key) {
+    static const struct { const char *key; enum follow_act act; } acts[] = {
+        {"preset", ACT_UNLOCK}, {"look.transition", ACT_UNLOCK}, {"look.gems", ACT_UNLOCK}, {"text.success", ACT_UNLOCK},
+        {"text.wrong", ACT_MISS}, {"text.tries", ACT_MISS}, {"text.cooldown", ACT_AGAIN},
+        {"widgets.notify_glint", ACT_GLINT}, {"crt.kicks", ACT_KICK},
+        {"text.slide_effect", ACT_WORD}, {"look.slider", ACT_SLIDE},
+    };
+    for (size_t i = 0; i < sizeof acts / sizeof acts[0]; i++)
+        if (!strcmp(key, acts[i].key)) return acts[i].act;
+    return ACT_NONE;
+}
+
+// Nothing is staged while the last frame is still unseen: a page at rest wakes nobody.
+static bool follow_waits(const struct locker *L) {
+    if (!L->follow || L->act_at <= 0) return false;
+    struct output *o = wl_container_of(L->outputs.next, o, link);
+    return !o->frame_cb;
+}
+
+static void follow_stage(struct locker *L) {
+    double now = now_s();
+    struct ui *ui = &L->ui;
+    enum preview_pose pose = preview_pose_for(L->show);
+    enum follow_act act = follow_act_for(L->show);
+    finish_lock_anim(L);
+    pw_clear(L);
+    preview_stage(L, L->show, act == ACT_UNLOCK || act == ACT_MISS ? POSE_IDLE : act == ACT_GLINT ? POSE_NOTIFICATIONS : pose, now);
+    L->state = LS_LOCKED;
+    L->preview_reveal_t0 = 0;
+    L->preview_auth_at = now + 1e6;  // "checking" is a line to look at here
+    ui->lock_t0 = now - 60;
+    ui->last_input = now;
+    if (preview_typed(L, L->show, pose) && act != ACT_UNLOCK) {
+        for (int i = 0; i < 7; i++) gems_add(&ui->gems, gem_slots(L), i + 1, now - 3.0 + i * 0.1);
+        ui->pw_chars = 7;
+    }
+    L->act = act;
+    L->act_step = 0;
+    L->act_at = act == ACT_NONE ? 0 : now + (act == ACT_AGAIN ? 25 : act == ACT_UNLOCK || act == ACT_MISS ? 0.9 : 0.3);
+    lk_dirty_all(L);
+}
+
+// A hand on the lock screen has it to itself; the show goes on some seconds after it leaves.
+static void follow_hands(struct locker *L) {
+    if (!L->follow) return;
+    if (L->act != ACT_HANDS && L->ui.pw_chars && L->state == LS_LOCKED && !L->ui.authenticating) {
+        pw_clear(L);
+        gems_reset(&L->ui.gems);
+    }
+    L->act = ACT_HANDS;
+    L->act_at = now_s() + 8;
+    L->preview_auth_at = now_s() + 0.45;
+}
+
+static void follow_relock(struct locker *L) {
+    if (!L->follow) return;
+    struct output *o = lk_main_output(L);
+    if (o && anim_enabled(L) && preview_desktop(L, o)) L->ui.lock_t0 = now_s();
+    if (L->act == ACT_UNLOCK) L->act_step = 0, L->act_at = now_s() + lk_lock_anim_len(L) + 1.8;
+}
+
+static void follow_step(struct locker *L, double now) {
+    struct ui *ui = &L->ui;
+    int step = L->act_step++;
+    switch ((enum follow_act)L->act) {
+    case ACT_NONE:
+        L->act_at = 0;
+        return;
+    case ACT_HANDS:
+    case ACT_AGAIN:
+        if (L->state == LS_LOCKED && !ui->authenticating && !ui->dragging) follow_stage(L);
+        else L->act_at = now + 1;
+        return;
+    case ACT_UNLOCK:
+    case ACT_MISS: {
+        int typed = L->act == ACT_MISS ? 5 : 7;
+        ui->last_input = now;
+        if (step == 0) {
+            ui->pw_chars = 0;
+            gems_reset(&ui->gems);
+            enter_password_mode(L);
+            L->act_at = now + 0.4;
+        } else if (step <= typed) {
+            char one[2] = {L->act == ACT_MISS ? "wrong"[step - 1] : 'x', 0};
+            pw_append(L, one);
+            L->act_at = now + (step == typed ? 0.5 : 0.11);
+        } else if (step == typed + 1) {
+            // the third miss of a row says how many are left; the first says only that it was wrong
+            L->preview_tries = !strcmp(L->show, "text.tries") ? 3 : 4;
+            submit(L);
+            L->act_at = now + (L->act == ACT_MISS ? 4.2 : 6);
+        } else follow_stage(L);
+        lk_dirty_all(L);
+        return;
+    }
+    case ACT_GLINT:
+        ui->notif_count = 1 + step % 3;
+        ui->status_version++;
+        glint_arrive(&ui->glint, L->cfg.notify_glint, URG_CRITICAL, now);
+        lk_dirty_all(L);
+        L->act_at = now + 3.2;
+        return;
+    case ACT_KICK:
+        stage_kick(L, 0.8f, 0);
+        lk_dirty_all(L);
+        L->act_at = now + 2.2;
+        return;
+    case ACT_WORD: {
+        struct output *o = lk_main_output(L);
+        ui->word_canceled = false;
+        ui->word_start = 0;
+        if (o) o->word_settled = false;
+        lk_dirty_all(L);
+        L->act_at = now + 5;
+        return;
+    }
+    case ACT_SLIDE: {
+        struct output *o = lk_main_output(L);
+        float travel = o && o->spr ? o->spr->lay.knob_travel / o->spr->lay.s : 0;
+        const int push = 34;
+        if (step < push) {
+            float t = (float)step / (float)push;
+            ui->dragging = true;
+            ui->drag_x0 = 0;
+            ui->knob0 = 0;
+            slide_to(L, travel * 0.78 * t * t * (3 - 2 * t));
+            L->act_at = now + 0.016;
+        } else {
+            ui->dragging = false;
+            lk_dirty_all(L);
+            L->act_step = 0;
+            L->act_at = now + 2.6;
+        }
+        return;
+    }
+    }
+}
+
+static void follow_show(struct locker *L, json_object *said) {
+    json_object *key, *value;
+    if (!json_object_object_get_ex(said, "show", &key) || !json_object_object_get_ex(said, "value", &value)) return;
+    // the Decks page asks for a Deck's shape: it is seen on the background that draws it
+    bool motif = !strcmp(json_object_get_string(key), "motif");
+    const char *canon = config_canonical_key(motif ? "background" : json_object_get_string(key));
+    snprintf(L->show, sizeof L->show, "%s", canon ? canon : "");
+    snprintf(L->show_motif, sizeof L->show_motif, "%s", motif && value ? json_object_get_string(value) : "");
+    snprintf(L->show_value, sizeof L->show_value, "%s", motif ? "motif" : json_object_is_type(value, json_type_string) ?
+             json_object_get_string(value) : json_object_to_json_string_ext(value, JSON_C_TO_STRING_PLAIN));
+    L->cli_k[0] = L->show;
+    L->cli_v[0] = L->show_value;
+    L->n_cli = canon && !json_object_is_type(value, json_type_null) ? 1 : 0;
+}
+
+static void follow_read(struct locker *L) {
+    ssize_t n = read(STDIN_FILENO, L->follow_in + L->follow_len, sizeof L->follow_in - 1 - L->follow_len);
+    if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) {
+        L->want_exit = true;
+        return;
+    }
+    if (n < 0) return;
+    L->follow_len += (size_t)n;
+    L->follow_in[L->follow_len] = 0;
+    // a slider can say more than one value a frame: only the last one is drawn
+    char was[sizeof L->show];
+    snprintf(was, sizeof was, "%s", L->show);
+    bool heard = false;
+    char *line = L->follow_in, *end;
+    for (; (end = strchr(line, '\n')); line = end + 1) {
+        *end = 0;
+        json_object *said = json_tokener_parse(line);
+        if (said && json_object_is_type(said, json_type_object)) follow_show(L, said), heard = true;
+        if (said) json_object_put(said);
+    }
+    L->follow_len = strlen(line);
+    memmove(L->follow_in, line, L->follow_len + 1);
+    if (L->follow_len == sizeof L->follow_in - 1) L->follow_len = 0;  // no line is this long
+    if (!heard) return;
+    bool same = !strcmp(was, L->show), tube = !strncmp(L->show, "crt.", 4), wall = !strcmp(L->show, "background.blur") || !strcmp(L->show, "background.dim");
+    if (same && (tube || wall)) {
+        // a slider in the hand: the tube is drawn over the finished screen, and blur and dim touch the wallpaper alone
+        preview_config(L);
+        struct output *o = wl_container_of(L->outputs.next, o, link);
+        if (wall) o->bg_w = 0;
+        else if (o->spr) o->spr->built_static &= strcmp(L->show, "crt.curvature") != 0;
+        lk_dirty_all(L);
+        return;
+    }
+    preview_apply(L);
+    // the same option with another value goes on with what it was doing
+    if (!same || L->act == ACT_NONE || L->act == ACT_HANDS || strstr(L->show, "text.") == L->show) follow_stage(L);
 }
 
 // `bouncer preview [--size WxH] [--shot FILE.png] [--OPTION VALUE]...`: the lock screen in a window, live,
@@ -1884,6 +2138,7 @@ int preview_main(int argc, char **argv) {
         }
         else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) log_verbose = true;
         else if (!strcmp(argv[i], "--tour")) L->tour = true;
+        else if (!strcmp(argv[i], "--follow")) L->follow = true;
         else if (!strcmp(argv[i], "--single")) single = true;
         else if (!strncmp(argv[i], "--", 2) && i + 1 < argc && L->n_cli < (int)(sizeof L->cli_k / sizeof L->cli_k[0])) {
             L->cli_k[L->n_cli] = argv[i] + 2;
@@ -1901,7 +2156,8 @@ int preview_main(int argc, char **argv) {
     }
     // one preview window at a time for HyprBro Customize (--single): a second one just leaves - the open one
     // re-reads the deck by itself. Every preview takes the lock so the customizer never opens a second.
-    {
+    if (L->follow) fcntl(STDIN_FILENO, F_SETFL, fcntl(STDIN_FILENO, F_GETFL) | O_NONBLOCK);
+    else {
         char lp[PATH_MAX];
         snprintf(lp, sizeof lp, "%s/bouncer-preview.lock", bro_runtime_dir());
         int lf = open(lp, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
@@ -1922,7 +2178,12 @@ int preview_main(int argc, char **argv) {
     for (int i = 0; i < 4 && !o->configured; i++) wl_display_roundtrip(L->display);
     L->gl = gl_init(L->display);
     L->use_gl = L->gl != NULL;
+    if (L->follow && (!L->use_gl || gl_software())) {
+        fprintf(stderr, "preview: no graphics card here, so the page keeps its pictures\n");
+        return EXIT_INIT;
+    }
     stage_load_rig(L);
+    if (L->follow) L->rig.on_ac = true;  // on battery the scene would hold still, and it is being chosen
     snprintf(L->auto_scene, sizeof L->auto_scene, "monolith");
     L->scene_seed = (float)fmod(now_s() * 0.618, 1.0);
     o->main = true;
@@ -1941,7 +2202,8 @@ int preview_main(int argc, char **argv) {
         const struct scene_def *d = tour_scene(0);
         if (d) fprintf(stderr, "tour 1/%d: %s - %s (arrows step, Esc quits)\n", tour_count(), d->name, d->title);
     }
-    L->svc = services_start(L);
+    if (L->follow) follow_stage(L);  // sample player, battery and notifications, as in the stills
+    else L->svc = services_start(L);
     // live reload: watch the directories of bouncer.toml and the deck
     L->inotify_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
     if (L->inotify_fd >= 0) {
@@ -1957,7 +2219,7 @@ int preview_main(int argc, char **argv) {
             inotify_add_watch(L->inotify_fd, d, IN_CLOSE_WRITE | IN_MOVED_TO);
         }
     }
-    fprintf(stderr, "preview: nothing is locked. Drag the slider or type (any password plays the unlock, \"wrong\" plays a miss).\n"
+    if (!L->follow) fprintf(stderr, "preview: nothing is locked. Drag the slider or type (any password plays the unlock, \"wrong\" plays a miss).\n"
                     "preview: save %s and it shows here. Esc or Ctrl+Q closes.\n", config_user_path());
     int rc = run(L);
     secure_wipe(L->pw, PW_MAX + 1);

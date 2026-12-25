@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# bro-help: set the date, the time and the time zone, or let the internet set the clock
+set -euo pipefail
+here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-${here%/*/*}}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+if [[ ${1:-} == set && ${HYPRBRO_NO_LIVE:-0} != 1 ]]; then
+    bro_live_ok || bro_die "The clock can only be set from your own desktop."
+fi
+exec python3 -I "$here/../lib/bro_clock.py" "$@"

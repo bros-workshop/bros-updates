@@ -196,6 +196,24 @@
       "size": 69463,
       "version": "2.0.4-5"
     },
+    "qview": {
+      "arch": "x86_64",
+      "filename": "qview-7.1-3-x86_64.pkg.tar.zst",
+      "locators": [
+        "https://archive.cachyos.org/archive/cachyos/qview-7.1-3-x86_64.pkg.tar.zst",
+        "https://build.cachyos.org/repo/x86_64/cachyos/qview-7.1-3-x86_64.pkg.tar.zst"
+      ],
+      "name": "qview",
+      "origin": "cachyos",
+      "sha256": "afcb7c355bea7b4dd5b599515b8e185baa53666ce2a59211f848d1e89de9ba94",
+      "signature": {
+        "base64": "iQGzBAABCgAdFiEEiC3P5I4gUdSOJWKr87YHSI2zWkcFAmrn8EkACgkQ87YHSI2zWkdRawwA6nA6j2VGibeh+gg5wBpU6d/BAQQVCrEXmjm60TqJ3gFjLXAR4u5c5NBuBXQPzg/GrzPpzODLKP8oNQJIcxt9ljo2M33rZKK5wkwKVrCSFWTUNgxjNFQoN5wZYSq7RKyPGyDBfyyQ4Yp+xlk5XO0CibdrtrjegEOPQHjMyXLYBw9I9EJaevNoFnTS1eOaBuINlvVSWYcOMAoghQtbCWPR0CKxLuzPvFXQ4TiCLGOCfaviUUrrqZdNncG3Rn7GTfcJl1JqddVM6bwh89Xu56VuHnvhEyPWZlQEyS8zbCdC5//W/Dl/MA/F9iUvTH3+xaiTjkGlJOBT3WQhlHkARSSTG68JMAYr/40SG0Q1rOq6xMbchsgOW+Zn/KAaxjQTgkUNuDgqWDjMA9AGwtmk2EYXU55GYUC5PvMMFvTKWUi9CD3IdOHkUNvmNaGVHnHXy56lfCLRqokTj/IY7E0dcNaw1MxCr2LdBJkpBXuu1XF8jd5MOWqs+RphhM101lSKtgVb",
+        "evidence": "qview-7.1-3-x86_64.pkg.tar.zst.sig",
+        "sha256": "863c2efa481d4ab56d5bf881f22dd63fe1be9a99ea280c7b12d43ff500f1dd3e"
+      },
+      "size": 557695,
+      "version": "7.1-3"
+    },
     "sbsigntools": {
       "arch": "x86_64",
       "filename": "sbsigntools-0.9.5-5-x86_64.pkg.tar.zst",
@@ -246,6 +264,7 @@
     "ostree",
     "pdfio",
     "python-pycups",
+    "qview",
     "sbsigntools",
     "steam-devices",
     "xdg-dbus-proxy",
@@ -290,6 +309,25 @@
         "size": 467427
       },
       "source_date_epoch": 1788934890
+    },
+    "hyprland": {
+      "builder_sha256": "e4e84a0e6b3ae61cdb39eb22bf22f763c1f76363a3c1a9256f9461d6d8d4e21e",
+      "fork_commit": "073d5df71799bfd2707c04da29d466964192d743",
+      "package": {
+        "arch": "x86_64",
+        "filename": "bros-halfpipe-0.57.2-3-x86_64.pkg.tar.zst",
+        "name": "bros-halfpipe",
+        "origin": "bros",
+        "sha256": "e259c29f5c58caf78b6c634d4448c3e863e10088b0cb75c6f5cf2ce75b60c7e3",
+        "size": 7390046,
+        "version": "0.57.2-3"
+      },
+      "source": {
+        "name": "halfpipe-073d5df71799-source.tar.gz",
+        "sha256": "55eb42a8db9cd0f73144c361d3c95ed6fbf749a78754a75895dfc5ce21bf5869",
+        "size": 10727528
+      },
+      "source_date_epoch": 1798111348
     },
     "ipp-usb": {
       "builder_sha256": "4d7ee07aff8bebe475d4e4be408577dbb564aa4b3a754f80cdb425552c8fa3a8",
@@ -369,22 +407,22 @@
     },
     "limine": {
       "builder_sha256": "0ad62ddb8aa0e14c7278173d49b75acf717d54df6e4252c1f6a9eaaf2e077c1d",
-      "fork_commit": "38f84ce6c7ec29c49241217a2bdd03c93ffb4c81",
+      "fork_commit": "82eda6f13522afda1b0533e733a62aa2f34a74ba",
       "package": {
         "arch": "x86_64",
-        "filename": "bros-limine-12.11.1-2-x86_64.pkg.tar.zst",
+        "filename": "bros-limine-12.11.1-3-x86_64.pkg.tar.zst",
         "name": "bros-limine",
         "origin": "bros",
-        "sha256": "30671b48d244e64695eaf9ac01a11b7a033e21a2281d33a50b9e4fcf7374033e",
-        "size": 1664866,
-        "version": "12.11.1-2"
+        "sha256": "557895d631dd514d13342ffcb2521bb6b337d477c985129acfe251e64a37995b",
+        "size": 1670087,
+        "version": "12.11.1-3"
       },
       "source": {
-        "name": "limine-package-38f84ce6c7ec-source.tar.gz",
-        "sha256": "6b382464e48397fb509783b9c07df0ec911a9b1d412471f7709dcdd180c7957c",
-        "size": 2432377
+        "name": "menu-skip-limine-82eda6f13522-source.tar.gz",
+        "sha256": "91b61b6a606ac04b7643b4a49af51dfd30dead36e276db22d0e70d853e041423",
+        "size": 2436248
       },
-      "source_date_epoch": 1797536586
+      "source_date_epoch": 1797986249
     },
     "pdfio": {
       "builder_sha256": "4d7ee07aff8bebe475d4e4be408577dbb564aa4b3a754f80cdb425552c8fa3a8",
@@ -404,6 +442,44 @@
         "size": 6808141
       },
       "source_date_epoch": 1793479663
+    },
+    "quickshell": {
+      "builder_sha256": "07e941ceceb22084763df4aece363b8b916c2cdfe80a679ecc4fdedda640341a",
+      "fork_commit": "b3c489d96aaa108ccd859b001b04d67a9d2e6f2f",
+      "package": {
+        "arch": "x86_64",
+        "filename": "bros-quickshell-0.3.2-1-x86_64.pkg.tar.zst",
+        "name": "bros-quickshell",
+        "origin": "bros",
+        "sha256": "e19e490df64000442cb9b5d5b7356d0dc0b11d654483d59f3ce9d8688633ac12",
+        "size": 2349260,
+        "version": "0.3.2-1"
+      },
+      "source": {
+        "name": "quickshell-b3c489d96aaa-source.tar.gz",
+        "sha256": "44835cc06422e4e741173a8fc08a4ee9242917bf2712c7b4d903a4028b898cdc",
+        "size": 1006998
+      },
+      "source_date_epoch": 1796520109
+    },
+    "sddm": {
+      "builder_sha256": "0a79bf1f80dc66552fc5ec8803866a04026cd9935b3d5b84816a8b286162f1be",
+      "fork_commit": "cac09d4b40e516938ba6070b9efe5ccd8bc65f20",
+      "package": {
+        "arch": "x86_64",
+        "filename": "bros-sign-in-0.21.0-3-x86_64.pkg.tar.zst",
+        "name": "bros-sign-in",
+        "origin": "bros",
+        "sha256": "a15300094be4393f841a83704dad47f0b12e121616b292cb5c15b81be6717f13",
+        "size": 3646400,
+        "version": "0.21.0-3"
+      },
+      "source": {
+        "name": "front-door-cac09d4b40e5-source.tar.gz",
+        "sha256": "30c0b5b424f3fb61f28441749b7abe70500a31caaf1c2a28b457227113564e24",
+        "size": 7111180
+      },
+      "source_date_epoch": 1797984966
     }
   },
   "lexar_welcome": {
@@ -469,29 +545,29 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "5a4198a127da165da7640ef571b71f59effb52b1b91d042eb0827b2a60c52e95",
-        "size": 461208
+        "sha256": "1f8bfeccc55c92fba38474f0faba09aafde7460cbe9305b6fc0e7a96969168fe",
+        "size": 361428
       },
       "nvidia+welcome": {
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "86ca8ba7a20e040d945c4cfc052a8ee8fe4e9eb19fff71fc449f07f3f604c361",
-        "size": 460045
+        "sha256": "c5d6328e1eedaff8e2980ddbdef37d3533cf5dbfcd45a47bef01edf0cbecca23",
+        "size": 360234
       },
       "steam+welcome": {
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "908fd76dccd94a9992b143c5d46a1173edf8a584088a213fa7f2b91605d392cb",
-        "size": 457935
+        "sha256": "c095428998def51900a5c3971038cc0a8b7eab64478ba36881a292c14252c3db",
+        "size": 358219
       },
       "welcome": {
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "2b37c1dde8cfc3b70e39218df5e7b5bb386dfa12e9c5d9e75fe2153ccb7d4853",
-        "size": 456796
+        "sha256": "9dd48587e2e8a75878ef270edc6d2f24d8a3d1ec1cfc49a1413771a4b6cacb18",
+        "size": 357057
       }
     }
   },
@@ -504,16 +580,16 @@
     "base": {
       "bros": {
         "cache": [],
-        "sha256": "2b818d2fa319c43453029c21bf3ae5a0d393660e6f655c2d525162a77a91478a",
-        "size": 1900
+        "sha256": "cf9d25391c4cae10281ef53ba5c2e9cc6cfe2fa62477fa1687f50f902f01deb9",
+        "size": 2517
       },
       "cachyos": {
         "cache": [
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "c2739d5714bc2e10e25d4f9796edd008bcbf1886ee60f6cb7cdbe52b73fca6f9",
-        "size": 38325
+        "sha256": "0cc5f12e3db18e11cd7a0b225bb0d7c686809787ec9ed73253570e209c631514",
+        "size": 33848
       },
       "core": {
         "cache": [
@@ -526,8 +602,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "9f3a52edc20b49082a7b51e00fee25c6ed904140b0d6b4860077f67fee74f84c",
-        "size": 452400
+        "sha256": "91452dc5b3dc6cd46ed912968d841357554977c86a48a277255d8ce595fb23b6",
+        "size": 353567
       },
       "multilib": {
         "cache": [
@@ -540,16 +616,16 @@
     "nvidia": {
       "bros": {
         "cache": [],
-        "sha256": "2b818d2fa319c43453029c21bf3ae5a0d393660e6f655c2d525162a77a91478a",
-        "size": 1900
+        "sha256": "cf9d25391c4cae10281ef53ba5c2e9cc6cfe2fa62477fa1687f50f902f01deb9",
+        "size": 2517
       },
       "cachyos": {
         "cache": [
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "f8ed50da19cd59a215a798264ba65778dac3cc5fc3929400d0f7528edaf71b11",
-        "size": 44597
+        "sha256": "9124e6c3992491ffa5ac97272510a324d107f2d9ef0bb4b2e1c47ece48f91e71",
+        "size": 39788
       },
       "core": {
         "cache": [
@@ -562,8 +638,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "d54239fa006127113f1e202d26b839259a70fe2b218195ec4aad46975cae150e",
-        "size": 455754
+        "sha256": "d344160620c98a77dc1fa2f1acac82ed625716937d648fdd86ea1045ede51d8b",
+        "size": 356795
       },
       "multilib": {
         "cache": [
@@ -576,16 +652,16 @@
     "nvidia+steam": {
       "bros": {
         "cache": [],
-        "sha256": "2b818d2fa319c43453029c21bf3ae5a0d393660e6f655c2d525162a77a91478a",
-        "size": 1900
+        "sha256": "cf9d25391c4cae10281ef53ba5c2e9cc6cfe2fa62477fa1687f50f902f01deb9",
+        "size": 2517
       },
       "cachyos": {
         "cache": [
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "1d7296b48cae1109977c232b7359514cd203d03477a8443a203b726b211e7de4",
-        "size": 46409
+        "sha256": "e8e3d130fc5b35dd804f32a465c4d81827ef7c15c8bd71ff8ba5795bb34c6278",
+        "size": 41593
       },
       "core": {
         "cache": [
@@ -598,8 +674,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "36eda94dc3668da64dc6303939fe37d2537f924eddcd6c891f1213fbc6dc39b1",
-        "size": 456890
+        "sha256": "2f4c74221b86dd054733756bd12b60f3069e26a8b5e8fa565af4a483e21f6bcc",
+        "size": 357960
       },
       "multilib": {
         "cache": [
@@ -612,16 +688,16 @@
     "nvidia+steam+welcome": {
       "bros": {
         "cache": [],
-        "sha256": "2b818d2fa319c43453029c21bf3ae5a0d393660e6f655c2d525162a77a91478a",
-        "size": 1900
+        "sha256": "3788e3bd242248fabda8b7eea19a7da75da85de449095875fcce4d91d2b4ba94",
+        "size": 2678
       },
       "cachyos": {
         "cache": [
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "1d7296b48cae1109977c232b7359514cd203d03477a8443a203b726b211e7de4",
-        "size": 46409
+        "sha256": "e8e3d130fc5b35dd804f32a465c4d81827ef7c15c8bd71ff8ba5795bb34c6278",
+        "size": 41593
       },
       "core": {
         "cache": [
@@ -634,8 +710,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "5a4198a127da165da7640ef571b71f59effb52b1b91d042eb0827b2a60c52e95",
-        "size": 461208
+        "sha256": "1f8bfeccc55c92fba38474f0faba09aafde7460cbe9305b6fc0e7a96969168fe",
+        "size": 361428
       },
       "multilib": {
         "cache": [
@@ -648,16 +724,16 @@
     "nvidia+welcome": {
       "bros": {
         "cache": [],
-        "sha256": "2b818d2fa319c43453029c21bf3ae5a0d393660e6f655c2d525162a77a91478a",
-        "size": 1900
+        "sha256": "3788e3bd242248fabda8b7eea19a7da75da85de449095875fcce4d91d2b4ba94",
+        "size": 2678
       },
       "cachyos": {
         "cache": [
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "f8ed50da19cd59a215a798264ba65778dac3cc5fc3929400d0f7528edaf71b11",
-        "size": 44597
+        "sha256": "9124e6c3992491ffa5ac97272510a324d107f2d9ef0bb4b2e1c47ece48f91e71",
+        "size": 39788
       },
       "core": {
         "cache": [
@@ -670,8 +746,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "86ca8ba7a20e040d945c4cfc052a8ee8fe4e9eb19fff71fc449f07f3f604c361",
-        "size": 460045
+        "sha256": "c5d6328e1eedaff8e2980ddbdef37d3533cf5dbfcd45a47bef01edf0cbecca23",
+        "size": 360234
       },
       "multilib": {
         "cache": [
@@ -684,16 +760,16 @@
     "steam": {
       "bros": {
         "cache": [],
-        "sha256": "2b818d2fa319c43453029c21bf3ae5a0d393660e6f655c2d525162a77a91478a",
-        "size": 1900
+        "sha256": "cf9d25391c4cae10281ef53ba5c2e9cc6cfe2fa62477fa1687f50f902f01deb9",
+        "size": 2517
       },
       "cachyos": {
         "cache": [
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "c4af75de9f5c114adfbee934e09f2c1d5fe024dff03c706bd7415de8ccac6840",
-        "size": 41117
+        "sha256": "a2030e446359423b6c5f7568fff8fc7354658236b32b5fc1676e6991f44c9e6b",
+        "size": 36637
       },
       "core": {
         "cache": [
@@ -706,8 +782,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "842923dbddc762749f5a73c98f8af2dce9704317c9d7c6a7e0223c1b91669b5b",
-        "size": 453607
+        "sha256": "4daff7ab1ac3c2e4bb12efe923f281e2941bbeea57956f47323ef8f4001623bd",
+        "size": 354730
       },
       "multilib": {
         "cache": [
@@ -720,16 +796,16 @@
     "steam+welcome": {
       "bros": {
         "cache": [],
-        "sha256": "2b818d2fa319c43453029c21bf3ae5a0d393660e6f655c2d525162a77a91478a",
-        "size": 1900
+        "sha256": "3788e3bd242248fabda8b7eea19a7da75da85de449095875fcce4d91d2b4ba94",
+        "size": 2678
       },
       "cachyos": {
         "cache": [
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "c4af75de9f5c114adfbee934e09f2c1d5fe024dff03c706bd7415de8ccac6840",
-        "size": 41117
+        "sha256": "a2030e446359423b6c5f7568fff8fc7354658236b32b5fc1676e6991f44c9e6b",
+        "size": 36637
       },
       "core": {
         "cache": [
@@ -742,8 +818,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "908fd76dccd94a9992b143c5d46a1173edf8a584088a213fa7f2b91605d392cb",
-        "size": 457935
+        "sha256": "c095428998def51900a5c3971038cc0a8b7eab64478ba36881a292c14252c3db",
+        "size": 358219
       },
       "multilib": {
         "cache": [
@@ -756,16 +832,16 @@
     "welcome": {
       "bros": {
         "cache": [],
-        "sha256": "2b818d2fa319c43453029c21bf3ae5a0d393660e6f655c2d525162a77a91478a",
-        "size": 1900
+        "sha256": "3788e3bd242248fabda8b7eea19a7da75da85de449095875fcce4d91d2b4ba94",
+        "size": 2678
       },
       "cachyos": {
         "cache": [
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "c2739d5714bc2e10e25d4f9796edd008bcbf1886ee60f6cb7cdbe52b73fca6f9",
-        "size": 38325
+        "sha256": "0cc5f12e3db18e11cd7a0b225bb0d7c686809787ec9ed73253570e209c631514",
+        "size": 33848
       },
       "core": {
         "cache": [
@@ -778,8 +854,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "2b37c1dde8cfc3b70e39218df5e7b5bb386dfa12e9c5d9e75fe2153ccb7d4853",
-        "size": 456796
+        "sha256": "9dd48587e2e8a75878ef270edc6d2f24d8a3d1ec1cfc49a1413771a4b6cacb18",
+        "size": 357057
       },
       "multilib": {
         "cache": [
@@ -793,18 +869,202 @@
   "qoopa": {
     "arch": "x86_64",
     "name": "bros-qoopa",
-    "sha256": "529c5174e025f40632638355905ba487778bb14cdb0bbfb816918a8f175f4e68",
-    "size": 13629688,
-    "version": "5.6.0-1.19"
+    "sha256": "1fe5d8ac2d14746044c2e6a80b9a6af829c270916658be5b64ce1f07f01d231e",
+    "size": 13654762,
+    "version": "5.6.0-1.21"
   },
   "retirements": [
+    "aalib",
+    "ada",
+    "aribb24",
+    "aribb25",
+    "bpf",
+    "c-ares",
     "cachyos-hello",
     "cachyos-kernel-manager",
     "cachyos-packageinstaller",
+    "cachyos-rate-mirrors",
+    "cachyos-wallpapers",
+    "cjson",
+    "clang",
+    "clang-libs",
+    "compiler-rt",
+    "ftgl",
+    "ghc-libs",
+    "glew",
+    "glm",
+    "haskell-aeson",
+    "haskell-ansi-terminal",
+    "haskell-ansi-terminal-types",
+    "haskell-assoc",
+    "haskell-base-orphans",
+    "haskell-bifunctors",
+    "haskell-character-ps",
+    "haskell-colour",
+    "haskell-comonad",
+    "haskell-contravariant",
+    "haskell-data-fix",
+    "haskell-diff",
+    "haskell-distributive",
+    "haskell-dlist",
+    "haskell-erf",
+    "haskell-fgl",
+    "haskell-hashable",
+    "haskell-indexed-traversable",
+    "haskell-indexed-traversable-instances",
+    "haskell-integer-conversion",
+    "haskell-integer-logarithms",
+    "haskell-network-uri",
+    "haskell-onetuple",
+    "haskell-optparse-applicative",
+    "haskell-os-string",
+    "haskell-prettyprinter",
+    "haskell-prettyprinter-ansi-terminal",
+    "haskell-primitive",
+    "haskell-quickcheck",
+    "haskell-random",
+    "haskell-regex-base",
+    "haskell-regex-tdfa",
+    "haskell-scientific",
+    "haskell-semialign",
+    "haskell-semigroupoids",
+    "haskell-splitmix",
+    "haskell-statevar",
+    "haskell-strict",
+    "haskell-tagged",
+    "haskell-tasty",
+    "haskell-terminal-size",
+    "haskell-text-iso8601",
+    "haskell-text-short",
+    "haskell-th-abstraction",
+    "haskell-th-compat",
+    "haskell-these",
+    "haskell-time-compat",
+    "haskell-transformers-compat",
+    "haskell-unordered-containers",
+    "haskell-uuid-types",
+    "haskell-vector",
+    "haskell-vector-stream",
+    "haskell-witherable",
+    "imlib2",
+    "libcaca",
+    "libcddb",
+    "libdvbpsi",
+    "libebml",
+    "libgoom2",
+    "libkate",
+    "libmad",
+    "libmatroska",
+    "libnfs",
+    "librist",
+    "librustls",
+    "libshout",
+    "libtiger",
+    "libupnp",
+    "libvlc",
+    "linux-cachyos-headers",
+    "live-media",
+    "lld",
+    "llvm",
+    "llvm-lit",
+    "lua51",
+    "mbedtls3",
+    "nodejs",
+    "noto-fonts-cjk",
     "octopi",
-    "paru"
+    "pahole",
+    "paru",
+    "plocate",
+    "projectm",
+    "protobuf",
+    "rate-mirrors",
+    "scx-manager",
+    "scx-scheds",
+    "scx-tools",
+    "sdl12-compat",
+    "sdl_image",
+    "shellcheck",
+    "simdjson",
+    "ttf-meslo-nerd",
+    "twolame",
+    "vlc-plugin-a52dec",
+    "vlc-plugin-aalib",
+    "vlc-plugin-alsa",
+    "vlc-plugin-aom",
+    "vlc-plugin-archive",
+    "vlc-plugin-aribb24",
+    "vlc-plugin-aribb25",
+    "vlc-plugin-ass",
+    "vlc-plugin-avahi",
+    "vlc-plugin-bluray",
+    "vlc-plugin-caca",
+    "vlc-plugin-cddb",
+    "vlc-plugin-chromecast",
+    "vlc-plugin-dav1d",
+    "vlc-plugin-dbus",
+    "vlc-plugin-dbus-screensaver",
+    "vlc-plugin-dca",
+    "vlc-plugin-dvb",
+    "vlc-plugin-dvd",
+    "vlc-plugin-faad2",
+    "vlc-plugin-ffmpeg",
+    "vlc-plugin-firewire",
+    "vlc-plugin-flac",
+    "vlc-plugin-fluidsynth",
+    "vlc-plugin-freetype",
+    "vlc-plugin-gme",
+    "vlc-plugin-gnutls",
+    "vlc-plugin-gstreamer",
+    "vlc-plugin-inflate",
+    "vlc-plugin-jack",
+    "vlc-plugin-journal",
+    "vlc-plugin-jpeg",
+    "vlc-plugin-kate",
+    "vlc-plugin-libsecret",
+    "vlc-plugin-lirc",
+    "vlc-plugin-live555",
+    "vlc-plugin-lua",
+    "vlc-plugin-mad",
+    "vlc-plugin-matroska",
+    "vlc-plugin-mdns",
+    "vlc-plugin-modplug",
+    "vlc-plugin-mpeg2",
+    "vlc-plugin-mpg123",
+    "vlc-plugin-mtp",
+    "vlc-plugin-musepack",
+    "vlc-plugin-nfs",
+    "vlc-plugin-notify",
+    "vlc-plugin-ogg",
+    "vlc-plugin-opus",
+    "vlc-plugin-png",
+    "vlc-plugin-pulse",
+    "vlc-plugin-samplerate",
+    "vlc-plugin-sdl",
+    "vlc-plugin-sftp",
+    "vlc-plugin-shout",
+    "vlc-plugin-smb",
+    "vlc-plugin-soxr",
+    "vlc-plugin-speex",
+    "vlc-plugin-srt",
+    "vlc-plugin-svg",
+    "vlc-plugin-tag",
+    "vlc-plugin-theora",
+    "vlc-plugin-twolame",
+    "vlc-plugin-udev",
+    "vlc-plugin-upnp",
+    "vlc-plugin-vorbis",
+    "vlc-plugin-vpx",
+    "vlc-plugin-x264",
+    "vlc-plugin-x265",
+    "vlc-plugin-xml",
+    "vlc-plugin-zvbi",
+    "vlc-plugins-all",
+    "vlc-plugins-base",
+    "vlc-plugins-extra",
+    "vlc-plugins-video-output",
+    "vlc-plugins-visualization"
   ],
   "revision": "9dcf7121cc856a8026316c720321422d7c28119a",
   "root_hooks": true,
-  "sequence": 5
+  "sequence": 6
 }

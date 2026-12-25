@@ -72,6 +72,30 @@ args = [{ name = "GAME", values = [["grind", "snake"], ["night", "skatepark chas
 flags = [{ name = "--mode", arg = "MODE", summary = "the game's mode" }, { name = "--fullscreen", summary = "whole screen" }]
 
 [[command]]
+path = "arcade watch"
+summary = "watch Little Bro play a silent round of Bruddy Survivors"
+body = """
+Opens a window where Little Bro plays **Bruddy Survivors** by himself, deep in a round with the swarm
+all around him. It keeps playing while you work in another window and starts over when the round ends.
+No sound, no controls and no saved scores. Esc closes it.
+"""
+safety = "read"
+examples = [["bro watch Little Bro play", "a silent round in a window"]]
+
+[[phrase]]
+say = ["watch @desktop_pet play", "watch @desktop_pet play (bruddy) survivors", "watch (bruddy) survivors", "watch a round of (bruddy) survivors"]
+run = "arcade watch"
+theme = "apps"
+summary = "Little Bro plays Bruddy Survivors by himself"
+
+[[command]]
+path = "arcade preview"
+summary = "the game on Studio's Arcade page"
+hidden = true
+safety = "read"
+flags = [{ name = "--follow", summary = "play what Studio asks for" }]
+
+[[command]]
 path = "arcade list"
 summary = "the games, their modes, one line each"
 safety = "read"

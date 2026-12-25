@@ -24,7 +24,7 @@ per-workspace sets: frozen once from your single picture), "deck" = the deck's f
 
 Your settings: ~/.config/hyprbro/wallpapers.json
   {"version": 1, "folders": ["~/Pictures/Wallpapers"], "files": [], "sets": {"name": [paths]},
-   "follow_deck": true}
+   "follow_deck": true, "crossfade": "full" | "quick"}
 """
 import json
 import os
@@ -72,6 +72,16 @@ def save_cfg(c: dict) -> None:
 def follow_deck(c: dict | None = None) -> bool:
     v = (c or load_cfg()).get("follow_deck", True)
     return v is not False and v != "keep"
+
+
+# How long the shell takes from one picture to the next, in ms. The person's choice for the whole desktop.
+CROSSFADES = {"full": 1500, "quick": 600}
+
+
+def crossfade(c: dict | None = None) -> str | None:
+    """The saved choice, or None: nobody chose, and the shell keeps the time it has."""
+    v = (c or load_cfg()).get("crossfade")
+    return v if v in CROSSFADES else None
 
 
 def pictures_dir() -> Path:
@@ -245,7 +255,7 @@ def items(group: str | None = None, thumbs: bool = False, deck: str | None = Non
     if cur:
         out += deck_entries(cur, own=True)
     out += collection()
-    for e in deckmod.all_decks():
+    for e in sorted(deckmod.all_decks(), key=lambda e: e["origin"] == "user"):   # a Deck before the copies made of it
         if e["name"] != cur:
             out += deck_entries(e["name"], own=False)
     out += yours()
@@ -315,7 +325,12 @@ def find(ref: str, pool: list[dict] | None = None) -> dict | None:
         return None
     hits = [it for it in pool if norm(it["title"]) == low or norm(it["id"].split(":", 1)[-1]) == low] or \
            [it for it in pool if norm(it["title"]).startswith(low) or norm(it["id"].split(":")[-1]).startswith(low)]
-    return hits[0] if hits else None
+    if hits:
+        return hits[0]
+    for art in deck_entries(canonical, own=False)[:1]:      # listed under the Deck you ride, a copy of this one
+        h = store.digest(art["file"]) if "file" in art else ""
+        return next((it for it in pool if it["kind"] == "picture" and store.digest(it["file"]) == h), None)
+    return None
 
 
 # --------------------------------------------------------------------------------------------- picking
@@ -346,7 +361,7 @@ def pick_overrides(ov: dict, it: dict, cur: str, follow: bool) -> dict:
             ov["decks"].pop(cur)
     ws = layer.setdefault("wallpapers", {})
     if it["kind"] == "picture":
-        if it["id"] == f"deck:{cur}":
+        if it["id"] == f"deck:{cur}" and follow:
             layer.pop("wallpaper", None)          # the deck's own picture = no pick
         else:
             layer["wallpaper"] = str(store.put(it["file"]))
@@ -354,7 +369,7 @@ def pick_overrides(ov: dict, it: dict, cur: str, follow: bool) -> dict:
     else:
         mode = it.get("mode", "variants")
         ws["mode"] = mode
-        if it.get("deck") == cur:
+        if it.get("deck") == cur and follow:
             ws.pop(mode, None)                     # the deck's own set
         else:
             ws[mode] = [str(store.put(p)) for p in it["files"]]

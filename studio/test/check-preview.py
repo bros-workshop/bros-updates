@@ -15,7 +15,7 @@ import check
 
 class PreviewEvidence(TestCase):
     source = check.ROOT / "longboard/customize/longboard.json"
-    still = check.ROOT / "longboard/decks/golden-era/preview.webp"
+    still = check.ROOT / "longboard/decks/golden-era/desktop.jpg"
 
     def test_each_static_choice_needs_evidence(self):
         self.assertTrue(self.still.is_file())
@@ -40,7 +40,7 @@ class PreviewEvidence(TestCase):
 
     def test_each_dynamic_choice_needs_existing_media(self):
         option = {"choices_from": {"argv": ["bro", "deck", "list", "--json"], "value": "name",
-                                   "image": "{dir}/preview.webp"}}
+                                   "image": "{dir}/desktop.jpg"}}
         rows = [
             {"name": "missing", "path": "/no/such/deck.json"},
             {"name": "golden-era", "path": str(self.still.with_name("deck.json"))},

@@ -340,6 +340,9 @@ static float smoothstep_f(float a, float b, float x) {
 
 static GLuint di_noise_texture(void) {
     // Tileable value-noise fbm (4 octaves) in 0..1, mipmapped, repeat: the curl field and the edge detail.
+    // Always the same picture: made once, kept for the daemon's life.
+    static GLuint kept;
+    if (kept) return kept;
     const int n = DI_NOISE;
     float *f = calloc((size_t)n * n, sizeof *f);
     unsigned char *px = malloc((size_t)n * n);
@@ -381,7 +384,7 @@ static GLuint di_noise_texture(void) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     free(f);
     free(px);
-    return t;
+    return kept = t;
 }
 
 static void *dryice_create(const struct fx_input *in) {
@@ -404,9 +407,10 @@ static void *dryice_create(const struct fx_input *in) {
     s->vel = make_dfbo(s->simW, s->simH, GL_RG16F, GL_RG, GL_LINEAR);
     s->den = make_dfbo(s->simW, s->simH, GL_RG16F, GL_RG, GL_LINEAR);
     s->shade = make_fbo(s->simW, s->simH, GL_RGBA16F, GL_RGBA, GL_LINEAR);
-    s->prs = make_dfbo(s->simW, s->simH, GL_RG16F, GL_RG, GL_NEAREST);
-    s->curl = make_fbo(s->simW, s->simH, GL_RG16F, GL_RG, GL_NEAREST);
-    s->div = make_fbo(s->simW, s->simH, GL_RG16F, GL_RG, GL_NEAREST);
+    s->curl = make_fbo(s->simW, s->simH, GL_R16F, GL_RED, GL_NEAREST);
+    // four neighboring cells per texel: the pressure solve writes a quarter of the pixels
+    s->prs = make_dfbo((s->simW + 3) / 4, s->simH, GL_RGBA16F, GL_RGBA, GL_NEAREST);
+    s->div = make_fbo((s->simW + 3) / 4, s->simH, GL_RGBA16F, GL_RGBA, GL_NEAREST);
     // occupancy: RGBA8 (make_fbo allocates half floats, so this one is built by hand)
     struct fbo r = {.w = s->gw, .h = s->gh};
     glGenTextures(1, &r.tex);
@@ -463,9 +467,6 @@ static void dryice_destroy(void *st) {
     free_fbo(&s->div);
     if (s->red.fb) glDeleteFramebuffers(1, &s->red.fb);
     if (s->red.tex) glDeleteTextures(1, &s->red.tex);
-    glDeleteTextures(1, &s->noise);
-    GLuint progs[] = {s->p_vel, s->p_den, s->p_shade, s->p_red, s->p_disp, s->p_up};
-    for (int i = 0; i < 6; i++) glDeleteProgram(progs[i]);
     glDeleteFramebuffers(1, &s->half_fb);
     glDeleteTextures(1, &s->half_tex);
     for (int i = 0; i < 2; i++)
@@ -483,8 +484,8 @@ static void di_pass(GLuint prog, struct fbo *target, int w, int h) {
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
-// Make the velocity incompressible (cursor-fluid's own programs: vorticity confinement, divergence, Jacobi pressure,
-// gradient subtraction). Walls on every edge: the floor turns falling fog sideways.
+// Make the velocity incompressible (cursor-fluid's own programs: vorticity confinement, divergence, Jacobi pressure
+// packed four cells to a texel, gradient subtraction). Walls on every edge: the floor turns falling fog sideways.
 static void di_project(struct dryice *s, float dt, float curl, int iters) {
     float tx = 1.0f / s->simW, ty = 1.0f / s->simH;
     glViewport(0, 0, s->simW, s->simH);
@@ -501,12 +502,15 @@ static void di_project(struct dryice *s, float dt, float curl, int iters) {
     glUniform1f(U("dt"), dt);
     blit(s->vel.write.fb);
     swap(&s->vel);
-    use(P_DIVERGENCE);
+    glViewport(0, 0, s->div.w, s->simH);
+    use(P_DIVERGENCE4);
     glUniform2f(U("texelSize"), tx, ty);
+    glUniform1i(U("simW"), s->simW);
     glUniform1i(U("uVelocity"), attach(s->vel.read.tex, 0));
     blit(s->div.fb);
-    use(P_PRESSURE);
-    glUniform2f(U("texelSize"), tx, ty);
+    use(P_PRESSURE4);
+    glUniform2f(U("texelSize"), 1.0f / s->div.w, ty);
+    glUniform1i(U("simW"), s->simW);
     glUniform1i(U("uDivergence"), attach(s->div.tex, 0));
     GLint up = U("uPressure"), us = U("scale");
     for (int i = 0; i < iters; i++) {
@@ -515,8 +519,11 @@ static void di_project(struct dryice *s, float dt, float curl, int iters) {
         blit(s->prs.write.fb);
         swap(&s->prs);
     }
-    use(P_GRADIENT);
+    glViewport(0, 0, s->simW, s->simH);
+    use(P_GRADIENT4);
     glUniform2f(U("texelSize"), tx, ty);
+    glUniform1i(U("simW"), s->simW);
+    glUniform1i(U("simH"), s->simH);
     glUniform1i(U("uPressure"), attach(s->prs.read.tex, 0));
     glUniform1i(U("uVelocity"), attach(s->vel.read.tex, 1));
     blit(s->vel.write.fb);

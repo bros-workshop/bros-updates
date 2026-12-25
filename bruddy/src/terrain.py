@@ -21,6 +21,8 @@ class Contact:
     route: str = ""
     feature: float = 0
     gutter: str = ""  # Geometry-only visits track a named berth as the window moves.
+    inset: float = 0  # Inside rim for a trick, or a tile against the bare display edge.
+    shelf: tuple | None = None  # Only this bar may be behind a window perch.
 
     @property
     def point(self):
@@ -46,9 +48,26 @@ def box(point, width, height, bounds=None):
     return left, y-height+3, width, height
 
 
-def clear(point, canvas, bounds, obstacles, *, clip=False):
+def without_shelf(obstacles, shelf):
+    if not shelf or shelf not in obstacles:
+        return obstacles
+    # A second layer with the same bounds (for example a menu) still blocks.
+    rest = list(obstacles)
+    rest.remove(shelf)
+    return rest
+
+
+def clear(point, canvas, bounds, obstacles, *, clip=False, shelf=None):
     x, y, w, h = box(point, *canvas, bounds if clip else None)
     ox, oy, ow, oh = bounds
+    if shelf:
+        # The drawing fits above the contact even if the padded tile would
+        # extend past the top of the output.
+        if point[1] <= oy:
+            return False
+        h -= max(0, oy-y)
+        y = max(oy, y)
+        obstacles = without_shelf(obstacles, shelf)
     return (ox <= x <= point[0] <= x+w <= ox+ow and oy <= y and y+h <= oy+oh and
             not any(intersects((x, y, w, h), rect) for rect in obstacles))
 
@@ -81,7 +100,7 @@ def shell_obstacles(layers):
 
 def free_spans(left, right, top, bottom, obstacles):
     """Subtract blocked stretches before picking either end of a ledge."""
-    for x, y, w, h in sorted(obstacles):
+    for x, y, w, h in sorted(obstacles, key=tuple):
         if y >= bottom or y+h <= top or x+w <= left:
             continue
         if x >= right:
@@ -93,9 +112,13 @@ def free_spans(left, right, top, bottom, obstacles):
         yield left, right
 
 
-def ledge_room(y, canvas):
+def ledge_room(y, canvas, bezel=None):
     # Reserve both the standing envelope and the extra travel of dangling feet.
-    return y-canvas[1]+3, y+3+math.ceil(canvas[1]*.18)
+    top, bottom = y-canvas[1]+3, y+3+math.ceil(canvas[1]*.18)
+    if bezel is not None:
+        # Lowering the full-size pose can put his feet below the usual strip.
+        top, bottom = max(bezel, top), max(bezel+canvas[1], bottom)
+    return top, bottom
 
 
 def contacts(monitor, layers, snapshot, canvas, *, edges_only=False):
@@ -106,6 +129,11 @@ def contacts(monitor, layers, snapshot, canvas, *, edges_only=False):
     windows = snapshot.get('windows', [])
     ox, oy, ow, oh = bounds
     candidates, rims = [], []
+    bars = [(r["x"], r["y"], r["w"], r["h"])
+            for level, entries in layers.items() if level != "0" and edges_only
+            for r in entries if (r["namespace"] in {"qoopa-bar", "noctalia-bar"}
+                                 or r["namespace"].startswith("noctalia-bar-"))
+            and r["w"] > r["h"] and oy <= r["y"] < oy+canvas[1]]
     panes = sorted(w['box'] for w in windows if w['box'][3] >= oh*.72 and w['box'][1] <= oy+canvas[1])
     seams = [(x+w+next_x)/2 for (x, _, w, _), (next_x, _, _, _) in zip(panes, panes[1:])
              if 0 <= next_x-x-w <= 24]
@@ -115,7 +143,8 @@ def contacts(monitor, layers, snapshot, canvas, *, edges_only=False):
         window = windows[index]
         x, y, w, h = window['box']
         obstacles = [*shell, *(other['box'] for other in windows[index+1:])]
-        if window['fullscreen'] or (h >= oh*.72 and w >= canvas[0]*2 and y <= oy+canvas[1]):
+        tiled = h >= oh*.72 and w >= canvas[0]*2 and y <= oy+canvas[1]
+        if window['fullscreen'] or (tiled and not edges_only):
             # Edges mode can stand here. Without a camp cue these x
             # coordinates only anchor a peek below the window.
             inset = canvas[0]/2+6
@@ -130,7 +159,17 @@ def contacts(monitor, layers, snapshot, canvas, *, edges_only=False):
             if window['fullscreen']:
                 break
             continue
-        top, bottom = ledge_room(y, canvas)
+        # Top Shelf can sit behind him in Edges. Keep panels, higher windows
+        # and the space for dangling feet in the clearance check.
+        shelf = next((bar for bar in bars if bar[1] < y and bar[1]+bar[3] > y-canvas[1]+3
+                      and bar[0] < x+w and bar[0]+bar[2] > x), None)
+        inset_y = 0
+        if shelf:
+            obstacles = without_shelf(obstacles, shelf)
+        elif tiled:
+            ceiling = max([oy] + [sy+sh for _, sy, _, sh in shell if sy+sh <= y])
+            inset_y = max(0, ceiling + canvas[1] - 3 - y)
+        top, bottom = ledge_room(y + inset_y, canvas, oy if shelf else None)
         if h < 32 or top < oy or bottom > oy+oh:
             continue
         for left, right in free_spans(max(x, ox), min(x+w, ox+ow), top, bottom, obstacles):
@@ -144,10 +183,25 @@ def contacts(monitor, layers, snapshot, canvas, *, edges_only=False):
             # A floating ledge crossing the split can put him over the
             # seam instead of either reading column.
             ends.extend((sx, 1 if sx < x+w/2 else -1) for sx in seams if left+inset <= sx <= right-inset)
+            if shelf:
+                # Top Shelf keeps the launcher and clock at its start, the
+                # volume and power at its end, and often the clock or the
+                # workspaces in the middle. The gap between the start and the
+                # middle is usually the quietest stretch, so he sits there.
+                quiet = shelf[0]+shelf[2]*.3
+                spot = min(max(quiet, left+inset), right-inset)
+                if all(abs(spot-center) > 1 for center, _ in ends):
+                    ends.append((spot, 1 if spot < ox+ow/2 else -1))
             for center, facing in ends:
                 edge = 0 if center in seams else min(center-ox, ox+ow-center)
                 rank = (room < 24, window['id'] != snapshot.get('focus'), edge)
-                candidates.append((rank, Contact(window['id'], center, y, 'top', facing)))
+                if shelf:
+                    # Covering the bar's controls is worse than a window
+                    # without focus.
+                    edge = abs(center-quiet)
+                    rank = (room < 24, edge > canvas[0], edge)
+                candidates.append((rank, Contact(window['id'], center, y+inset_y, 'top', facing,
+                                                 inset=inset_y, shelf=shelf)))
     candidates = [p for _, p in sorted(candidates, key=lambda item: item[0])]
     rims.sort(key=lambda p: p.window != snapshot.get('focus'))
     return candidates or rims, shell, bounds
@@ -205,7 +259,8 @@ def route_clear(name, start, end, canvas, bounds, obstacles, height, *, floor=Fa
     duration = motion_length(name, start.point, end.point, height)
     for index in range(13):
         _, point = desktop_travel(name, duration*index/12, start.point, end.point, height)
-        if not clear(point, canvas, bounds, obstacles, clip="overlay" in {start.plane, end.plane}):
+        if not clear(point, canvas, bounds, obstacles, clip="overlay" in {start.plane, end.plane},
+                     shelf=start.shelf or end.shelf):
             return False
     return True
 
@@ -303,8 +358,16 @@ class World:
                 return None
             moved = replace(current, x=current.x+contact.x-before.x)
             return moved if clear(moved.point, self.canvas, self.bounds, self.obstacles(moved)) else None
-        if not any(p.window == contact.window and p.plane == "top" for p in self.rails):
+        rail = next((p for p in self.rails if p.window == contact.window and p.plane == "top"), None)
+        if not rail:
             return None
+        if contact.shelf and contact.inset:
+            # A trick borrows the inside rim. Geometry updates must not
+            # snap either end of the ride back onto the seated lip.
+            if not rail.shelf:
+                return None
+            stage = self.inside_rim(replace(rail, x=contact.x, facing=contact.facing))
+            return stage if self.supports(stage) else None
         # The perch belongs to the window, not to the current list of visible
         # corners. A popup can split that list, and a glance can change facing.
         left, y, width, _ = next(w["box"] for w in self.windows if w["id"] == contact.window)
@@ -315,21 +378,30 @@ class World:
         offset = contact.x-old
         if offset > span/2:
             offset += width-span
-        moved = replace(contact, x=left+offset, y=y)
+        moved = replace(contact, x=left+offset, y=rail.y, inset=rail.inset, shelf=rail.shelf)
+        if contact.shelf and rail.shelf:
+            # Top Shelf does not move. When the window changes size under
+            # him, he stays in the same spot over the bar.
+            still = replace(moved, x=contact.x)
+            if self.supports(still):
+                return still
         return moved if self.supports(moved) else None
 
     def supports(self, contact):
         window = next((w for w in self.windows if w["id"] == contact.window), None)
         if not window or contact.plane != "top":
             return False
-        left, y, width, _ = window["box"]
-        top, bottom = ledge_room(y, self.canvas)
+        left, y, width, height = window["box"]
+        if contact.shelf and contact.inset and contact.inset+3 > height:
+            return False
+        y += contact.inset
         ox, oy, ow, oh = self.bounds
+        top, bottom = ledge_room(y, self.canvas, oy if contact.shelf else None)
         x = contact.x-self.canvas[0]/2
         return (left+22 <= contact.x <= left+width-22 and ox <= x <= ox+ow-self.canvas[0]
                 and oy <= top and bottom <= oy+oh and
                 not any(intersects((x, top, self.canvas[0], bottom-top), rect)
-                        for rect in self.obstacles(contact)))
+                        for rect in without_shelf(self.obstacles(contact), contact.shelf)))
 
     def grip_room(self, rail):
         """An arrival at the lip needs room to hang as well as to sit."""
@@ -341,14 +413,57 @@ class World:
             return False
         drop = self.canvas[1]/2
         return (window["box"][3] >= drop and
-                clear((rail.x, rail.y+drop), self.canvas, self.bounds, self.obstacles(rail)))
+                clear((rail.x, rail.y+drop), self.canvas, self.bounds, self.obstacles(rail), shelf=rail.shelf))
+
+    def inside_rim(self, perch):
+        """Reserve a full standing tile below Top Shelf on the same window."""
+        y = perch.shelf[1]+perch.shelf[3]+self.canvas[1]-3
+        return replace(perch, y=y, inset=y-perch.y)
+
+    def shelf_path(self, source, target):
+        """Check the whole hop, including the return from the far end of a ride."""
+        if not self.supports(target):
+            return False
+        x = min(source.x, target.x)-self.canvas[0]/2
+        width = abs(target.x-source.x)+self.canvas[0]
+        top, _ = ledge_room(min(source.y, target.y), self.canvas, self.bounds[1])
+        _, bottom = ledge_room(max(source.y, target.y), self.canvas, self.bounds[1])
+        return not any(intersects((x, top, width, bottom-top), rect)
+                       for rect in without_shelf(self.obstacles(source, target), target.shelf))
+
+    def shelf_seat(self, source):
+        # The ranked rails already account for the quiet stretch and any
+        # newly opened panels. Prefer it over parking at the end of a ride.
+        return next((p for p in self.rails if p.shelf and self.shelf_path(source, p)), None)
+
+    def shelf_trick(self, perch, length, height):
+        """Choose a clear strip for the whole round trip before leaving the seat."""
+        rim = self.inside_rim(perch)
+        left, _, width, _ = next(w["box"] for w in self.windows if w["id"] == perch.window)
+        pad = self.canvas[0]/2
+        if length+2*pad > width:
+            return None
+        # A split can leave less than a full ride ahead of the quiet spot.
+        # Turn toward the longer side, or hop a little sideways to start.
+        for direction in (perch.facing, -perch.facing):
+            x = min(max(perch.x, left+pad+(length if direction < 0 else 0)),
+                    left+width-pad-(length if direction > 0 else 0))
+            start = replace(rim, x=x, facing=direction)
+            end = replace(start, x=x+direction*length)
+            if (self.shelf_path(perch, start) and self.shelf_path(end, perch)
+                    and self.supports(end) and (not length or self.route_ok("board", start, end, height))):
+                return start, end
+        return None
 
     def route_ok(self, name, source, target, height):
+        if name in {"board", "sack", "idle"} and source.shelf and not source.inset:
+            return False
         if name == "board":
             window = next((w for w in self.windows if w["id"] == source.window), None)
             if not window or source.support != target.support or source.y != target.y:
                 return False
             left, top, width, _ = window["box"]
+            top += source.inset
             pad = self.canvas[0]/2
             # Test the whole swept rectangle, including short obstacles between samples.
             x = min(source.x, target.x)-pad

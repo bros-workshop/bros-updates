@@ -58,7 +58,7 @@ def check(home, out):
         parent: win.contentItem
         studio: app
         host: adaptiveView
-        windowRef: win
+        windowRef: win.surface
         out: %s
     }
 """ % json.dumps(str(out))
@@ -81,7 +81,7 @@ def check(home, out):
     (home / "t3").write_text("#!/bin/sh\ntouch \"$HOME/started-t3\"\nexit 1\n")
     (home / "t3").chmod(0o700)
     env = dict(HOME=str(home), HYPRBRO_ROOT=str(ROOT), HYPRBRO_NO_LIVE="1", PATH=f"{home}:/usr/bin:/bin",
-               STUDIO_BRO=str(owner), STUDIO_ADAPTIVE="1", LANG="C.UTF-8", HYPRBRO_MOTION="less",
+               STUDIO_BRO=str(owner), STUDIO_ADAPTIVE="1", STUDIO_SURFACE="toggles", STUDIO_PAGE="bigbro", LANG="C.UTF-8", HYPRBRO_MOTION="less",
                QT_QPA_PLATFORM="offscreen:configfile=" + str(screen), QT_QUICK_BACKEND="software",
                QT_QUICK_CONTROLS_STYLE="Basic", XDG_RUNTIME_DIR=os.environ["XDG_RUNTIME_DIR"])
     for key in ("CONFIG", "STATE", "CACHE", "DATA"):

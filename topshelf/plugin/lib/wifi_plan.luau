@@ -13,6 +13,11 @@
 -- `connection add` argv against the real nmcli in --offline mode (no daemon contact).
 local M = {}
 
+-- Noctalia stops a command after 5 s unless told otherwise. Joining a network often needs longer (a slow router, a
+-- busy DHCP server); 60 s is the longest it allows. `bro signin` gives its own answer after 5 s without a server.
+M.JOIN_LIMIT_MS = 60000
+M.SIGNIN_LIMIT_MS = 15000
+
 -- A failed command can race a later NetworkManager connection. Remember
 -- which network the warning is about, independently of the displayed text.
 function M.reconcileJoin(state)
@@ -74,6 +79,18 @@ function M.radioState(radio, devices)
   if radio == "enabled" then return true end
   if radio == "disabled" then return false end
   return nil, "Unavailable"
+end
+
+-- A working cable, from the same device list: "ethernet:connected", or "connected (externally)".
+function M.wired(devices)
+  return string.find("\n" .. (devices or ""), "\nethernet:connected", 1, true) ~= nil
+end
+
+-- `nmcli -t radio all` prints WIFI-HW:WIFI:WWAN-HW:WWAN. The hardware fields still say "enabled" (or "missing") while
+-- Airplane has both radios switched off, so only the second and fourth say whether it is on.
+function M.airplane(radios)
+  local wifi, wwan = string.match(radios or "", "^%s*[^:]*:([^:]*):[^:]*:([^:%s]*)")
+  return wifi == "disabled" and wwan == "disabled"
 end
 
 -- nmcli terse output escapes both colons and backslashes. Keep field

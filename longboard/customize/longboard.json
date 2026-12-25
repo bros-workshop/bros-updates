@@ -49,7 +49,7 @@
             "value": "name",
             "label": "label",
             "help": "help",
-            "image": "{dir}/preview.webp",
+            "image_field": "picture",
             "current": "current",
             "opt_in": "opt_in"
           }
@@ -61,6 +61,7 @@
       "options": [
         {
           "key": "wallpapers.mode",
+          "see": "wallpapers.wallpapers.mode",
           "label": "Across your desktops",
           "help": "pick the pictures themselves on the Wallpapers page",
           "type": "choice",
@@ -81,21 +82,24 @@
               "value": "single",
               "label": "One picture",
               "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/single.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/mode-single.jpg",
+                "loop": "{root}/longboard/customize/previews/wallpapers/mode-single.mp4"
               }
             },
             {
               "value": "continuation",
               "label": "Infinite",
               "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/continuation-order.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/mode-continuation.jpg",
+                "loop": "{root}/longboard/customize/previews/wallpapers/mode-continuation.mp4"
               }
             },
             {
               "value": "variants",
               "label": "Variations",
               "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/variants-order.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/mode-variants.jpg",
+                "loop": "{root}/longboard/customize/previews/wallpapers/mode-variants.mp4"
               }
             }
           ]
@@ -143,38 +147,34 @@
           "choices": [
             {
               "value": "wallpaper",
-              "label": "From the picture",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/m3-tonal-spot.webp"
-              }
+              "label": "From the picture"
             },
             {
               "value": "deck",
-              "label": "From the deck",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/deck-palette.webp"
-              }
+              "label": "From the deck"
             },
             {
               "value": "builtin",
-              "label": "Noctalia built-in",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/palette-builtin.webp"
-              }
+              "label": "Noctalia built-in"
             },
             {
               "value": "keep",
-              "label": "Keep current",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/palette-keep.webp"
-              }
+              "label": "Keep current"
             }
-          ]
+          ],
+          "preview": {
+            "stage": "longboard/customize/DeckStage.qml"
+          }
         },
         {
           "key": "wallpaper.follow_deck",
           "label": "When you ride another deck",
-          "unset": ["bro", "wallpaper", "follow-deck", "default"],
+          "unset": [
+            "bro",
+            "wallpaper",
+            "follow-deck",
+            "default"
+          ],
           "type": "choice",
           "set": [
             "bro",
@@ -211,7 +211,7 @@
           "try": false,
           "default": "#38d9de",
           "preview": {
-            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+            "stage": "longboard/customize/DeckStage.qml"
           },
           "type": "text",
           "placeholder": "#RRGGBB"
@@ -223,7 +223,7 @@
           "try": false,
           "default": "#b669ff",
           "preview": {
-            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+            "stage": "longboard/customize/DeckStage.qml"
           },
           "type": "text",
           "placeholder": "#RRGGBB"
@@ -235,7 +235,7 @@
           "try": false,
           "default": "#0b0d12",
           "preview": {
-            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+            "stage": "longboard/customize/DeckStage.qml"
           },
           "type": "text",
           "placeholder": "#RRGGBB"
@@ -247,7 +247,7 @@
           "try": false,
           "default": "#161a22",
           "preview": {
-            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+            "stage": "longboard/customize/DeckStage.qml"
           },
           "type": "text",
           "placeholder": "#RRGGBB"
@@ -259,7 +259,7 @@
           "try": false,
           "default": "#e8ecf4",
           "preview": {
-            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+            "stage": "longboard/customize/DeckStage.qml"
           },
           "type": "text",
           "placeholder": "#RRGGBB"
@@ -271,7 +271,7 @@
           "try": false,
           "default": "#8b93a7",
           "preview": {
-            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+            "stage": "longboard/customize/DeckStage.qml"
           },
           "type": "text",
           "placeholder": "#RRGGBB"
@@ -283,7 +283,7 @@
           "try": false,
           "default": "#45da72",
           "preview": {
-            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+            "stage": "longboard/customize/DeckStage.qml"
           },
           "type": "text",
           "placeholder": "#RRGGBB"
@@ -295,7 +295,7 @@
           "try": false,
           "default": "#ffdf44",
           "preview": {
-            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+            "stage": "longboard/customize/DeckStage.qml"
           },
           "type": "text",
           "placeholder": "#RRGGBB"
@@ -307,7 +307,7 @@
           "try": false,
           "default": "#ff4545",
           "preview": {
-            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+            "stage": "longboard/customize/DeckStage.qml"
           },
           "type": "text",
           "placeholder": "#RRGGBB"
@@ -315,7 +315,7 @@
         {
           "key": "palette.rainbow",
           "label": "Deck rainbow",
-          "help": "Enter up to eight comma-separated colors for borders and glow.",
+          "help": "Up to eight colors, in order, for borders and glow.",
           "try": false,
           "default": [
             "#ff4545",
@@ -327,10 +327,15 @@
             "#b669ff"
           ],
           "preview": {
-            "image": "{root}/longboard/customize/previews/windows/palette.webp"
+            "stage": "longboard/customize/DeckStage.qml"
           },
           "type": "text",
-          "placeholder": "#38d9de, #b669ff"
+          "placeholder": "#38d9de, #b669ff",
+          "max_items": 8,
+          "color_alpha": false,
+          "aliases": [
+            "enter comma-separated colors"
+          ]
         }
       ]
     },
@@ -343,11 +348,25 @@
           "type": "text",
           "format": "json-object",
           "default": {},
-          "help": "Set colors by ANSI name. Omitted names keep the deck’s derived colors.",
+          "help": "What programs in the terminal write in. The ones you leave come from the Deck.",
           "placeholder": "{\"red\":\"#ff4545\",\"cyan\":\"#38d9de\"}",
           "preview": {
-            "image": "{root}/longboard/customize/previews/preferences/terminal-normal.webp"
-          }
+            "stage": "longboard/customize/DeckStage.qml"
+          },
+          "color_names": [
+            "black",
+            "red",
+            "green",
+            "yellow",
+            "blue",
+            "magenta",
+            "cyan",
+            "white"
+          ],
+          "aliases": [
+            "ANSI colors by name",
+            "set colors by name; omitted names keep the Deck’s derived colors"
+          ]
         },
         {
           "key": "palette.terminal.bright",
@@ -355,11 +374,25 @@
           "type": "text",
           "format": "json-object",
           "default": {},
-          "help": "Set colors by ANSI name. Omitted names keep the deck’s derived colors.",
+          "help": "What programs in the terminal write in. The ones you leave come from the Deck.",
           "placeholder": "{\"red\":\"#ff4545\",\"cyan\":\"#38d9de\"}",
           "preview": {
-            "image": "{root}/longboard/customize/previews/preferences/terminal-bright.webp"
-          }
+            "stage": "longboard/customize/DeckStage.qml"
+          },
+          "color_names": [
+            "black",
+            "red",
+            "green",
+            "yellow",
+            "blue",
+            "magenta",
+            "cyan",
+            "white"
+          ],
+          "aliases": [
+            "ANSI colors by name",
+            "set colors by name; omitted names keep the Deck’s derived colors"
+          ]
         }
       ]
     },
@@ -407,7 +440,10 @@
                 "image": "{root}/longboard/customize/previews/preferences/motif-blossom.webp"
               }
             }
-          ]
+          ],
+          "preview": {
+            "stage": "longboard/customize/DeckStage.qml"
+          }
         }
       ]
     },
@@ -423,48 +459,91 @@
           "choices": [
             {
               "value": "dark",
-              "label": "Dark",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/m3-tonal-spot.webp"
-              }
+              "label": "Dark"
             },
             {
               "value": "light",
-              "label": "Light",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/shell-light.webp"
-              }
+              "label": "Light"
             },
             {
               "value": "auto",
-              "label": "Automatic",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/mode-auto.webp"
-              }
+              "label": "Automatic"
             },
             {
               "value": "keep",
-              "label": "Keep current",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/mode-keep.webp"
-              }
+              "label": "Keep current"
             }
-          ]
+          ],
+          "preview": {
+            "stage": "longboard/customize/DeckStage.qml"
+          }
         },
         {
           "key": "noctalia.builtin",
-          "label": "Built-in palette name",
-          "help": "Used when bar colors are set to Noctalia built-in.",
-          "type": "text",
-          "preview": {
-            "image": "{root}/longboard/customize/previews/preferences/shell-builtin.webp"
+          "for": {
+            "key": "noctalia.palette",
+            "value": "builtin"
           },
-          "placeholder": "Noctalia",
+          "label": "Built-in colors",
+          "help": "Used when bar colors are set to Noctalia built-in.",
+          "preview": {
+            "stage": "longboard/customize/DeckStage.qml"
+          },
+          "type": "choice",
+          "layout": "chips",
           "default": "Noctalia",
-          "max_bytes": 80
+          "choices": [
+            {
+              "value": "Ayu",
+              "label": "Ayu"
+            },
+            {
+              "value": "Catppuccin",
+              "label": "Catppuccin"
+            },
+            {
+              "value": "Dracula",
+              "label": "Dracula"
+            },
+            {
+              "value": "Eldritch",
+              "label": "Eldritch"
+            },
+            {
+              "value": "Gruvbox",
+              "label": "Gruvbox"
+            },
+            {
+              "value": "Kanagawa",
+              "label": "Kanagawa"
+            },
+            {
+              "value": "Noctalia",
+              "label": "Noctalia"
+            },
+            {
+              "value": "Nord",
+              "label": "Nord"
+            },
+            {
+              "value": "Rosé Pine",
+              "label": "Rosé Pine"
+            },
+            {
+              "value": "Tokyo-Night",
+              "label": "Tokyo Night"
+            }
+          ],
+          "aliases": [
+            "built-in palette name"
+          ]
         },
         {
           "key": "noctalia.wallpaper_scheme",
+          "for": {
+            "key": "noctalia.palette",
+            "value": "wallpaper"
+          },
           "label": "Picture color style",
           "help": "Used when bar colors come from the wallpaper.",
           "type": "choice",
@@ -472,78 +551,52 @@
           "choices": [
             {
               "value": "m3-tonal-spot",
-              "label": "Tonal",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/m3-tonal-spot.webp"
-              }
+              "label": "Tonal"
             },
             {
               "value": "m3-content",
-              "label": "Content",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/m3-content.webp"
-              }
+              "label": "Content"
             },
             {
               "value": "m3-fruit-salad",
-              "label": "Fruit salad",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/m3-fruit-salad.webp"
-              }
+              "label": "Fruit salad"
             },
             {
               "value": "m3-rainbow",
-              "label": "Rainbow",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/m3-rainbow.webp"
-              }
+              "label": "Rainbow"
             },
             {
               "value": "m3-monochrome",
-              "label": "Monochrome",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/m3-monochrome.webp"
-              }
+              "label": "Monochrome"
             },
             {
               "value": "vibrant",
-              "label": "Vibrant",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/vibrant.webp"
-              }
+              "label": "Vibrant"
             },
             {
               "value": "faithful",
-              "label": "Faithful",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/faithful.webp"
-              }
+              "label": "Faithful"
             },
             {
               "value": "soft",
-              "label": "Soft",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/soft.webp"
-              }
+              "label": "Soft"
             },
             {
               "value": "dysfunctional",
-              "label": "Dysfunctional",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/dysfunctional.webp"
-              }
+              "label": "Dysfunctional"
             },
             {
               "value": "muted",
-              "label": "Muted",
-              "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/muted.webp"
-              }
+              "label": "Muted"
             }
-          ]
+          ],
+          "preview": {
+            "stage": "longboard/customize/DeckStage.qml"
+          }
         },
         {
           "key": "noctalia.nightlight",
+          "window": "toggles",
           "label": "Afterglow",
           "help": "Follow your schedule or hold screen warming on or off while you ride this Deck.",
           "type": "choice",

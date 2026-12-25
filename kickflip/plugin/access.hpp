@@ -1,4 +1,7 @@
-// Typed access to the few protected/private Hyprland 0.57 members kickflip needs.
+// The few parts of Hyprland's renderer kickflip draws with, and its touchpad gestures.
+//
+// Halfpipe offers them by name (Render::CHalfpipeScene). Stock Hyprland 0.57 keeps them protected or private:
+// the rest of this file and access.cpp are only for it.
 //
 // No `#define private public`: access.cpp captures pointers-to-member through explicit template
 // instantiation, which may name private members ([temp.spec.general]/6). Class layouts and access
@@ -12,7 +15,16 @@
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/scene/SceneSelection.hpp>
 #include <hyprland/src/managers/input/trackpad/TrackpadGestures.hpp>
+#if __has_include(<hyprland/src/plugins/Halfpipe.hpp>)
+#include <hyprland/src/plugins/Halfpipe.hpp>
+#include <hyprland/src/plugins/HalfpipeScene.hpp>
+#endif
 
+#ifdef HALFPIPE_CALL_POINTS
+namespace kickflip {
+    using access = Render::CHalfpipeScene;
+}
+#else
 // everything of ours is hidden: hot-reloaded builds never bind to each other's symbols
 #pragma GCC visibility push(hidden)
 
@@ -46,3 +58,4 @@ namespace kickflip::access {
 }
 
 #pragma GCC visibility pop
+#endif

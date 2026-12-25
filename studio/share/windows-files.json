@@ -1,6 +1,7 @@
 {
   "contract": 1,
   "id": "windows-files",
+  "window": "toggles",
   "title": "Windows files",
   "icon": "folder",
   "order": 84,

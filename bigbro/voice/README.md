@@ -30,13 +30,13 @@ Several `done` lines are for abilities Big Bro doesn’t have yet. Their facts s
 
 ## Changing a line
 
-Write for Jean’s voice: two to six plain words, one thought and clear consonants. He mumbles long lines, so cover a long wait with several short ones and silence between them. Leave out jokes that need a setup and reassurance nobody asked for. Once a release has shipped, give a new line a new `id` and keep retired ids retired. Then run:
+Write for Big Bro’s voice: two to six plain words, one thought and clear consonants. He mumbles long lines, so cover a long wait with several short ones and silence between them. Leave out jokes that need a setup and reassurance nobody asked for. Once a release has shipped, give a new line a new `id` and keep retired ids retired. Then run:
 
 ```sh
 tools/testguard run python3 -IB bigbro/test/t_voice_lines.py
 ```
 
-Recordings use Kyutai’s Jean voice, which is licensed for noncommercial use only (CC BY-NC 4.0). See [credits and changes](CREDITS.md). Keep the credits with the clips.
+Recordings use a Kyutai voice licensed for noncommercial use only (CC BY-NC 4.0). See [credits and changes](CREDITS.md). Keep the credits with the clips.
 
 ## Timing and playback
 

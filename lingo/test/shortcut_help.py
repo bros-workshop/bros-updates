@@ -47,8 +47,9 @@ def main():
                               ("Super+Shift+H", "hardware.open"), ("Alt+I", "apps.browser"),
                               ("Alt+W", "apps.wordcraft"), ("Alt+E", "apps.files"), ("Alt+C", "apps.calculator")):
             assert [k["action"] for k in keys.exact_key(offline, chord)] == [action], chord
-        for chord in ("Super+Shift+X", "Super+Z", "Super+Shift+S"):
-            assert keys.exact_key(offline, chord) == []
+        for chord in ("Super+Shift+X", "Super+Z", "Super+Shift+S", "Super+W"):
+            assert keys.exact_key(offline, chord) == [], chord
+        assert keys.exact_key(offline, "Super+Q")[0]["action"] == "window.close"
         for key in ("super+/", "super+?", "super question mark", "super slash"):
             assert keys.exact_key(offline, key)[0]["chord"] == "SUPER + ?"
         run.assert_not_called()

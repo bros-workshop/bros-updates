@@ -3,15 +3,21 @@
  "effect_choice": {
   "value": "dryice",
   "label": "Dry Ice",
-  "help": "cold, milky fog radiates from your cursor, lit by your deck's colors; a moving cursor leaves a soft wake",
+  "help": "Cold fog pours from your cursor, lit by your Deck's colors. A moving cursor leaves a soft wake.",
   "preview": {
    "image": "{root}/fluid/previews/mouse-dryice.jpg",
    "loop": "{root}/fluid/previews/mouse-dryice.webp"
-  }
+  },
+  "mark": "snowflake",
+  "color": "#a5ecff"
  },
  "section": {
   "title": "Dry Ice",
   "subtitle": "used when Dry Ice follows the mouse",
+  "for": {
+   "key": "effect",
+   "value": "dryice"
+  },
   "options": [
    {
     "key": "dryice.preset",

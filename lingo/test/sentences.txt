@@ -95,3 +95,69 @@ use glass for Little Bro’s speech bubble|bro set desktop-pet glass
 set lil bro speech bubble to pocket prism|bro set desktop-pet pocket-prism
 show Little Bro’s name|bro set desktop-pet speaker-name true
 hide Little Bro nameplate|bro set desktop-pet speaker-name false
+mute the mic|bro mixer microphone off
+turn off my computer|bro peace shutdown
+set volume to 40%|bro mixer volume default 40
+turn the volume up|bro mixer volume default up
+turn down the sound|bro mixer volume default down
+volume 30|bro mixer volume default 30
+turn the volume up to 50 percent|bro mixer volume default 50
+mute|bro mixer mute default on
+get rid of discord|bro apps remove discord
+get rid of little bro|bro set desktop-pet enabled off
+cancel the timer|bro bar timer off
+set a timer for an hour and a half|bro bar timer 90m
+set a 5 min timer|bro bar timer 5m
+remind me to call mom in 5 minutes|bro bar timer 5m call mom
+stay awake for 1 hour 30 minutes|bro zone inhibit 5400
+set the wake word to hey jarvis|bro set bigbro wake-phrase 'hey jarvis'
+get my wake phrase|bro get bigbro wake-phrase
+turn hey bro off|bro set bigbro hey-bro off
+make the lock screen say Don't touch, Bob!|bro deck set bouncer.slide_text 'Don'\''t touch, Bob!' --all
+make the lock screen say The End|bro deck set bouncer.slide_text 'The End' --all
+ride business in the front|bro deck ride business
+never lock the screen|bro zone inhibit on
+don't let the computer sleep for 2 hours|bro zone inhibit 7200
+check for updates|bro update check
+connect to the wi-fi|bro hardware wifi
+connect to my headphones|bro bluetooth connect headphones
+do not disturb for 1 hour|bro notices quiet 60m
+move in|bro movein
+move my things from Windows|bro movein
+use Noto Serif for everything|bro set style font-ui 'Noto Serif'
+set the font to Noto Serif|bro set style font-ui 'Noto Serif'
+use the hdmi monitor for all sound|bro mixer default output 'hdmi monitor'
+bigger text|bro set style font-ui-size 13
+make the font bigger|bro set style font-ui-size 13
+smaller text|bro set style font-ui-size 11
+normal text size|bro set style font-ui-size 11
+use the glass icons|bro set style glass
+use candy icons|bro set style candy
+use the rainbow cursor|bro set cursor rainbow
+turn off the sounds|bro set sound pack off
+sound off|bro set sound pack off
+turn on the sounds|bro set sound enabled on
+sounds on|bro set sound enabled on
+warm the screen|bro afterglow on
+which deck am i riding|bro get deck name
+surprise me|bro deck surprise
+pick a wallpaper from my photos|bro wallpaper pick
+little bro stop talking|bro set desktop-pet talk off
+little bro be quiet|bro set desktop-pet talk off
+make little bro quiet|bro set desktop-pet talk off
+shut little bro up|bro set desktop-pet talk off
+hide little bro|bro desktop-pet hide
+little bro come back|bro desktop-pet return
+make it rain|bro set wallpaper auto
+turn on the rain|bro set wallpaper auto
+turn off the rain|bro set wallpaper still
+turn it up|bro mixer volume default up
+turn it down|bro mixer volume default down
+update bros|bro update
+install the updates|bro update
+stop listening|bro set bigbro hey-bro off
+make the font huge|bro set style font-ui-size 13
+smaller font|bro set style font-ui-size 11
+make the font size 14|bro set style font-ui-size 14
+make the font Comic Neue|bro set style font-ui 'Comic Neue'
+code font 13|bro set style font-mono-size 13

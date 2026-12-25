@@ -1,18 +1,161 @@
 """Theme changes keep system fonts and explicit deck choices. No build or desktop."""
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
+import io
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
+
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "longboard/lib"), str(ROOT / "studio")]
+sys.path[:0] = [str(ROOT / "longboard/lib"), str(ROOT / "studio"), str(ROOT / "fit/lib")]
 from longboard import deck
 import model
+import theme_cache
+
+
+class ThemeCacheTest(unittest.TestCase):
+    def test_icon_lookup_reuses_only_unchanged_sources(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, HYPRBRO_FIT_THEME_CACHE=temp), \
+                patch.object(sys, "path", [str(ROOT / "fit/icons"), *sys.path]):
+            import sources
+            apps = Path(temp) / "icons/hicolor/48x48/apps"
+            apps.mkdir(parents=True)
+            with patch.object(sources, "icon_roots", return_value=[str(Path(temp) / "icons")]):
+                icon = apps / "fixture.png"
+                icon.touch()
+                sources.lookup({"fixture"})
+                with patch.object(sources, "IconIndex", side_effect=AssertionError("rescanned")):
+                    self.assertEqual(sources.lookup({"fixture"})[0]["fixture"], str(icon))
+                icon.unlink()
+                self.assertIsNone(sources.lookup({"fixture"})[0]["fixture"])
+                self.assertIn("new", sources.lookup({"new"})[0])
+                icon.touch()
+                self.assertEqual(sources.lookup({"fixture"})[0]["fixture"], str(icon))
+
+    def test_reuse_requires_a_complete_theme(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, HYPRBRO_FIT_THEME_CACHE=temp):
+            active = Path(temp) / "active"
+            stage = Path(temp) / "stage"
+            first, second = "a" * 16, "b" * 16
+            for key in (first, second):
+                (stage / "cursors").mkdir(parents=True)
+                (stage / "cursors/default").write_text(key)
+                (stage / "index.theme").write_text("test")
+                (stage / ".hyprbro-fit-stamp").write_text(key)
+                theme_cache.publish(str(active), stage, "cursors")
+            self.assertTrue(theme_cache.restore(str(active), first, "cursors"))
+            self.assertEqual((active / "cursors/default").read_text(), first)
+            (Path(temp) / "cursors" / second / "cursors/default").unlink()
+            self.assertFalse(theme_cache.restore(str(active), second, "cursors"))
+            self.assertEqual((active / "cursors/default").read_text(), first)
+
+    def test_a_new_app_costs_one_tile(self):
+        # A new set takes what another one of the same look has, but never from a set that lost a picture.
+        with tempfile.TemporaryDirectory() as temp, patch.object(sys, "path", [str(ROOT / "fit/icons"), *sys.path]):
+            import build
+            old, art = Path(temp) / "old", Path(temp) / "art.png"
+            (old / "48x48/apps").mkdir(parents=True)
+            art.write_text("art")
+            for name in ("same", "changed", "terminal"):
+                (old / "48x48/apps" / (name + ".png")).write_text(name)
+            todo = [("same", str(art), None), ("changed", str(art), None), ("new", str(art), None)]
+            made = {"same": [build._made_from(str(art), None), {"tile": 1}], "changed": ["other", {}]}
+            (old / build.PICTURES).write_text(json.dumps({"look": "a", "apps": made}))
+            (old / ".hyprbro-fit-files").write_text(json.dumps(theme_cache._inventory(old)))
+            self.assertEqual(build._reuse(temp + "/b", [str(old)], "b", todo), ({}, False))
+            self.assertEqual(build._reuse(temp + "/a", [str(old)], "a", todo), ({"same": {"tile": 1}}, True))
+            self.assertEqual({p.name for p in Path(temp, "a").rglob("*.png")}, {"same.png", "terminal.png"})
+            (old / "48x48/apps/terminal.png").unlink()
+            self.assertEqual(build._reuse(temp + "/c", [str(old)], "a", todo), ({}, False))
+
+    def test_builder_changes_retire_cached_themes(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, HYPRBRO_FIT_THEME_CACHE=temp):
+            active, stage = Path(temp) / "active", Path(temp) / "stage"
+            first, second = "c" * 16, "d" * 16
+            for key in (first, second):
+                (stage / "cursors").mkdir(parents=True)
+                (stage / "cursors/default").write_text(key)
+                (stage / "index.theme").write_text("test")
+                (stage / ".hyprbro-fit-stamp").write_text(key)
+                theme_cache.publish(str(active), stage, "cursors")
+            # As if an update changed Fit's drawing code after this theme was parked.
+            (Path(temp) / "cursors" / first / ".hyprbro-fit-source").write_text("0" * 16)
+            self.assertFalse(theme_cache.restore(str(active), first, "cursors"))
+            self.assertEqual((active / "cursors/default").read_text(), second)
+
+    def test_pointers_stay_small_and_only_fits_own_are_touched(self):
+        with patch.object(sys, "path", [str(ROOT / "fit/cursors"), *sys.path]):
+            import looks
+            import make
+            import naming
+            import tidy
+        self.assertEqual(naming.sizes_for(48, [1.5]), (48, [48, 72], [96]))
+        self.assertEqual(naming.sizes_for(48, [1]), (48, [48], [72, 96]))
+        with tempfile.TemporaryDirectory() as temp:
+            home, icons, cache = (Path(temp) / n for n in ("", "icons", "cache"))
+            env = dict(HOME=temp, HYPRBRO_STATE=temp + "/state", HYPRBRO_FIT_THEME_CACHE=str(cache),
+                       XDG_CONFIG_HOME=temp + "/config")
+            deck = {"palette": dict(rainbow=[], bg="", fg="", accent="", accent2=""), "cursor": {"look": "ice"}}
+
+            def draw(look, scale=None, stamp=None):
+                d = dict(deck, cursor={"look": look})
+                t = looks.target(d, "full")
+                record = make.record_of(d, t, "full")
+                if scale:
+                    record.update(naming.sizes_for(48, [scale])._asdict())
+                stage = home / "stage"
+                (stage / "hyprcursors").mkdir(parents=True)
+                with zipfile.ZipFile(stage / "hyprcursors/default.hlc", "w") as z:
+                    sizes, png = record["moving"] + record["first"], io.BytesIO()
+                    z.writestr("meta.hl", "".join("# xcursor %d 3 4\ndefine_size = %d, %d.png\n" % (s, s, s) for s in sizes)
+                               + "define_override = left_ptr\n")
+                    Image.frombytes("RGBA", (48, 48), os.urandom(48 * 48 * 4)).save(png, "PNG")
+                    for s in sizes:
+                        z.writestr("%d.png" % s, png.getvalue())
+                (stage / "manifest.hl").write_text("")
+                (stage / "index.theme").write_text("")
+                (stage / ".hyprbro-fit-theme").write_text(json.dumps(record))
+                (stage / ".hyprbro-fit-stamp").write_text(stamp or naming.stamp(record))
+                theme_cache.publish(str(icons / t["theme"]), stage, "cursors")
+                return icons / t["theme"]
+            with patch.dict(os.environ, env), patch.object(tidy, "wanted", lambda: {
+                    t["theme"]: {naming.stamp(r): r} for look in ("ice", "pink") for d in [dict(deck, cursor={"look": look})]
+                    for t in [looks.target(d, "full")] for r in [make.record_of(d, t, "full")]}):
+                icons.mkdir()
+                (home / "state/fit").mkdir(parents=True)
+                (home / "state/deck.json").write_text(json.dumps(deck))
+                (home / ".icons/default").mkdir(parents=True)
+                (home / ".icons/default/index.theme").write_text("[Icon Theme]\nInherits=HyprBro-Ice\n")
+                ice, pink, neon, old = draw("ice"), draw("pink"), draw("neon"), draw("chrome", stamp="0" * 16)
+                (old / ".hyprbro-fit-source").write_text("an earlier release")
+                (cache / "cursors" / ("e" * 16)).mkdir(parents=True)   # parked by an earlier release
+                mine = icons / "HyprBro-Phosphor"   # a name of ours, but someone made it
+                (mine / "hyprcursors").mkdir(parents=True)
+                self.assertEqual(tidy.main([str(icons)]), 0)
+                self.assertTrue(naming.usable(ice) and naming.usable(pink))
+                self.assertFalse(naming.usable(neon) or naming.usable(old))
+                # Apps that read XCursor files find the pointer in use, and only that one.
+                kept = icons / naming.X11_THEME / "cursors"
+                self.assertEqual(kept.joinpath("left_ptr").read_bytes()[:16], b"Xcur" + struct.pack("<3I", 16, 0x10000, 3))
+                self.assertEqual([p.parent.name for p in icons.glob("*/cursors")], [naming.X11_THEME])
+                self.assertEqual(len(theme_cache.parked("cursors")), 1)
+                with patch.object(tidy, "BUDGET", 100_000):
+                    self.assertEqual(tidy.main([str(icons), "--all"]), 0)
+                self.assertTrue(naming.usable(ice) and mine.is_dir())
+                self.assertFalse(naming.usable(pink))
+                self.assertEqual(theme_cache.parked("cursors"), [])
+                # Drawn before another screen was plugged in: shown again at once, not replaced by a still one.
+                draw("ice", scale=2)
+                theme_cache.settle("cursors", lambda folder: False)
+                self.assertEqual(make.have(str(icons), deck, looks.target(deck, "full"), "full"), ["stale HyprBro-Ice", "later"])
 
 
 class ScopeTest(unittest.TestCase):
@@ -47,7 +190,7 @@ class ScopeTest(unittest.TestCase):
         defaults = {"font_ui": "Inter 11", "font_mono": "JetBrainsMono Nerd Font 11",
                     "font_ui_size": 11, "font_mono_size": 11}
         self.check_fonts(defaults)
-        chosen = {"font_ui": "Inter 13", "font_mono": "Mono 14", "font_ui_size": 13, "font_mono_size": 14}
+        chosen = {"font_ui": "Inter 13", "font_mono": "JetBrains Mono 14", "font_ui_size": 13, "font_mono_size": 14}
         for key, value in chosen.items():
             saved = self.lb("set", f"fit.{key}", json.dumps(value), "--all", "--no-apply")
             self.assertIn("inactive", saved.stdout)

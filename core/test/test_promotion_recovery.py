@@ -50,9 +50,11 @@ class PromotionRecovery(unittest.TestCase):
         self.marker = self.root / "promotion.json"
         self.pointer = self.root / "current"
         self.head = self.root / "head"
-        self.account = SimpleNamespace(pw_dir=str(self.root))
+        self.account = SimpleNamespace(pw_uid=1000, pw_dir=str(self.root))
         self.enterContext(patch.object(system, "read", side_effect=lambda path: json.loads(path.read_text())))
         self.root_calls = []
+        self.messages = []
+        self.starts = []
         self.desktop_calls = []
         self.login_requests = []
 
@@ -122,9 +124,13 @@ class PromotionRecovery(unittest.TestCase):
         self.root_generation("active", OLD)
         return True
 
-    def desktop_restore(self, state, account, stage, operation, *args, proof=None):
+    def desktop_restore(self, state, account, stage, operation, *args, proof=None, resume=None):
         self.desktop_calls.append(operation)
-        if proof:
+        if resume is not None:
+            with (patch.multiple(update, RECORD=self.record, HOME=self.root, local_head=lambda: NEW, active_id=lambda: NEW),
+                  patch.object(update, "lock", return_value=nullcontext())):
+                update.retry_halfpipe_desktop(*args, resume)
+        elif proof:
             self.assertEqual(operation, "repair-promotion-pointer")
             self.set_pointer(NEW)
         else:
@@ -144,6 +150,9 @@ class PromotionRecovery(unittest.TestCase):
               patch.object(boot, "desktop_state", side_effect=self.state),
               patch.object(boot, "desktop_recovery", side_effect=self.desktop_restore),
               patch.object(boot, "publish_login", side_effect=self.publish_login),
+              patch.object(boot, "startup_screen", side_effect=lambda: self.messages.append(len(self.root_calls))),
+              patch.object(boot, "start_missed", side_effect=lambda: self.starts.append(len(self.root_calls))),
+              patch.object(boot, "UNITS", self.root),
               patch.object(system, "recover", side_effect=self.root_restore if restore is None else restore),
               patch.object(system, "active_evidence", return_value={"fixture": True})):
             boot.recover_boot(self.root)
@@ -196,6 +205,77 @@ class PromotionRecovery(unittest.TestCase):
             os.utime(path, (stamp, stamp))
         self.set_desktop({"current": BASE, "snapshots": {"fixed_release": "10"}}, OLD, OLD)
         return prior
+
+    def test_halfpipe_waits_one_boot_then_uses_existing_recovery_without_login(self):
+        self.simulate(7, undo=False)
+        marker = json.loads(self.marker.read_text())
+        marker["session_trial"] = {"fork": "c" * 40, "resume": {"components": ["core", "pacer"],
+                                   "branch": "main", "release_previous": ""}}
+        update.save(self.marker, marker)
+        self.set_desktop({"current": TARGET, "previous": BASE, "snapshots": {"successful": "42"}}, NEW, NEW)
+        with (patch.object(boot, "public_directory", return_value=self.root),
+              patch.object(boot, "desktop_state", side_effect=self.state),
+              patch.object(boot.pwd, "getpwuid", return_value=self.account)):
+            boot.complete(self.root)
+            self.boot()
+            self.boot()  # A service restart in the same boot is not another trial.
+            self.assertEqual(self.root_calls, [])
+            self.assertTrue((self.root / "halfpipe").read_text().startswith("c" * 40 + " "))
+            self.assertEqual((self.root / boot.UNIT).read_text(), boot.BOOT)
+            self.assertEqual(self.messages + self.starts, [])
+        marker["session_trial"]["boot"] = "previous"
+        update.save(self.marker, marker)
+        with patch.object(boot, "account_command", return_value=SimpleNamespace(stdout=b"stale")):
+            self.boot()
+        self.assertEqual(self.messages, [0])  # said before anything is put back
+        self.assertEqual(self.starts, [1])  # the sign-in screen may have been missing until now
+        self.assertEqual(self.root_calls, [(NEW, TAG)])
+        self.assertEqual(self.desktop_calls, ["retry-halfpipe-desktop", "prepare-promotion-desktop"])
+        self.assertEqual(self.login_requests, [False, True])
+        self.assertEqual(self.state(self.account)[1:], (OLD, OLD))
+
+    def test_a_start_nobody_signed_in_to_does_not_undo_the_update(self):
+        self.simulate(7, undo=False)
+        marker = json.loads(self.marker.read_text())
+        marker["session_trial"] = {"fork": "c" * 40, "boot": "1-2", "resume": {"components": ["core"],
+                                   "branch": "main", "release_previous": ""}}
+        update.save(self.marker, marker)
+        self.set_desktop({"current": TARGET, "previous": BASE, "snapshots": {"successful": "42"}}, NEW, NEW)
+
+        def journal(stopped, account):
+            def run(command, **kwargs):
+                self.assertEqual(command[1], "--boot=12")
+                return SimpleNamespace(stdout=stopped if command[-1].startswith("MESSAGE_ID=") else account)
+            return patch.object(boot.subprocess, "run", side_effect=run)
+
+        for stopped, account, untried in ((b"Journal stopped", b"", True), (b"Journal stopped", b"line", False),
+                                          (b"", b"", False)):
+            with journal(stopped, account):
+                self.assertEqual(boot.never_signed_in("1-2", self.account), untried)
+        with (patch.object(boot, "public_directory", return_value=self.root), journal(b"Journal stopped", b"")):
+            self.boot()
+        self.assertEqual(self.root_calls, [])
+        saved = json.loads(self.marker.read_text())
+        self.assertEqual(saved["session_trial"]["untried"], "1-2")
+        self.assertIn(saved["session_trial"]["boot"], (self.root / "halfpipe").read_text())
+        # Only once: the sign-in screen itself could be what is broken.
+        saved["session_trial"]["boot"] = "1-2"
+        update.save(self.marker, saved)
+        with patch.object(boot, "account_command", return_value=SimpleNamespace(stdout=b"")):
+            self.boot()
+        self.assertEqual(self.root_calls, [(NEW, TAG)])
+
+    def test_confirmed_trial_keeps_halfpipe(self):
+        self.simulate(7, undo=False)
+        marker = json.loads(self.marker.read_text())
+        marker["session_trial"] = {"fork": "c" * 40, "boot": "previous"}
+        update.save(self.marker, marker)
+        reply = SimpleNamespace(stdout=b"c" * 40 + b" previous")
+        with patch.object(boot, "account_command", return_value=reply):
+            self.boot()
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(self.root_calls)
+        self.assertEqual(self.state(self.account)[1:], (NEW, NEW))
 
     def test_missing_startup_drive_can_retry_on_next_boot(self):
         self.simulate(2, undo=False)
@@ -300,7 +380,7 @@ class PromotionRecovery(unittest.TestCase):
         unit = ConfigParser(interpolation=None)
         unit.optionxform = str
         unit.read_string(boot.BOOT)
-        self.assertTrue({"display-manager.service", boot.LEGACY_UNIT} <= set(unit["Unit"]["Before"].split()))
+        self.assertTrue({"display-manager.service", "plymouth-quit.service", boot.LEGACY_UNIT} <= set(unit["Unit"]["Before"].split()))
         self.assertIn("display-manager.service", unit["Install"]["WantedBy"].split())
         self.assertFalse({"Requires", "Requisite", "BindsTo", "OnFailure"} & unit["Unit"].keys())
         self.assertFalse({"RequiredBy", "Also"} & unit["Install"].keys())
@@ -308,10 +388,9 @@ class PromotionRecovery(unittest.TestCase):
             value = unit["Service"][key]
             self.assertIsNotNone(re.fullmatch(r"[1-9][0-9]*s", value))
             self.assertLessEqual(int(value[:-1]), limit)
-        legacy = ConfigParser(interpolation=None)
-        legacy.optionxform = str
-        legacy.read_string(boot.LEGACY_CONDITION)
-        self.assertEqual(dict(legacy["Unit"]), {"ConditionPathExists": f"!{boot.STATE}/promotion.json"})
+        self.assertEqual(boot.LEGACY_CONDITION.splitlines(), [
+            "[Unit]", f"ConditionPathExists=!{boot.STATE}/promotion.json",
+            f"ConditionPathExists={boot.STATE}/legacy-stage"])
 
     def test_upgrade_removes_the_old_required_link(self):
         units = self.root / "systemd"
@@ -616,6 +695,19 @@ class GraphicalLoginRecovery(unittest.TestCase):
                                                 "WAYLAND_DISPLAY": "wayland-test"}, clear=True))
         self.notice = self.enterContext(patch.object(login, "notify"))
         self.run = self.enterContext(patch.object(login.subprocess, "run"))
+
+    def test_halfpipe_confirmation_requires_running_identity_and_monitor(self):
+        challenge = self.request.parent / "halfpipe"
+        challenge.write_text("c" * 40 + " " + "1" * 36)
+        receipt = self.record.parent / "halfpipe-ready"
+        with (patch.object(login.subprocess, "check_output") as query, patch.object(login.time, "sleep")):
+            query.return_value = json.dumps({"commit": "a" * 40})
+            login.confirm_halfpipe(self.request.parent, self.home)
+            self.assertFalse(receipt.exists())
+            query.side_effect = [json.dumps({"commit": "c" * 40}), "[]",
+                                 json.dumps({"commit": "c" * 40}), "[{}]"]
+            login.confirm_halfpipe(self.request.parent, self.home)
+            self.assertEqual(receipt.read_bytes(), challenge.read_bytes())
 
     def test_first_graphical_login_finishes_once_and_ignores_retained_proof(self):
         def finish(command, *, env, check, timeout):

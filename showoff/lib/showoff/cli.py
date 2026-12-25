@@ -90,7 +90,7 @@ def main(argv: list[str]) -> int:
     p = build_parser()
     a = p.parse_args(argv)
     if a.cmd is None:
-        print("bro show off            the BrOS demo reel, right here (about a minute; any key ends it)\n"
+        print("bro show off            the BrOS demo reel, right here (about three minutes; any key ends it)\n"
               "bro show off --short    the quick cut\n"
               "bro show off --plan     what this desktop would show, without playing it\n"
               "bro show off stop       end a running show")

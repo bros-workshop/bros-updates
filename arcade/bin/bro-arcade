@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bro-help: the BrOS Arcade: bro arcade [grind|night|shatter|skate|survivors|cartridges|list|scores|set|get|unset] [--mode M] [--fullscreen]
+# bro-help: the BrOS Arcade: bro arcade [grind|night|shatter|skate|survivors|cartridges|watch|list|scores|set|get|unset] [--mode M] [--fullscreen]
 # Plain words for people: `bro arcade` opens the launcher; `bro arcade grind` (or snake) goes straight in.
 set -uo pipefail
 lib="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/arcade"
@@ -22,7 +22,7 @@ launch() {
     # already open and you just want the launcher: bring it forward instead of a second window
     if [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --greet ]; }; then
         if [ "${HYPRBRO_NO_LIVE:-0}" != 1 ] && pgrep -x -u "$(id -u)" hyprbro-arcade >/dev/null 2>&1 && command -v hyprctl >/dev/null 2>&1; then
-            hyprctl dispatch focuswindow class:hyprbro-arcade >/dev/null 2>&1 && exit 0
+            [ "$(hyprctl dispatch 'hl.dsp.focus({ window = "class:^hyprbro-arcade$" })' 2>/dev/null)" = ok ] && exit 0
         fi
     fi
     exec "$bin" "$@"
@@ -187,7 +187,10 @@ edit_setting() {
 case "${1:-}" in
     "") launch ;;
     play) shift; launch "$@" ;;
+    watch) shift; [ "${1:-}" = survivors ] && shift; launch survivors --attract "$@" ;;
     grind | snake | night | maze | night-session | shatter | bricks | brick-breaker | survivors | cartridges | skate | versus | duel) launch "$@" ;;
+    preview) [[ "$*" == "preview --follow" ]] || { echo "bro arcade: Studio’s Arcade page uses this one. To play: bro arcade" >&2; exit 2; }
+        need_bin; exec "$bin" --follow ;;
     list) need_bin; "$bin" --list | awk -F'\t' '{ printf "%-10s %-17s %-14s %s\n", $1, $2, $3, $4 }' ;;
     scores) shift; scores "$@" ;;
     set) shift; set_setting "$@" ;;

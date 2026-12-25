@@ -5,12 +5,12 @@ from pathlib import Path
 import sys
 import unittest
 from unittest.mock import Mock, patch
-import threading
-import time
+import socket
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import roam as r
 import radio
+import watch as w
 
 class Fixture:
     def __init__(self):
@@ -193,26 +193,90 @@ class Test(unittest.TestCase):
         self.assertEqual(ns["main"](["2"]), 0)
         self.assertEqual(self.run_cmd.call_args.args[0][-1], self.f.other.get_bssid())
 
-class StubBus:
-    def __init__(self):
-        self.handlers = {}
+RADIO, OTHER = ("/org/freedesktop/NetworkManager/AccessPoint/" + n for n in "12")
 
-    def connect(self, event, callback):
-        self.handlers[event] = callback
 
-    def get_devices(self):
-        return []
+def network(strength=42, other=30, scan=None, metered=4, state=100):
+    """What NetworkManager shows for one laptop and two radios of the same network."""
+    scan = int(radio.uptime()) - 1 if scan is None else scan
+    ap = dict(Ssid=[1], Mode=2, Flags=1, WpaFlags=0, RsnFlags=1, LastSeen=scan)
+    return {"/device/1": {w.DEVICE: dict(DeviceType=2, State=state, Metered=metered, ActiveConnection="/session/1"),
+                          w.WIRELESS: dict(ActiveAccessPoint=RADIO, AccessPoints=[RADIO, OTHER], LastScan=scan * 1000, Mode=2)},
+            RADIO: {w.RADIO: dict(ap, Strength=strength, Frequency=2412)},
+            OTHER: {w.RADIO: dict(ap, Strength=other, Frequency=5180)}}
+
+
+class WatchTest(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(w.dbus, "Bus"))
+        self.saved, self.runs = {}, []
+        self.enterContext(patch.object(w, "state", side_effect=lambda: dict(self.saved)))
+        self.enterContext(patch.object(w, "write_report", side_effect=lambda report, _: self.save(report)))
+        self.answer = lambda key: dict(context=key, reason="checked")
+        self.watch = w.Watcher(self.evaluate)
+
+    def save(self, report):
+        self.saved = report
+
+    def evaluate(self):
+        self.runs.append(1)
+        self.save(self.answer([self.watch.boot, "/session/1", RADIO, ":1.1"]))
+
+    def see(self, **changes):
+        self.watch.objects = lambda: (":1.1", network(**changes))
+        self.watch.update()
+        return len(self.runs)
+
+    def test_weaker_radios_never_start_the_evaluator(self):
+        self.assertEqual(self.see(), 1)      # A new link is always checked against its profile.
+        self.assertEqual(self.see(other=50), 1)
+        self.assertEqual(self.saved["reason"], "No compatible radio clears the signal margin.")
+        self.assertEqual(self.saved["count"], 0)
+        self.assertEqual(self.see(other=76), 2)
+
+    def test_changed_rules_are_checked_again(self):
+        self.see()
+        self.assertEqual(self.see(metered=1), 2)
+        self.see()
+        self.watch.relevant(dict(type=w.dbus.SIGNAL, member="Updated", body=()))
+        self.assertEqual(self.see(), 4)
+
+    def test_a_refused_link_stays_quiet_for_a_while(self):
+        self.answer = lambda key: dict(reason="The profile is pinned or unavailable.")
+        self.assertEqual([self.see(), self.see(other=76)], [1, 1])
+        self.watch.recheck = 0
+        self.assertEqual(self.see(), 2)
+        self.answer = lambda key: dict(reason="Network information or handoff unavailable.")
+        self.watch.recheck = 0
+        self.assertEqual([self.see(), self.see()], [3, 4])
+
+    def test_no_link(self):
+        self.assertEqual(self.see(state=30), 0)
+        self.assertEqual(self.saved["reason"], "Waiting for one connected Wi-Fi interface.")
+
+    def test_follows_strength_only_while_a_scan_is_fresh(self):
+        self.see()
+        self.assertIn(RADIO, self.watch.strength)
+        self.see(scan=int(radio.uptime()) - 40)
+        self.assertIsNone(self.watch.strength)
+
+    def test_unrelated_signals_are_ignored(self):
+        def signal(**values):
+            return dict(type=w.dbus.SIGNAL, member="PropertiesChanged", body=(w.WIRELESS, values, []))
+        self.assertFalse(self.watch.relevant(signal(Bitrate=1)))
+        self.assertFalse(self.watch.relevant(signal(AccessPoints=[])))
+        self.assertTrue(self.watch.relevant(signal(LastScan=1)))
+
 
 def quiet_bus():
-    bus, loop = StubBus(), r.GLib.MainLoop()
-    callbacks = []
-    def callback():
-        callbacks.append(time.monotonic())
-        if len(callbacks) == 1:
-            bus.handlers["device-removed"](bus, object())
-        elif len(callbacks) == 2:
-            print("quiet", flush=True)
-    r.listen(bus, loop, callback)
+    """The real wait loop on a bus that says nothing."""
+    ours, theirs = socket.socketpair()
+    with patch.object(w.dbus, "Bus") as bus:
+        bus.return_value.fileno = ours.fileno
+        bus.return_value.pending = []
+        watch = w.Watcher(None)
+        watch.update = lambda: print("quiet", flush=True)
+        watch.run()
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["idle"]:

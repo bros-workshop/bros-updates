@@ -23,12 +23,21 @@
       "{key}"
     ]
   },
+  "try_on": ["python3", "-I", "{root}/longboard/customize/try-on.py", "drip"],
+  "stage": {
+    "samples": 1,
+    "lines": ["open_pool", "close_pool", "fire"]
+  },
+  "pinned": ["open_pool", "close_pool"],
+  "others": "Everything else",
   "sections": [
     {
       "title": "Windows",
+      "plays": "close",
       "options": [
         {
           "key": "open_pool",
+          "plays": "open",
           "label": "Opening",
           "type": "pool",
           "default": [
@@ -38,60 +47,90 @@
             {
               "value": "stardust",
               "label": "Stardust",
+              "mark": "stars",
+              "color": "#ffd98a",
               "help": "stars swirl in and land where the window will be",
               "preview": {
                 "image": "{root}/drip/customize/previews/fx-stardust.jpg",
-                "loop": "{root}/drip/customize/previews/fx-stardust.webp"
+                "loop": "{root}/drip/customize/previews/fx-stardust.webp",
+                "reel": "{root}/drip/customize/previews/fx-stardust-reel.jpg",
+                "fps": 16,
+                "rest": 5
               }
             },
             {
               "value": "liquid",
               "label": "Liquid",
+              "mark": "water",
+              "color": "#7fd8f5",
               "help": "beads of liquid glass flow together into the window",
               "preview": {
                 "image": "{root}/drip/customize/previews/fx-liquid.jpg",
-                "loop": "{root}/drip/customize/previews/fx-liquid.webp"
+                "loop": "{root}/drip/customize/previews/fx-liquid.webp",
+                "reel": "{root}/drip/customize/previews/fx-liquid-reel.jpg",
+                "fps": 16,
+                "rest": 3
               }
             },
             {
               "value": "portal",
               "label": "Portal",
+              "mark": "rings",
+              "color": "#b99cff",
               "help": "a ring of deck-colored energy tears open",
               "preview": {
                 "image": "{root}/drip/customize/previews/fx-portal.jpg",
-                "loop": "{root}/drip/customize/previews/fx-portal.webp"
+                "loop": "{root}/drip/customize/previews/fx-portal.webp",
+                "reel": "{root}/drip/customize/previews/fx-portal-reel.jpg",
+                "fps": 16,
+                "rest": 8
               }
             },
             {
               "value": "smoke",
               "label": "Smoke",
+              "mark": "smoke",
+              "color": "#b9c7d8",
               "help": "layers of deck-colored smoke curl upward as the window appears",
               "preview": {
                 "image": "{root}/drip/customize/previews/fx-smoke.jpg",
-                "loop": "{root}/drip/customize/previews/fx-smoke.webp"
+                "loop": "{root}/drip/customize/previews/fx-smoke.webp",
+                "reel": "{root}/drip/customize/previews/fx-smoke-reel.jpg",
+                "fps": 16,
+                "rest": 4
               }
             },
             {
               "value": "spiral",
               "label": "Spiral",
+              "mark": "spiral",
+              "color": "#8fb8ff",
               "help": "clear glass beads spiral outward to reveal the window",
               "preview": {
                 "image": "{root}/drip/customize/previews/fx-spiral.jpg",
-                "loop": "{root}/drip/customize/previews/fx-spiral.webp"
+                "loop": "{root}/drip/customize/previews/fx-spiral.webp",
+                "reel": "{root}/drip/customize/previews/fx-spiral-reel.jpg",
+                "fps": 16,
+                "rest": 3
               }
             },
             {
               "value": "glitch",
               "label": "Glitch",
+              "mark": "glitch",
+              "color": "#cf9bff",
               "help": "opt-in: it looks like breakage on purpose",
               "preview": {
                 "image": "{root}/drip/customize/previews/fx-glitch.jpg",
-                "loop": "{root}/drip/customize/previews/fx-glitch.webp"
+                "loop": "{root}/drip/customize/previews/fx-glitch.webp",
+                "reel": "{root}/drip/customize/previews/fx-glitch-reel.jpg",
+                "fps": 16,
+                "rest": 3
               },
               "opt_in": true
             }
           ],
-          "help": "Select one effect to use it every time, several to shuffle, or clear them all for Hyprland’s animation.",
+          "help": "Pick one to see it play. With several, windows take turns.",
           "min": 0
         },
         {
@@ -105,55 +144,81 @@
             {
               "value": "burn",
               "label": "Burn",
+              "mark": "flame",
+              "color": "#ff8f63",
               "help": "a roaring front sweeps the window into embers and ash",
               "preview": {
                 "image": "{root}/drip/customize/previews/fx-burn.jpg",
-                "loop": "{root}/drip/customize/previews/fx-burn.webp"
+                "loop": "{root}/drip/customize/previews/fx-burn.webp",
+                "reel": "{root}/drip/customize/previews/fx-burn-reel.jpg",
+                "fps": 16,
+                "rest": 10
               }
             },
             {
               "value": "scatter",
               "label": "Scatter",
+              "mark": "grains",
+              "color": "#ffd98a",
               "help": "glowing grains become stars and spiral away",
               "preview": {
                 "image": "{root}/drip/customize/previews/fx-scatter.jpg",
-                "loop": "{root}/drip/customize/previews/fx-scatter.webp"
+                "loop": "{root}/drip/customize/previews/fx-scatter.webp",
+                "reel": "{root}/drip/customize/previews/fx-scatter-reel.jpg",
+                "fps": 16,
+                "rest": 6
               }
             },
             {
               "value": "glitch-out",
               "label": "Glitch out",
+              "mark": "glitch",
+              "color": "#cf9bff",
               "help": "opt-in: a CRT power-off",
               "preview": {
                 "image": "{root}/drip/customize/previews/fx-glitch-out.jpg",
-                "loop": "{root}/drip/customize/previews/fx-glitch-out.webp"
+                "loop": "{root}/drip/customize/previews/fx-glitch-out.webp",
+                "reel": "{root}/drip/customize/previews/fx-glitch-out-reel.jpg",
+                "fps": 16,
+                "rest": 6
               },
               "opt_in": true
             },
             {
               "value": "shatter",
               "label": "Shatter",
+              "mark": "shards",
+              "color": "#a8e6ff",
               "help": "Prism light strikes the window and sends faceted glass flying.",
               "preview": {
                 "image": "{root}/drip/customize/previews/fx-shatter.jpg",
-                "loop": "{root}/drip/customize/previews/fx-shatter.webp"
+                "loop": "{root}/drip/customize/previews/fx-shatter.webp",
+                "reel": "{root}/drip/customize/previews/fx-shatter-reel.jpg",
+                "fps": 16,
+                "rest": 6
               }
             },
             {
               "value": "slime",
               "label": "Slime",
+              "mark": "drop",
+              "color": "#9be36b",
               "help": "The window turns to glass jelly and breaks along one to three cuts.",
               "preview": {
                 "image": "{root}/drip/customize/previews/fx-slime.jpg",
-                "loop": "{root}/drip/customize/previews/fx-slime.webp"
+                "loop": "{root}/drip/customize/previews/fx-slime.webp",
+                "reel": "{root}/drip/customize/previews/fx-slime-reel.jpg",
+                "fps": 16,
+                "rest": 11
               }
             }
           ],
-          "help": "Select one effect to use it every time, several to shuffle, or clear them all for Hyprland’s animation.",
+          "help": "Pick one to see it play. With several, windows take turns.",
           "min": 0
         },
         {
           "key": "shatter_force",
+          "for": {"key": "close_pool", "value": "shatter"},
           "label": "Shatter force",
           "type": "choice",
           "default": 0.5,
@@ -191,6 +256,7 @@
         },
         {
           "key": "combo",
+          "for": {"key": "close_pool", "value": "slime"},
           "label": "Slime cuts",
           "type": "choice",
           "default": 1,
@@ -224,6 +290,7 @@
         },
         {
           "key": "fire",
+          "for": {"key": "close_pool", "value": "burn"},
           "label": "Fire color",
           "type": "choice",
           "read_key": "fire_style",
@@ -240,7 +307,10 @@
               "label": "Inferno",
               "preview": {
                 "image": "{root}/drip/customize/previews/fire-inferno.jpg",
-                "loop": "{root}/drip/customize/previews/fire-inferno.webp"
+                "loop": "{root}/drip/customize/previews/fire-inferno.webp",
+                "reel": "{root}/drip/customize/previews/fire-inferno-reel.jpg",
+                "fps": 16,
+                "rest": 11
               },
               "help": "the classic blackbody fire: white-hot front, orange flames, ember rim"
             },
@@ -249,7 +319,10 @@
               "label": "Spirit (blue)",
               "preview": {
                 "image": "{root}/drip/customize/previews/fire-spirit.jpg",
-                "loop": "{root}/drip/customize/previews/fire-spirit.webp"
+                "loop": "{root}/drip/customize/previews/fire-spirit.webp",
+                "reel": "{root}/drip/customize/previews/fire-spirit-reel.jpg",
+                "fps": 16,
+                "rest": 11
               },
               "help": "cold blue spirit fire"
             },
@@ -258,7 +331,10 @@
               "label": "Hellfire (green)",
               "preview": {
                 "image": "{root}/drip/customize/previews/fire-hellfire.jpg",
-                "loop": "{root}/drip/customize/previews/fire-hellfire.webp"
+                "loop": "{root}/drip/customize/previews/fire-hellfire.webp",
+                "reel": "{root}/drip/customize/previews/fire-hellfire-reel.jpg",
+                "fps": 16,
+                "rest": 11
               },
               "help": "toxic green hellfire"
             },
@@ -267,7 +343,10 @@
               "label": "Deck colors",
               "preview": {
                 "image": "{root}/drip/customize/previews/fx-burn.jpg",
-                "loop": "{root}/drip/customize/previews/fx-burn.webp"
+                "loop": "{root}/drip/customize/previews/fx-burn.webp",
+                "reel": "{root}/drip/customize/previews/fire-palette-reel.jpg",
+                "fps": 16,
+                "rest": 11
               },
               "help": "Cycles through the current deck’s colors."
             },
@@ -276,7 +355,10 @@
               "label": "Rainbow",
               "preview": {
                 "image": "{root}/drip/customize/previews/fire-rainbow.jpg",
-                "loop": "{root}/drip/customize/previews/fire-rainbow.webp"
+                "loop": "{root}/drip/customize/previews/fire-rainbow.webp",
+                "reel": "{root}/drip/customize/previews/fire-rainbow-reel.jpg",
+                "fps": 16,
+                "rest": 11
               },
               "help": "The same rainbow on every deck."
             },
@@ -285,7 +367,10 @@
               "label": "Your colors",
               "preview": {
                 "image": "{root}/drip/customize/previews/fire-custom.jpg",
-                "loop": "{root}/drip/customize/previews/fire-custom.webp"
+                "loop": "{root}/drip/customize/previews/fire-custom.webp",
+                "reel": "{root}/drip/customize/previews/fire-custom-reel.jpg",
+                "fps": 16,
+                "rest": 11
               },
               "help": "Choose the stops below. Blending them takes more work."
             }
@@ -293,6 +378,7 @@
         },
         {
           "key": "fire_colors",
+          "for": {"key": "close_pool", "value": "burn"},
           "label": "Your flame colors",
           "type": "text",
           "format": "color-list",
@@ -341,6 +427,7 @@
         },
         {
           "key": "random_open",
+          "for": {"key": "weighted_open", "value": true},
           "label": "Opening weights",
           "type": "text",
           "default": "stardust:3 liquid:2 portal:2 glitch:1",
@@ -382,6 +469,7 @@
         },
         {
           "key": "random_close",
+          "for": {"key": "weighted_close", "value": true},
           "label": "Closing weights",
           "type": "text",
           "default": "burn:3 scatter:2 glitch-out:1",
@@ -545,9 +633,11 @@
     },
     {
       "title": "Tuning",
+      "plays": "close",
       "options": [
         {
           "key": "enabled",
+          "plays": "open",
           "label": "Window effects",
           "type": "choice",
           "default": true,
@@ -598,6 +688,7 @@
           "min": 0.25,
           "max": 1,
           "step": 0.05,
+          "show": "%",
           "default": 1,
           "preview": {
             "image": "{root}/drip/customize/previews/quality-100.jpg",
@@ -612,6 +703,7 @@
         },
         {
           "key": "max_fps",
+          "plays": "open",
           "label": "Frame cap",
           "type": "number",
           "min": 0,
@@ -687,6 +779,7 @@
       "options": [
         {
           "key": "sound",
+          "for": {"key": "close_pool", "value": "burn"},
           "label": "Burn sound",
           "type": "choice",
           "default": false,
@@ -759,9 +852,11 @@
     },
     {
       "title": "Timing",
+      "plays": "close",
       "options": [
         {
           "key": "open_duration",
+          "plays": "open",
           "label": "Default opening duration",
           "type": "number",
           "default": 0,
@@ -806,6 +901,7 @@
     },
     {
       "title": "Window eligibility",
+      "window": "toggles",
       "options": [
         {
           "key": "exclude_class",
@@ -899,6 +995,7 @@
     },
     {
       "title": "Compositing",
+      "plays": "close",
       "options": [
         {
           "key": "blur",
@@ -925,6 +1022,7 @@
         },
         {
           "key": "refraction",
+          "plays": "open",
           "label": "Refract the background",
           "type": "choice",
           "default": true,
@@ -948,6 +1046,7 @@
         },
         {
           "key": "keep_popin",
+          "plays": "open",
           "label": "Keep Hyprland’s opening animation",
           "type": "choice",
           "default": false,

@@ -34,6 +34,31 @@
     "{root}/fluid/lib/mouse.py",
     "live"
   ],
+  "try_on": [
+    "python3",
+    "-I",
+    "{root}/fluid/lib/mouse.py",
+    "wear"
+  ],
+  "mirror": true,
+  "others": "Other effects",
+  "borrow": [
+    {
+      "title": "Plasma",
+      "for": {
+        "key": "effect",
+        "value": "plasma"
+      },
+      "page": "fluid",
+      "keys": [
+        "look",
+        "brush",
+        "swirl",
+        "linger",
+        "brightness"
+      ]
+    }
+  ],
   "sections": [
     {
       "title": "Effect",
@@ -41,7 +66,7 @@
         {
           "key": "effect",
           "label": "What follows the mouse",
-          "help": "applies live: move the mouse to see it. Reset goes back to each deck's own pick (the Hackerman deck: Hackerman)",
+          "help": "Reset goes back to each Deck's own pick.",
           "type": "choice",
           "layout": "tiles",
           "default": "plasma",
@@ -49,39 +74,47 @@
             {
               "value": "plasma",
               "label": "Plasma",
-              "help": "the glowing fluid that trails your cursor; its looks live on the Plasma page",
+              "help": "A glowing fluid trails your cursor.",
               "preview": {
                 "image": "{root}/fluid/previews/classic.jpg",
                 "loop": "{root}/fluid/previews/mouse-plasma.webp"
               },
-              "pick": true
+              "pick": true,
+              "mark": "water",
+              "color": "#8ab7ff"
             },
             {
               "value": "hackerman",
               "label": "Hackerman",
-              "help": "code rain falls out of your cursor along its path; when you rest, a quiet drizzle (the Hackerman deck's pick)",
+              "help": "Code rain falls from your cursor along its path. When you rest, it drizzles.",
               "preview": {
                 "image": "{root}/fluid/previews/mouse-hackerman.jpg",
                 "loop": "{root}/fluid/previews/mouse-hackerman.webp"
-              }
+              },
+              "mark": "matrix",
+              "color": "#5fe08a"
             },
             {
               "value": "dryice",
               "label": "Dry Ice",
-              "help": "cold, milky fog radiates from your cursor, lit by your deck's colors; a moving cursor leaves a soft wake",
+              "help": "Cold fog pours from your cursor, lit by your Deck's colors. A moving cursor leaves a soft wake.",
               "preview": {
                 "image": "{root}/fluid/previews/mouse-dryice.jpg",
                 "loop": "{root}/fluid/previews/mouse-dryice.webp"
-              }
+              },
+              "mark": "snowflake",
+              "color": "#a5ecff"
             },
             {
               "value": "hellfire",
               "label": "Hellfire",
-              "help": "your pointer is on fire: a warm blaze wraps the arrow and streams back off it as you move; a fast swipe drags a burning scorch that chars, smolders and blows away as ash",
+              "help": "Your pointer is on fire. A fast swipe drags a burning scorch that chars, smolders and blows away as ash.",
               "preview": {
                 "image": "{root}/fluid/previews/mouse-hellfire.jpg",
                 "loop": "{root}/fluid/previews/mouse-hellfire.webp"
-              }
+              },
+              "mark": "flame",
+              "color": "#ff8a4c"
             },
             {
               "value": "adhd",
@@ -90,33 +123,41 @@
               "preview": {
                 "image": "{root}/fluid/previews/mouse-adhd.jpg",
                 "loop": "{root}/fluid/previews/mouse-adhd.gif"
-              }
+              },
+              "mark": "sunset",
+              "color": "#ffd166"
             },
             {
               "value": "zalgo",
               "label": "Zalgo",
-              "help": "glitch on purpose around your pointer: a cyan and magenta split in a rising digital haze that breaks into steps as you move, bursts that lose hold for a moment, a smear of stale pixels behind a fast swipe, and a turning border while you rest",
+              "help": "Your pointer glitches on purpose. Its colors split and break into steps as you move, and a fast swipe smears stale pixels behind it.",
               "preview": {
                 "image": "{root}/fluid/previews/mouse-zalgo.jpg",
                 "loop": "{root}/fluid/previews/mouse-zalgo.webp"
-              }
+              },
+              "mark": "glitch",
+              "color": "#cf9bff"
             },
             {
               "value": "sakura",
               "label": "Sakura",
-              "help": "More work while cherry petals fall from the moving pointer. They clear when you stop.",
+              "help": "Cherry petals fall from the moving pointer and clear when you stop. More work while they fall.",
               "preview": {
                 "image": "{root}/fluid/previews/mouse-sakura.jpg",
                 "loop": "{root}/fluid/previews/mouse-sakura.webp"
-              }
+              },
+              "mark": "blossom",
+              "color": "#ff9ecb"
             },
             {
               "value": "none",
               "label": "Nothing",
-              "help": "nothing follows the mouse (0 W)",
+              "help": "Nothing follows the mouse.",
               "preview": {
-                "image": "{root}/fluid/previews/off.jpg"
-              }
+                "image": "{root}/fluid/previews/mouse-none.png"
+              },
+              "mark": "pointer",
+              "color": "#9db4c6"
             }
           ]
         },
@@ -163,6 +204,10 @@
     {
       "title": "Hackerman",
       "subtitle": "used when Hackerman follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "hackerman"
+      },
       "options": [
         {
           "key": "hackerman.density",
@@ -431,6 +476,10 @@
     {
       "title": "Dry Ice",
       "subtitle": "used when Dry Ice follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "dryice"
+      },
       "options": [
         {
           "key": "dryice.preset",
@@ -743,6 +792,10 @@
     {
       "title": "Hellfire",
       "subtitle": "used when Hellfire follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "hellfire"
+      },
       "options": [
         {
           "key": "hellfire.preset",
@@ -792,6 +845,11 @@
     {
       "title": "Hellfire · Torch",
       "subtitle": "the flame on your cursor at rest",
+      "for": {
+        "key": "effect",
+        "value": "hellfire"
+      },
+      "part": "Torch",
       "options": [
         {
           "key": "hellfire.torch",
@@ -1027,6 +1085,11 @@
     {
       "title": "Hellfire · Plume",
       "subtitle": "the flame while you move (below the scorch speed)",
+      "for": {
+        "key": "effect",
+        "value": "hellfire"
+      },
+      "part": "Plume",
       "options": [
         {
           "key": "hellfire.plume",
@@ -1144,6 +1207,11 @@
     {
       "title": "Hellfire · Scorch",
       "subtitle": "the burning trail a fast swipe leaves",
+      "for": {
+        "key": "effect",
+        "value": "hellfire"
+      },
+      "part": "Scorch",
       "options": [
         {
           "key": "hellfire.scorch",
@@ -1403,6 +1471,11 @@
     {
       "title": "Hellfire · Fire",
       "subtitle": "color and strength of the whole fire",
+      "for": {
+        "key": "effect",
+        "value": "hellfire"
+      },
+      "part": "Fire",
       "options": [
         {
           "key": "hellfire.heat",
@@ -1565,6 +1638,10 @@
     {
       "title": "ADHD",
       "subtitle": "used when ADHD follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "adhd"
+      },
       "options": [
         {
           "key": "adhd.preset",
@@ -1638,6 +1715,11 @@
     {
       "title": "ADHD: sun",
       "subtitle": "used when ADHD follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "adhd"
+      },
+      "part": "Sun",
       "options": [
         {
           "key": "adhd.sun_size",
@@ -1804,6 +1886,11 @@
     {
       "title": "ADHD: stretch",
       "subtitle": "used when ADHD follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "adhd"
+      },
+      "part": "Stretch",
       "options": [
         {
           "key": "adhd.style",
@@ -1980,6 +2067,11 @@
     {
       "title": "ADHD: top half",
       "subtitle": "used when ADHD follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "adhd"
+      },
+      "part": "Top half",
       "options": [
         {
           "key": "adhd.cap",
@@ -2073,6 +2165,11 @@
     {
       "title": "ADHD: screen",
       "subtitle": "used when ADHD follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "adhd"
+      },
+      "part": "Screen",
       "options": [
         {
           "key": "adhd.shift",
@@ -2124,6 +2221,11 @@
     {
       "title": "ADHD: timing",
       "subtitle": "used when ADHD follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "adhd"
+      },
+      "part": "Timing",
       "options": [
         {
           "key": "adhd.fold_back",
@@ -2265,6 +2367,11 @@
     {
       "title": "ADHD: colors",
       "subtitle": "used when ADHD follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "adhd"
+      },
+      "part": "Colors",
       "options": [
         {
           "key": "adhd.palette",
@@ -2314,6 +2421,10 @@
     {
       "title": "Zalgo",
       "subtitle": "used when Zalgo follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "zalgo"
+      },
       "options": [
         {
           "key": "zalgo.preset",
@@ -2363,6 +2474,11 @@
     {
       "title": "Zalgo: glitch",
       "subtitle": "used when Zalgo follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "zalgo"
+      },
+      "part": "Glitch",
       "options": [
         {
           "key": "zalgo.glitch",
@@ -2556,6 +2672,11 @@
     {
       "title": "Zalgo: rest",
       "subtitle": "used when Zalgo follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "zalgo"
+      },
+      "part": "At rest",
       "options": [
         {
           "key": "zalgo.ring",
@@ -2798,6 +2919,11 @@
     {
       "title": "Zalgo: bursts",
       "subtitle": "used when Zalgo follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "zalgo"
+      },
+      "part": "Bursts",
       "options": [
         {
           "key": "zalgo.bursts",
@@ -2873,6 +2999,11 @@
     {
       "title": "Zalgo: particles",
       "subtitle": "used when Zalgo follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "zalgo"
+      },
+      "part": "Particles",
       "options": [
         {
           "key": "zalgo.dust",
@@ -2948,6 +3079,11 @@
     {
       "title": "Zalgo: comfort",
       "subtitle": "used when Zalgo follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "zalgo"
+      },
+      "part": "Comfort",
       "options": [
         {
           "key": "zalgo.reduce_flashing",
@@ -3030,6 +3166,10 @@
     },
     {
       "title": "Sakura",
+      "for": {
+        "key": "effect",
+        "value": "sakura"
+      },
       "options": [
         {
           "key": "sakura.amount",

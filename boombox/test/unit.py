@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import socket
 import sys
 import tempfile
@@ -16,36 +17,32 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from boombox_cli import await_ready, preview
+import daemon
+from boombox_cli import preview
 from daemon import Watcher
 from events import CHIMES, EVENTS, MEDLEY, PACKS, RECORDED_PACKS
 from first_boot import Arrival, consume, eligible
 from sources import volume_changed
-from settings import CONFIG_FILE, GOOD_CONFIG, STATE, PlaybackSettings, config_status, cue, import_pack, load, named_chime, pack_medley, pack_preview, preview_choice, selected, set_value, validate_wav
+from settings import CONFIG_FILE, GOOD_CONFIG, STATE, PlaybackSettings, config_status, cue, import_pack, load, named_chime, pack_directory, pack_medley, pack_preview, preview_choice, selected, set_value, validate_wav
 from tools.render import RATE, join_cues, synth, true_peak
 
 import numpy as np
 
 
 class StartupTests(unittest.TestCase):
-    def test_startup_waits_for_a_listening_socket_without_playing_anything(self):
+    def test_systemd_hears_that_startup_is_over(self):
         with tempfile.TemporaryDirectory(dir="/tmp") as temporary, socket.socket(
             socket.AF_UNIX, socket.SOCK_DGRAM
-        ) as listener:
-            state = Path(temporary)
-            endpoint = state / "control"
-
-            def start_listener(_seconds):
-                listener.bind(str(endpoint))
-
-            with (patch("boombox_cli.STATE", state), patch("boombox_cli.SOCKET", endpoint),
-                  patch("boombox_cli.load", return_value={"pack": "glass"}),
-                  patch("boombox_cli.time.sleep", side_effect=start_listener) as wait):
-                self.assertEqual(await_ready(), 0)
-                wait.assert_called_once()
-            listener.setblocking(False)
+        ) as manager:
+            manager.bind(temporary + "/notify")
+            manager.setblocking(False)
+            with patch.dict("os.environ", NOTIFY_SOCKET=temporary + "/notify"):
+                for status in (0, 75, 1):
+                    with patch("daemon.serve", return_value=status):
+                        self.assertEqual(daemon.main(), status)
+            self.assertEqual(manager.recv(16), b"READY=1")  # Off on purpose. A failure stays a failure.
             with self.assertRaises(BlockingIOError):
-                listener.recv(1)
+                manager.recv(16)
 
 
 class SettingsTests(unittest.TestCase):
@@ -198,6 +195,14 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(pack_preview("demo"), cue("demo", "lock"))
         with self.assertRaises(ValueError):
             import_pack(source)
+        # Its folder deleted while it plays: glass takes over and every setting still works.
+        set_value("pack", "demo")
+        shutil.rmtree(pack_directory("demo"))
+        self.assertEqual(load()["pack"], "glass")
+        self.assertIn("demo (its folder is gone", config_status()[1])
+        set_value("volume", "30")
+        set_value("enabled", "off")
+        self.assertEqual((load()["pack"], load()["volume"]), ("off", 30))
 
 
 class PolicyTests(unittest.TestCase):

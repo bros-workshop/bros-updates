@@ -124,6 +124,14 @@ LEFT JOIN orchestration_v2_projection_runs r ON r.run_id = (
     WHERE recent.thread_id = t.thread_id ORDER BY recent.ordinal DESC LIMIT 1
 )
 """
+# T3 writes its store for every few words of a streaming reply, and almost none
+# of those writes start, finish or question a run. These two read small covering
+# indexes, so SNAPSHOT walks every thread only when its answer can differ.
+WAITING = "SELECT DISTINCT thread_id FROM orchestration_v2_projection_runtime_requests WHERE status = 'pending'"
+RUNS = """
+SELECT (SELECT group_concat(run_id || status) FROM orchestration_v2_projection_runs),
+       (SELECT count(thread_id) FROM orchestration_v2_projection_threads)
+"""
 COLUMNS = {
     "orchestration_v2_projection_threads": {"thread_id", "payload_json"},
     "orchestration_v2_projection_runs": {"thread_id", "run_id", "status", "ordinal", "requested_at"},
@@ -138,7 +146,7 @@ COLUMNS = {
 
 def authorize(op, table, column, schema, source):
     if not source and (op == sqlite3.SQLITE_SELECT
-                       or op == sqlite3.SQLITE_FUNCTION and column == "json_extract"
+                       or op == sqlite3.SQLITE_FUNCTION and column in ("json_extract", "group_concat", "count")
                        or op == sqlite3.SQLITE_READ and schema == "main" and column in COLUMNS.get(table, ())):
         return sqlite3.SQLITE_OK
     return sqlite3.SQLITE_DENY
@@ -199,12 +207,20 @@ def progress_marker(db, key, run, pending=False):
         pass  # Older T3 stores still support finished replies and questions.
 
 
-def snapshot(progress=None):
+def snapshot(progress=None, known=None):
     uri = t3.database().absolute().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True, timeout=.25)) as db:
         db.set_authorizer(authorize)
-        current = {key: (run, status, pending_input(db, key) if waiting else False, completed)
-                   for key, run, status, waiting, parent, completed in db.execute(SNAPSHOT) if parent is None}
+        # Read the marks first. A write after them makes the next scan look again.
+        marks = ({key: pending_input(db, key) for key, in db.execute(WAITING).fetchall()},
+                 db.execute(RUNS).fetchone())
+        if known and known.get("marks") == marks:
+            current = known["rows"]
+        else:
+            current = {key: (run, status, pending_input(db, key) if waiting else False, completed)
+                       for key, run, status, waiting, parent, completed in db.execute(SNAPSHOT) if parent is None}
+            if known is not None:
+                known.update(marks=marks, rows=current)
         if progress is not None:
             for key, (run, status, waiting, _) in current.items():
                 if run and status == "running":
@@ -217,6 +233,7 @@ class Scanner:
     """Coalesce token writes and use only indexed metadata between announcements."""
     def __init__(self):
         self.previous = None
+        self.known = {}
         self.progress = {}
         self.public_runs = set()
         self.next_progress = 0
@@ -227,7 +244,7 @@ class Scanner:
         self.retry = 0
         rows, progress = {}, {}
         try:
-            current = snapshot(progress)
+            current = snapshot(progress, self.known)
         except sqlite3.Error:
             now = time.monotonic()
             if now < self.next_fallback:
@@ -246,7 +263,7 @@ class Scanner:
             log("Ready. Skipping replies from before startup.")
             return {}
         changes = {key: None for key in before.keys() - current.keys()}
-        for key, (run, status, waiting, completed) in current.items():
+        for key, (run, status, waiting, completed) in (() if current is before else current.items()):
             prior = before.get(key)
             if prior == current[key]:
                 continue
@@ -255,7 +272,7 @@ class Scanner:
             if not waiting:
                 if not completed or prior and prior[3] == completed:
                     # Starting another run does not retract a finished reply,
-                    # even while Jean is still loading. Withdraw old questions.
+                    # even while the voice is still loading. Withdraw old questions.
                     if prior and prior[2]:
                         changes[key] = None
                     elif run:
@@ -336,10 +353,11 @@ class Reader(talk.Talk):
         self.generation = 0
         self.current = None
         self.watches = []
+        self.store = []
 
     def watch(self, path, callback):
         watcher = Gio.File.new_for_path(str(path)).monitor_file(Gio.FileMonitorFlags.NONE, None)
-        watcher.set_rate_limit(350 if callback == self.schedule else 0)
+        watcher.set_rate_limit(0)
 
         def changed(_watch, _file, _other, event):
             # SQLite keeps its WAL open. Gio can synthesize a late close hint
@@ -348,7 +366,18 @@ class Reader(talk.Talk):
                 callback()
 
         watcher.connect("changed", changed)
-        self.watches.append(watcher)
+        (self.store if callback == self.schedule else self.watches).append(watcher)
+
+    def watch_store(self):
+        if not self.store:
+            db = t3.database()
+            for suffix in ("", "-wal"):
+                self.watch(str(db) + suffix, self.schedule)
+
+    def rest_store(self):
+        for watcher in self.store:
+            watcher.cancel()
+        self.store.clear()
 
     def start_reader(self):
         self.session_guard()
@@ -358,18 +387,18 @@ class Reader(talk.Talk):
         self.watch(ESCAPE, self.interrupt)
         self.watch(talk.KEY, self.key_event)
         self.watch(QUIET, self.refresh)
-        db = t3.database()
-        for suffix in ("", "-wal"):
-            self.watch(str(db) + suffix, self.schedule)
         self.scan()
 
     def schedule(self):
         # One fixed window from the first write, even during continuous streams.
         if not self.debounce and not self.deferred:
+            # The scan is set. Sleep through the rest of a streaming reply until then.
+            self.rest_store()
             self.debounce = GLib.timeout_add(650, self.scan)
 
     def scan(self):
         self.debounce = None
+        self.watch_store()  # Before reading, so a write during the scan starts the next one.
         if self.busy:
             self.dirty = True
             return False
@@ -491,7 +520,7 @@ class Reader(talk.Talk):
             if self.picker and self.picker.lines != choices:
                 self.stop_picker()
             if not self.jean:
-                log("Loading Jean for a new announcement.")
+                log("Loading the voice for a new announcement.")
             self.warm("--incoming")
             if not self.ready:
                 if choices and not self.picker:
@@ -525,7 +554,7 @@ class Reader(talk.Talk):
             self.batch.clear()
             self.catchup = False
         except OSError:
-            log("Could not start or send the announcement to Jean.")
+            log("Could not start or speak the announcement.")
             self.interrupt()
 
     def finished(self, child, raw):
@@ -542,7 +571,7 @@ class Reader(talk.Talk):
 
     def ended(self, child):
         if child is self.jean:
-            log("Jean stopped before playback finished." if self.ready else "Jean could not load the voice kit.")
+            log("Speech stopped before playback finished." if self.ready else "The voice kit could not load.")
             self.interrupt()
         super().ended(child)
 
@@ -583,6 +612,7 @@ class Reader(talk.Talk):
     def close(self):
         self.interrupt()
         self.gate.close()
+        self.rest_store()
         for watcher in self.watches:
             watcher.cancel()
         for path in (ESCAPE, QUIET, t3.focus_file()):

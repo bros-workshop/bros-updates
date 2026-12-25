@@ -8,7 +8,7 @@ Item {
     property int selection:0
     readonly property var entries:host.entries
     readonly property var current:entries[selection]||entries[0]
-    readonly property bool external:!!current&&(!!current.link||host.route(current.page,current.setting)!==host.product.toLowerCase())
+    readonly property bool external:!!current&&(!!current.link||host.away(current))
     readonly property string destination:current?.link?.args[0]==="hardware"?"Hardware":current?.link?current.link.title:host.toggles?"Studio":"Toggles"
     readonly property int count:Math.max(1,Math.floor((height-58)/61))
     readonly property int first:Math.floor(selection/count)*count
@@ -82,10 +82,7 @@ Item {
             onWaitingChanged:if(waiting)Qt.callLater(readCartridge)
             function readCartridge(){
                 const app=b.host.studio
-                const page=app.pages.find(p=>p.id==="arcade")
-                if(!waiting||!page?.facts_pending||page.facts_requested)return
-                page.facts_requested=true
-                app.refreshFacts(page,app.generation)
+                if(waiting)app.ask(app.known("arcade"))
             }
             sourceComponent:Studio.CartridgePreview {
                 studio:b.host.studio;page:b.current?.page||({});option:b.current?.setting||({})

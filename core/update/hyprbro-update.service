@@ -3,5 +3,7 @@ Description=Check for a BrOS release
 
 [Service]
 Type=oneshot
+# The timer often fires the moment the PC wakes, before Wi-Fi is back.
+ExecStartPre=-/usr/bin/nm-online -q -t 60
 ExecStart=%h/.local/bin/bro update daily
 TimeoutStartSec=11min

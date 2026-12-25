@@ -77,6 +77,10 @@ run deck "$deck" >/dev/null
 check "a local tray finish survives a Deck change" 'grep -Fxq "tray_finish = \"crystal\"" "$T"'
 shelf unset pill_finish >/dev/null
 check "resetting Pill finish restores Clear" 'grep -Fxq "tray_finish = \"clear\"" "$T"'
+out=$(export -f shelf; export SB ROOT; script -qec "bash -c 'shelf unset pill_finish'" /dev/null </dev/null)
+check "a person reads what was set, not the settings file" '[[ "$out" == "pill finish: back to the Deck"* ]]'
+out=$(shelf timer banana 2>&1); rc=$?
+check "a timer needs a length" '[ "$rc" -ne 0 ] && [[ "$out" == *"timer 25m"* ]]'
 out=$(shelf set made_up true 2>&1); rc=$?
 check "shelf rejects an unknown key and lists valid keys" '[ "$rc" -ne 0 ] && [[ "$out" == *made_up*Choose:*profile* ]]'
 out=$(shelf set battery_skin wrong 2>&1); rc=$?
@@ -94,6 +98,10 @@ shelf skin hearts >/dev/null
 check "restoring hearts keeps count and pixel art" 'grep -Fxq "hearts = \"three\"" "$T" && grep -Fxq "pixel = true" "$T" && validate'
 shelf unset battery_hearts >/dev/null
 shelf unset battery_pixel >/dev/null
+check "Claude and Codex usage stays off the bar until someone turns it on" '! grep -q "ts_usage" "$T" && validate'
+shelf set show_usage true >/dev/null
+check "showing Claude and Codex usage puts it before the power button" 'grep -q "\"ts_usage\", \"ts_power\"" "$T" && validate'
+shelf unset show_usage >/dev/null
 shelf set show_battery false >/dev/null
 check "hiding the battery removes only the cell" '! grep -q "ts_cell" "$T" && grep -q "hyprbro/topshelf:rack" "$T" && validate'
 shelf unset show_battery >/dev/null
@@ -167,6 +175,12 @@ done
 echo "meter counters (synthetic RAPL sequences: startup race, wrap, suspend gap, reset, clock step, tick drift)"
 if out="$(lua "$ROOT/topshelf/test/counters-test.lua" 2>&1)"; then ok "counters: $(echo "$out" | tail -1 | sed 's/^counters-test: //')"
 else bad "counters: $(echo "$out" | grep FAIL | head -3 | tr '\n' ' ')"; fi
+
+echo "what the meter graphs remember"
+if out="$(cd "$ROOT" && lua topshelf/test/history.lua 2>&1)"; then ok "$out"; else bad "graphs: $(echo "$out" | head -1)"; fi
+
+echo "the red dot (screenshots, a share, a screenshot during a share)"
+if out="$(cd "$ROOT" && lua topshelf/test/sharing.lua 2>&1)"; then ok "$out"; else bad "red dot: $(echo "$out" | head -1)"; fi
 
 echo "plugin lint"
 if noctalia plugins lint "$ROOT/topshelf/plugin" 2>&1 | grep -q '0 errors'; then ok "lint: 0 errors"; else bad "lint"; fi

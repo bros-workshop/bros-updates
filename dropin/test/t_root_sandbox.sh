@@ -66,6 +66,9 @@ for a in "$@"; do [ "$a" = /boot ] && { echo vfat; exit 0; }; done
 exec /usr/bin/findmnt "$@"
 EOF
 chmod +x "$R/shim/findmnt"
+# test shim: the startup partition check needs a real FAT partition beside the system one. It has its own tests
+# (core/test/test_boot_identity.py); here a stand-in that agrees is bound over it.
+: > "$R/shim/boot_identity.py"
 # test shim: /usr/bin/mount.nfs is setuid and unreadable to us, so mkinitcpio's filesystems hook could not copy
 # it inside the namespace; a stand-in file is bind-mounted over it for the test only
 printf '#!/bin/sh\nexit 1\n' > "$R/shim/mount.nfs"; chmod +x "$R/shim/mount.nfs"
@@ -86,6 +89,7 @@ box() {
         --bind "$R/plythemes" /usr/share/plymouth/themes --bind "$R/sddmthemes" /usr/share/sddm/themes \
         --bind "$R/sddmconf" /etc/sddm.conf.d --bind "$R/systemd" /etc/systemd/system --bind "$R/lib" /usr/lib/hyprbro \
         --ro-bind "$R/shim/mount.nfs" /usr/bin/mount.nfs --ro-bind "$R/shim/cp-wrapper" /usr/bin/cp \
+        --ro-bind "$R/shim/boot_identity.py" "$(dirname "$dropin")/core/lib/boot_identity.py" \
         --bind "$R/tmp" /tmp --bind "$R/vartmp" /var/tmp --bind "$W" "$W" \
         --setenv DROPIN_VARLIB "$R/varlib/hyprbro/dropin" --setenv DROPIN_BACKUP "$R/varlib/hyprbro/backup/dropin" \
         --setenv PATH "$R/shim:/usr/local/sbin:/usr/local/bin:/usr/bin" \
@@ -100,6 +104,8 @@ echo "--- install"
 box "$dropin/hooks/install-root" > "$W/install1.log" 2>&1; rc=$?
 sed 's/^/    /' "$W/install1.log" | tail -45
 [ $rc = 0 ] && ok "install-root exit 0" || bad "install-root exit $rc"
+grep -q 'smoke test in the installed Plymouth engine: ok' "$W/install1.log" && ok "the splash was tried in the real engine first" ||
+    bad "the splash check did not run"
 # TMPDIR is set to /usr above (exists, read-only), like an inherited TMPDIR root cannot write to
 grep -q 'Failed to create temporary working directory' "$W/install1.log" && bad "unwritable TMPDIR reached mkinitcpio" ||
     ok "unwritable inherited TMPDIR: install-root fell back to /var/tmp"
@@ -136,7 +142,7 @@ cmp -s "$metrics_unit" "$dropin/plymouth/hyprbro-boot-metrics.service" &&
     [ "$(readlink "$metrics_link")" = "$metrics_target" ] && [ -x "$R/plythemes/hyprbro/boot-metrics" ] &&
     ok "Verbose shuffle installs the collector, unit, and sysinit link" || bad "metrics installation"
 grep -q 'limine_history: 2 older images' "$W/install1.log" && ok "limine_history images listed as information, not checked" || bad "history not reported"
-grep -q '^comment: machine-id=' "$R/boot/limine.conf" && [ "$(grep -A1 '^comment: machine-id=' "$R/boot/limine.conf" | tail -1)" = "/+CachyOS" ] &&
+grep -q '^comment: machine-id=' "$R/boot/limine.conf" && [ "$(grep -m1 -A1 '^comment: machine-id=' "$R/boot/limine.conf" | tail -1)" = "/+CachyOS" ] &&
     ok "global 'comment: machine-id=...' still active, still right above /+CachyOS" || bad "machine-id comment moved or lost"
 grep -q '^#hyprbro-dropin-was# wallpaper: boot():/limine-splash.png$' "$R/boot/limine.conf" && grep -q 'conflict with the block' "$W/install1.log" &&
     ok "third-party theme lines reported as conflicts and commented out" || bad "conflicts not handled"
@@ -152,6 +158,14 @@ grep -q -E '^   greeter: +not run' "$W/install2.log" && ok "greeter left alone b
 grep -q 'no initramfs rebuild needed' "$W/install2.log" && ok "second run skipped the rebuild" || bad "second run rebuilt"
 grep -q 'already up to date' "$W/install2.log" && ok "limine.conf unchanged on the second run" || bad "limine.conf rewritten on the second run"
 
+echo "--- a splash the engine cannot read stays out"
+theme() { (cd "$R/plythemes/hyprbro" && find . -type f -print0 | sort -z | xargs -0 sha256sum); }
+theme > "$W/theme.sha"
+sed '40s/^/fun broken( { /' "$dropin/plymouth/hyprbro.script.in" > "$W/broken.script.in"
+box --ro-bind "$W/broken.script.in" "$dropin/plymouth/hyprbro.script.in" \
+    "$dropin/hooks/install-root" --only plymouth > "$W/broken-splash.log" 2>&1; rc=$?
+[ "$rc" -ne 0 ] && grep -q 'the splash draws nothing' "$W/broken-splash.log" && theme | cmp -s - "$W/theme.sha" &&
+    ok "the splash from before is still there" || bad "broken splash protection"
 echo "--- repair missing metrics link without rebuilding"
 rm -f -- "$metrics_link"
 box "$dropin/hooks/install-root" --only plymouth > "$W/metrics-repair.log" 2>&1; rc=$?

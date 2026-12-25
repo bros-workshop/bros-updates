@@ -146,7 +146,16 @@ void listenForBurn(const SP<Event::CEventBus::CCustomEvent>& event) {
     });
 }
 
+// Per-frame work exists only while he is on. A GPU read still in flight at "off" is dropped on the next "on".
+void watchFrames() {
+    auto& events = Event::bus()->m_events;
+    render = events.render.pre.listen([](const PHLMONITOR&) { publish(false); });
+    worldFrame = events.render.stage.listen([](const Event::SRenderStageEvent& e) { worldView.frame(e, id); });
+}
+
 void disable() {
+    render.reset();
+    worldFrame.reset();
     worldView.disable();
     enabled = false;
     previous.clear();
@@ -177,6 +186,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         .handler = [](const IPC::Socket1::SRequest& request) -> IPC::Socket1::SResponse {
             if (request.command == "bruddywatch on") {
                 enabled = true;
+                watchFrames();
                 previous.clear(); // Recreate a lost feed even when the desktop is unchanged.
                 publish(true);
                 return "ok";
@@ -190,7 +200,6 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     });
     auto& events = Event::bus()->m_events;
     worldView.start();
-    worldFrame = events.render.stage.listen([](const Event::SRenderStageEvent& e) { worldView.frame(e, id); });
     worldCommand = HyprlandAPI::registerHyprCtlCommand(handle, {
         .name = "bruddyworld",
         .match = IPC::Socket1::COMMAND_MATCH_PREFIX,
@@ -221,7 +230,6 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     });
     // The first frame after mapping a window may also be the last on a quiet desktop.
     opened = events.window.open.listen([](const PHLWINDOW&) { sampled = {}; });
-    render = events.render.pre.listen([](const PHLMONITOR&) { publish(false); });
     layerOpen = events.layer.opened.listen(changedLayer);
     layerClose = events.layer.closed.listen(changedLayer);
     layout = events.monitor.layoutChanged.listen([] {
@@ -244,12 +252,11 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
 APICALL EXPORT void PLUGIN_EXIT() {
     if (!plugin) return;
-    worldFrame.reset();
+    disable();
     worldView.stop();
     if (worldCommand) HyprlandAPI::unregisterHyprCtlCommand(plugin, worldCommand);
     if (speechCommand) HyprlandAPI::unregisterHyprCtlCommand(plugin, speechCommand);
     if (contextCommand) HyprlandAPI::unregisterHyprCtlCommand(plugin, contextCommand);
-    render.reset();
     opened.reset();
     layerOpen.reset();
     layerClose.reset();
@@ -260,5 +267,4 @@ APICALL EXPORT void PLUGIN_EXIT() {
     newPluginEvent.reset();
     burn.reset();
     if (watch) HyprlandAPI::unregisterHyprCtlCommand(plugin, watch);
-    disable();
 }

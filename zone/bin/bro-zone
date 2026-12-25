@@ -23,7 +23,7 @@ case "$cmd" in
         if [ "${1:-}" = --json ] || ! command -v jq >/dev/null; then echo "$out"; exit 0; fi
         jq -r '"zoned: \(.state) (\(.since_s)s)  ·  \(.profile) profile  ·  Send \(.level)\(if .bailed then "  ·  BAILED (plain lock, no saver)" else "" end)",
                "pipeline: idle \(.idle_s)s -> \(if .saver == "deck" then "the deck\u0027s" else .saver end) saver \(.saver_s)s -> lock -> screens off +\(.screen_off_s)s\(if .suspend_s > 0 then " -> suspend at \(.suspend_s)s" else "" end)",
-               "holding it: \(if .inhibit.user_s != 0 then "bro zone inhibit " else "" end)\(if .inhibit.dbus > 0 then "\(.inhibit.dbus) app(s) via ScreenSaver " else "" end)\(if (.inhibit.logind_block|test("idle")) then "a logind idle inhibitor" else "" end)\(if .blocked != "" then " [\(.blocked)]" else "" end)",
+               "holding it: \(if .inhibit.user_s != 0 then "bro zone inhibit " else "" end)\(if .inhibit.dbus > 0 then "\(.inhibit.dbus) app(s) via ScreenSaver " else "" end)\(if .inhibit.caffeine then "Caffeine " else "" end)\(if .inhibit.system then "the system (sleep only) " else "" end)\(if .inhibit.program and .profile == "ac" then "a program (sleep only) " else "" end)\(if .blocked != "" then " [\(.blocked)]" else "" end)",
                "power key -> \(.power_key)  ·  savers run \(.counters.savers), locks \(.counters.straight_locks), screens off \(.counters.screens_off)"' <<<"$out"
         # zone.toml's [zone] saver line is retired (the deck key zone.saver is the one store); say so if one is still there
         zcfg="${ZONE_CONFIG:-${HYPRBRO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro}/zone.toml}"
@@ -41,7 +41,13 @@ case "$cmd" in
             "$@"
             exit $?
         fi
-        exec "$bin" inhibit "${1:-toggle}" ;;
+        out=$("$bin" inhibit "${1:-toggle}"); rc=$?
+        case "$out" in   # programs ask the binary; a person gets a sentence
+            "inhibit on") out="The screen stays on." ;;
+            "inhibit off") out="The screen can sleep again." ;;
+        esac
+        [ -z "$out" ] || echo "$out"
+        exit "$rc" ;;
     preview)
         if [ "${1:-}" = night ] && [ "${2:-}" = market ]; then shift 2; set -- nightmarket "$@"; fi   # said in two words
         exec "$bin" preview "${1:-starfield}" "${@:2}" ;;

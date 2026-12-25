@@ -1,6 +1,6 @@
 # What BrOS sends over the internet
 
-Open **Studio → Privacy** or say `bro privacy` to see the three desktop settings. A fresh installation uses the choices below. An update keeps explicit settings. Features that relied on older defaults can change. If the desktop shell is unavailable, the command shows defaults. An **unknown** value means that setting could not be read.
+Open **Toggles → Privacy** or say `bro privacy` to see the three desktop settings. A fresh installation uses the choices below. An update keeps explicit settings. Features that relied on older defaults can change. If the desktop shell is unavailable, the command shows defaults. An **unknown** value means that setting could not be read.
 
 When a service receives a request, it can see your public IP address. A DNS or network provider can often see the service name. Turning off a feature can stop future requests. It cannot recall information already sent.
 
@@ -14,6 +14,10 @@ When a service receives a request, it can see your public IP address. A DNS or n
 
 Say `bro stop loading pictures from the internet` to turn off online artwork. Say `bro turn weather on` to allow forecasts. The shorter weather command only changes whether the bar shows the widget.
 
+### Clipboard, notification and calendar history
+
+This history stays on this computer. The desktop encrypts it with a key in a file only your account can read, `~/.local/state/noctalia/storage.key`, beside the history. It works with or without a keyring. Say `bro forget my clipboard when I restart`, or turn on **Forget the clipboard when I restart** in Toggles → Privacy, and the clipboard history starts empty each time you restart or sign in. Anything you pinned stays.
+
 ### Existing locations and themes
 
 Weather uses the coordinates you set. If you previously saved an address, the desktop can use an exact match from its local cache when no coordinates are set. BrOS never looks up your IP address to find a location. Afterglow uses the place you chose for sunset times. Neither setting requires a forecast.
@@ -26,11 +30,23 @@ BrOS loads installed plugins from disk. It no longer checks repositories for upd
 
 Calendar reads local folders of .ics files. BrOS leaves saved online accounts on disk and no longer connects to Google Calendar, CalDAV, iCloud or calendar subscription URLs.
 
+## Big Bro
+
+Big Bro runs on this computer. Speech is turned into words here, the wake phrase is matched here, and his voice is made here. No audio is saved. **Listen for “Hey Bro”** starts off. With it off, the microphone opens when you hold Super+B, tap it, click the microphone in his window, or start the ten-second microphone test. After a tap or a click he keeps listening for a follow-up until eight quiet seconds pass. With it on, words close to the phrase can wake him too. A message you dictate for T3 Code goes to that thread’s AI provider only after you approve it.
+
 ## Search and media
 
 * The inline web overview sends the query to DuckDuckGo. If it returns no results, Wikipedia can supply a fallback. If the Claude command-line app is available and signed in, automatic overviews can send the query and up to six top results to Claude for a summary. Set `overview = "snippet"` in `~/.config/hypr/search.toml` to use result text instead.
 * **Ctrl+Enter** opens the configured browser search, Google by default. Dictionary and etymology lookups can use Wiktionary and Wikipedia when the local dictionary has no entry.
 * YouTube search requests results and thumbnails. Previewing a result can start a request before playback. The player can ask SponsorBlock about segments to skip.
+
+## The clock
+
+BrOS asks no time server until you turn it on: **Set it from the internet** on setup’s clock page or in **Toggles → Clock**, or `bro set the clock from the internet`. A PC where it was already on stays on, and Toggles says so.
+
+While it is on, the system’s time service asks time.cloudflare.com for the time when this PC goes online, then about every half minute at first and every 34 minutes once the clock is steady. Cloudflare sees your public IP address and when you were online. The request carries no name, account or PC details. BrOS names no other server. A file of your own in `/etc/systemd/timesyncd.conf.d/` with a higher number can name yours. Setting the time by hand turns it off, and so does `bro stop setting the clock from the internet`.
+
+On the USB installer, the time service waits until you choose it there.
 
 ## Wi-Fi, apps, updates and installation
 

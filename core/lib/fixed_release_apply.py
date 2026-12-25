@@ -3,6 +3,7 @@ from contextlib import contextmanager, nullcontext, suppress
 import base64
 import ctypes
 import fcntl
+import io
 import json
 import os
 from pathlib import Path
@@ -20,11 +21,13 @@ import tempfile
 
 import boot_identity
 import roles
-from fixed_release import (ANCHOR, BOOT_SIGNER_FILES, HOUSE_DIRECTORY, LEXAR, PROFILE_FORMAT, PUBLIC_PREDECESSORS, REVISION,
+from fixed_release import HEADERS, HEADER_TOOLS, NVIDIA_FILES
+from fixed_release import (ANCHOR, BOOT_SIGNER_FILES, FACTORY_STAMPS, HALFPIPE, HALFPIPE_LIBRARIES, HALFPIPE_MODULES,
+                           HOUSE_DIRECTORY, LEXAR, PROFILE_FORMAT, PUBLIC_PREDECESSORS, REVISION,
                            ahead_inventory, authenticate, check_boot_signer_files, check_desktop_candidate, closure,
                            compatible_replacements, desktop_projection,
-                           digest, directory, generation_delta, house_rows, inspect_payload, make_generation, profile_db_path,
-                           profile_differences,
+                           digest, directory, generation_delta, house_rows, inspect_payload, make_generation,
+                           package_blob, profile_db_path, profile_differences,
                            profile_name, read_manifest, require, restore_catalog, retirement_names,
                            select_manifest, validate_successor, write_blob)
 from fixed_release_adopter import expected, inventory, load_json, match, SHA, shape
@@ -312,6 +315,22 @@ def require_desktop_libraries(root):
     require(not issues, "BrOS could not restore compatible libraries for " + ", ".join(sorted(issues)) + ".")
 
 
+def check_halfpipe_install(revision):
+    """Test the actual installed executable before the generation can become active."""
+    directory = owned_tree(Path("/usr/lib/bros-halfpipe") / revision)
+    manifest = owned(directory / "manifest", file=True).read_text().splitlines()
+    result = subprocess.run(["/usr/bin/Hyprland", "--version-json"], cwd="/", user=65534, group=65534,
+                            extra_groups=[], env={"PATH": "/usr/bin", "LC_ALL": "C", "HOME": "/"},
+                            capture_output=True, timeout=10, check=True)
+    version = load_json(result.stdout)
+    require(version["branch"] == "halfpipe" and version["commit"] == revision
+            and len(manifest) == 2 + len(HALFPIPE_MODULES) and version["abiHash"] == manifest[0],
+            "The installed Halfpipe build does not match the signed release.")
+    for name in HALFPIPE_MODULES:
+        require(f"{digest(owned(directory / name, file=True))}  {name}" in manifest[2:],
+                f"The installed Halfpipe module {name} does not match the compositor.")
+
+
 def copy_frozen_databases(frozen, sync, repository_rows):
     repos = []
     for db in sorted(frozen.glob("*.db")):
@@ -324,7 +343,7 @@ def copy_frozen_databases(frozen, sync, repository_rows):
 
 
 def resolve_compatibility(work, source, frozen, before, after, signed, repairs, extra, repository_rows,
-                          *, retirements=()):
+                          *, retirements=(), halfpipe=False):
     """Use the verified sync metadata to close a repair over installed dependencies."""
     root = work / "compatibility-plan"
     database = root / "db"
@@ -333,7 +352,8 @@ def resolve_compatibility(work, source, frozen, before, after, signed, repairs, 
     repos = copy_frozen_databases(frozen, database / "sync", repository_rows)
     while True:
         after.update((name, signed[name]) for name in repairs)
-        changes, expected_removals = generation_delta(before, after, repairs=repairs)
+        changes, expected_removals = generation_delta(before, after, repairs=repairs,
+                                                      header_change=HEADERS in retirements, halfpipe=halfpipe)
         proposed = set(expected_removals)
         while True:
             try:
@@ -365,7 +385,7 @@ def resolve_compatibility(work, source, frozen, before, after, signed, repairs, 
                 "BrOS could not prepare a consistent compatibility repair. The system was left unchanged.")
         after.update(actual)
         repairs.update(actual.keys() - changes.keys())
-        generation_delta(before, after, repairs=repairs)
+        generation_delta(before, after, repairs=repairs, header_change=HEADERS in retirements, halfpipe=halfpipe)
         return repairs
 
 
@@ -585,6 +605,9 @@ def prepare_successor(stage, tag, commit, predecessor, uid, *, state=Path("/var/
                 validate_request(state, marker)
                 install_boot_runtime(work, commit, state)
                 number = desktop_snapshot(tag, "-", generation=True)
+                compositor = house_rows(variant).get(roles.ROLES["compositor"].stock)
+                if compositor and previous.get("house_packages", {}).get(HALFPIPE) != compositor["package"]["sha256"]:
+                    marker["session_trial"] = {"fork": compositor["fork_commit"]}
                 arm(state, marker | {"snapshot": number})
             plan = {"recovery": pending["recovery"], "snapshot": number, "uid": uid, "predecessor": predecessor}
             try:
@@ -843,7 +866,7 @@ def package_archives(work, private, pending, target, changes, qoopa, *, repairs=
             archive = qoopa
         else:
             filename = artifact["filename"]
-            source = f"{HOUSE_DIRECTORY}/packages/{filename}"
+            source = f"{HOUSE_DIRECTORY}/packages/{package_blob(artifact)}"
             if name in repairs and artifact["origin"] != "bros" and not git(private, "ls-tree", pending["commit"], "--", source):
                 archive = locate_repair_archive(artifact, work / filename)
             else:
@@ -885,6 +908,120 @@ def verify_arch_package(work, signature, archive, *, distro="archlinux"):
     fingerprints = [line.split() for line in result.stdout.splitlines() if line.startswith("[GNUPG:] VALIDSIG ")]
     require(len(fingerprints) == 1 and not revoked.intersection({fingerprints[0][2], fingerprints[0][-1]}),
             "The signed package does not have a current Arch signature.")
+
+
+# Repack only authenticated, unmodified factory faces. The signed recipe
+# fixes the complete uncompressed archive, including metadata and licenses.
+# It travels offline without carrying the same 142 MB again in every release.
+FONT_PACKAGES = {
+    "ttf-meslo-nerd": (
+        "bros-meslo", "3.5.1-2", "Apache-2.0", "554a9177b28909620cb1b904c5d33af73a3e57e64202da232f49e35b5bdb6b0e",
+        [f"fonts/TTF/MesloLGSNerdFontMono-{style}.ttf"
+         for style in ("Regular", "Italic", "Bold", "BoldItalic")] + ["licenses/ttf-meslo-nerd/LICENSE.txt"]),
+    "noto-fonts-cjk": (
+        "bros-noto-sans-cjk", "20240730-1", "OFL-1.1", "a62ddd60e50ed93cda7dab3aa19b7ee6314847a8a2e1c120239d80554214e322",
+        [f"fonts/noto-cjk/NotoSansCJK-{style}.ttc"
+         for style in ("Black", "Bold", "DemiLight", "Light", "Medium", "Regular", "Thin")]
+        + ["licenses/noto-fonts-cjk/LICENSE"]),
+}
+
+
+def font_archive(root, work, stock):
+    name, version, license_id, checksum, names = FONT_PACKAGES[stock]
+    files = [Path("usr/share") / path for path in names]
+    archive = work / f"{name}-{version}-any.pkg.tar"
+    size = sum(owned(root / path, file=True).stat().st_size for path in files)
+    require(size < 150 * 1024**2, "Unexpected factory font size.")
+    metadata = (f"pkgname = {name}\npkgver = {version}\narch = any\nsize = {size}\n"
+                f"license = {license_id}\nprovides = {stock}={version}\nconflict = {stock}\n")
+    if stock == "ttf-meslo-nerd":
+        metadata += "provides = ttf-font-nerd\n"
+    with tarfile.open(archive, "x:", format=tarfile.USTAR_FORMAT) as bundle:
+        info = tarfile.TarInfo(".PKGINFO")
+        info.size = len(metadata)
+        bundle.addfile(info, io.BytesIO(metadata.encode()))
+        for directory in sorted({parent for path in files for parent in path.parents if parent.parts}):
+            entry = tarfile.TarInfo(str(directory))
+            entry.type, entry.mode = tarfile.DIRTYPE, 0o755
+            bundle.addfile(entry)
+        for path in files:
+            entry = tarfile.TarInfo(str(path))
+            with (root / path).open("rb") as stream:
+                entry.size = os.fstat(stream.fileno()).st_size
+                bundle.addfile(entry, stream)
+    require(digest(archive) == checksum, "Factory fonts differ from the signed BrOS subset.")
+    return archive, {"name": name, "version": version, "arch": "any", "size": archive.stat().st_size,
+                     "sha256": checksum}
+
+
+def needs_headers(root, before):
+    # DKMS does not depend on a particular kernel's headers. Also cover
+    # out-of-tree modules registered manually or supplied by another provider.
+    return ("dkms" in before or any(name.endswith("-dkms") for name in before)
+            or any((root / "usr/src").glob("*/dkms.conf"))
+            or any((root / "var/lib/dkms").glob("*/*/source/dkms.conf")))
+
+
+def nvidia_signer(root, work, commit):
+    # Support an update from the original installer even with Secure Boot
+    # temporarily off. Publish the helper before its caller, then the hook.
+    if not (root / SIGNER_DIR / "sign-nvidia-modules").is_file():
+        return {}
+    result = {}
+    for name, (target, mode) in NVIDIA_FILES.items():
+        owned_tree((root / target).parent)
+        path = write_blob(work, commit, f"installer/secureboot/target/{name}", work / name, 128 * 1024)
+        result[target] = path.read_bytes(), mode
+    return result
+
+
+def stock_wallpaper_used(root):
+    # LongBoard stores copies, but personal decks and direct shell settings
+    # can still refer to the source. Read only as the owner, never as root.
+    # A missing home, an unreadable selection or a timeout keeps the package.
+    probe = r"""
+import os, sys
+from pathlib import Path
+home = Path(sys.argv[1])
+home.stat()
+files = [home / path for path in (
+    ".config/hyprbro/deck-overrides.json", ".config/hyprbro/wallpapers.json",
+    ".local/state/hyprbro/deck.json", ".local/state/hyprbro/wallpapers.json",
+    ".local/share/hyprbro/wallpapers/index.json", ".config/noctalia/settings.json",
+    ".config/noctalia/settings.toml", ".config/hypr/hyprpaper.conf")]
+decks = home / ".config/hyprbro/decks"
+if decks.is_dir():
+    files.extend(folder / "deck.json" for folder in decks.iterdir() if folder.is_dir())
+for path in files:
+    try:
+        with path.open("rb") as stream:
+            data = stream.read(4 * 1024**2 + 1)
+    except FileNotFoundError:
+        continue
+    if len(data) > 4 * 1024**2 or b"cachyos-wallpapers" in data:
+        sys.exit(1)
+"""
+    try:
+        for entry in (root / "etc/passwd").read_text().splitlines():
+            _, _, uid, gid, _, home, _ = entry.split(":")
+            if not 1000 <= int(uid) < 65534:
+                continue
+            checked = subprocess.run(
+                ["/usr/bin/python3", "-IB", "-c", probe, root / home.lstrip("/")],
+                user=int(uid), group=int(gid), extra_groups=[], cwd="/", env={"PATH": "/usr/bin"},
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+            if checked.returncode:
+                return True
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return True
+    return False
+
+
+def scheduler_in_use(root):
+    status = root / "sys/kernel/sched_ext/state"
+    return ((status.exists() and status.read_text().strip() != "disabled")
+            or (root / "etc/default/scx").exists()
+            or any((root / "etc/systemd/system").glob("*.wants/scx_loader.service")))
 
 
 def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
@@ -963,6 +1100,7 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                 signed = {name: (item["version"], item["arch"]) for name, item in repository_rows.items()}
                 houses = {entry["package"]["name"]: stock for stock, entry in house_rows(manifest).items()
                           if entry["package"]["name"] in signed}
+                halfpipe = houses.get(HALFPIPE) == roles.ROLES["compositor"].stock
                 house_pins = {name: repository_rows[name]["sha256"] for name in houses}
                 prior_pins = previous.get("house_packages", {}) if successor is not None else {}
                 require(prior_pins.keys() <= houses.keys(), "This release drops an active BrOS house package.")
@@ -1004,6 +1142,22 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                     for name in replacements:
                         del after[name]
                     carried = {name: value for name, value in carried.items() if name not in after}
+                    # A name in the signed retirement list is only a candidate.
+                    # Keep additions, reinstalls, manual upgrades and dependencies
+                    # in the journal so no subsequent update will reclaim them.
+                    candidates = retired & before.keys() - carried.keys()
+                    stock = expected(lock, pending["selected"])
+                    eligible = {name for name in candidates if before[name] == stock[name]}
+                    dkms = HEADERS in retired and needs_headers(root, before)
+                    if dkms:
+                        eligible -= HEADER_TOOLS
+                    if "cachyos-wallpapers" in eligible and stock_wallpaper_used(root):
+                        eligible.remove("cachyos-wallpapers")
+                    if "scx-scheds" in eligible and scheduler_in_use(root):
+                        eligible -= {"scx-manager", "scx-scheds", "scx-tools"}
+                    if candidates:
+                        remove = transaction.removable_stock(eligible, FACTORY_STAMPS, stock)
+                        carried.update({name: before[name] for name in candidates - remove})
                     after.update(carried)
                     compositor_stock = roles.ROLES["compositor"].stock
                     compositor = before.get(compositor_stock)
@@ -1015,7 +1169,18 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                 if differences:
                     raise ValueError(mismatch_report(state, differences))
                 retiring = retired & (before.keys() - after.keys())
+                missing_tools = set()
+                if HEADERS in retired and dkms and HEADER_TOOLS - before.keys():
+                    require(before.get("linux-cachyos") == stock["linux-cachyos"],
+                            "BrOS needs matching headers for this custom kernel.")
+                    missing_tools = HEADER_TOOLS - before.keys()
+                    require(missing_tools <= retired, "Incomplete signed header toolchain.")
+                    for name in missing_tools:
+                        carried[name] = after[name] = stock[name]
                 ahead = ahead_inventory(before, after) if manifest.get("root_hooks") else {}
+                if halfpipe:
+                    # Exact ABI dependencies cannot follow the ordinary ahead policy.
+                    repairs.update(ahead.keys() & set(HALFPIPE_LIBRARIES))
                 after.update(ahead)
                 check_libraries = root == Path("/") and bool(ahead or repairs or replacements.keys() & DESKTOP_PROVIDERS)
                 if check_libraries:
@@ -1030,16 +1195,47 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                     require(not missing,
                             "BrOS could not find compatible libraries for " + ", ".join(sorted(missing)) + ".")
                     repairs.update(issues.keys() & ahead.keys())
-                eligible_extras = carried.keys() - retired - set(replacements.values())
+                font_names = {row[0] for row in FONT_PACKAGES.values()}
+                eligible_extras = carried.keys() - retired - set(replacements.values()) - font_names
                 if repairs:
+                    # A repair preview uses the frozen DB alone. On-demand
+                    # tool archives are added to the full libalpm plan below.
+                    for name in missing_tools:
+                        del after[name]
                     resolve_compatibility(work, database, frozen.parent, before, after, signed,
-                                          repairs, eligible_extras, repository_rows, retirements=retiring)
+                                          repairs, eligible_extras, repository_rows, retirements=retiring, halfpipe=halfpipe)
+                    after.update({name: stock[name] for name in missing_tools})
                     replacements = {name: provider for name, provider in replacements.items() if name not in after}
                 ahead_rows = [{"name": name, "installed_version": value[0], "locked_version": signed[name][0]}
                               for name, value in ahead.items() if after[name] == value]
-                changes, expected_removals = generation_delta(before, after, repairs=repairs)
-                payloads = package_archives(work, work, pending, repository_rows, changes, payload, repairs=repairs,
-                                            house_packages=houses, bros_database=bros_database)
+                fonts = []
+                for stock_name in sorted(retiring & FONT_PACKAGES.keys()):
+                    name = FONT_PACKAGES[stock_name][0]
+                    if name in before:
+                        # An independently installed provider owns these paths.
+                        archive = None
+                    else:
+                        try:
+                            archive = font_archive(root, work, stock_name)
+                        except (OSError, ValueError):
+                            archive = None
+                    if archive is None:
+                        # Leave locally changed font packages intact.
+                        retiring.remove(stock_name)
+                        carried[stock_name] = after[stock_name] = before[stock_name]
+                        continue
+                    fonts.append(archive)
+                    after[name] = (archive[1]["version"], "any")
+                    carried[name] = after[name]
+                header_change = HEADERS in retiring or HEADERS in missing_tools
+                changes, expected_removals = generation_delta(before, after, repairs=repairs,
+                                                               header_change=header_change, halfpipe=halfpipe)
+                archives = repository_rows | {
+                    name: lock["packages"][lock["groups"]["base"][name]] for name in missing_tools}
+                requested = [name for name in changes if name in archives]
+                payloads = package_archives(work, work, pending, archives, requested, payload,
+                                            repairs=repairs | missing_tools, house_packages=houses,
+                                            bros_database=bros_database) + fonts
                 deferred = set(previous.get("set_aside_packages", ())) if successor is not None else set()
                 catalog = restore_catalog(manifest, repository_rows)
                 requests = sorted((deferred | carried.keys()) & catalog.keys())
@@ -1057,7 +1253,8 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                     for name in aside:
                         del after[name]
                         del carried[name]
-                require(generation_delta(before, after, repairs=repairs) == (changes | restored, sorted(removals)),
+                require(generation_delta(before, after, repairs=repairs, header_change=header_change, halfpipe=halfpipe)
+                        == (changes | restored, sorted(removals)),
                         "BrOS could not reproduce the complete package transaction.")
                 concrete = [{key: item[key] for key in ("name", "version", "arch", "sha256")}
                             for _, item in payloads]
@@ -1108,6 +1305,9 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                         if steam_wrapper:
                             paths.append(steam_wrapper)
                     data["app_route_paths"] = sorted(str(path).lstrip("/") for path in paths)
+                signer = nvidia_signer(root, work, pending["commit"]) if HEADERS in retiring else {}
+                if signer:
+                    data["nvidia_paths"] = sorted(signer)
                 recovery_state = state
                 if successor is not None:
                     recovery_state = checkpoint_dir(state, pending, create=True)
@@ -1144,6 +1344,8 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
 
                 require(all(digest(path) == item["sha256"] and path.stat().st_size == item["size"]
                             for path, item in payloads), "A private package archive changed after preparation.")
+                for target, (content, mode) in signer.items():
+                    atomic(root / target, content, mode)
                 if additions or removals:
                     transaction.apply()
                 require(inventory(transaction.installed_from_disk()) == after, "Installed set differs from the solver plan.")
@@ -1152,6 +1354,8 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                             "Saved package configuration differs from the recovery plan.")
                 if check_libraries:
                     require_desktop_libraries(root)
+                if root == Path("/") and HALFPIPE in changes:
+                    check_halfpipe_install(house_rows(manifest)[houses[HALFPIPE]]["fork_commit"])
                 if routes:
                     routes["activate"](root, "steam" in pending["selected"] and "steam" in after)
                     if steam_wrapper:
@@ -1189,7 +1393,10 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                         enrollment = saved["loader_enrollment"]
                         signed = install_signed_root(work, pending["commit"], saved["uid"],
                                                      repair_enrollment=enrollment["stale_raw"])
-                        verify_root_hook_boot(root, saved["boot"],
+                        from fixed_release_recovery import header_boot_plan
+                        boot_plan = header_boot_plan(saved["boot"], data, transaction.outgoing_paths,
+                                                     transaction.incoming_paths, root)
+                        verify_root_hook_boot(root, boot_plan,
                                               verifier=owned(Path("/usr/bin/sbverify"), file=True),
                                               loader_enrollment=enrollment,
                                               loader_changed=loader_package_changed(concrete))
@@ -1200,7 +1407,11 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                                         root / "etc", root / "var/lib"], env={"PATH": "/usr/bin", "LC_ALL": "C"},
                                        check=True)
                     else:
-                        verify_boot(root, recovery_state, loader_changed=loader_package_changed(concrete))
+                        from fixed_release_recovery import header_boot_plan, read
+                        checkpoint = read(recovery_state / "recovery.json")
+                        plan = header_boot_plan(checkpoint["boot"], data, transaction.outgoing_paths,
+                                                transaction.incoming_paths, root)
+                        verify_boot(root, recovery_state, plan, loader_changed=loader_package_changed(concrete))
                     data["active_evidence"] = active_evidence(root)
                 if data.get("root_hooks"):
                     install_signed_runtime(signed)

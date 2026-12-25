@@ -112,5 +112,31 @@ class NoticeChanges(unittest.TestCase):
                 self.assertEqual(settings.explicit("duration"), 125)
 
 
+class Pictures(unittest.TestCase):
+    def setUp(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin"))
+        self.addCleanup(sys.path.pop, 0)
+
+    def test_studio_gets_the_desktops_own_cards(self):
+        import cards
+        info, problem = cards.cards({})
+        self.assertEqual((info["seconds"], problem["seconds"]), (6, 10))
+        self.assertTrue(problem["lit"] and not info["lit"])
+        self.assertTrue(info["image"].startswith("data:image/png;base64,"))
+
+    def test_the_log_reads_newest_first_and_keeps_what_it_cannot_read(self):
+        import log_dialog
+        lines = [json.dumps({"time": "2026-12-22T09:12:41-08:00", "source": "hyprland", "severity": "error",
+                             "raw": "Invalid monitor / monitor doesn't exist"}),
+                 "half a li",
+                 json.dumps({"time": "2026-12-23T18:23:02-08:00", "source": "kickflip", "severity": "good",
+                             "raw": "window-moved"})]
+        moved, broken, monitor = log_dialog.entries("\n".join(lines))
+        self.assertEqual(moved, ("Wednesday, December 23", "Your window moved one desktop over",
+                                 "Press Super + Shift + Left to carry it back.", "18:23  ·  Kickflip  ·  Info", ""))
+        self.assertEqual(broken, ("", "half a li", "", "", ""))
+        self.assertEqual(monitor[-1], "Invalid monitor / monitor doesn't exist")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

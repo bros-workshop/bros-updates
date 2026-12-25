@@ -24,6 +24,10 @@
 #include <time.h>
 #include <unistd.h>
 
+// Studio shows the menu in its page (`preview --follow`). Set before anything else runs and never cleared. Every road
+// out of this process checks it: the compositor, a command, logind, the freeze marker, the lock and the watchdog.
+bool peace_show_only;
+
 bool peace_test_mode(void) { return getenv("PEACEOUT_TEST") || getenv("HYPRBRO_TEST"); }
 
 void items_init(struct items *I) {
@@ -260,6 +264,7 @@ void items_detect(struct items *I) {
 
 // ------------------------------------------------------------------------------------------ Hyprland IPC
 int hypr_request(const char *req, char *out, size_t n) {
+    if (peace_show_only) return -1;
     const char *sig = getenv("HYPRLAND_INSTANCE_SIGNATURE"), *rt = getenv("XDG_RUNTIME_DIR");
     if (!sig || !rt) return -1;
     struct sockaddr_un a = {.sun_family = AF_UNIX};
@@ -325,6 +330,7 @@ int hypr_close_all(void) {
 
 // ------------------------------------------------------------------------------------------ actions
 static int run_cmd(const char *cmd, int timeout_s) {
+    if (peace_show_only) return -1;
     pid_t p = fork();
     if (p == 0) {
         int fd = open("/dev/null", O_RDWR | O_CLOEXEC);
@@ -345,6 +351,7 @@ static int run_cmd(const char *cmd, int timeout_s) {
 }
 
 static void spawn_detached(const char *cmd) {
+    if (peace_show_only) return;
     pid_t p = fork();
     if (p == 0) {
         setsid();
@@ -377,6 +384,7 @@ void peace_lock_now(void) {
 }
 
 static int login1_call(const char *method, const char *sig, ...) {
+    if (peace_show_only) return -1;
     sd_bus *b = sysbus();
     if (!b) return -1;
     sd_bus_message *m = NULL;
@@ -399,6 +407,7 @@ static int login1_call(const char *method, const char *sig, ...) {
 // This sentinel lives exactly as long as the compositor. Set it before asking even
 // the first window to close, including direct requests without the menu.
 void peace_freeze(bool on) {
+    if (peace_show_only) return;
     const char *runtime = getenv("XDG_RUNTIME_DIR"), *sig = getenv("HYPRLAND_INSTANCE_SIGNATURE");
     if (peace_test_mode() || !runtime || !sig || !*sig || strchr(sig, '/')) return;
     char path[1024];
@@ -413,6 +422,7 @@ void peace_freeze(bool on) {
 static int request_action(const struct item *it, bool force);
 
 int peace_run_action(const struct item *it, bool force) {
+    if (peace_show_only) return -1;
     if (!it->available || it->disabled || (it->act == A_WINDOWS && !it->entry[0])) return -1;
     if (peace_test_mode()) return stub(it);
     bool freeze = it->destructive && it->act != A_SOFT;
@@ -474,6 +484,7 @@ static int request_action(const struct item *it, bool force) {
 // A detached child that performs the action itself if the animation process dies or hangs: it waits for one
 // byte ('D' = done) on a pipe; EOF without it (crash) or the deadline -> run the action. Never blocks shutdown.
 pid_t watchdog_start(const struct item *it, double deadline_s, int *write_fd) {
+    if (peace_show_only) return -1;
     int fds[2];
     if (pipe2(fds, O_CLOEXEC) < 0) return -1;
     pid_t p = fork();

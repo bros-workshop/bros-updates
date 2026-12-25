@@ -148,7 +148,7 @@ run = "boombox set pack schwomp"
 theme = "the look"
 
 [[phrase]]
-say = ["turn the sounds off", "mute desktop sounds"]
+say = ["turn the sounds off", "turn off the sounds", "sounds off", "sound off", "mute desktop sounds"]
 run = "boombox set pack off"
 theme = "the look"
 
@@ -525,7 +525,7 @@ command = "boombox set enabled"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["bring my desktop sounds back", "enable desktop sounds"]
+say = ["bring my desktop sounds back", "enable desktop sounds", "turn the sounds on", "turn on the sounds", "sounds on", "sound on"]
 run = "boombox set enabled on"
 theme = "the look"
 

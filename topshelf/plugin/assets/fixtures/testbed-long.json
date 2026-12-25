@@ -615,22 +615,7 @@
     "found": 0
    },
    "devices": [],
-   "pairing": null,
-   "helper_present": true
-  },
-  "service_down_nohelper": {
-   "version": 1,
-   "service": "unavailable",
-   "adapter": null,
-   "scan": {
-    "active": false,
-    "ends_in_ms": null,
-    "finished": false,
-    "found": 0
-   },
-   "devices": [],
-   "pairing": null,
-   "helper_present": false
+   "pairing": null
   },
   "shell_old": {
    "shell_old": true

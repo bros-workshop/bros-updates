@@ -1,6 +1,11 @@
 {
   "contract": 1,
   "id": "privacy",
+  "window": "toggles",
+  "borrow": [
+    {"title": "Lock screen", "page": "bouncer", "keys": ["fetch_art"]},
+    {"title": "Little Bro", "page": "bruddy", "keys": ["screen_awareness"]}
+  ],
   "title": "Privacy",
   "icon": "shield-lock",
   "order": 84,
@@ -148,6 +153,61 @@
             "privacy",
             "set",
             "currency",
+            "default"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Clipboard",
+      "options": [
+        {
+          "key": "privacy.forget",
+          "read_key": "saved.forget",
+          "label": "Forget the clipboard when I restart",
+          "short_label": "Forget clipboard",
+          "type": "choice",
+          "default": "off",
+          "choices": [
+            {
+              "value": "on",
+              "label": "On",
+              "preview": {
+                "image": "{root}/core/customize/privacy/tiles/on.svg",
+                "idle": "{root}/core/customize/privacy/forget-on.svg"
+              },
+              "help": "Starts empty after a restart. Pins stay."
+            },
+            {
+              "value": "off",
+              "label": "Off",
+              "preview": {
+                "image": "{root}/core/customize/privacy/tiles/off.svg",
+                "idle": "{root}/core/customize/privacy/forget-off.svg"
+              },
+              "help": "What you copied stays after a restart."
+            }
+          ],
+          "help": "Clipboard history starts empty after you restart or sign in. Anything you pinned stays.",
+          "aliases": [
+            "clipboard history",
+            "clear clipboard",
+            "copy and paste history",
+            "forget what I copied"
+          ],
+          "set": [
+            "bro",
+            "privacy",
+            "set",
+            "forget",
+            "{value}"
+          ],
+          "show_saved_choice": true,
+          "unset": [
+            "bro",
+            "privacy",
+            "set",
+            "forget",
             "default"
           ]
         }

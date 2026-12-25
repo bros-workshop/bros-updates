@@ -25,14 +25,9 @@ keep their LED ring. Still themes preserve the original artwork.
   render_looks.py previews DIR [--deck FILE]            Welcome stills: DIR/cursor-<look>.png (960x540)
 """
 import argparse
-import hashlib
-import json
 import math
 import os
-import shutil
 import sys
-import tempfile
-from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -45,8 +40,6 @@ import fitdeck  # noqa: E402
 import looks as L  # noqa: E402
 import naming  # noqa: E402
 import shapes as S  # noqa: E402
-
-LOOK_GENERATOR = "1"
 
 # the Zalgo deck's accent, accent2 and bg (longboard/decks/zalgo/deck.json)
 CROSSTALK_CYAN, CROSSTALK_MAGENTA, CROSSTALK_NIGHT = "#00e8ff", "#ff2bd6", "#07060b"
@@ -124,13 +117,11 @@ class Paint:
         self.bloom = None                # (rgb, strength): a smooth full-resolution CRT bloom under the pixels
         self.rim = np.array([0.92, 1.0, 1.0], np.float32)   # glass looks: the 1 px hot rim
         self.split = None                # crosstalk: its two colors (render_split_frame)
-        key = [look, LOOK_GENERATOR]
         if look == "pink":
             base = ramp([(0.0, "#ff63b8"), (0.5, "#ff2a93"), (1.0, "#e8007f")])
         elif look == "deck":
             base = hue_ramp(fitdeck.rgb(pal["accent"]), fitdeck.rgb(pal["accent2"]))
             self.angle = 45.0
-            key += [pal["accent"], pal["accent2"]]
         elif look == "chrome":
             base = ramp([(0.0, "#ffffff"), (0.36, "#e3e7ee"), (0.49, "#a3aab7"), (0.53, "#5f6673"),
                          (0.64, "#c5cbd6"), (1.0, "#f5f7fb")])
@@ -178,8 +169,6 @@ class Paint:
             self.ink = _hex(CROSSTALK_NIGHT).astype(np.float32)
         else:
             raise ValueError("unknown look: %s" % look)
-        if self.split is None:           # crosstalk carries its own colors: the same set serves every deck
-            key.append(json.dumps(pal["bg"]))
         self.base = base
         self.hi = B.lut_adjust(base, 0.13, 1.0)
         self.lo = B.lut_adjust(base, -0.21, 0.92)
@@ -188,7 +177,6 @@ class Paint:
             self.hi = B.lut_adjust(base, 0.10, 1.0)
             self.lo = B.lut_adjust(base, -0.24, 1.0)
             self.edge = np.clip(B.lut_adjust(base, 0.30, 1.0), 0, 1)
-        self.key = hashlib.sha1(json.dumps(key).encode()).hexdigest()[:12]
 
     def idx(self, u):
         return (np.clip(u, 0.0, 1.0) * (len(self.base) - 1) + 0.5).astype(np.int32)
@@ -276,21 +264,25 @@ def render_split_frame(shape, size, masks, P, t, motion=False):
     s = N / S.U
     ys, xs = np.mgrid[0:N, 0:N].astype(np.float32) + 0.5
     cyan, magenta = P.split
-    rb = np.zeros((N, N), np.float32)
-    for layer, cov in layers:
-        if layer.kind in ("rb", "spin"):
-            rb = np.maximum(rb, cov)
-    M = rb > 0.5
-    if shape.ridge:
-        x0, y0, x1, y1 = (v * s for v in shape.ridge)
-        side = (x1 - x0) * (ys - y0) - (y1 - y0) * (xs - x0)
-        lit = side > 0 if (x1 - x0) * -0.866 - (y1 - y0) * -0.5 > 0 else side < 0
-    else:                            # equal areas of each color, split a little off vertical
-        u = _projection(xs, ys, M, 20.0)
-        lit = u >= (float(np.median(u[M])) if M.any() else 0.5)
-    face = np.where(lit[..., None], cyan, magenta)
-    rim = M & ~B._erode(M, ss)
-    body = np.where(rim[..., None], face * 0.70 + 0.30, face)
+
+    def split_body():
+        rb = np.zeros((N, N), np.float32)
+        for layer, cov in layers:
+            if layer.kind in ("rb", "spin"):
+                rb = np.maximum(rb, cov)
+        M = rb > 0.5
+        if shape.ridge:
+            x0, y0, x1, y1 = (v * s for v in shape.ridge)
+            side = (x1 - x0) * (ys - y0) - (y1 - y0) * (xs - x0)
+            lit = side > 0 if (x1 - x0) * -0.866 - (y1 - y0) * -0.5 > 0 else side < 0
+        else:                            # equal areas of each color, split a little off vertical
+            u = _projection(xs, ys, M, 20.0)
+            lit = u >= (float(np.median(u[M])) if M.any() else 0.5)
+        face = np.where(lit[..., None], cyan, magenta)
+        rim = M & ~B._erode(M, ss)
+        return np.where(rim[..., None], face * 0.70 + 0.30, face)
+
+    body = masks.steady(split_body)
 
     drift = FRINGE_DRIFT * (0.5 - 0.5 * math.cos(math.tau * t)) if motion else 0.0
     off = FRINGE * (1 - drift) * N
@@ -299,10 +291,7 @@ def render_split_frame(shape, size, masks, P, t, motion=False):
     out = np.zeros((N, N, 4), np.float32)
 
     def over(rgb, alpha):
-        nonlocal out
-        a_ = alpha[..., None]
-        out[..., :3] = rgb * a_ + out[..., :3] * (1 - a_)
-        out[..., 3:4] = a_ + out[..., 3:4] * (1 - a_)
+        B.lay_over(out, rgb, alpha)
 
     def solid(rgb):
         return np.broadcast_to(rgb, (N, N, 3))
@@ -349,61 +338,63 @@ def render_look_frame(shape, size, masks, P, t, motion=False):
     layers, outline, ss = masks
     n, N = size, size * ss
     s = N / S.U
-    ys, xs = np.mgrid[0:N, 0:N].astype(np.float32) + 0.5
-    rb_cov = np.zeros((N, N), np.float32)
-    for layer, cov in layers:
-        if layer.kind in ("rb", "spin"):
-            rb_cov = np.maximum(rb_cov, cov)
-    M = rb_cov > 0.5
-    u = _projection(xs, ys, M, P.angle)
-    ix = P.idx(u)
-    base, hi, lo, edge = P.base[ix], P.hi[ix], P.lo[ix], P.edge[ix]
+    def look_body():
+        ys, xs = np.mgrid[0:N, 0:N].astype(np.float32) + 0.5
+        rb_cov = np.zeros((N, N), np.float32)
+        for layer, cov in layers:
+            if layer.kind in ("rb", "spin"):
+                rb_cov = np.maximum(rb_cov, cov)
+        M = rb_cov > 0.5
+        u = _projection(xs, ys, M, P.angle)
+        ix = P.idx(u)
+        base, hi, lo, edge = P.base[ix], P.hi[ix], P.lo[ix], P.edge[ix]
 
-    bw = max(2, int(round(N * P.band)))
-    Bd = M & ~B._erode(M, bw)
-    g = B.blur(rb_cov, max(1.0, N * 0.012))
-    gy, gx = np.gradient(g)
-    mag = np.hypot(gx, gy) + 1e-6
-    d = (-gx / mag) * -0.5 + (-gy / mag) * -0.866
-    bevel = np.where((d > 0.3)[..., None], hi, np.where((d < -0.3)[..., None], lo, base * 0.82 + lo * 0.18))
-    if shape.ridge and P.glass is None:
-        x0, y0, x1, y1 = (v * s for v in shape.ridge)
-        side = (x1 - x0) * (ys - y0) - (y1 - y0) * (xs - x0)
-        lit = side > 0 if (x1 - x0) * -0.866 - (y1 - y0) * -0.5 > 0 else side < 0
-        face = np.where(lit[..., None], base * 0.7 + hi * 0.3, base * 0.85 + lo * 0.15)
-    else:
-        face = base
-    R = M & ~B._erode(M, ss)
-    k = np.where(d > -0.2, 0.85, 0.35)[..., None] * R[..., None]
-    body_alpha = np.ones((N, N), np.float32)
-    if P.glass is not None:
-        # neon: the face is smoked glass (a soft top sheen), the bevel band is the lit tube
-        grgb, galpha = P.glass
-        ny = _projection(xs, ys, M, 90.0)
-        sheen = (0.10 * np.exp(-((ny - 0.16) / 0.12) ** 2))[..., None]
-        glass = np.broadcast_to(grgb, (N, N, 3)) + sheen
-        tube = np.where((d > -0.3)[..., None], base * 0.75 + hi * 0.25, base * 0.92 + lo * 0.08)
-        body = np.where(Bd[..., None], tube, glass)
-        body_alpha = np.where(Bd | R, 1.0, galpha).astype(np.float32)
-        body = body * (1 - k) + np.broadcast_to(P.rim, (N, N, 3)) * k
-    else:
-        body = np.where(Bd[..., None], bevel, face)
-        body = body * (1 - k) + edge * k
+        bw = max(2, int(round(N * P.band)))
+        Bd = M & ~B._erode(M, bw)
+        g = B.blur(rb_cov, max(1.0, N * 0.012))
+        gy, gx = np.gradient(g)
+        mag = np.hypot(gx, gy) + 1e-6
+        d = (-gx / mag) * -0.5 + (-gy / mag) * -0.866
+        bevel = np.where((d > 0.3)[..., None], hi, np.where((d < -0.3)[..., None], lo, base * 0.82 + lo * 0.18))
+        if shape.ridge and P.glass is None:
+            x0, y0, x1, y1 = (v * s for v in shape.ridge)
+            side = (x1 - x0) * (ys - y0) - (y1 - y0) * (xs - x0)
+            lit = side > 0 if (x1 - x0) * -0.866 - (y1 - y0) * -0.5 > 0 else side < 0
+            face = np.where(lit[..., None], base * 0.7 + hi * 0.3, base * 0.85 + lo * 0.15)
+        else:
+            face = base
+        R = M & ~B._erode(M, ss)
+        k = np.where(d > -0.2, 0.85, 0.35)[..., None] * R[..., None]
+        body_alpha = np.ones((N, N), np.float32)
+        if P.glass is not None:
+            # neon: the face is smoked glass (a soft top sheen), the bevel band is the lit tube
+            grgb, galpha = P.glass
+            ny = _projection(xs, ys, M, 90.0)
+            sheen = (0.10 * np.exp(-((ny - 0.16) / 0.12) ** 2))[..., None]
+            glass = np.broadcast_to(grgb, (N, N, 3)) + sheen
+            tube = np.where((d > -0.3)[..., None], base * 0.75 + hi * 0.25, base * 0.92 + lo * 0.08)
+            body = np.where(Bd[..., None], tube, glass)
+            body_alpha = np.where(Bd | R, 1.0, galpha).astype(np.float32)
+            body = body * (1 - k) + np.broadcast_to(P.rim, (N, N, 3)) * k
+        else:
+            body = np.where(Bd[..., None], bevel, face)
+            body = body * (1 - k) + edge * k
+        haze = B.blur(outline, n * 0.065 * ss) * P.haze
+        tight = np.clip(B.blur(outline, max(0.7, n * 0.02) * ss) * P.tight, 0, 1)
+        return ys, xs, u, base, Bd, body, body_alpha, haze, tight
 
+    ys, xs, u, base, Bd, body, body_alpha, haze, tight = masks.steady(look_body)
     if motion:
         body = motion_material(P, body, Bd, u, xs / N, ys / N, t)
     out = np.zeros((N, N, 4), np.float32)
 
     def over(rgb, alpha):
-        nonlocal out
-        a_ = alpha[..., None]
-        out[..., :3] = rgb * a_ + out[..., :3] * (1 - a_)
-        out[..., 3:4] = a_ + out[..., 3:4] * (1 - a_)
+        B.lay_over(out, rgb, alpha)
 
     glow = base if P.glow_rgb is None else np.broadcast_to(P.glow_rgb, (N, N, 3))
     breath = 1 + 0.21 * math.cos(math.tau * t) if motion and P.look == "brimstone" else 1
-    over(glow, np.clip(B.blur(outline, n * 0.065 * ss) * P.haze * breath, 0, 1))
-    over(glow, np.clip(B.blur(outline, max(0.7, n * 0.02) * ss) * P.tight, 0, 1))
+    over(glow, np.clip(haze * breath, 0, 1))
+    over(glow, tight)
     over(np.broadcast_to(P.ink, (N, N, 3)), outline * 0.97)
     for layer, cov in layers:
         if layer.kind == "rb":
@@ -459,7 +450,7 @@ def look_masks(shape, size, P):
     n = size // pixel_step(size)
     layers, outline, _ss = B.shape_masks(shape, n, ss=1)
     hard = [(layer, (cov > 0.5).astype(np.float32)) for layer, cov in layers]
-    return hard, (outline > 0.5).astype(np.float32), 1
+    return B.Masks((hard, (outline > 0.5).astype(np.float32), 1))
 
 
 def render_look(shape, size, masks, P, t, motion=False):
@@ -522,91 +513,24 @@ def look_timing(look, shape_name, variant, border_fps=15):
 
 # ---------------------------------------------------------------------------------------- build
 def _job(args):
-    name, sizes, variant, deck_path, workdir, lean, goofy, look, border_fps = args
-    deck = fitdeck.load(deck_path)
-    P = Paint(look, deck)
+    name, sizes, variant, deck_path, workdir, lean, goofy, look, border_fps, *donors = args
+    P = Paint(look, fitdeck.load(deck_path))
     shape = S.by_name(S.make_set("sharp", lean, goofy))[name]
-    ph = look_timing(look, name, variant, border_fps)
-    motion = len(ph) > 1 and name in MOTION_SHAPES
-    out = []
-    d = os.path.join(workdir, name)
-    os.makedirs(d, exist_ok=True)
-    for size in sizes:
-        masks = look_masks(shape, size, P)
-        hx, hy = B.hotspot_px(shape, size)
-        for i, (t, delay) in enumerate(ph):
-            img = render_look(shape, size, masks, P, t, motion)
-            fn = "s%d_f%02d.png" % (size, i)
-            Image.fromarray(img, "RGBA").save(os.path.join(d, fn), compress_level=1)
-            out.append((size, hx, hy, fn, delay if len(ph) > 1 else 0))
-    return name, out
-
-
-def stamp_for(deck, look, variant, sizes, lean, goofy, border_fps):
-    P = Paint(look, deck)
-    h = hashlib.sha1()
-    for p in ("shapes.py", "shapes_sharp.py", "naming.py", "build.py", "looks.py", "render_looks.py",
-              os.path.join("..", "lib", "fitdeck.py")):
-        with open(os.path.join(HERE, p), "rb") as f:
-            h.update(f.read())
-    h.update(json.dumps([P.key, look, variant, sizes, round(lean, 2), bool(goofy), border_fps,
-                         B.XCURSOR_SIZES, naming.hand_pointer(deck)]).encode())
-    return h.hexdigest()[:16]
+    return B.draw_shape(name, shape, sizes, workdir, lambda v: look_timing(look, name, v, border_fps), variant,
+                        donors[0] if donors else [], lambda size: look_masks(shape, size, P),
+                        lambda size, masks, t, moving: render_look(shape, size, masks, P, t,
+                                                                   moving and name in MOTION_SHAPES))
 
 
 def build_look_theme(out_dir, theme_name, look, variant, sizes, deck_path, jobs=3, force=False,
                      lean=S.DEFAULT_LEAN, goofy=False):
-    """Build one theme (XCursor + hyprcursor). Stamped: unchanged inputs = no-op (returns False)."""
-    deck = fitdeck.load(deck_path)
-    border_fps = naming.deck_border_fps(deck)
-    stamp = stamp_for(deck, look, variant, sizes, lean, goofy, border_fps)
-    sf = os.path.join(out_dir, ".hyprbro-fit-stamp")
-    if not force and os.path.isfile(sf) and open(sf).read().strip() == stamp:
-        return False
-    tmp_root = os.environ.get("TMPDIR") or tempfile.gettempdir()
-    os.makedirs(tmp_root, exist_ok=True)
-    work = tempfile.mkdtemp(prefix="fit-looks-", dir=tmp_root)
-    try:
-        shape_list = S.make_set("sharp", lean, goofy)
-        args = [(s.name, sizes, variant, deck_path, work, lean, goofy, look, border_fps)
-                for s in shape_list if not (naming.hand_pointer(deck) and s.name == "default")]
-        rendered = {}
-        if jobs <= 1:
-            for a in args:
-                n, o = _job(a)
-                rendered[n] = o
-        else:
-            with ProcessPoolExecutor(max_workers=jobs) as ex:
-                for n, o in ex.map(_job, args):
-                    rendered[n] = o
-        if naming.hand_pointer(deck):
-            B.use_open_hand(rendered, work, shape_list)
-        stage = out_dir.rstrip("/") + ".hyprbro-new"
-        if os.path.exists(stage):
-            shutil.rmtree(stage)
-        os.makedirs(stage)
-        desc = "HyprBro %s cursors (%s, %s stance): procedural%s" % (
+    return B.publish_theme(
+        out_dir, theme_name, look, variant, sizes, deck_path, jobs, force, lean, goofy, "sharp", _job,
+        "HyprBro %s cursors: generated by HyprBro Fit (fit/cursors/render_looks.py), MIT license.\n"
+        "Original artwork, no third-party images.\n" % L.LOOKS[look]["title"],
+        "HyprBro %s cursors (%s, %s stance): procedural%s" % (
             L.LOOKS[look]["title"], variant, "goofy" if goofy else "regular",
-            ", deck-colored" if look == "deck" else "")
-        B.write_xcursor(stage, rendered, work, shape_list)
-        B.write_hyprcursor(stage, theme_name, rendered, work, desc, shape_list)
-        B.write_index(stage, theme_name, desc)
-        with open(os.path.join(stage, ".hyprbro-fit-stamp"), "w") as f:
-            f.write(stamp + "\n")
-        with open(os.path.join(stage, "LICENSE"), "w") as f:
-            f.write("HyprBro %s cursors: generated by HyprBro Fit (fit/cursors/render_looks.py), MIT license.\n"
-                    "Original artwork, no third-party images.\n" % L.LOOKS[look]["title"])
-        old = out_dir.rstrip("/") + ".hyprbro-old"
-        if os.path.exists(old):
-            shutil.rmtree(old)
-        if os.path.exists(out_dir):
-            os.rename(out_dir, old)
-        os.rename(stage, out_dir)
-        if os.path.exists(old):
-            shutil.rmtree(old)
-        return True
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
+            ", deck-colored" if look == "deck" else ""))
 
 
 # ---------------------------------------------------------------------------------------- sheets
@@ -763,7 +687,7 @@ def main():
     b.add_argument("--out", required=True)
     b.add_argument("--name", default=None)
     b.add_argument("--variant", default="full", choices=L.ANIMS)
-    b.add_argument("--sizes", default=",".join(map(str, L.SIZES)))
+    b.add_argument("--sizes", default=None, help="default: what this machine's screens need")
     b.add_argument("--deck", default=os.environ.get("HYPRBRO_DECK"))
     b.add_argument("--lean", type=float, default=None)
     st = b.add_mutually_exclusive_group()
@@ -790,7 +714,7 @@ def main():
             stance = "regular"
         if a.lean is not None:
             lean = a.lean
-        sizes = [int(x) for x in a.sizes.split(",") if x]
+        sizes = [int(x) for x in a.sizes.split(",") if x] if a.sizes else naming.sizes(deck)
         name = a.name or os.path.basename(a.out.rstrip("/"))
         built = build_look_theme(a.out, name, a.look, a.variant, sizes, a.deck, a.jobs, a.force, lean,
                                  stance == "goofy")

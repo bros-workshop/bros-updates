@@ -2,7 +2,9 @@
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
 import os
+import re
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,7 +16,39 @@ os.environ.update(HYPRBRO_ROOT=str(ROOT), HYPRBRO_NO_LIVE="1")
 import system_controls as controls
 
 
+def installed(home, *names):
+    """A catalog of the shipped page files, as an install lays them out."""
+    folder = Path(home) / "hyprbro/customize"
+    folder.mkdir(parents=True, exist_ok=True)
+    for path in ROOT.glob("*/customize/*.json"):
+        if not names or path.stem in names:
+            (folder / path.name).write_bytes(path.read_bytes())
+    with patch.dict(os.environ, XDG_DATA_HOME=str(home)):
+        return controls.Catalog()
+
+
+def cards(result):
+    return [*result["first"], *(card for group in result["groups"] for card in group["cards"])]
+
+
+class Launched(Exception):
+    pass
+
+
 class Toggles(unittest.TestCase):
+    def opened(self, *args):
+        """What a link starts: the window with its page and key, or None for a panel of the bar."""
+        def start(path, argv):
+            if Path(path).name == "bro-studio":
+                raise Launched([word for word in argv[1:]])
+            raise Launched(["toggles/" + os.environ["TOGGLES_PAGE"], os.environ.get("TOGGLES_KEY", "")])
+        with patch.dict(os.environ), patch.object(os, "execv", side_effect=start), \
+                patch.object(os, "execvp", side_effect=start):
+            try:
+                controls.main(list(args))
+            except Launched as launch:
+                return launch.args[0]
+
     def setUp(self):
         self.events = []
         self.states = {"wifi": False, "bluetooth": True}
@@ -119,7 +153,7 @@ class Toggles(unittest.TestCase):
             marker.write_text("prism_toast 1\nstudio_settings 1\n")
             with patch.dict(os.environ, TS_NOCTALIA_CAPS=str(marker)):
                 def visible():
-                    return {c["id"] for c in controls.home(catalog)["cards"]} & controls.DESKTOP_PAGES
+                    return {c["id"] for c in cards(controls.home(catalog))} & controls.DESKTOP_PAGES
                 self.assertFalse(visible())
                 for page in controls.DESKTOP_PAGES:
                     controls.route(page)
@@ -132,16 +166,69 @@ class Toggles(unittest.TestCase):
                 with patch.object(controls.afterglow, "msg", return_value=(True, status, "")):
                     self.assertEqual(visible(), controls.DESKTOP_PAGES)
 
-    def test_only_installed_mixed_keys_create_a_card(self):
-        catalog = controls.Catalog.__new__(controls.Catalog)
-        page = {"sections": [{"options": [{"key": "enabled"}]}]}
-        catalog.pages = {"bruddy": (page, None)}
-        result = controls.home(catalog)
-        self.assertNotIn("bruddy", [c["id"] for c in result["cards"]])
-        self.assertTrue(any(r["id"] == "studio" and r["key"] == "bruddy" for r in result["results"]))
-        page["sections"][0]["options"].append({"key": "screen_awareness"})
-        self.assertEqual([c["key"] for c in controls.home(catalog)["cards"] if c["id"] == "bruddy"],
-                         ["screen_awareness"])
+    def test_the_home_has_a_card_for_what_is_installed(self):
+        data = self.enterContext(tempfile.TemporaryDirectory())
+        few = controls.home(installed(data, "fit", "zone"))
+        shown = {card["id"] for card in cards(few)}
+        self.assertIn("fit", shown)
+        self.assertFalse({"zone", "bruddy", "boombox"} & shown)
+        # A setting that is not in Toggles opens Studio there.
+        self.assertIn(("@studio", "zone", "saver"), {(r["id"], r["key"], r.get("option")) for r in few["results"]})
+        result = controls.home(installed(data))
+        for group in result["groups"]:
+            self.assertTrue(group["title"] and group["cards"])
+        placed = {name for _, names in controls.GROUPS for name in names} | set(controls.FIRST)
+        own = [card["id"] for card in cards(result)]
+        self.assertEqual(len(own), len(set(own)))
+        self.assertLessEqual(set(own), placed, "a card without a group lands under the last heading")
+        for card in cards(result):
+            self.assertTrue(card["title"] and 0 < len(card["detail"].split()) <= 3, card)
+        self.assertFalse(set(controls.WITHIN) & set(own))
+
+    def test_every_setting_opens_in_the_window_it_is_in(self):
+        data = self.enterContext(tempfile.TemporaryDirectory())
+        catalog = installed(data)
+        self.enterContext(patch.object(controls, "Catalog", return_value=catalog))
+        # Its old address, its new one, and a page that has settings in both.
+        for link, place in (
+                (("open", "@studio", "zone", "ac.idle"), ["--toggles", "saving", "zone.ac.idle"]),
+                (("toggles", "zone"), ["--toggles", "saving", "zone.ac.idle"]),
+                (("open", "@studio", "zone"), ["--studio", "zone"]),
+                (("open", "@studio", "boombox"), ["--toggles", "boombox"]),
+                (("open", "@studio", "bigbro", "desk"), ["--toggles", "bigbro", "desk"]),
+                (("open", "@studio", "welcome", "motion"), ["--toggles", "motion", "welcome.motion"]),
+                (("open", "@studio", "welcome", "route"), ["--toggles", "walkthrough", "welcome.route"]),
+                (("open", "@studio", "windows-files"), ["--studio", "windows-files"]),  # no Windows here: Studio says so
+                (("open", "@studio", "topshelf", "charger_sound"), ["--toggles", "boombox", "topshelf.charger_sound"]),
+                (("open", "@studio", "topshelf", "toasts"), ["--studio", "popups", "messages"]),
+                (("toggles", "notices", "notifications.swipe"), ["--studio", "notices", "notifications.swipe"]),
+                (("toggles", "notices"), ["--toggles", "notices"]),
+                (("open", "@studio", "notices"), ["--studio", "notices"]),
+                (("toggles", "fit", "look"), ["--studio", "fit", "look"]),
+                (("toggles", "fit"), ["--toggles", "fit"]),
+                (("open", "@studio", "studio"), ["--toggles", "studio"]),
+                (("open", "@studio"), []),
+                (("open", "@studio", "clock", "clock.zone"), ["toggles/clock", "clock.zone"]),
+                (("toggles", "clock"), ["toggles/clock", ""]),
+                (("open", "@studio", "afterglow"), ["toggles/afterglow", ""]),
+                # What the card says.
+                (("toggles", "send"), ["--toggles", "saving"]),
+                (("toggles", "Big", "Bro"), ["--toggles", "bigbro"]),
+                (("toggles", "less", "motion"), ["--toggles", "motion"]),
+                (("toggles", "caps", "lock"), ["toggles/caps", ""]),
+                (("open", "@studio", "energy"), ["--toggles", "saving"]),
+                (("open", "@studio", "popups"), ["--studio", "popups"])):
+            with self.subTest(link=link):
+                self.assertEqual(self.opened(*link), place)
+        self.assertIsNone(self.opened("open", "@studio", "topshelf", "bluetooth_panel"))
+        self.assertEqual(self.events[-1], ["panel-open", "hyprbro/topshelf:bluetooth"])
+        # Every result of a search leads to a page that has it.
+        for result in controls.home(catalog)["results"]:
+            window, page, key = ("studio", result["key"], result.get("option", "")) if result["id"] == "@studio" else \
+                ("toggles", result["id"], result["key"])
+            if page in controls.OWN:
+                continue
+            self.assertEqual(catalog.place(page, key, window), (window, page, key), result)
 
     def test_unavailable_or_incomplete_light_has_no_editable_state(self):
         for state in ("unsupported", "refused", "off", "unknown"):
@@ -189,21 +276,59 @@ class Toggles(unittest.TestCase):
         self.assertEqual(self.events, [["afterglow-status"]])
 
     def test_desk_setup_opens_the_review_from_studio_and_toggles_search(self):
-        data = Path(self.enterContext(tempfile.TemporaryDirectory(dir=Path.home())))
-        self.enterContext(patch.dict(os.environ, XDG_DATA_HOME=str(data)))
-        folder = data / "hyprbro/customize"
-        folder.mkdir(parents=True)
-        (folder / "bigbro.json").write_bytes((ROOT / "bigbro/customize/bigbro.json").read_bytes())
-        catalog = controls.Catalog()
+        catalog = installed(self.enterContext(tempfile.TemporaryDirectory()), "bigbro")
         _, _, pick = catalog.get("bigbro", "desk")
         self.assertEqual(pick["argv"], ["bro", "bigbro", "desk"])
         self.assertTrue(Path(pick["preview"]["image"].replace("{root}", str(ROOT))).is_file())
         links = controls.home(catalog)["results"]
-        self.assertTrue(any(x["id"] == "studio" and x["key"] == "bigbro" and x.get("option") == "desk"
-                            for x in links))
+        self.assertTrue(any(x["id"] == "bigbro" and x["key"] == "desk" for x in links))
+
+    def test_forgetting_the_clipboard_is_found_in_toggles(self):
+        found = controls.home(installed(self.enterContext(tempfile.TemporaryDirectory()), "privacy"))
+        switch = next(r for r in found["results"] if r["key"] == "privacy.forget")
+        card = next(c for group in found["groups"] for c in group["cards"] if c["id"] == switch["id"] == "privacy")
+        for word in ("clipboard", "forget", "history"):
+            self.assertIn(word, switch["terms"].lower())
+            self.assertIn(word, card["terms"].lower())
+
+    def test_the_tour_shows_the_home_toggles_opens_on(self):
+        drawn = (ROOT / "walkthrough/ui/PracticeToggles.qml").read_text()
+        names = re.search(r"readonly property var names: \(\{(.*?)\n    \}\)", drawn, re.S)[1]
+        names = json.loads("{" + names.rstrip().rstrip(",") + "}")
+        with patch.object(controls, "desktop_capability", return_value=True):
+            home = controls.home(installed(self.enterContext(tempfile.TemporaryDirectory())))
+        row = lambda card: [card["id"], card["title"], card["detail"]]
+        self.assertEqual(names.pop(""), [row(card) for card in home["first"]])
+        self.assertEqual(names, {group["title"]: [row(card) for card in group["cards"]] for group in home["groups"]})
+
+    def test_clock_is_a_page_of_toggles_and_reads_its_owner_again_after_a_change(self):
+        catalog = self.enterContext(patch.object(controls, "Catalog")).return_value
+        catalog.place.return_value = "toggles", "clock", "clock.zone"
+        catalog.pages = {"clock": ({"own_editor": True}, None)}
+        with patch.dict(os.environ), patch.object(os, "execvp", side_effect=SystemExit) as run:
+            with self.assertRaises(SystemExit):
+                controls.main(["toggles", "clock", "clock.zone"])
+            self.assertEqual((os.environ["TOGGLES_PAGE"], os.environ["TOGGLES_KEY"]), ("clock", "clock.zone"))
+            self.assertTrue(run.call_args.args[1][-1].endswith("/toggles/shell.qml"))
+        now = {"clock.zone": "America/Denver", "clock.internet": True, "clock.server": "time.cloudflare.com"}
+        bar = {"form": "%-d %^b %-I:%M %p", "own": True, "style": "one-line", "rooms": [["eDP-1", 6, 0.84, False]]}
+        said = [subprocess.CompletedProcess([], 0, text, "") for text in ("It’s set.\n", json.dumps(now), json.dumps(bar), "Inter")]
+        with patch.object(controls.subprocess, "run", side_effect=said) as run:
+            reply = controls.clock(["set", "internet", "on"])
+        self.assertEqual([c.args[0][1:] for c in run.call_args_list], [["set", "internet", "on"], ["get"], ["clock"], ["-f", "%{family[0]}", "sans-serif"]])
+        self.assertEqual(reply["said"], "It’s set.")
+        shown = reply["current"].pop("bar")
+        self.assertEqual(reply["current"], dict(zone="America/Denver", internet=True, server="time.cloudflare.com",
+                                                twelve=True))
+        self.assertEqual([part["part"] for part in shown["lines"][0] if part["part"]], ["day", "month", "hour", "minute", "half"])
+        self.assertEqual([screen for screen, _ in shown["less"]], ["eDP-1"])
+        refused = subprocess.CompletedProcess([], 1, "", "Setting the clock needs your password.\n")
+        with patch.object(controls.subprocess, "run", return_value=refused):
+            with self.assertRaisesRegex(ValueError, "needs your password"):
+                controls.clock(["set", "internet", "on"])
 
     def test_launchers_do_not_execute_arbitrary_links(self):
-        for area, key in (("hardware", "../command"), ("wifi", "scan"), ("fit", "look"), ("bogus", "")):
+        for area, key in (("hardware", "../command"), ("wifi", "scan"), ("fit", "../look"), ("bogus", "")):
             with self.assertRaises(ValueError):
                 controls.route(area, key)
         with patch.dict(os.environ), patch.object(os, "execvp", side_effect=SystemExit) as run:

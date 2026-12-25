@@ -1,6 +1,5 @@
 """Boombox command line. Parser imports without desktop bindings for Lingo."""
 
-import argparse
 import errno
 import json
 import os
@@ -24,6 +23,7 @@ SERVICE = "hyprbro-fx-boombox.service"
 
 
 def build_parser():
+    import argparse
     parser = argparse.ArgumentParser(prog="bro boombox", description="Original desktop sound packs.")
     sub = parser.add_subparsers(dest="move")
     listing = sub.add_parser("list", help="show packs and event sources")
@@ -61,25 +61,6 @@ def post(*words):
                 return True  # Busy receiver. Drop this cue.
             raise
     return True
-
-
-def await_ready():
-    deadline = time.monotonic() + 3
-    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as control:
-        while True:
-            if load()["pack"] == "off" or (STATE / "bailed").exists():
-                return 0
-            try:
-                control.connect(str(SOCKET))
-            except OSError as error:
-                if error.errno not in (errno.ENOENT, errno.ECONNREFUSED):
-                    raise
-                if time.monotonic() >= deadline:
-                    print("boombox: the desktop cue listener did not start", file=sys.stderr)
-                    return 1
-                time.sleep(.05)
-            else:
-                return 0
 
 
 def installed():
@@ -239,8 +220,6 @@ def main(argv):
     if argv and argv[0].startswith("@"):
         if not live() or not installed():
             return 0
-        if argv == ["@await-ready"]:
-            return await_ready()
         if argv == ["@session"]:
             data = load()
             if data["pack"] == "off" or (STATE / "bailed").exists():

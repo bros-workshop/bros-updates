@@ -14,7 +14,6 @@ game_settle_s burst window) and ends only after game_exit_s without one; levels 
 than min_dwell_s (except into locked-in).
 """
 import ctypes
-import ctypes.util
 import errno
 import heapq
 import json
@@ -23,6 +22,7 @@ import selectors
 import signal
 import socket
 import struct
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -34,6 +34,8 @@ HYPR_EVENTS = {b"openwindow", b"closewindow", b"fullscreen", b"workspacev2", b"m
 # per-workspace wallpapers (LongBoard's wallpapers.json): a monitor's active workspace changed
 WALL_EVENTS = {b"workspacev2", b"focusedmonv2", b"moveworkspacev2", b"monitoraddedv2", b"monitorremovedv2",
                b"configreloaded"}
+# a screen came, went or changed scale: Fit may have to draw the pointer at another size
+SCREEN_EVENTS = {b"monitoraddedv2", b"monitorremovedv2", b"configreloaded"}
 # with Kickflip's native walls active, Noctalia (the fallback under it) is parked this long after the last switch
 WALLS_PARK_S = 3.0
 UPOWER = ("org.freedesktop.UPower", "/org/freedesktop/UPower", "org.freedesktop.UPower")
@@ -50,7 +52,7 @@ def log(msg: str) -> None:
 
 class Inotify:
     def __init__(self):
-        libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6", use_errno=True)
+        libc = ctypes.CDLL(None, use_errno=True)
         self._add = libc.inotify_add_watch
         self._add.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32]
         self.fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
@@ -361,6 +363,7 @@ class Daemon:
         if self.walls:
             self.walls.applied.clear()
             self.at("walls", 0.2)
+        self.screens_changed(5.0)
         return True
 
     def drop_hypr(self) -> None:
@@ -402,6 +405,8 @@ class Daemon:
                 opened |= ev == b"openwindow"
             if ev in WALL_EVENTS:
                 walls = True
+            if ev in SCREEN_EVENTS:
+                self.screens_changed(0.5)
             if self.desks and (ev in WALL_EVENTS or ev == b"destroyworkspacev2"):
                 try:
                     if self.desks.event(line):
@@ -447,6 +452,32 @@ class Daemon:
             return
         if isinstance(mons, list):
             self.walls.sync(mons, log=log)
+
+    def screens_changed(self, delay: float) -> None:
+        if not self.dry and env.live_allowed() and (env.state_dir() / "installed" / "fit").exists():
+            self.at("screens", delay, keep_earlier=False)
+
+    def on_timer_screens(self) -> None:
+        helper = env.ROOT / "fit" / "lib" / "cursor-screens"
+        if not self.sig:
+            return
+        try:
+            scales = {"%.4f" % (round(m["scale"] * 120) / 120) for m in json.loads(detect.request(self.sig, "j/monitors"))}
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        try:   # Fit notes the scales it knows. Once a day is enough to say that one is still in use.
+            seen = json.loads((env.state_dir() / "fit" / "screens.json").read_text())
+            scales = scales if any(time.time() - seen.get(s, 0) > 86400 for s in scales) else set()
+        except (OSError, ValueError, AttributeError, TypeError):
+            pass
+        if scales:
+            # Its own scope: drawing needs more memory than this service may use.
+            try:
+                subprocess.run(["setsid", "-f", "systemd-run", "--user", "--scope", "--collect", "--quiet",
+                                str(helper), *sorted(scales)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=5, check=False)
+            except (OSError, subprocess.SubprocessError) as e:
+                log(f"pointer sizes: {e}")
 
     def on_timer_games(self) -> None:
         self.check_games()
@@ -557,6 +588,12 @@ class Daemon:
                 selected = choice.Choice(selected.pin, selected.revision)
         d = selected.decide(self.cfg, self.inputs())
         now = time.monotonic()
+        if d["level"] != self.applied_level and not urgent and not self.dry and selected.pin is None \
+                and d["level"] != "locked-in" and (reason == "start" or "start" in self.timer_at):
+            # Batteries can report nonsense while a PC wakes up. The first reading must hold like any later
+            # one, or a login on AC pays for two full level switches while the desktop is still drawing.
+            self.at("start", self.cfg["timing"]["ac_debounce_s"])
+            return
         dwell = self.cfg["timing"]["min_dwell_s"]
         if d["level"] != self.applied_level and not urgent and d["level"] != "locked-in" and \
                 now - self.last_switch < dwell and reason != "start":
@@ -573,6 +610,10 @@ class Daemon:
             self.applied_level = st["level"]
             self.last_switch = now
         self.thermal_arm()
+
+    def on_timer_start(self) -> None:
+        self.on_ac, self.ac_why = self.read_power()
+        self.evaluate(reason="settled")
 
     def on_timer_eval(self) -> None:
         self.evaluate(reason="dwell")
@@ -701,6 +742,13 @@ def once(*, ignore_pin: bool = False) -> dict:
 
 
 def main(argv: list[str]) -> int:
+    if argv:
+        return options(argv)
+    env.require_sane_env("bro-sendd")
+    return serve()
+
+
+def options(argv: list[str]) -> int:
     import argparse
     p = argparse.ArgumentParser(prog="bro-sendd", description="Send: automatic power levels (event-driven).")
     p.add_argument("--dry-run", action="store_true", help="print decisions as JSON lines, apply nothing")
@@ -712,11 +760,15 @@ def main(argv: list[str]) -> int:
         r = once()
         print(json.dumps({"decision": r["decision"], "inputs": r["inputs"]}, indent=2))
         return 0
+    return serve(a.dry_run)
+
+
+def serve(dry_run: bool = False) -> int:
     other = running_pid()
-    if other and other != os.getpid() and not a.dry_run:
+    if other and other != os.getpid() and not dry_run:
         log(f"already running (pid {other})")
         return 0
     try:
-        return Daemon(dry_run=a.dry_run).run()
+        return Daemon(dry_run=dry_run).run()
     except KeyboardInterrupt:
         return 0

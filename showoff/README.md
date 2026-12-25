@@ -19,7 +19,7 @@ still goes to Lingo: `bro-show` hands it over.
 
 ## The full film
 
-Bruddy introduces Super for the system, Alt for apps and Super+S for Studio. Big Bro wakes in his crystal.
+The tutorial guide introduces Super for the system, Alt for apps and Super+S for Studio. Big Bro wakes in his crystal.
 The music plays across the Decks, Arcade, Night Market and swipe unlock. Little Bro changes heads with
 each Deck, kicks a hacky sack and rides his longboard across the skate crew’s message window.
 
@@ -79,7 +79,7 @@ curtain. `lib/showoff/director.py` supervises. It refuses to start when bailed, 
 `bro bail` or `locked-in`, or at a hard time limit. Whatever ends it, the stage and everything in it exit.
 
 **Cost:** nothing when no show is on (no service, no fragment, no timer). During a show: one nested compositor plus
-the effects it shows, for about a minute.
+the effects it shows, for about three minutes.
 
 ## Files
 

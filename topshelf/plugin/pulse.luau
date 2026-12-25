@@ -15,6 +15,7 @@
 -- (backlight + power_supply uevents), `dbus-monitor` (MPRIS PropertiesChanged + Notify calls).
 local core = require("./lib/core.luau")
 local control = require("./lib/send_control.luau")
+local sharing = require("./lib/sharing.luau")
 
 local ISLAND = noctalia.getConfig("island") ~= false
 local EVENTS = noctalia.getConfig("island_events") or {}
@@ -39,7 +40,7 @@ noctalia.state.set("bailed", bailed)
 noctalia.state.set("send", send)
 noctalia.state.set("covered", {})
 noctalia.state.set("idle", false)
-noctalia.state.set("rec", false)
+noctalia.state.set("rec", (noctalia.state.get("shares") or {}).shared == true)
 
 -- ------------------------------------------------------------------------------------------ scheduler
 -- One-shot timers on top of the service update() clock. With nothing due, the interval is an hour.
@@ -119,8 +120,11 @@ armTick = function(now)
     tickN += 1
     noctalia.state.set("tick", tickN)
   end
+  local due = noctalia.nowMs() + tickPeriod()
   after("tick", tickPeriod(), function()
     lastBeat = noctalia.nowMs()
+    -- the computer slept, or somebody set the clock: a clock on the bar reads the time again
+    if math.abs(lastBeat - due) > 1500 then noctalia.state.set("clock.moved", lastBeat) end
     readSendFile(false, true)
     recomputeCovered()
     checkStreams()
@@ -349,7 +353,7 @@ local querying = false
 recomputeCovered = function()
   if querying or not PAUSE_FS or noctalia.compositor.name() ~= "hyprland" then return end
   querying = true
-  local started = noctalia.runAsync({ "hyprctl", "repl", coverQuery }, function(r)
+  local started = core.hypr("repl", coverQuery, function(r)
     querying = false
     publishCoverage(if r.exitCode == 0 then noctalia.string.trim(r.stdout or "") else "")
   end)
@@ -362,11 +366,22 @@ local COVER_EVENTS = {
   moveworkspace = true, moveworkspacev2 = true, closewindow = true, openwindow = true, movewindow = true,
   movewindowv2 = true, monitoradded = true, monitorremoved = true, monitoraddedv2 = true, monitorremovedv2 = true,
 }
-local sharing = false
-local shareSince = nil
-local shareStarts = 0
-local shareStops = 0
-local lastShareMs = 0
+local shares = sharing.new({
+  after = after, cancel = cancel, now = noctalia.nowMs,
+  changed = function(on)
+    noctalia.state.set("rec", on)
+    if not want("recording") then return end
+    if on then
+      card({ kind = "rec", title = "Screen is being recorded", body = "or shared - the red dot stays up while it lasts" })
+    else
+      card({ kind = "rec-stop", title = "Recording stopped" })
+    end
+  end,
+  any = function(cb)
+    core.hypr("-j", "monitors", function(r) cb(if r.exitCode == 0 then string.find(r.stdout or "", '"RECORD"', 1, true) ~= nil else nil) end)
+  end,
+  keep = function(saved) noctalia.state.set("shares", saved) end,   -- lives as long as the shell
+}, noctalia.state.get("shares"))
 local hyprSub = nil
 
 local function onHypr(event, data)
@@ -375,51 +390,14 @@ local function onHypr(event, data)
     return
   end
   if event == "reset" then
+    shares.reset()
     after("cover", 300, recomputeCovered)
     return
   end
   if COVER_EVENTS[event] then
     after("cover", 120, recomputeCovered)
   elseif event == "screencast" then
-    -- Hyprland starts/stops a screenshare session per capture burst: a recorder (wf-recorder, OBS without a
-    -- portal) flips 1/0 every few frames, a portal stream stays at 1, a screenshot is a single 1 then 0.
-    -- Recording = capture activity that is still going 1.5 s after it began; it ends after 3 s of silence.
-    local on = string.sub(data or "0", 1, 1) == "1"
-    local now = noctalia.nowMs()
-    sharing = on
-    if on then
-      lastShareMs = now
-      shareStarts += 1
-      if shareSince == nil then
-        shareSince = now
-        shareStarts = 1
-        shareStops = 0
-        after("rec", 1600, function()
-          local t = noctalia.nowMs()
-          -- a portal stream stays shared; a recorder restarts its session many times a second; a few
-          -- screenshots in a row are neither
-          local active = (sharing and shareStops == 0) or (t - lastShareMs < 1600 and shareStarts >= 6)
-          if shareSince and active and not noctalia.state.get("rec") then
-            noctalia.state.set("rec", true)
-            if want("recording") then card({ kind = "rec", title = "Screen is being recorded", body = "or shared - the red dot stays up while it lasts" }) end
-          end
-        end)
-      end
-      cancel("rec-off")
-    else
-      shareStops += 1
-      after("rec-off", 3000, function()
-        if sharing then return end
-        shareSince = nil
-        shareStarts = 0
-        shareStops = 0
-        cancel("rec")
-        if noctalia.state.get("rec") then
-          noctalia.state.set("rec", false)
-          if want("recording") then card({ kind = "rec-stop", title = "Recording stopped" }) end
-        end
-      end)
-    end
+    shares.heard(string.sub(data or "0", 1, 1) == "1")
   end
 end
 
@@ -709,18 +687,22 @@ local function parseDuration(s)
   return n * 60
 end
 
-local function startTimer(payload)
-  local secs, label = parseDuration(payload), nil
-  if not secs then return end
-  label = string.match(payload or "", "^%S+%s+(.+)$") or "Timer"
-  local endsAt = noctalia.nowMs() + secs * 1000
-  noctalia.state.set("timer", { endsAt = endsAt, label = label })
-  if want("timer") then card({ kind = "timer", title = label, value = secs, body = "started" }) end
-  after("timer", secs * 1000, function()
+-- It rings at the time it was set for, also when Pulse starts again in between: a changed bar setting does that.
+local function runTimer(timer)
+  after("timer", math.max(0, timer.endsAt - noctalia.nowMs()), function()
     noctalia.state.set("timer", nil)
-    card({ kind = "timer-done", title = label, body = "time's up", force = true })
-    noctalia.notify("Top Shelf", label .. ": time's up")
+    card({ kind = "timer-done", title = timer.label, body = "time's up", force = true })
+    noctalia.notify("Top Shelf", timer.label .. ": time's up")
   end)
+end
+
+local function startTimer(payload)
+  local secs = parseDuration(payload)
+  if not secs then return end
+  local timer = { endsAt = noctalia.nowMs() + secs * 1000, label = string.match(payload or "", "^%S+%s+(.+)$") or "Timer" }
+  noctalia.state.set("timer", timer)
+  if want("timer") then card({ kind = "timer", title = timer.label, value = secs, body = "started" }) end
+  runTimer(timer)
 end
 
 -- ------------------------------------------------------------------------------------------ helper streams
@@ -758,6 +740,7 @@ local DEMO = {
   notify = function()
     return { kind = "notify", app = "Thunderbird", title = "Workspace demo", body = "Workspace switch complete" }
   end,
+  app = function() return { kind = "notify", app = "kitty", title = "Build finished", body = "12 minutes, no errors" } end,
 }
 
 function onIpc(event, payload)
@@ -829,6 +812,8 @@ function onIpc(event, payload)
     armTick(not idleNow)
   elseif event == "covered" then
     recomputeCovered()
+  elseif event == "studio-copies" then
+    shares.studio()
   end
 end
 
@@ -853,6 +838,7 @@ do
   noctalia.layer.configure("island", props)
 end
 readSendFile(false)
+if noctalia.state.get("timer") then runTimer(noctalia.state.get("timer")) end
 if IDLE_S > 0 then
   noctalia.idle.watch(IDLE_S, function(isIdle)
     idleNow = isIdle
@@ -862,8 +848,12 @@ if IDLE_S > 0 then
   end, { ignoreInhibitors = true })
 end
 if noctalia.compositor.name() == "hyprland" then
-  hyprSub = noctalia.compositor.subscribe({}, onHypr)
+  -- only what onHypr acts on: window titles alone can change many times a second
+  local events = { "openlayer", "screencast" }
+  for name in pairs(COVER_EVENTS) do table.insert(events, name) end
+  hyprSub = noctalia.compositor.subscribe({ events = events }, onHypr)
   after("cover", 400, recomputeCovered)
+  after("rec-ask", 700, shares.reset)
 end
 -- A single directory watcher publishes Core's saved update check to every bar.
 local function shellQuote(s)

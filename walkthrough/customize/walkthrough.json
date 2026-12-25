@@ -1,6 +1,10 @@
 {
   "contract": 1,
   "id": "walkthrough",
+  "window": "toggles",
+  "borrow": [
+    {"title": "First setup", "page": "welcome", "keys": ["route", "guide", "text_size"]}
+  ],
   "title": "Tutorial",
   "subtitle": "A short tour of the house, then Linux 101 on your own desktop",
   "icon": "school",

@@ -7,9 +7,10 @@
 // every stage is its own idle notification, so the daemon sleeps until something actually happens.
 //
 // Stages (profile = AC or battery at the moment the stage is armed):
-//   idle s (obeys idle inhibitors)    -> gates -> saver process (it locks at its hand-off) or straight lock
+//   idle s (obeys idle inhibitors)    -> gate -> saver process (it locks at its hand-off) or straight lock
 //   locked (anyone's lock) + screen_off s of no input (input-idle: ignores inhibitors) -> DPMS off
-//   suspend s (obeys inhibitors)      -> lock if needed -> logind Suspend(false) (logind's own blocks win)
+//   suspend s (obeys inhibitors)      -> gate -> lock if needed -> logind Suspend(false) (logind's own blocks win)
+// gate() is the one place that decides who can hold which stage back.
 // SPDX-License-Identifier: MIT
 #include "zconf.h"
 #include "zone.h"
@@ -19,6 +20,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <glob.h>
 #include <limits.h>
 #include <math.h>
 #include <poll.h>
@@ -30,6 +32,7 @@
 #include <sys/signalfd.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <systemd/sd-bus.h>
@@ -49,7 +52,8 @@ struct watch {
     char blocked_why[96];
     struct hyprland_lock_notification_v1 *lockn;
     bool locked, dpms_off;
-    bool lid_closed, lid_battery, covered;
+    bool lid_closed, lid_battery, power_known, covered;
+    int lid_told;                // what the compositor knows of the lid: 0 not told, 1 open, 2 shut
     pid_t saver_pid;
     double saver_started;
     char saver_name[24];
@@ -59,8 +63,13 @@ struct watch {
     unsigned long long inhibit_revision, inhibit_ticket;
     struct { char name[64]; int count; } senders[MAX_SENDERS];
     int nsenders;
-    bool logind_idle_block;
     char logind_block[128];
+    bool caffeine, program_block, root_block, copying;   // who holds logind's "idle" or "sleep" (see read_inhibitors)
+    uint32_t caffeine_pid;                      // the shell that holds Caffeine, or held it last
+    double caffeine_off_at;                     // it let go: switched off, or on its way out? decided then (0: not asked)
+    // sleep
+    bool asleep;                 // between logind's two PrepareForSleep signals
+    double woke_at, nap_at;      // the tap that wakes the computer must not put it back to sleep
     // fds
     int sfd, ctl_fd, lock_fd, pk_fd;
     sd_bus *sys, *mon;
@@ -121,8 +130,7 @@ static void drop(struct ext_idle_notification_v1 **n) {
 }
 
 static void arm(struct watch *w, const char *why) {
-    int ac = bro_on_ac();
-    w->on_ac = ac != 0;
+    w->on_ac = w->power_known ? !w->lid_battery : bro_on_ac() != 0;
     w->prof = w->on_ac ? w->conf.ac : w->conf.battery;
     drop(&w->n_saver);
     drop(&w->n_suspend);
@@ -130,7 +138,9 @@ static void arm(struct watch *w, const char *why) {
     w->blocked_idle = false;
     w->n_saver = make_notification(w, w->prof.idle, false);
     w->n_suspend = make_notification(w, w->prof.suspend, false);
-    if (w->locked) {
+    // While the screens are dark, the old notification is the one that hears the next touch. A new one says nothing
+    // until it has gone idle itself, so the screens would stay dark under someone's hands.
+    if (w->locked && !(w->dpms_off && w->screen_idle)) {
         drop(&w->n_screen);
         w->screen_idle = false;
         w->n_screen = make_notification(w, w->prof.screen_off, true);
@@ -168,18 +178,52 @@ static void spawn_detached(const char *cmd) {
     if (p > 0) waitpid(p, NULL, 0);
 }
 
+// An update, an undo or an install must finish before the computer sleeps, and none of them asks logind. pacman holds
+// its database lock; `bro update` and Apps hold theirs for the whole run. A pacman lock from before this start is stale.
+static bool locked_by_someone(const char *path) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) return false;
+    bool busy = flock(fd, LOCK_SH | LOCK_NB) < 0 && errno == EWOULDBLOCK;
+    close(fd);
+    return busy;
+}
+static bool installing(void) {
+    struct stat st;
+    struct timespec up;
+    clock_gettime(CLOCK_BOOTTIME, &up);
+    if (stat("/var/lib/pacman/db.lck", &st) == 0 && st.st_mtime >= time(NULL) - up.tv_sec) return true;
+    const char *home = getenv("HOME");
+    char apps[PATH_MAX];
+    snprintf(apps, sizeof apps, "%s/apps/operation.lock", bro_state_dir());
+    return (home && *home && locked_by_someone(home)) || locked_by_someone(apps);
+}
+
+// The shelf's Caffeine tile is a person's own hold, like `bro keep the screen on`: it holds everything.
+// false makes it hold back sleep only, and leaves the saver, the lock and the dark screens alone.
+static const bool caffeine_holds_the_screen = true;
+
+// Who can hold back what (Mike, December 23, 2026). NULL: go ahead.
+//   a person's own hold, a film or a game (they ask the desktop)   everything, on any power
+//   an update, an undo, an install, Big Bro copying files, root    sleep, on any power
+//   a program that asks the system to stay awake                   sleep, and only on power
+// logind still refuses to sleep while a program holds a "sleep" block, on battery too. Then n_idled() knocks for the
+// battery-sleep helper (peaceout/root/battery-sleep), which checks everything again for itself.
 static const char *gate(struct watch *w, bool for_suspend) {
     static char why[96];
     if (user_inhibited(w)) return "bro zone inhibit";
+    if (w->caffeine && (for_suspend || caffeine_holds_the_screen)) return "Caffeine";
     int d = dbus_inhibits(w);
     if (d > 0) {
         snprintf(why, sizeof why, "%d ScreenSaver inhibit(s) (%s)", d, w->nsenders ? w->senders[0].name : "?");
         return why;
     }
-    if (w->logind_idle_block) return "a logind idle inhibitor";
     enum bro_level l = bro_send_level("zone");
     if (l == BRO_LOCKEDIN) return "Send says locked-in (a game is running)";
-    (void)for_suspend;
+    if (!for_suspend) return NULL;
+    if (installing()) return "an update or an install";
+    if (w->root_block) return "the system";
+    if (w->copying) return "a copy or a backup";
+    if (w->program_block && w->on_ac) return "a program, while on power";
     return NULL;
 }
 
@@ -237,24 +281,59 @@ static void stop_saver(struct watch *w, const char *why) {
     kill(w->saver_pid, SIGUSR1);
 }
 
-static void do_suspend(struct watch *w) {
+static bool do_suspend(struct watch *w) {
     const char *stub = getenv("ZONE_SUSPEND_CMD");
     if (stub && *stub) {
         LOGI("suspend (stub): %s", stub);
         spawn_detached(stub);
-        return;
+        return true;
     }
     if (getenv("HYPRBRO_TEST") || getenv("ZONE_TEST")) {
         LOGW("test mode without ZONE_SUSPEND_CMD: refusing to suspend for real");
-        return;
+        return false;
     }
-    if (!w->sys) return;
+    if (!w->sys) return false;
     sd_bus_error err = SD_BUS_ERROR_NULL;
     int r = sd_bus_call_method(w->sys, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager",
                                "Suspend", &err, NULL, "b", 0);
     if (r < 0) LOGW("suspend refused: %s", err.message ? err.message : strerror(-r));
     else LOGI("suspend requested");
     sd_bus_error_free(&err);
+    if (r >= 0) w->nap_at = bro_now();
+    return r >= 0;
+}
+
+// Sleep on battery past a program's block. The helper reads nothing and trusts nothing: connecting is the whole message.
+// It is not there on a computer without a battery or before the system step ran, and then the program's block stands.
+static void knock(void) {
+    const char *path = getenv("ZONE_KNOCK");   // tests
+    struct sockaddr_un a = {.sun_family = AF_UNIX};
+    snprintf(a.sun_path, sizeof a.sun_path, "%s", path && *path ? path : "/run/bros-battery-sleep.sock");
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    if (fd < 0) return;
+    LOGI("asked for sleep past a program's block: %s", connect(fd, (struct sockaddr *)&a, sizeof a) == 0 ? "knocked" : strerror(errno));
+    close(fd);
+}
+
+// Sleep came due and something holds it. Not every hold says when it ends, so it comes due again after another full
+// wait. A hold that does say starts that wait itself (gate_cleared).
+static void suspend_again(struct watch *w) {
+    drop(&w->n_suspend);
+    w->n_suspend = make_notification(w, w->prof.suspend, false);
+}
+
+// The power key on a locked screen. Returns what the caller should do: "menu" opens Peace Out, "held" says on the lock
+// that the computer cannot sleep yet, anything else is done.
+#define WAKE_TAP 2.0   // s: the tap that woke the computer can arrive just after it
+static const char *power_tap(struct watch *w) {
+    if (strcmp(w->conf.power_key, "menu")) return "system";
+    if (!w->locked) return "menu";
+    if (!w->conf.tap_to_sleep) return "off";
+    if (w->sys) while (sd_bus_process(w->sys, NULL) > 0) {}   // a wake-up that is still in the queue comes first
+    double now = bro_now();   // stands still while the computer sleeps
+    if (w->asleep || (w->woke_at > 0 && now - w->woke_at < WAKE_TAP) || (w->nap_at > 0 && now - w->nap_at < 2 * WAKE_TAP)) return "woke";
+    if (installing() || w->root_block || w->copying) return "held";
+    return do_suspend(w) ? "sleep" : "held";
 }
 
 // ------------------------------------------------------------------------------------------ idle events
@@ -297,10 +376,14 @@ static void n_idled(void *data, struct ext_idle_notification_v1 *n) {
         const char *g = gate(w, true);
         if (g) {
             LOGI("suspend held: %s", g);
+            suspend_again(w);
             return;
         }
         if (!w->locked) spawn_detached(w->conf.lock_cmd);
-        do_suspend(w);
+        if (!do_suspend(w)) {
+            if (!w->on_ac && w->locked && w->program_block && !w->root_block && !w->copying) knock();
+            suspend_again(w);
+        }
     }
 }
 
@@ -314,14 +397,17 @@ static void n_resumed(void *data, struct ext_idle_notification_v1 *n) {
     } else if (n == w->n_screen) {
         w->screen_idle = false;
         dpms(w, true);
+        if (w->locked) {   // the times may have changed while it was dark
+            drop(&w->n_screen);
+            w->n_screen = make_notification(w, w->prof.screen_off, true);
+        }
     } else if (n == w->n_suspend)
         w->suspend_idle = false;
 }
 
 static void gate_cleared(struct watch *w, const char *what) {
     // Suspend can come due even while locked, with no saver countdown to restart.
-    if (!w->blocked_idle && !w->suspend_idle) return;
-    if (gate(w, false)) return;
+    if (!(w->blocked_idle && !gate(w, false)) && !(w->suspend_idle && !gate(w, true))) return;
     LOGI("%s cleared while idle: restarting the countdown", what);
     arm(w, what);
 }
@@ -359,6 +445,8 @@ static void sender_drop(struct watch *w, int i) {
     w->senders[i] = w->senders[--w->nsenders];
 }
 
+static void caffeine_restore(struct watch *w);
+
 static int on_monitor_msg(sd_bus_message *m, void *ud, sd_bus_error *e) {
     struct watch *w = ud;
     const char *iface = sd_bus_message_get_interface(m), *member = sd_bus_message_get_member(m);
@@ -381,6 +469,7 @@ static int on_monitor_msg(sd_bus_message *m, void *ud, sd_bus_error *e) {
     } else if (!strcmp(iface, "org.freedesktop.DBus") && !strcmp(member, "NameOwnerChanged")) {
         const char *name = "", *old = "", *new_ = "";
         sd_bus_message_read(m, "sss", &name, &old, &new_);
+        if (!strcmp(name, "org.freedesktop.ScreenSaver") && *new_) caffeine_restore(w);
         if (name[0] == ':' && !*new_) {
             int i = sender_idx(w, name, false);
             if (i >= 0) {
@@ -435,20 +524,96 @@ static sd_bus *open_monitor(struct watch *w) {
     return b;
 }
 
+// The Caffeine tile takes its hold in the shell's own process. Any program can use the same words.
+static bool is_shell(uint32_t pid) {
+    char p[64], exe[PATH_MAX];
+    snprintf(p, sizeof p, "/proc/%u/exe", pid);
+    ssize_t n = readlink(p, exe, sizeof exe - 1);
+    if (n <= 0) return false;
+    exe[n] = 0;
+    char *old = strstr(exe, " (deleted)");   // the shell outlives its own update until it restarts
+    if (old && !old[10]) *old = 0;
+    const char *name = strrchr(exe, '/');
+    return name && !strcmp(name + 1, "noctalia");
+}
+
+static void read_inhibitors(struct watch *w) {
+    w->caffeine = w->program_block = w->root_block = w->copying = false;
+    if (!strstr(w->logind_block, "idle") && !strstr(w->logind_block, "sleep")) return;
+    sd_bus_message *m = NULL;
+    const char *what, *who, *why, *mode;
+    uint32_t uid, pid;
+    if (sd_bus_call_method(w->sys, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager",
+                           "ListInhibitors", NULL, &m, "") < 0 || sd_bus_message_enter_container(m, 'a', "(ssssuu)") < 0)
+        w->program_block = true;   // someone holds it and logind did not say who
+    else
+        while (sd_bus_message_read(m, "(ssssuu)", &what, &who, &why, &mode, &uid, &pid) > 0) {
+            if (strncmp(mode, "block", 5) || (!strstr(what, "idle") && !strstr(what, "sleep"))) continue;
+            if (!uid) w->root_block = true;
+            else if (uid == getuid() && !strcmp(what, "idle") && !strcmp(who, "noctalia") && !strcmp(why, "Caffeine") && is_shell(pid))
+                w->caffeine = true, w->caffeine_pid = pid;
+            else if (uid == getuid() && !strcmp(who, "Big Bro")) w->copying = true;   // bigbro/job_power.py
+            else w->program_block = true;
+        }
+    sd_bus_message_unref(m);
+}
+
+// ------------------------------------------------------------------------------------------ the Caffeine tile
+// The shell forgets the tile when it restarts (an update, a crash). One line in the runtime folder remembers it for
+// this session: "SIGNATURE on|off". The first look in a session follows the person's sign-in choice.
+static void caffeine_path(char *p, size_t n) { snprintf(p, n, "%s/caffeine", bro_runtime_dir()); }
+
+static void caffeine_note(bool on) {
+    char p[PATH_MAX], line[256];
+    const char *sig = getenv("HYPRLAND_INSTANCE_SIGNATURE");
+    caffeine_path(p, sizeof p);
+    int n = snprintf(line, sizeof line, "%s %s\n", sig ? sig : "-", on ? "on" : "off");
+    if (n > 0 && n < (int)sizeof line) bro_write_file_atomic(p, line, (size_t)n);
+}
+
+// At our start, and whenever the shell takes org.freedesktop.ScreenSaver (it has just started).
+static void caffeine_restore(struct watch *w) {
+    char p[PATH_MAX], sig[200] = "", state[8] = "";
+    const char *now = getenv("HYPRLAND_INSTANCE_SIGNATURE");
+    caffeine_path(p, sizeof p);
+    char *line = bro_read_file(p, NULL);
+    bool known = line && sscanf(line, "%199s %7s", sig, state) == 2 && !strcmp(sig, now ? now : "-");
+    bool on = known ? !strcmp(state, "on") : w->conf.caffeine_at_sign_in || w->caffeine;
+    free(line);
+    if (!known) caffeine_note(on);
+    if (!on || w->caffeine || getenv("ZONE_TEST") || getenv("HYPRBRO_TEST")) return;
+    LOGI("Caffeine was on: switching it back on");
+    // the shell takes its name a moment before it listens
+    spawn_detached("i=0; while [ $i -lt 20 ]; do [ \"$(noctalia msg caffeine-enable 2>/dev/null)\" = ok ] && exit; i=$((i+1)); sleep 0.5; done");
+}
+
+static void caffeine_moved(struct watch *w) {
+    if (w->caffeine) w->caffeine_off_at = 0, caffeine_note(true);
+    else w->caffeine_off_at = bro_now() + 3;   // a shell that leaves lets go first, and is gone by then
+}
+
+static void caffeine_settle(struct watch *w) {
+    if (w->caffeine_off_at <= 0 || bro_now() < w->caffeine_off_at) return;
+    w->caffeine_off_at = 0;
+    if (is_shell(w->caffeine_pid)) caffeine_note(false);
+}
+
 static void read_block_inhibited(struct watch *w) {
     char *v = NULL;
     sd_bus_error err = SD_BUS_ERROR_NULL;
     if (sd_bus_get_property_string(w->sys, "org.freedesktop.login1", "/org/freedesktop/login1",
                                    "org.freedesktop.login1.Manager", "BlockInhibited", &err, &v) >= 0) {
-        bool was = w->logind_idle_block;
+        bool caffeine = w->caffeine, program = w->program_block, root = w->root_block, copying = w->copying;
         snprintf(w->logind_block, sizeof w->logind_block, "%s", v);
-        w->logind_idle_block = false;
-        char buf[128];
-        snprintf(buf, sizeof buf, "%s", v);
-        for (char *sv = NULL, *t = strtok_r(buf, ":", &sv); t; t = strtok_r(NULL, ":", &sv))
-            if (!strcmp(t, "idle")) w->logind_idle_block = true;
-        if (was != w->logind_idle_block) LOGI("logind idle inhibitor %s", w->logind_idle_block ? "active" : "gone");
-        if (was && !w->logind_idle_block) gate_cleared(w, "logind idle inhibitor");
+        read_inhibitors(w);
+        if (caffeine != w->caffeine || program != w->program_block || root != w->root_block || copying != w->copying)
+            LOGI("held awake by:%s%s%s%s%s", w->caffeine ? " Caffeine" : "", w->program_block ? " a program" : "",
+                 w->root_block ? " the system" : "", w->copying ? " a copy" : "",
+                 w->caffeine || w->program_block || w->root_block || w->copying ? "" : " nobody");
+        if (caffeine != w->caffeine) caffeine_moved(w);
+        // logind refused our sleep while a program blocked it, and will not come back to it. Count down again.
+        if ((caffeine && !w->caffeine) || (program && !w->program_block) || (root && !w->root_block) || (copying && !w->copying))
+            gate_cleared(w, "a hold");
         free(v);
     }
     sd_bus_error_free(&err);
@@ -488,13 +653,57 @@ static void reconcile_lid(struct watch *w, bool plugged) {
     }
 }
 
+// The compositor takes the laptop's own screen off the desktop while the lid is shut next to another display
+// (hypr/config/lid.lua), and brings it back by itself. All it needs from here is the lid. Shut takes two witnesses,
+// UPower and the kernel, so a sensor that sticks can not take the screen from a person who is looking at it.
+static bool kernel_says_open(void) {
+    const char *at = getenv("ZONE_LID_STATE");   // tests
+    glob_t g = {0};
+    bool open = false;
+    if (!glob(at ? at : "/proc/acpi/button/lid/*/state", 0, NULL, &g))
+        for (size_t i = 0; i < g.gl_pathc; i++) {
+            char *s = bro_read_file(g.gl_pathv[i], NULL);
+            open |= s && strstr(s, "open");
+            free(s);
+        }
+    globfree(&g);
+    return open;
+}
+
+static void tell_lid(struct watch *w) {
+    int now = w->lid_closed && !kernel_says_open() ? 2 : 1;
+    if (now == w->lid_told) return;
+    const char *run = getenv("XDG_RUNTIME_DIR"), *sig = getenv("HYPRLAND_INSTANCE_SIGNATURE");
+    if (!run || !sig || getenv("ZONE_TEST")) return;
+    struct sockaddr_un a = {.sun_family = AF_UNIX};
+    if (snprintf(a.sun_path, sizeof a.sun_path, "%s/hypr/%s/.socket.sock", run, sig) >= (int)sizeof a.sun_path) return;
+    char ask[96], reply[64] = "";
+    int n = snprintf(ask, sizeof ask, "eval if HyprBroLid then HyprBroLid(%s) end", now == 2 ? "true" : "false");
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return;
+    struct timeval wait = {.tv_sec = 1};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &wait, sizeof wait);
+    if (connect(fd, (struct sockaddr *)&a, sizeof a) || write(fd, ask, (size_t)n) != n || read(fd, reply, sizeof reply - 1) < 0)
+        LOGW("the compositor did not hear about the lid: %s", strerror(errno));
+    else {
+        w->lid_told = now;
+        LOGI("lid %s, told the compositor: %.40s", now == 2 ? "shut" : "open", reply);
+    }
+    close(fd);
+}
+
 static void update_lid(struct watch *w, bool closed, bool battery) {
     bool unplugged = w->lid_closed && closed && battery && !w->lid_battery;
     bool plugged = w->lid_closed && closed && !battery && w->lid_battery;
     w->lid_closed = closed;
     w->lid_battery = battery;
+    w->power_known = true;
     if (closed) stop_saver(w, "lid closed");
+    tell_lid(w);
     reconcile_lid(w, plugged);
+    // Send only calls when its level changes. A pinned level must not keep the other power source's times.
+    if (w->on_ac == battery) arm(w, battery ? "charger out" : "charger in");
     // logind 262's button_recheck is an sd-event post source. Give it an
     // event after the AC change even on an otherwise quiet bus. It alone
     // decides whether to suspend (including docking and low-level inhibitors).
@@ -562,10 +771,13 @@ static int on_prepare_sleep(sd_bus_message *m, void *ud, sd_bus_error *e) {
     struct watch *w = ud;
     int going = 0;
     sd_bus_message_read(m, "b", &going);
+    w->asleep = going;
     if (!going) {
+        w->woke_at = bro_now();
         LOGI("resumed from sleep");
         dpms(w, true);
         arm(w, "resume");
+        if (w->power_known) read_lid(w);   // it can have moved while the computer slept
     }
     return 0;
 }
@@ -681,7 +893,7 @@ static void status_json(struct watch *w, char *out, size_t n) {
              "\"suspend_s\":%.0f,\"saver\":\"%s\",\"saver_pid\":%d,\"locked\":%s,\"screens_off\":%s,\"idle\":%s,"
              "\"blocked\":\"%s\",\"level\":\"%s\",\"bailed\":%s,"
              "\"inhibit\":{\"user_s\":%.0f,\"revision\":%llu,\"ticket\":%llu,"
-             "\"dbus\":%d,\"dbus_senders\":[%s],\"logind_block\":\"%s\"},"
+             "\"dbus\":%d,\"dbus_senders\":[%s],\"logind_block\":\"%s\",\"caffeine\":%s,\"program\":%s,\"system\":%s},"
              "\"protocols\":{\"idle_notify\":%u,\"lock_notify\":%s,\"output_power\":%s,\"session_monitor\":%s,\"system_bus\":%s},"
              "\"power_key\":\"%s\",\"counters\":{\"savers\":%u,\"straight_locks\":%u,\"screens_off\":%u,\"last_saver_exit\":%d}}\n",
              w->state, bro_now() - w->state_since, w->on_ac ? "ac" : "battery", w->prof.idle, w->prof.saver,
@@ -689,7 +901,8 @@ static void status_json(struct watch *w, char *out, size_t n) {
              w->dpms_off ? "true" : "false", w->saver_idle ? "true" : "false", w->blocked_idle ? w->blocked_why : "",
              bro_level_name(bro_send_level("zone")), bro_bailed() ? "true" : "false", uin,
              w->inhibit_revision, w->inhibit_ticket, dbus_inhibits(w), senders,
-             w->logind_block, w->app.idle_version, w->app.lock_notifier ? "true" : "false",
+             w->logind_block, w->caffeine ? "true" : "false", w->program_block ? "true" : "false",
+             w->root_block || w->copying ? "true" : "false", w->app.idle_version, w->app.lock_notifier ? "true" : "false",
              w->app.opower ? "true" : "false", w->mon ? "true" : "false", w->sys ? "true" : "false",
              w->pk_fd >= 0 ? "peace-out" : "logind", w->saver_runs,
              w->locks, w->dpms_offs, w->saver_last_rc);
@@ -737,7 +950,11 @@ static void handle_client(struct watch *w, int fd) {
         stop_saver(w, "dismiss request");
         power_key_inhibit(w);   // `bro bail` calls dismiss: release the power key while bailed
     }
-    else snprintf(reply, sizeof reply, "unknown command\n");
+    else if (!strcmp(buf, "power-key")) {
+        const char *does = power_tap(w);
+        LOGI("power key: %s", does);
+        snprintf(reply, sizeof reply, "%s\n", does);
+    } else snprintf(reply, sizeof reply, "unknown command\n");
     // MSG_NOSIGNAL: a client that hung up before the answer must not take the watcher down with SIGPIPE
     for (size_t off = 0, len = strlen(reply); off < len;) {
         ssize_t wr = send(fd, reply + off, len - off, MSG_NOSIGNAL);
@@ -836,6 +1053,7 @@ int zone_watch_main(int argc, char **argv) {
     arm(w, "start");
     wl_display_roundtrip(a->dpy);
     if (w->locked) spawn_detached("bro lock --restore-if-locked");
+    caffeine_restore(w);
     watch_lid(w);
     LOGI("watching idle (ext-idle-notify v%u%s%s)", a->idle_version, a->lock_notifier ? ", lock-notify" : "",
          a->opower ? ", output power" : "");
@@ -862,12 +1080,19 @@ int zone_watch_main(int argc, char **argv) {
         p[n++] = (struct pollfd){.fd = w->ctl_fd, .events = POLLIN};
         p[n++] = (struct pollfd){.fd = w->sys ? sd_bus_get_fd(w->sys) : -1, .events = w->sys ? (short)sd_bus_get_events(w->sys) : 0};
         p[n++] = (struct pollfd){.fd = w->mon ? sd_bus_get_fd(w->mon) : -1, .events = w->mon ? (short)sd_bus_get_events(w->mon) : 0};
-        // the only timer: a timed `bro zone inhibit SECONDS` running out
+        // the only timers: a timed `bro zone inhibit SECONDS` running out, and three seconds after Caffeine let go
         int timeout = -1;
         if (w->user_inhibit_until > 0) {
             double left = w->user_inhibit_until - inhibit_now(w);
             timeout = left <= 0 ? 0 : (int)fmin(INT_MAX, left * 1000 + 5);
         }
+        if (w->caffeine_off_at > 0) {
+            int left = (int)(fmax(0, w->caffeine_off_at - bro_now()) * 1000) + 5;
+            if (timeout < 0 || left < timeout) timeout = left;
+        }
+        // What came in beside an answer waits inside sd-bus, where poll() can't see it. It then asks for no input.
+        for (int i = 3; i < n; i++)
+            if (p[i].fd >= 0 && !(p[i].events & POLLIN)) timeout = 0;
         int r = poll(p, (nfds_t)n, timeout);
         if (r < 0 && errno != EINTR) {
             wl_display_cancel_read(a->dpy);
@@ -917,6 +1142,7 @@ int zone_watch_main(int argc, char **argv) {
             }
         }
         expire_inhibit(w);
+        caffeine_settle(w);
     }
     LOGI("stopping");
     if (w->saver_pid) kill(w->saver_pid, SIGUSR1);

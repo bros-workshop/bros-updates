@@ -1,0 +1,85 @@
+BrOS 2026.12.5
+
+Halfpipe
+  The part of BrOS that draws your desktop is now our own. We call it
+  Halfpipe, and we made it from Hyprland.
+  Your desktop is there sooner. The black pause after you sign in was three
+  quarters of a second. Now it is about an eighth.
+  Halfpipe uses less than half the memory and does less work while you use
+  your PC, most of all under glass windows and the turning border.
+  Window effects, the cube, the lock screen, Little Bro and the Big Bro
+  crystal start without a pause the first time, even right after a restart.
+  A Deck arrives all at once: bar, wallpaper, borders and pointer together.
+  The first ride to a Deck took nine seconds. Now it takes about one.
+
+Try it on in Studio
+  Point at a shape, a style or a pill on the Top Shelf page and your own bar
+  wears it. Click through mouse effects, pointers, borders, glass, glow,
+  Drip and Kickflip, and your real desktop wears each one. Press Keep, or
+  leave the page and yours is back.
+  What you pick brings its own settings to the front. To save each click
+  instead, choose Apply right away in the page's ••• menu.
+  Studio shows the real thing. The lock screen slides and unlocks, every
+  screensaver plays on your wallpaper, the Startup page plays your splash
+  and sign-in, and the Deck page repaints the real bar while you choose a
+  color. The Terminal, Arcade, Wallpaper and Notices pages do the same.
+
+The clock on the bar
+  Write the clock your way. Type an example in Toggles → Clock, like
+  WED DEC 12 3:45 PM, and the bar shows the time that way from then on.
+  For the time large with the date under it, choose Two lines under Clock
+  style in Studio → Top Shelf.
+
+Decks, Little Bro and Big Bro
+  Each Deck brings its own Top Shelf: twin dials on Hellfire, hearts on
+  Gamer Girl, a green heads-up display on Hackerman. Your own choices win.
+  Say bro ask Little Bro to play hacky sack, or to ride his longboard. Say
+  bro watch Little Bro play and he plays a round of Bruddy Survivors.
+  Big Bro starts his first spoken reply in 3 to 4 seconds. It took 7 to 13.
+  More plain sentences work: bro mute the mic, bro turn it up, bro stop the
+  timer, bro remind me to stretch in 5 minutes, bro make it rain.
+
+Studio and Toggles
+  Studio is how BrOS looks. Toggles is how it runs: sounds, energy,
+  passwords, privacy, updates and Big Bro are there now. Press Super+T.
+  Popups is a new Studio page: where volume, brightness and app messages
+  show, and whether the launcher is a list or a grid.
+
+Every day
+  A PC without Windows starts BrOS right away, about five seconds sooner.
+  Tap Escape as the PC starts to open the startup menu.
+  A picture opens in its own window, with the arrow keys for the next one.
+  Names in Files are easy to read. Text files open in the Pad, and zip, tar
+  and 7z archives open like folders.
+  Close the lid next to another display and your windows move over to it.
+  A display that was unplugged comes back with the desktop it had.
+  Starting up with a USB dock plugged in no longer freezes sign-in, and the
+  dock's screens come back after Soft Reset.
+  Force quit works: press Super+Escape, then click the app that hangs.
+  Clipboard and notification history stays after a restart.
+  Wi-Fi networks that answer slowly now join from the bar.
+
+Safer and quieter
+  A program that keeps your PC awake no longer keeps it unlocked and lit.
+  The screen still locks and goes dark, and on battery a locked laptop
+  sleeps on time. Caffeine still holds everything.
+  Tap the power button on the lock screen and the PC sleeps.
+  The lock screen keeps its password field when your monitor is switched
+  off and on. A dark, locked laptop lights up at the first touch.
+  Move In asks for your password before it opens the Windows drive.
+  BrOS asks before it downloads a release over a phone hotspot.
+  A mistake in your own Hyprland file no longer leaves the desktop half
+  changed. BrOS goes back to the settings that worked and names the line.
+  BrOS takes less disk space: an update keeps only what changed, and older
+  versions clear themselves away. Going back one version takes minutes.
+
+On the installer USB
+  Setup can keep Windows and add BrOS on the same drive. Choose Keep Windows
+  and add BrOS at Disk. Full Send skips drives that hold Windows.
+
+Before you update
+  Save your work. When the update is done, Studio says Restart to finish.
+  A terminal says to log out and back in. Halfpipe starts after either one.
+  Leave the terminal open until it says BrOS is now on v2026.12.5, or
+  install from Studio.
+  On 12.4, after a mistyped password run bro update undo, then bro update.

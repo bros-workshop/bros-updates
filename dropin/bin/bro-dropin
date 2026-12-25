@@ -13,6 +13,7 @@
 #   bro dropin preview [ACT]       render an act (or the shuffle) through the real Plymouth engine to a PNG strip
 #   bro dropin entrance [MODE]     render the desktop entrance offscreen to a PNG strip (iris | crt-warmup)
 #   bro dropin brand [OUTDIR]      the BrOS logo kit (wordmark, badge, ring: SVG + PNG + terminal art) in the deck's colors
+# bro-help: the boot chain: status, apply, splash acts, previews (= bro boot)
 set -euo pipefail
 self="$(readlink -f "${BASH_SOURCE[0]}")"
 comp="$(dirname "$(dirname "$self")")"

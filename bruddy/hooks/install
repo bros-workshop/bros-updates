@@ -14,7 +14,7 @@ if [[ ${1:-} == --uninstall ]]; then
     exit 0
 fi
 fragment() {
-    if [[ -f "$HYPRBRO_LIB/bruddy/current" ]]; then
+    if bro_halfpipe_module bruddy || [[ -f "$HYPRBRO_LIB/bruddy/current" ]]; then
         bro_fragment 49 bruddy <"$HYPRBRO_ROOT/bruddy/hyprland/bruddy.lua"
     fi
 }
@@ -25,7 +25,12 @@ fi
 if ! bro_dry_run; then
     bruddy_build=$(mktemp -d "${TMPDIR:-/tmp}/bruddy-build.XXXXXX")
     trap 'rm -rf -- "$bruddy_build"' EXIT
-    if [[ -n ${BROS_DESKTOP_CACHE:-} && -x $BROS_DESKTOP_CACHE/bruddy/surface &&
+    if bro_halfpipe_module bruddy && [[ -n ${BROS_DESKTOP_CACHE:-} && -x $BROS_DESKTOP_CACHE/bruddy/surface &&
+                                        -s $BROS_DESKTOP_CACHE/bruddy/figure.so ]]; then
+        cp "$BROS_DESKTOP_CACHE"/bruddy/{surface,figure.so} "$bruddy_build/"
+    elif bro_halfpipe_module bruddy; then
+        nice -n 10 make -C "$HYPRBRO_ROOT/bruddy" BUILD="$bruddy_build" -j2 "$bruddy_build/surface" "$bruddy_build/figure.so"
+    elif [[ -n ${BROS_DESKTOP_CACHE:-} && -x $BROS_DESKTOP_CACHE/bruddy/surface &&
           -s $BROS_DESKTOP_CACHE/bruddy/figure.so && -s $BROS_DESKTOP_CACHE/bruddy/hypr-bruddy.so ]]; then
         cp "$BROS_DESKTOP_CACHE"/bruddy/{surface,figure.so,hypr-bruddy.so} "$bruddy_build/"
     else
@@ -33,15 +38,17 @@ if ! bro_dry_run; then
     fi
     bro_put "$bruddy_build/surface" "$HYPRBRO_LIB/bruddy/surface" 0755
     bro_put "$bruddy_build/figure.so" "$HYPRBRO_LIB/bruddy/figure.so" 0755
-    bruddy_hash=$(sha256sum "$bruddy_build/hypr-bruddy.so" | cut -c1-12)
-    bruddy_name="hypr-bruddy-$bruddy_hash.so"
-    bruddy_commit=$(sed -n 's/^#define GIT_COMMIT_HASH *"\([0-9a-f]*\)"/\1/p' /usr/include/hyprland/src/version.h)
-    test -n "$bruddy_commit"
-    bro_put "$bruddy_build/hypr-bruddy.so" "$HYPRBRO_LIB/bruddy/$bruddy_name"
-    { awk -v name="$bruddy_name" '$1 != name' "$HYPRBRO_LIB/bruddy/builds" 2>/dev/null || true
-      printf '%s\t%s\n' "$bruddy_name" "$bruddy_commit"; } >"$bruddy_build/builds"
-    bro_put "$bruddy_build/builds" "$HYPRBRO_LIB/bruddy/builds"
-    printf '%s\n' "$bruddy_name" | bro_put_text "$HYPRBRO_LIB/bruddy/current"
+    if ! bro_halfpipe_module bruddy; then
+        bruddy_hash=$(sha256sum "$bruddy_build/hypr-bruddy.so" | cut -c1-12)
+        bruddy_name="hypr-bruddy-$bruddy_hash.so"
+        bruddy_commit=$(sed -n 's/^#define GIT_COMMIT_HASH *"\([0-9a-f]*\)"/\1/p' /usr/include/hyprland/src/version.h)
+        test -n "$bruddy_commit"
+        bro_put "$bruddy_build/hypr-bruddy.so" "$HYPRBRO_LIB/bruddy/$bruddy_name"
+        { awk -v name="$bruddy_name" '$1 != name' "$HYPRBRO_LIB/bruddy/builds" 2>/dev/null || true
+          printf '%s\t%s\n' "$bruddy_name" "$bruddy_commit"; } >"$bruddy_build/builds"
+        bro_put "$bruddy_build/builds" "$HYPRBRO_LIB/bruddy/builds"
+        printf '%s\n' "$bruddy_name" | bro_put_text "$HYPRBRO_LIB/bruddy/current"
+    fi
     fragment
 fi
 root=$(bro_release_root)
@@ -50,14 +57,15 @@ bro_put_text "$units/$unit" <<UNIT
 [Unit]
 Description=Little Bro desktop companion
 PartOf=graphical-session.target
-After=graphical-session-pre.target
+After=graphical-session.target
 
 [Service]
+# Stays open for as long as he is on the desktop.
 Environment="HYPRBRO_ROOT=$root"
 Environment="HYPRBRO_STATE=$HYPRBRO_STATE"
 Environment="HYPRBRO_CONFIG=$HYPRBRO_CONFIG"
 Environment="HYPRBRO_LIB=$HYPRBRO_LIB"
-ExecStart=/usr/bin/python3 -IB "$root/bruddy/src/desktop.py"
+ExecStart=/usr/bin/python3 -IB "$root/bruddy/src/start.py"
 Restart=on-failure
 RestartSec=5
 RestrictAddressFamilies=AF_UNIX

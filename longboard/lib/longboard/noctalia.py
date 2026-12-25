@@ -1,6 +1,6 @@
 """Noctalia 5.6 side of a deck: color palette, theme source, wallpaper, night light.
 
-Two layers, both written on every ride:
+Two layers, reconciled on each ride:
 1. Baseline: ~/.config/noctalia/hyprbro.toml. Noctalia merges every *.toml in its config dir in name
    order, so it wins over config.toml. It is what a fresh install (empty settings.toml) shows.
 2. Live: when Noctalia runs, `noctalia msg` (color-scheme-set / theme-mode-set / wallpaper-set /
@@ -8,11 +8,15 @@ Two layers, both written on every ride:
    exactly as if the user had clicked them in Noctalia's settings.
 A custom palette is ~/.config/noctalia/palettes/hyprbro-<deck>.json (palette format version 2).
 """
+import fcntl
+import hashlib
 import json
 import math
 import os
 import shutil
+import socket
 import subprocess
+import tempfile
 from pathlib import Path
 
 from . import colors, env
@@ -141,8 +145,8 @@ def wanted(deck: dict) -> dict:
         th.update(source="builtin", builtin=n.get("builtin", "Noctalia"))
     if n.get("mode", "dark") != "keep":
         th["mode"] = n.get("mode", "dark")
-    if th:
-        out["theme"] = th
+    th["sync_color_scheme"] = False     # Fit sets it, from light or dark mode; the shell would put its own back
+    out["theme"] = th
     wp = {}
     if n.get("wallpaper_fill", "keep") != "keep":
         wp["fill_mode"] = n["wallpaper_fill"]
@@ -366,23 +370,45 @@ def sync_afterglow(hold: dict | None, notes: list[str]) -> bool:
     return True
 
 
-def frozen_palette(image: str, scheme: str) -> dict | None:
-    """Noctalia's own wallpaper palette for `image`, generated offline once (`noctalia theme`), as a
-    palette file (format 2). None when noctalia is missing or fails."""
+def picture_colors(image: str, scheme: str, mode: str = "dark") -> dict | None:
+    """Every color the shell makes out of `image`, asked of its own tool once (`noctalia theme`).
+    None when noctalia is missing or fails."""
     exe = noctalia_bin()
     if not exe or not Path(image).is_file():
         return None
-    out = env.cache_dir() / "frozen.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
+    # Multiple Decks and workspaces can use one picture. Cache successful
+    # output by image, scheme and generator, including for private stages.
     try:
-        r = subprocess.run([exe, "theme", image, "--scheme", scheme, "--dark", "-o", str(out)],
-                           capture_output=True, text=True, timeout=30)
-        t = json.loads(out.read_text()) if r.returncode == 0 else None
+        stat = Path(image).stat()
+        binary = Path(shutil.which(exe) or exe).stat()
+        key = (image, stat.st_ino, stat.st_size, stat.st_mtime_ns, scheme,
+               exe, binary.st_ino, binary.st_mtime_ns) + ((mode,) if mode != "dark" else ())
+        path = env.cache_dir() / "palettes" / (hashlib.sha256(repr(key).encode()).hexdigest() + ".json")
+        try:
+            t = json.loads(path.read_text())
+            if not isinstance(t, dict) or "primary" not in t:
+                raise ValueError
+        except (OSError, ValueError):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+                out = Path(tmp) / "palette.json"
+                r = subprocess.run([exe, "theme", image, "--scheme", scheme, "--" + mode, "-o", str(out)],
+                                   capture_output=True, text=True, timeout=30)
+                t = json.loads(out.read_text()) if r.returncode == 0 else None
+                if isinstance(t, dict) and "primary" in t:
+                    out.replace(path)
     except (OSError, ValueError, subprocess.TimeoutExpired):
-        t = None
+        return None
     if not isinstance(t, dict) or "primary" not in t:
         return None
-    t = t.get("dark", t)
+    return t.get(mode, t)
+
+
+def frozen_palette(image: str, scheme: str) -> dict | None:
+    """Noctalia's own wallpaper palette for `image`, as a palette file (format 2)."""
+    t = picture_colors(image, scheme)
+    if t is None:
+        return None
     roles = ("primary", "on_primary", "secondary", "on_secondary", "tertiary", "on_tertiary", "error", "on_error",
              "surface", "on_surface", "surface_container", "on_surface_variant", "outline_variant", "shadow", "hover", "on_hover")
     dark = {k: t[k] for k in roles if k in t}
@@ -413,6 +439,10 @@ def wallpaper_preferences(wanted: dict) -> tuple[list[tuple[str, ...]], dict, Pa
             previous.setdefault("transition_duration", old["duration"])
         except (OSError, ValueError, TypeError, KeyError):
             pass
+    from . import library
+    if chosen := library.crossfade():
+        # a Deck with a picture per desktop has a fade of its own; this is what it gives back
+        previous["transition_duration"] = _toml_val(float(library.CROSSFADES[chosen]))
     calls = []
     for key in ("fill_mode", "transition", "transition_duration"):
         setting = f"wallpaper.{key}"
@@ -432,15 +462,29 @@ def wallpaper_preferences(wanted: dict) -> tuple[list[tuple[str, ...]], dict, Pa
     return calls, previous, saved
 
 
-def apply(deck: dict, log=print) -> list[str]:
-    """Write palette + drop-in; push the change to a running Noctalia. Returns a list of notes."""
-    from . import walls
+def apply(deck: dict, log=print, *, incremental=False, part="all") -> list[str]:
+    """Write palette + drop-in; push the change to a running Noctalia. Returns a list of notes.
+
+    New colors keep the shell busy for a few hundred ms, and it answers nothing meanwhile. So a ride asks for the
+    picture and the colors without waiting for them (part="paint") and leaves what nobody sees change for later
+    (part="finish"). part="files": only the files, because the ride itself tells the shell (moment.py)."""
     notes = []
+    if part in ("paint", "finish"):
+        _in_turn()
+    if part == "finish" and not missed():
+        while _TURN:   # what is left runs when the machine is idle; the next ride must not wait for it
+            _TURN.pop().close()
+        if running():
+            return _apply_rest(deck, notes, alone=False)
+        if not missed():
+            _remember_pending("later")
+        return notes
     cfg = env.noctalia_config_dir()
+    palette_changed = False
     n = deck.get("noctalia") or {}
     if n.get("palette") == "deck":
         p = cfg / "palettes" / (palette_name(deck) + ".json")
-        env.write_if_changed(p, json.dumps(palette_json(deck), indent=2) + "\n")
+        palette_changed = env.write_if_changed(p, json.dumps(palette_json(deck), indent=2) + "\n")
         notes.append(f"palette {p}")
     if n.get("palette", "wallpaper") == "wallpaper" and n.get("set_wallpaper", True) and multi(deck):
         from . import deck as deckmod
@@ -448,83 +492,201 @@ def apply(deck: dict, log=print) -> list[str]:
         # = panel 1 of its set), frozen once so switching workspaces never re-colors the shell
         panel1 = deck.get("wallpaper") if deck.get("wallpaper") and Path(deck["wallpaper"]).is_file() else deckmod.wallpaper_set(deck)[0]
         p = cfg / "palettes" / (frozen_name(deck) + ".json")
-        stamp = env.state_dir() / "longboard" / "frozen-source"
-        key = f"{panel1} {n.get('wallpaper_scheme', 'm3-tonal-spot')}"
-        have = stamp.read_text().strip() if stamp.exists() else ""
-        if not p.exists() or have != key:
-            pal = frozen_palette(panel1, n.get("wallpaper_scheme", "m3-tonal-spot"))
-            if pal is None:
-                pal = palette_json(deck)       # no noctalia binary: the deck's own palette, still static
-            env.write_if_changed(p, json.dumps(pal, indent=2) + "\n")
-            env.atomic_write(stamp, key + "\n")
+        pal = frozen_palette(panel1, n.get("wallpaper_scheme", "m3-tonal-spot"))
+        if pal is None:
+            pal = palette_json(deck)       # no noctalia binary: the deck's own palette, still static
+        palette_changed = env.write_if_changed(p, json.dumps(pal, indent=2) + "\n")
         notes.append(f"frozen palette {p}")
-    env.atomic_write(cfg / DROPIN, dropin_text(deck))
+    changed = env.write_if_changed(cfg / DROPIN, dropin_text(deck))
     notes.append(f"baseline {cfg / DROPIN}")
 
-    if not running():
+    if part == "files":   # moment.py tells the shell. Until it has, the shell has not heard of this Deck.
+        _remember_pending("missed")
+        return notes
+    if incremental and not changed and not palette_changed and not pending() and not held():
+        return notes + ["unchanged"]
+    # The first message of a ride finds out as well.
+    if not (part == "paint" and env.live_allowed() and ipc_ok()[0]) and not running():
         why = ipc_ok()[1] if env.live_allowed() else "no live session from here"
         notes.append(f"Noctalia not reachable ({why}): baseline only (applies when Noctalia starts; "
                      "settings made in its UI still win)")
         # A running shell can receive the change immediately. Hiding its IPC
         # socket in a preview must not invent a next-login replay.
         if not (os.environ.get("HYPRBRO_IN_JAIL") and os.environ.get("HYPRBRO_DRY_NOCTALIA_ACTIVE") == "1"):
-            _remember_pending(True)
+            _remember_pending("later")
         return notes
+    pictures, recolor = _messages(deck, notes)
+    failed = not all([_send(c, notes) for c in pictures])
+    if part == "paint":
+        _remember_pending("missed" if failed else "later")
+        if recolor:
+            _send_along(recolor)
+        return notes
+    failed |= not all([_send(c, notes) for c in recolor])
+    return _apply_rest(deck, notes, failed)
+
+
+def messages(deck: dict) -> list[tuple[str, ...]]:
+    """What a running shell is told about this Deck's look."""
+    pictures, recolor = _messages(deck, [])
+    return pictures + recolor
+
+
+def _messages(deck: dict, notes: list[str]) -> tuple[list[tuple[str, ...]], list[tuple[str, ...]]]:
+    from . import walls
+    n = deck.get("noctalia") or {}
     want = wanted(deck)
     th = want.get("theme", {})
+    # the wallpaper comes before the colors, which hold up everything after them
     calls: list[tuple[str, ...]] = []
-    if th.get("source") == "custom":
-        calls.append(("color-scheme-set", "custom", th["custom_palette"]))
-    elif th.get("source") == "wallpaper":
-        calls.append(("color-scheme-set", "wallpaper", th["wallpaper_scheme"]))
-    elif th.get("source") == "builtin":
-        calls.append(("color-scheme-set", "builtin", th["builtin"]))
-    if "mode" in th:
-        calls.append(("theme-mode-set", th["mode"]))
-    wallpaper_want = want.get("wallpaper", {})
-    preferences, previous, preference_path = wallpaper_preferences(wallpaper_want)
-    calls.extend(preferences)
-    # the wallpaper goes after the color source: with source=wallpaper Noctalia re-derives from it
+    recolor: list[tuple[str, ...]] = []
     if "wallpaper.default" in want:
-        calls.insert(0, ("wallpaper-set", want["wallpaper.default"]["path"]))
+        calls.append(("wallpaper-set", want["wallpaper.default"]["path"]))
+    if n.get("set_wallpaper", True) and multi(deck):
+        # each monitor straight to its active workspace's panel (bro-sendd keeps it so afterwards)
+        st = walls.read_state()
+        if st.get("deck") != deck.get("name"):
+            st = walls.build(deck)
+        calls.extend(("wallpaper-set", conn, img) for conn, img in walls.desired(st, walls.hypr_monitors()).items())
     if held():
         # a preview session (bro wallpaper try): the shell keeps the colors it had until `keep` or `undo`
-        calls = [c for c in calls if c[0] not in ("color-scheme-set", "theme-mode-set")]
         notes.append("colors held for the preview (bro wallpaper keep / undo)")
-    for c in calls:
-        ok, out = msg(*c)
-        notes.append(f"noctalia msg {' '.join(c)}: {'ok' if ok else 'FAILED ' + out}")
-        if ok and c in preferences:
-            key = c[1].removeprefix("wallpaper.")
-            if key not in wallpaper_want:
-                previous.pop(key, None)
+    else:
+        if "mode" in th:
+            recolor.append(("theme-mode-set", th["mode"]))
+        if th.get("source") == "custom":
+            recolor.append(("color-scheme-set", "custom", th["custom_palette"]))
+        elif th.get("source") == "wallpaper":
+            recolor.append(("color-scheme-set", "wallpaper", th["wallpaper_scheme"]))
+        elif th.get("source") == "builtin":
+            recolor.append(("color-scheme-set", "builtin", th["builtin"]))
+    return calls, recolor
+
+
+def _send(call: tuple[str, ...], notes: list[str]) -> bool:
+    ok, out = msg(*call)
+    notes.append(f"noctalia msg {' '.join(call)}: {'ok' if ok else 'FAILED ' + out}")
+    return ok
+
+
+def ask(command: str, calls: list[tuple[str, ...]], timeout: float = 4.0) -> tuple[bool, str]:
+    """One message about several others, straight over the shell's socket: a ride has no time for a program each.
+    For after ipc_ok. A test's stand-in has no socket, so it hears the others one by one."""
+    sock = ipc_socket()
+    if sock is None or _stand_in(noctalia_bin() or ""):
+        return False, "no socket"
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(timeout)
+            s.connect(str(sock))
+            s.sendall((command + " " + "\n".join(" ".join(c) for c in calls)).encode())
+            s.shutdown(socket.SHUT_WR)
+            said = b""
+            while part := s.recv(4096):
+                said += part
+    except OSError as e:
+        return False, str(e)
+    return not said.startswith(b"error"), said.decode(errors="replace").strip()
+
+
+def turn():
+    """Wait for the colors of the ride before this one. -> the lock, held until it is closed."""
+    path = _pending_file().with_name("recolor.lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock = open(path, "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    return lock
+
+
+_TURN = []
+
+
+def _in_turn() -> None:
+    """The same for a hook: held until this process and what it sent along are done."""
+    _TURN.append(turn())
+
+
+def _send_along(calls: list[tuple[str, ...]]) -> None:
+    """Send these in order from a process of their own, which leaves word when the shell did not take one."""
+    if os.fork():
+        return
+    try:
+        os.setsid()
+        quiet = os.open(os.devnull, os.O_RDWR)
+        for fd in range(3):
+            os.dup2(quiet, fd)
+        if not all([_send(c, []) for c in calls]):
+            _remember_pending("missed")
+    finally:
+        os._exit(0)
+
+
+def _apply_rest(deck: dict, notes: list[str], failed=False, *, alone=True) -> list[str]:
+    """How the next picture comes in, and the Deck's hold on Afterglow. alone=False: another ride may begin meanwhile,
+    and "missed" is then its word."""
+    want = wanted(deck)
+    failed |= not _apply_preferences(want.get("wallpaper", {}), notes)
+    synced = sync_afterglow(want.get("nightlight"), notes)
+    if not synced:
+        notes.append("Could not confirm Afterglow. LongBoard will try again at sign-in.")
+    if alone or not missed():
+        _remember_pending("missed" if failed else "" if synced else "later")
+    return notes
+
+
+def _apply_preferences(wallpaper_want: dict, notes: list[str]) -> bool:
+    """Send how pictures come in and keep what the Deck borrowed. True when the shell took all of it."""
+    failed = False
+    preferences, previous, preference_path = wallpaper_preferences(wallpaper_want)
+    for c in preferences:
+        ok = _send(c, notes)
+        failed |= not ok
+        key = c[1].removeprefix("wallpaper.")
+        if ok and key not in wallpaper_want:
+            previous.pop(key, None)
     if previous:
         env.write_if_changed(preference_path, json.dumps(previous) + "\n")
     else:
         preference_path.unlink(missing_ok=True)
-    if n.get("set_wallpaper", True) and multi(deck):
-        # each monitor straight to its active workspace's panel (bro-sendd keeps it so afterwards)
-        st = walls.read_state() if walls.read_state().get("deck") == deck.get("name") else walls.build(deck)
-        for conn, img in walls.desired(st, walls.hypr_monitors()).items():
-            ok, out = msg("wallpaper-set", conn, img)
-            notes.append(f"noctalia msg wallpaper-set {conn} {Path(img).name}: {'ok' if ok else 'FAILED ' + out}")
-    synced = sync_afterglow(want.get("nightlight"), notes)
-    if not synced:
-        notes.append("Could not confirm Afterglow. LongBoard will try again at sign-in.")
-    _remember_pending(not synced)
-    return notes
+    return not failed
 
 
-def _remember_pending(pending: bool) -> None:
-    f = env.state_dir() / "longboard" / "noctalia-pending"
-    if pending:
-        env.atomic_write(f, "1\n")
+def apply_crossfade(deck: dict, ms: int) -> bool:
+    """A new fade time, with the picture and the colors left alone. False: the shell gets it at sign-in."""
+    path = env.state_dir() / "longboard" / "wallpaper-preferences-before"
+    try:
+        previous = json.loads(path.read_text())
+    except (OSError, ValueError):
+        previous = {}
+    if not isinstance(previous, dict):
+        previous = {}
+    previous["transition_duration"] = _toml_val(float(ms))
+    env.write_if_changed(path, json.dumps(previous) + "\n")
+    if running() and _apply_preferences(wanted(deck).get("wallpaper", {}), []):
+        return True
+    if not pending():
+        _remember_pending("later")
+    return False
+
+
+def _pending_file() -> Path:
+    return env.state_dir() / "longboard" / "noctalia-pending"
+
+
+def _remember_pending(what: str) -> None:
+    """what: "missed" when the shell did not take the picture or colors, "later" for anything else, "" when done."""
+    if what:
+        env.write_if_changed(_pending_file(), what + "\n")
     else:
-        f.unlink(missing_ok=True)
+        _pending_file().unlink(missing_ok=True)
 
 
 def pending() -> bool:
-    return (env.state_dir() / "longboard" / "noctalia-pending").exists()
+    return _pending_file().exists()
+
+
+def missed() -> bool:
+    return pending() and _pending_file().read_text().strip() == "missed"
 
 
 # ------------------------------------------------------------------------------------- preview: hold the colors

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# cursor-screens SCALE...: the screens connected now (Send's helper runs this when a screen comes, goes or changes).
+# A size the pointer lacks for one of them is drawn by the detached worker. Until it is ready Hyprland shows that
+# size's still frame, which every theme carries for 1x, 1.5x and 2x screens.
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+. "$HYPRBRO_ROOT/fit/lib/fit.sh"
+fit_guard_home
+[ $# -gt 0 ] && bro_installed fit || exit 0
+fit_mkdirs "$FIT_STATE"
+python3 -I -B - "$FIT_DIR/cursors" "$@" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import naming
+naming.note_screens(sys.argv[2:])
+PY
+bro_bailed && exit 0
+fit_cursor_prepare "$HYPRBRO_SEND"
+if [ "${FIT_CURSOR_HAVE:-}" = "target $(fit_cursor_target "$HYPRBRO_SEND" | cut -d' ' -f1)" ]; then
+    fit_ready --check   # the pointers of the other Decks may lack it
+else
+    fit_cursor_follow "$HYPRBRO_SEND"   # its worker checks when it is done
+fi

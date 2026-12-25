@@ -71,7 +71,7 @@ TEXT = {
                                  "meanwhile. The new map as you left it is kept at {kept}. Say '{back}' to go back.",
     "already_old": "You are already on your old shortcuts (edition {edition}). Say '{forward}' to use the new ones.",
     "already_new": "You are already on the newest shortcuts (edition {edition}). Say '{back}' to go back.",
-    "nothing_to_switch": "There is only one shortcut map so far, and you are on it. Nothing changed.",
+    "nothing_to_switch": "This PC has had only one shortcut map, and you are on it.",
     "switch_failed": "Your shortcuts were not switched: {error}. Nothing changed.",
     "reload_failed": "Switched, but the desktop did not reload; your new keys apply at the next login or reload.",
 }

@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import archive, colors, deck as deckmod, env, parked, schema
+from . import colors, deck as deckmod, env, parked, schema
 
 USE_COLOR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
 
@@ -110,11 +110,12 @@ def riding_current() -> str | None:
 
 
 # ------------------------------------------------------------------------------------- hooks
-def run_hooks(deck_path: Path, only: list[str] | None = None) -> int:
-    """Run every component's hooks/deck (core's bro_run_hook keeps the component order)."""
+def run_hooks(deck_path: Path, only: list[str] | None = None, *, edit=False) -> int:
+    """Run the full ride in phases, or just the requested hooks in order."""
     root = str(env.ROOT)
     e = dict(os.environ, HYPRBRO_ROOT=root, HYPRBRO_DECK=str(deck_path),
              HYPRBRO_CONFIG=str(env.config_dir()), HYPRBRO_STATE=str(env.state_dir()))
+    e["HYPRBRO_DECK_EDIT"] = "1" if edit else "0"
     helper = env.ROOT / "core" / "lib" / "hooks.sh"
     if only:
         # explicit list (longboard's own install hook: not registered yet, so no registry filter here), but
@@ -132,8 +133,11 @@ def run_hooks(deck_path: Path, only: list[str] | None = None) -> int:
             subprocess.run(["bash", "-c", '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_reload_commit'], env=e)
         return fails
     if helper.is_file():
-        r = subprocess.run(["bash", "-c", '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_run_hook deck "$1"', "bro", str(deck_path)], env=e)
-        return r.returncode
+        ride = ["bash", "-c", '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_run_ride "$1"', "bro", str(deck_path)]
+        if edit or os.environ.get("HYPRBRO_BATCH"):   # a changed setting leaves alone what it did not change
+            return subprocess.run(ride, env=e).returncode
+        from . import moment
+        return moment.run(ride, e, json.loads(deck_path.read_text()))
     warn("core/lib/hooks.sh missing; running only longboard's own hook")
     h = env.LONGBOARD_DIR / "hooks" / "deck"
     return subprocess.run([str(h), str(deck_path)], env=e).returncode
@@ -208,7 +212,7 @@ def _cannot_ride(name: str, d: dict) -> str:
 
 
 def do_ride(name: str, hooks: bool = True, only: list[str] | None = None, quiet: bool = False, yes: bool = False,
-            explicit: bool = False) -> int:
+            explicit: bool = False, edit: bool = False) -> int:
     from . import optin
     name = deckmod.canonical(name)
     prev = current_name()
@@ -252,9 +256,14 @@ def do_ride(name: str, hooks: bool = True, only: list[str] | None = None, quiet:
         glitchy = sorted({p[0] for p in optin.hits(d, classes)})
         optin.begin(name, classes, came_from, deckmod.read_overrides(),
                     [c for c in _runnable_components() if c in glitchy])
+    if hooks and not only and not os.environ.get("HYPRBRO_BATCH"):
+        # from here on the look is owed: bro_run_ride (core/lib/hooks.sh) takes the note over, sign-in reads it
+        (env.state_dir() / "ride.unfinished").write_text("paint\n")
     p = write_current(d)
     if explicit:
+        from . import noctalia
         parked.clear_deck()
+        noctalia.release_colors()   # a wallpaper only tried on held the colors of the Deck before
     if not quiet:
         say(f"🛹 riding {d['title']} ({name})  — {d['blurb']}")
         if classes:
@@ -263,7 +272,7 @@ def do_ride(name: str, hooks: bool = True, only: list[str] | None = None, quiet:
     if not hooks:
         say(f"wrote {p} (hooks skipped)")
     else:
-        fails = run_hooks(p, only)
+        fails = run_hooks(p, only, edit=edit and prev == name)
         if fails:
             warn(f"{fails} hook(s) failed; the deck is set, the rest applied")
             rc = 1
@@ -299,12 +308,14 @@ def cmd_list(a) -> int:
             cls = optin.deck_classes(d) if d else []
             m = optin.mark(cls)
             title = d["title"] if d else None
+            picture, film = deckmod.picture(e["path"], e["name"]), deckmod.film(e["path"])
             out.append({"name": e["name"], "origin": e["origin"], "path": str(e["path"]), "dir": str(e["path"].parent),
                         "title": title, "blurb": d["blurb"] if d else None,
                         # pickers: the label is the plain title (a longer one truncates on a tile); the opt-in mark is
                         # in "mark" and opens the blurb, and Studio adds its Opt-in chip. auto_pick false = never in a rotation
                         "label": title,
                         "help": (d["blurb"] if d else None),
+                        "picture": picture and str(picture), "film": film and str(film),
                         "opt_in": cls, "mark": m or None, "auto_pick": bool(d) and not cls,
                         "current": e["name"] == cur, "error": err})
         say(json.dumps(out, indent=2))
@@ -428,17 +439,6 @@ def _in_layer(layer, key):
         return _NONE
 
 
-def _preview_image(name: str) -> Path | None:
-    try:
-        _p, d, _o = deckmod.find(name)
-    except deckmod.DeckError:
-        return None
-    for c in (d / "preview.webp", d / name / "preview.webp"):
-        if c.is_file():
-            return c
-    return None
-
-
 def cmd_preview(a) -> int:
     d = deckmod.resolve(a.deck)
     pal, w = d["palette"], d["window"]
@@ -460,7 +460,7 @@ def cmd_preview(a) -> int:
         f"{d.get('kickflip', {}).get('backdrop')}, plasma {'on' if d.get('plasma', {}).get('enabled') else 'off'}")
     say(f"  shell   noctalia palette: {d['noctalia']['palette']}, motif {d['motif']}")
     say(f"  wall    {d.get('wallpaper') or '(none)'}")
-    img = _preview_image(a.deck)
+    img = deckmod.picture(deckmod.find(a.deck)[0], d["name"])
     if img:
         if a.open:
             subprocess.Popen(["xdg-open", str(img)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -474,16 +474,21 @@ def cmd_preview(a) -> int:
 
 
 def cmd_new(a) -> int:
+    a.title = a.title or a.name.replace("-", " ").title()
+    a.name = "-".join(a.name.lower().split())
     if schema.validate({"name": a.name}):
-        warn(f"bad name {a.name!r}: lowercase letters, digits and dashes")
+        warn(f"bad name {a.name!r}: letters, digits and spaces")
         return 2
+    if ours := deckmod.ours(a.name):
+        warn(f"{ours} is a BrOS Deck. Give yours another name.")
+        return 1
     dest = env.user_decks_dir() / a.name
     if dest.exists():
         warn(f"{dest} already exists")
         return 1
     base = deckmod.canonical(a.base or current_name() or "golden-era")
     deckmod.find(base)
-    body = {"name": a.name, "title": a.title or a.name.replace("-", " ").title(),
+    body = {"name": a.name, "title": a.title,
             "blurb": a.blurb or f"My spin on {base}.", "extends": base}
     dest.mkdir(parents=True)
     env.atomic_write(dest / "deck.json", json.dumps(body, indent=2) + "\n")
@@ -560,9 +565,10 @@ def _note_copies(overrides: dict, keys: list) -> None:
                     f"which wins while you ride it. To give it yours: bro let {_deck_words(deck_name, titles)} follow my {spoken}")
 
 
-def _refused_save(values: dict) -> str:
+def _refused_save(values: dict, error: str) -> str:
+    # Studio shows this one line, so the reason is in it.
     shown = ", ".join(f"{k} {json.dumps(v)}" for k, v in values.items())
-    return f"{shown} {'doesn' if len(values) == 1 else 'don'}'t work here (above); nothing was saved"
+    return f"{shown} {'doesn' if len(values) == 1 else 'don'}'t work here: {error}; nothing was saved"
 
 
 def save_values(a, values: dict, *, clear=()) -> int:
@@ -601,7 +607,7 @@ def save_values(a, values: dict, *, clear=()) -> int:
         if errors:
             for error in errors:
                 warn(f"error: {error}")
-            warn(_refused_save(values) if values else "Reset would give this Deck invalid settings. Nothing was saved.")
+            warn(_refused_save(values, errors[0]) if values else "Reset would give this Deck invalid settings. Nothing was saved.")
             return 2
     deckmod.write_overrides(overrides)
     label = "every deck" if scope == "all" else name
@@ -613,7 +619,7 @@ def save_values(a, values: dict, *, clear=()) -> int:
         _note_copies(overrides, [k for k in values if schema.scope(k) == "person"])
     current = riding_now(park=not a.no_apply)
     if not a.no_apply and current and (scope == "all" or name == current):
-        return do_ride(current, quiet=True)
+        return do_ride(current, quiet=True, edit=True)
     return 0
 
 
@@ -648,7 +654,24 @@ def validate_preference(key, value):
             not isinstance(item, str) or item not in noctalia.TRANSITIONS for item in value
         ):
             raise deckmod.DeckError("choose one or more supported Noctalia transitions")
+    elif key in deckmod.FONT_NAMES and isinstance(value, str) and (fonts := _fonts()):
+        size = value.rpartition(" ")[2]
+        family = value[:-len(size)].strip() if size.replace(".", "", 1).isdigit() else value.strip()
+        found = fonts.get(value.strip().casefold()) or fonts.get(family.casefold())
+        if not found:
+            raise deckmod.DeckError(f"no font here is called “{family}”. “bro style fonts” shows them all, and "
+                                    "“bro set the interface font size to 13” changes the size")
+        value = found if found.casefold() == value.strip().casefold() else f"{found} {size}"
     return value
+
+
+def _fonts() -> dict[str, str]:
+    """Installed font names by their name in any case (a sentence arrives in lower case)."""
+    try:
+        out = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    return {name.strip().casefold(): name.strip() for line in out.splitlines() for name in line.split(",")}
 
 
 def cmd_set(a) -> int:
@@ -683,7 +706,7 @@ def cmd_unset(a) -> int:
         _note_copies(ov, [a.key])
     cur = riding_now(park=not a.no_apply)
     if not a.no_apply and cur and (scope == "all" or name == cur):
-        return do_ride(cur, quiet=True)
+        return do_ride(cur, quiet=True, edit=True)
     return 0
 
 
@@ -716,12 +739,14 @@ def cmd_export(a) -> int:
         warn("which deck?")
         return 2
     dest = Path(a.output) if a.output else Path.cwd()
+    from . import archive
     out = archive.export(name, dest)
     say(f"exported {name} → {out} ({out.stat().st_size // 1024} KiB)")
     return 0
 
 
 def cmd_import(a) -> int:
+    from . import archive
     try:
         name, dest, warnings = archive.import_(Path(a.file), a.as_name, a.force)
     except archive.ImportError_ as e:
@@ -920,9 +945,20 @@ def join_references(argv):
     return out
 
 
+def _everyday_ride(argv):
+    """`ride DECK [--yes]`: what the shortcuts, the picker and a person send. The whole parser is slow to build."""
+    names = [w for w in argv[1:] if w != "--yes"]
+    if argv[:1] != ["ride"] or len(names) != 1 or names[0].startswith("-") or not names[0]:
+        return None
+    return argparse.Namespace(cmd="ride", fn=cmd_ride, deck=names[0], no_hooks=False, only=None, yes="--yes" in argv)
+
+
 def main(argv=None) -> int:
-    p = build_parser()
-    a = p.parse_args(join_references(sys.argv[1:] if argv is None else argv))
+    argv = join_references(sys.argv[1:] if argv is None else argv)
+    a = _everyday_ride(argv)
+    if a is None:
+        p = build_parser()
+        a = p.parse_args(argv)
     if not getattr(a, "fn", None):
         p.print_help()
         return 0

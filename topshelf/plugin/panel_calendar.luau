@@ -93,11 +93,9 @@ render = function()
   }, { gap = 8 })
   -- upcoming
   local list = { H.caption("Up next") }
-  if upcoming == nil then
-    list[#list + 1] = H.label("No calendars synced (Noctalia settings > Calendar).", 10, "on_surface_variant", "medium", W - 40)
-  elseif #upcoming == 0 then
+  if upcoming and #upcoming == 0 then
     list[#list + 1] = H.label("Nothing coming up.", 10, "on_surface_variant", "medium")
-  else
+  elseif upcoming then
     for i, e in ipairs(upcoming) do
       if i > 4 then break end
       local when = if e.allDay then os.date("%a %d · all day", math.floor(e.startMs / 1000))
@@ -108,7 +106,7 @@ render = function()
       })
     end
   end
-  kids[#kids + 1] = H.card(list, { gap = 6 })
+  if upcoming then kids[#kids + 1] = H.card(list, { gap = 6 }) end   -- no calendars, no list
   panel.render(H.stage(kids, { gap = 10, width = W }))
 end
 H.bind(panel, function() render() end)

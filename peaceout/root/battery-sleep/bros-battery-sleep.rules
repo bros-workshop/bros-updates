@@ -1,0 +1,11 @@
+// BrOS battery sleep. One account that exists only while its service runs, and the two questions logind asks before it
+// lets another account's sleep pass a program's block. Everything else is refused to it, and so is an account of that
+// name outside the service. Nobody else gets an answer here.
+polkit.addRule(function(action, subject) {
+    if (subject.user === "bros-battery-sleep") {
+        return subject.system_unit === "bros-battery-sleep.service" && subject.no_new_privileges === true &&
+               (action.id === "org.freedesktop.login1.suspend-ignore-inhibit" ||
+                action.id === "org.freedesktop.login1.suspend-multiple-sessions")
+               ? polkit.Result.YES : polkit.Result.NO;
+    }
+});

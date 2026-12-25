@@ -15,6 +15,27 @@ SOCKET = UNITS / "sockets.target.wants/cups.socket"
 SEARCH = UNITS / "sockets.target.wants/bros-printer-search.socket"
 
 
+# For the printing services that run as root.
+LIMITS = b"""NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+"""
+
+
 def run(*command):
     subprocess.run(command, check=True)
 
@@ -113,11 +134,12 @@ device-log = error
 main-log = error
 console-log = error
 """)
-    # Let udev own the links and remove them on unplug. No device modes
+    # Let udev own the links and remove them on unplug. The kernel sends "bind" right after "add",
+    # and udev drops a link that the later event doesn't name again. No device modes
     # change here. Include the same vendor-specific interface as ipp-usb.
-    managed(Path("/etc/udev/rules.d/72-bros-printers.rules"), None if remove else b"""ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:070104:*", SYMLINK+="bros-printers/ipp-%k"
-ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:0701??:*", ENV{ID_USB_INTERFACES}!="*:070104:*", SYMLINK+="bros-printers/usb-%k"
-ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_VENDOR_ID}=="03f0", ENV{ID_USB_INTERFACES}=="*:ff0901:*", SYMLINK+="bros-printers/ipp-%k"
+    managed(Path("/etc/udev/rules.d/72-bros-printers.rules"), None if remove else b"""ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:070104:*", SYMLINK+="bros-printers/ipp-%k"
+ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:0701??:*", ENV{ID_USB_INTERFACES}!="*:070104:*", SYMLINK+="bros-printers/usb-%k"
+ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_VENDOR_ID}=="03f0", ENV{ID_USB_INTERFACES}=="*:ff0901:*", SYMLINK+="bros-printers/ipp-%k"
 """)
     managed(Path("/etc/NetworkManager/dispatcher.d/90-bros-printers"), None if remove else b"""#!/bin/sh
 case "$2" in
@@ -129,7 +151,20 @@ esac
 Description=Local USB printer
 [Service]
 ExecStart=/usr/bin/ipp-usb udev -path-conf-files-srch /etc/bros-print
+""" + LIMITS + b"""# It needs USB devices, its own two folders and this PC's own programs. libusb hears of plugging over netlink.
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+DevicePolicy=closed
+DeviceAllow=char-usb_device rw
+LogsDirectory=ipp-usb
+ReadWritePaths=-/var/ipp-usb
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+IPAddressAllow=localhost
+IPAddressDeny=any
+MemoryDenyWriteExecute=yes
 """)
+    if not remove:
+        Path("/var/ipp-usb").mkdir(mode=0o755, exist_ok=True)  # ipp-usb can't make its own folder under these limits
     local = Path("/usr/local/lib/hyprbro/print")
     # Network discovery runs only while a printer search holds this socket open.
     managed(UNITS / "bros-printer-search.socket", None if remove else b"""[Unit]
@@ -145,6 +180,12 @@ WantedBy=sockets.target
 Description=Network discovery for one printer search
 [Service]
 ExecStart=/usr/bin/python3 -I /usr/local/lib/hyprbro/print/search
+""" + LIMITS + b"""# It only asks systemd to start and stop Avahi, over systemd's own socket.
+CapabilityBoundingSet=
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+MemoryDenyWriteExecute=yes
 """)
     for target, script in ((local / "official", "print_official.py"), (local / "search", "print_search.py"),
                            (Path("/usr/lib/cups/filter/bros-hp"), "print_filter.py")):

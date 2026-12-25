@@ -198,7 +198,8 @@ KEY_LABEL = {
     "xf86audiomute": "Mute key", "xf86audiomicmute": "Mic mute key", "xf86audioplay": "Play key",
     "xf86audiopause": "Pause key", "xf86audionext": "Next track key", "xf86audioprev": "Previous track key",
     "xf86monbrightnessup": "Brightness up key", "xf86monbrightnessdown": "Brightness down key",
-    "xf86calculator": "Calculator key",
+    "xf86calculator": "Calculator key", "xf86poweroff": "Power button", "sys_req": "SysRq",
+    "xf86selectivescreenshot": "Screenshot key",
 }
 
 
@@ -480,6 +481,8 @@ def find_app(command: str):
     if not parts:
         return None
     exe = os.path.basename(parts[0])
+    if exe == "bro":
+        return None  # it opens many things; the first app that starts with it is Welcome
     if exe in _app_cache:
         return _app_cache[exe]
     if exe.endswith(".desktop"):
@@ -547,7 +550,9 @@ class Describer:
         m = self._describe(b, action, arg, key, above)
         if b.get("description"):
             m.title = b["description"]
-        if trailing and not m.subtitle:
+            if b.get("is_function") or m.subtitle == arg:
+                m.subtitle = ""  # guessed from a comment, or the bare command
+        elif trailing and not m.subtitle:
             m.subtitle = trailing[:1].upper() + trailing[1:]
         return m
 
@@ -556,6 +561,8 @@ class Describer:
             return self._command(arg)
         if b.get("is_function"):
             text = above.lower()
+            if "force-quit" in text:
+                return self._command("hyprctl kill")
             if "zoom" in text:
                 out = key.lower() in ("minus", "code:82")
                 return Meaning("Zoom out" if out else "Zoom in", "Magnify around the mouse pointer",
@@ -654,6 +661,14 @@ class Describer:
         if c == '"$HOME/.local/bin/bro" studio':
             return Meaning("Open BrOS Studio", "Preview a Deck, wallpaper, cursor or effect", "looks",
                            "preferences-desktop-appearance-symbolic", keywords="customize")
+        if c == '"$HOME/.local/bin/bro" toggles':
+            return Meaning("Open Toggles", "Wi-Fi, Bluetooth, sound and the other system settings", "panels",
+                           "preferences-system-symbolic", keywords="settings")
+        if c == '"$HOME/.local/bin/bro" hardware':
+            return Meaning("Open Hardware", "What's connected to this PC", "panels", "computer-symbolic",
+                           keywords="devices printer headset")
+        if re.search(r"/bro['\"]? lock$", c):
+            return Meaning(*NOCTALIA["session lock"], NOCTALIA_ICONS["session lock"])
         if c.startswith("noctalia msg "):
             rest = c[len("noctalia msg "):]
             if rest.startswith("screenshot-region"):
@@ -863,7 +878,7 @@ def family_title(meaning: Meaning, entries) -> str:
     rng = f"{digits[0]}–{digits[-1]}" if digits else ""
     if "% visible" in t:
         return "Set how see-through the window is"
-    t = re.sub(r"\b\d+\b", rng, t, count=1)
+    t = re.sub(r"\b\d+\b", rng, t)
     return t
 
 
@@ -979,6 +994,9 @@ def build_rows(data, describer: Describer):
         title, icon = GESTURE_ACTIONS.get(g["action"], (g["action"].capitalize(), "input-touchpad-symbolic"))
         rows.append(Row(Meaning(title, "", "mouse", icon, keywords="swipe gesture touchpad trackpad fingers"),
                         gesture=g, order=len(rows)))
+    for r in rows:
+        # A second key an edition retired. Its row still has a working one, and + adds another.
+        r.chips = [c for c in r.chips if c.changed or c.entries[0]["effective"] or default_keys(c.entries[0])] or r.chips
     # Add trailing comments for gestures as subtitles (e.g. "flick it up into the flames")
     for r in rows:
         if r.gesture:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw both Boot menu posters from Drop In's layout model and a fictional entry tree."""
+"""Draw the menu style and startup menu posters from Drop In's layout model and a fictional entry tree."""
 from pathlib import Path
 import sys
 
@@ -35,11 +35,17 @@ def main(output):
         else:
             grid = limlayout.Grid(*size, margin=int(values["term_margin"]))
             canvas = limscene.dither(menu.wallpaper(*size, deck["palette"]))
-        texts, _ = limlayout.layout(grid, limlayout.example_tree(), selected=1,
-                                   branding=values["interface_branding"], timeout_running=True, timeout_text="5")
-        pixels = limlayout.render(canvas, grid, texts, font, colors)
-        Image.fromarray(pixels).resize((384, 216), Image.Resampling.LANCZOS).save(
-            output / (style + ".webp"), quality=90, method=6)
+
+        def draw(wait):
+            texts, _ = limlayout.layout(grid, limlayout.example_tree(), selected=1, timeout_running=wait != "wait",
+                                        branding=values["interface_branding"], timeout_text=wait)
+            return Image.fromarray(limlayout.render(canvas, grid, texts, font, colors))
+
+        draw("5").resize((384, 216), Image.Resampling.LANCZOS).save(output / (style + ".webp"), quality=90, method=6)
+        if style == "neon":
+            # The lower half, close enough to read the countdown.
+            for wait in ("4", "10", "wait"):
+                draw(wait).crop((288, 324, 864, 648)).save(output / f"startup-menu-{wait}.png", optimize=True)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,8 @@ echo 'root:x:0:0:root:/root:/bin/bash' >"$work/etc/passwd"
 echo 'root:x:0:' >"$work/etc/group"
 printf 'rider:x:1001:1001:Rider:/home/rider:/bin/bash\nother:x:1002:1002:Other:/home/other:/bin/bash\n' >>"$work/etc/passwd"
 echo quiet >"$work/cmdline"
+# Empty sandbox ESP. The full hook must run to exercise completion stamps.
+printf 'from pathlib import Path\nassert not any(Path("/boot").iterdir())\n' >"$work/boot_identity.py"
 cat >"$work/home/.config/hyprbro/rig.json" <<'JSON'
 {"boot":{"loader":"grub","initramfs":"none"},"session":{"display_manager":"sddm"}}
 JSON
@@ -41,9 +43,11 @@ apply() {
     bwrap --unshare-all --uid 0 --gid 0 --die-with-parent --clearenv \
         --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \
         --bind "$work/helpers" /usr/lib/hyprbro --tmpfs /usr/share --bind "$work/themes" /usr/share/sddm/themes \
-        --bind "$work/etc" /etc --dir /boot --dir /var/tmp --proc /proc --dev /dev \
+        --bind "$work/etc" /etc --dir /boot --tmpfs /var/tmp --proc /proc --dev /dev \
         --ro-bind "$work/cmdline" /proc/cmdline --new-session \
         --ro-bind "$dropin" /src/dropin --bind "$work" /fixture \
+        --ro-bind "$work/boot_identity.py" /src/core/lib/boot_identity.py \
+        --ro-bind "$dropin/../core/lib/root_guard.py" /src/core/lib/root_guard.py --remount-ro / \
         --setenv PATH /fixture/bin:/usr/bin --setenv HOME /fixture/home --setenv HYPRBRO_USER test \
         --setenv HYPRBRO_USER_HOME /fixture/home --setenv DROPIN_VARLIB /fixture/varlib \
         --setenv DROPIN_BACKUP /fixture/backup --setenv BROS_VERIFIED_SYSTEM_INSTALL 1 \

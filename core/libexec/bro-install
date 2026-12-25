@@ -601,6 +601,11 @@ elif [ "$NO_ROOT" = 1 ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
     python3 -IB "$HYPRBRO_ROOT/core/lib/fixed_desktop_outputs.py" record-registrations "$HYPRBRO_ROOT" "$HOME" \
         "$HYPRBRO_STATE" "$HYPRBRO_LIB" "${XDG_DATA_HOME:-$HOME/.local/share}"
 fi
+if [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] && ! bro_dry_run; then
+    # The hooks below replace programs this PC compiled for the release it can go back to.
+    python3 -IB "$HYPRBRO_ROOT/core/lib/built_programs.py" save "$HYPRBRO_ROOT" "$HYPRBRO_STATE" "$HYPRBRO_LIB" \
+        "${XDG_DATA_HOME:-$HOME/.local/share}" || bro_warn "Going back will compile the previous programs again."
+fi
 bro_say "Sending it. Installing BrOS $(read -r v _ 2>/dev/null <"$HYPRBRO_ROOT/VERSION" && echo "$v" || echo '?') (the HyprBro desktop)$([ "$ADOPT" = 1 ] && echo ' (adopt)')$([ -n "$SANDBOX" ] && echo " into sandbox $HOME")$(bro_dry_run && echo ' — DRY RUN')"
 step preflight "Checking the setup" preflight
 step spot "Spotting the rig" spot || bro_warn "Spotter failed; components use their defaults"

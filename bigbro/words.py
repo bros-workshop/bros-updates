@@ -272,6 +272,27 @@ HELP = "Here’s what I can check."
 TEACH = "Here’s the command."
 CHECK = "Pick a reading"
 LEAVE = "All right."
+PRESS_ENTER = "Press Enter or click “{confirm}” to approve this."
+WELCOME = "Anytime."
+NO_EARS = "I can’t hear you."
+NO_EARS_BODY = "The voice kit isn’t installed, so I only read what you type."
+MIC_OFF = "Microphone is off. Click the microphone on Top Shelf to turn it on."
+WAITING = "I’m listening for “{phrase}”."
+WAITING_BODY = ("The phrase is matched on this computer, and words close to it can wake me too. A dot shows on the "
+                "Top Shelf microphone while I’m listening for it. I stop while the screen is locked.")
+ON_REQUEST = "I listen when you ask, not before."
+ON_REQUEST_BODY = ("The microphone opens when you hold Super+B, tap it, or click the microphone in my window. After a tap "
+                   "or a click I keep listening for a follow-up until eight quiet seconds pass. “Mic on” shows in my "
+                   "window while I’m listening.")
+HEARD_HERE = "Your speech is turned into words on this computer. No audio is saved."
+# True while a T3 message is the only thing Big Bro can send. docs/PRIVACY.md says the same: change them together.
+LEAVES_NOTHING = "Nothing you say or type to me leaves this computer."
+LEAVES_T3 = "The only words that leave this computer are a T3 message you approve."
+STOP_WAITING = "Stop listening for “{phrase}”"
+NOT_HERE = "I can’t do that from here."
+IN_TERMINAL = "Type this in a terminal. Super+Return opens one."
+WHO = "I’m {name}."
+WHO_BODY = "I keep an eye on this computer. Ask me why it’s slow, where your sound is going or what’s filling the disk."
 ONE_AT_A_TIME = "Which should I do first?"
 WHICH_RETURN = "Which should I put back?"
 RETURN_APP = "{app}’s sound"
@@ -462,6 +483,7 @@ SETTING_NAMES = {
     "windows.blur": "Window blur", "windows.border": "Window border width",
     "notices.duration": "Notice duration", "notices.position": "Notice position",
     "notices.enabled": "Notice style", "bar.show-battery": "Battery indicator",
+    "bar.show-usage": "Claude and Codex usage",
     "bar.meter-style": "Meter style", "bar.values": "Meter numbers",
     "bar.sparklines": "Meter history", "bar.app-icon-style": "App icon colors",
     "bar.pause-fullscreen": "Pause meters in fullscreen", "bar.power-button": "Power button",
@@ -469,7 +491,7 @@ SETTING_NAMES = {
 }
 WAKE_TITLE = "Listen for “{phrase}”"
 SETTING_EFFECT = {
-    "bigbro.t3-aloud": "Anyone nearby can hear new replies. Press Esc to stop Jean.",
+    "bigbro.t3-aloud": "Anyone nearby can hear new replies. Press Esc to stop Big Bro.",
     "bigbro.hey-bro": "The microphone listens locally for your wake phrase while the dot is visible.",
     "bigbro.voice": "Quick answers stay quiet. Type to interrupt Big Bro.",
     "cursor.size": "The pointer changes on every display. Some apps pick it up when they reopen.",
@@ -481,7 +503,9 @@ SETTING_EFFECT = {
     "windows.blur": "This changes the blur behind windows.",
     "bar.island": "This covers Top Shelf’s pop-ups for volume, brightness, media and other active events. Ordinary notices still appear.",
     "bar.show-battery": "Only the battery indicator changes.",
+    "bar.show-usage": "Top Shelf shows how much of this week’s allowance is left.",
     "copies.check-every-file": "This applies to future backups, Backpack and Move In.",
+    "privacy.forget": "On, your clipboard history starts empty after you restart or sign in. Anything you pinned stays.",
     "bar.pause-fullscreen": "This controls meter refreshes while an app fills the screen.",
     "bar.meter-style": "This changes the meters on Top Shelf.",
     "bar.app-icon-style": "This affects icons on Top Shelf and in the island.",
@@ -531,38 +555,39 @@ SETTING_UNDO_MISSING = "I don’t have an earlier setting to restore."
 SETTING_GUESS = "Choose a listed value to review it."
 SETTING_LIMIT = "Choose a value between {low} and {high}."
 SETTING_OPEN = "Open {page}"
-SETTING_OPENED = "I asked Studio to open {page}."
+SETTING_OPENED = "I asked {window} to open {page}."
 SETTING_HANDOFF = {
     "mouse": ("Mouse", "Check which mouse effects are available in Studio."),
     "fluid": ("Mouse", "Mouse effects are off here. Check the active Deck and Fluid in Studio."),
     "ride": ("Decks", "I need a working Deck I can switch back to. Review the active Deck in Studio."),
-    "local": ("Studio", "This Deck has its own choice. Review that choice in Studio first."),
-    "buttons": ("Cursor", "Review which mouse button will be primary in Studio."),
+    "local": ("{window}", "This Deck has its own choice. Review that choice in {window} first."),
+    "buttons": ("Cursor", "Review which mouse button will be primary in {window}."),
     "cap": ("Cursor", "This limit protects the display’s pointer. Review it in Studio."),
-    "warmth": ("Studio", "Afterglow controls screen warmth. Ask me about the screen."),
+    "warmth": ("{window}", "Afterglow controls screen warmth. Ask me about the screen."),
     "fit": ("Cursor", "Review the pointer and its size in Studio."),
     "longboard": ("Decks", "Choose a Deck in Studio to review its extra effects."),
     "windows": ("Windows", "Review the active Deck’s window settings in Studio."),
     "appearance": ("Fonts and icons", "Review the active appearance choices in Studio."),
-    "password": ("Passwords", "Review sign-in and unlock choices in Studio."),
-    "boot": ("Boot", "Boot changes need administrator approval. Review them in Studio."),
+    "password": ("Passwords", "Review sign-in and unlock choices in {window}."),
+    "boot": ("Boot", "Boot changes need administrator approval. Review them in {window}."),
     "updates": ("Updates", "Use the updater to review and install a release."),
-    "privacy": ("Privacy", "Review the desktop permissions in Studio."),
-    "report": ("Bro Signal", "You can review reporting preferences in Studio."),
-    "unsupported": ("Studio", "I need a current value and a way back to change this. Review it in Studio."),
-    "duration": ("Studio", "This setting has no automatic return. You can choose a lasting change in Studio."),
+    "privacy": ("Privacy", "Choose what the desktop can send in Toggles, under Privacy."),
+    "report": ("Bro Signal", "You can review reporting preferences in {window}."),
+    "unsupported": ("{window}", "I need a current value and a way back to change this. Review it in {window}."),
+    "duration": ("{window}", "This setting has no automatic return. You can choose a lasting change in {window}."),
     "linked": ("Top Shelf", "This also changes another preference. Review both in Studio."),
-    "session": ("Top Shelf", "Review session controls in Studio."),
+    "session": ("Top Shelf", "Review session controls in {window}."),
     "capture": ("Top Shelf", "The visualizer uses a live audio stream. Review it in Studio."),
     "network": ("Top Shelf", "Review weather and its connection settings in Studio."),
     "prism": ("Top Shelf", "This shell isn’t using Prism motion controls. Check the notification style in Studio."),
     "battery": ("Top Shelf", "I can’t see a battery on this computer. Check the bar layout in Studio."),
+    "usage": ("Top Shelf", "Claude and Codex usage comes from T3 Code. It appears here once T3 Code is set up."),
     "hidden": ("Top Shelf", "The battery indicator is hidden. Show it before changing its look."),
     "island": ("Top Shelf", "This layout has no active island events. Check the layout in Studio."),
 }
 SETTING_OWNERS = {"notices": "System Notices", "bar": "Top Shelf", "style": "Fit", "cursor": "Fit",
                   "deck": "LongBoard", "windows": "LongBoard", "mouse": "Fluid",
-                  "bigbro": "Big Bro", "copies": "Studio"}
+                  "bigbro": "Big Bro", "copies": "Toggles", "privacy": "Toggles"}
 
 # The category player uses the owner's labels, pictures and descriptions.
 UI.update(listButton="One at a time", listPaused="Paused", listResume="Keep going",
@@ -691,7 +716,7 @@ POWER_END = "End power timer"
 POWER_NO_TIMER = "There’s no power timer running."
 POWER_LAST = "The last level I saw was {level}."
 POWER_BAIL = "Bail is holding the effects off."
-POWER_OFFLINE = "I can’t verify live changes here. Check Power saving in Studio."
+POWER_OFFLINE = "I can’t verify live changes here. Check Send in Toggles."
 POWER_PAGE = "Open Power saving"
 POWER_CHANGED = "The power choice changed."
 POWER_RANGE = "Choose a power level for 1 minute to 24 hours."
@@ -942,6 +967,13 @@ DND_UNAVAILABLE = "I couldn’t read the quiet timer."
 DND_CHECK = "Check Do Not Disturb in Top Shelf with Super+X."
 DND_LENGTH = "Choose a whole number of minutes, from one minute to seven days."
 
+BAR_CLOCK = "The clock on the bar"
+BAR_CLOCK_NOW = "That’s how the clock on the bar would read now."
+BAR_CLOCK_PUT = "Put it on the bar"
+BAR_CLOCK_DONE = "It’s on the bar."
+BAR_CLOCK_STALE = "The clock on the bar changed since I looked. Ask me again."
+BAR_CLOCK_ASK = "Give me a time or a date as an example, like Wednesday December 12, 3:45 PM."
+
 AWAKE = "Stay awake"
 AWAKE_MENU = "Keep the screen on for a while"
 AWAKE_ASK = "How long should it stay on?"
@@ -1059,7 +1091,7 @@ BACKUP_ERRORS = {
     "sleep": "I couldn’t keep the computer awake for this copy. Try again after signing in.",
     "unreliable": "The previous copy on this drive failed. Choose a different drive.",
     "lost": "Check the drive in Files for a folder marked Incomplete before starting again.",
-    "preference": "Review Check every file in Studio, then ask for the copy again.",
+    "preference": "Review Check every file in Toggles, then ask for the copy again.",
     "drive": "The drive changed or disconnected. Open it in Files and check again.",
     "source": "Use a folder in Home and a separate USB drive.",
     "link": "This folder includes a link, another drive or a special file. Choose a folder of ordinary files.",

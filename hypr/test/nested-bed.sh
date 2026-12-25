@@ -86,7 +86,8 @@ bed_init() {
         [ -S "$parent" ] || bed_die "no parent Wayland socket (WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-unset})"
         : > "$BED_RT/parent-wayland"
         # user + mount + NET namespace (the bed needs no network). Order matters: a fresh sysfs first (one mounted inside
-        # the new net namespace lists only its own interfaces), then the parent socket bind (it lives under the private
+        # the new net namespace lists only its own interfaces; the test guard's jail refuses one, and an empty
+        # /sys/class/net does the same there), then the parent socket bind (it lives under the private
         # runtime dir /tmp/hbt-*, not under /run), then a fresh tmpfs over ALL of /run: besides the system bus and the
         # owner's runtime dir, /run holds host service sockets that work across a network namespace (systemd-resolved
         # did real DNS lookups for another lane's jail on 2026-12-13; NetworkManager, wpa_supplicant, avahi, cups,
@@ -94,7 +95,7 @@ bed_init() {
         # display card node (/dev/dri/card*) becomes /dev/null; render nodes stay (they cannot change any screen).
         exec unshare --user --map-root-user --mount --net sh -c \
             'u=$1; g=$2; par=$3; tgt=$4; shift 4
-             mount -t sysfs sysfs /sys || exit 3
+             mount -t sysfs sysfs /sys 2>/dev/null || mount -t tmpfs none /sys/class/net || exit 3
              mount --bind "$par" "$tgt" || exit 3
              mount -t tmpfs -o mode=755 none /run || exit 3
              mkdir -p /run/dbus "/run/user/$u" || exit 3

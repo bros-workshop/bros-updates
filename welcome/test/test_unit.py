@@ -12,6 +12,7 @@ import sys
 import time
 import unittest
 import tempfile
+import threading
 import runpy
 from pathlib import Path
 from unittest.mock import patch
@@ -1001,6 +1002,33 @@ class Sound(unittest.TestCase):
                     for key, o in options.items()
                     if o["type"] == "toggle" and "sound-" + key in options}
         self.assertEqual(cues, defaults)
+
+    def test_an_old_process_number_is_not_welcome(self):
+        # The file stays after Welcome closes. Quit and the tutorial once closed whatever program had the number next.
+        from welcome import cli
+        env.wstate().mkdir(parents=True, exist_ok=True)
+        for name, found in (("something else", False), ("/release/welcome/ui/shell.qml", True)):
+            with subprocess.Popen([name, "60"], executable="/usr/bin/sleep") as program:
+                (env.wstate() / "ui.pid").write_text(f"{program.pid}\n")
+                time.sleep(.2)
+                self.assertEqual(cli.ui_pid(), program.pid if found else None)
+                program.kill()
+
+    def test_cube_teaches_keys_without_a_touchpad(self):
+        for gestures, words in ((True, "three fingers"), (False, "SUPER + CTRL")):
+            with patch.object(env, "rig_get", lambda path, default=None: gestures if path == "caps.gestures" else default):
+                self.assertIn(words, model.resolve_chapter("cube", state.fresh(), only=set())["sub"])
+
+    def test_owners_are_asked_side_by_side(self):
+        # A hundred commands one after another left Next looking dead on the Full tour.
+        together = threading.Barrier(2, timeout=5)
+
+        def run(argv, timeout=0, quiet=False):
+            together.wait()
+            return runner.Result(0, "[]" if "list" in argv else "off", "")
+        with patch.object(runner, "run", run):
+            ch = model.resolve_chapter("sound", state.fresh(), only={"cue_lock", "cue_unlock"})
+        self.assertEqual([o["id"] for o in ch["options"]], ["cue_lock", "cue_unlock"])
 
 
 if __name__ == "__main__":

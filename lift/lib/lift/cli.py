@@ -398,7 +398,7 @@ def run_live_locked(args):
     if args.resume and not saved:
         log("There is no paused Lift to resume.")
         if args.desktop:
-            dialog(t, "No paused Lift", "Start Lift in Studio to measure the main effects.", "Done", "")
+            dialog(t, "No paused Lift", "Start Lift in Toggles to measure the main effects.", "Done", "")
         return 0
     mons = t.monitors()
     focused = next((m["name"] for m in mons if m.get("focused")), None)
@@ -454,7 +454,7 @@ def run_live_locked(args):
     title = "Resume Lift" if saved else ("Deep Lift" if profile == "full" else "Lift")
     log(f"{title}. {duration} hands off. Move the mouse or press a key to pause.")
     unattended = args.wait_idle is not None
-    scope = "This checks the main effects. Deep Lift in Studio measures individual effects and variants.\n\n" \
+    scope = "This checks the main effects. Deep Lift in Toggles measures individual effects and variants.\n\n" \
         if not saved and profile == "quick" and not args.scenarios else ""
     if not unattended and not args.yes and not args.confirmed and not confirm(t, title,
             f"{duration} hands off. {scope}Lift pauses BrOS effects and checks for busy apps before it measures.\n\n"

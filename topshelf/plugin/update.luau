@@ -17,7 +17,7 @@ local function render(value)
     ui.label({ text = status.tag, fontSize = 9, fontWeight = "bold", color = accent }),
   }))
   barWidget.setVisible(true)
-  barWidget.setTooltip({ { title, status.summary or "" }, { "Click", "Open Updates in BrOS Studio" } })
+  barWidget.setTooltip({ { title, status.summary or "" }, { "Click", "Open Updates in Toggles" } })
 end
 
 noctalia.state.watch("update.badge", render)

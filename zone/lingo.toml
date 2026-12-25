@@ -53,7 +53,7 @@ args = [{ name = "HOW", optional = true, values = [["on", "until you turn it off
 path = "zone preview"
 summary = "play a saver now (any input ends it)"
 safety = "read"
-args = [{ name = "SAVER", optional = true, values = [["starfield", "flying through stars (default)"], ["plasma", "the plasma drifting by itself"], ["burnout", "the desktop smoulders into embers"], ["nightmarket", "the lock screen's Night Market"], ["glitch", "opt-in: glitches until static"]], summary = "saver" }]
+args = [{ name = "SAVER", optional = true, values = [["starfield", "flying through stars (default)"], ["plasma", "the plasma drifting by itself"], ["burnout", "the desktop smolders into embers"], ["nightmarket", "the lock screen's Night Market"], ["glitch", "opt-in: glitches until static"]], summary = "saver" }]
 
 [[command]]
 path = "zone savers"
@@ -107,13 +107,13 @@ theme = "screens"
 summary = "saver now, then the lock"
 
 [[phrase]]
-say = ["keep the screen awake", "stay awake", "do not sleep", "no screensaver", "keep it awake", "do not lock", "keep the screen on", "i am watching something"]
+say = ["keep the screen awake", "stay awake", "do not sleep", "no screensaver", "keep it awake", "do not lock (the) (screen)", "do not let the screen|computer sleep|lock", "do not turn off the screen", "never sleep", "never lock (the) (screen)", "keep the screen on", "i am watching something"]
 run = "zone inhibit on"
 theme = "screens"
 summary = "the screen stays awake until you say"
 
 [[phrase]]
-say = ["stay awake for {seconds}", "keep the screen awake for {seconds}", "keep it awake for {seconds}", "do not sleep for {seconds}", "no screensaver for {seconds}"]
+say = ["stay awake for {seconds}", "keep the screen awake for {seconds}", "keep it awake for {seconds}", "do not sleep for {seconds}", "do not lock (the) (screen) for {seconds}", "do not let the screen|computer sleep|lock for {seconds}", "keep the screen on for {seconds}", "no screensaver for {seconds}"]
 run = "zone inhibit {seconds}"
 theme = "screens"
 summary = "awake for a while"
@@ -194,6 +194,16 @@ key = "zone.power_key"
 command = "zone behavior power_key"
 values = ["menu", "logind"]
 summary = "choose which action the physical power button takes"
+[[setting]]
+key = "zone.tap_to_sleep"
+command = "zone behavior tap_to_sleep"
+values = ["on", "off"]
+summary = "choose whether a tap of the power button sleeps a locked computer"
+[[setting]]
+key = "zone.caffeine_at_sign_in"
+command = "zone behavior caffeine_at_sign_in"
+values = ["on", "off"]
+summary = "choose whether Caffeine is on after each sign-in"
 
 [[command]]
 path = "zone set"
@@ -314,6 +324,26 @@ say = ["use the system default for the power key"]
 run = "zone behavior power_key logind"
 theme = "power"
 
+[[phrase]]
+say = ["sleep when I tap the power button on the lock screen", "make the power button sleep on the lock screen", "let the power button sleep a locked computer|laptop|pc", "put the computer to sleep when I tap the power button on the lock screen", "make the power button work on the lock screen"]
+run = "zone behavior tap_to_sleep on"
+theme = "power"
+
+[[phrase]]
+say = ["don't sleep when I tap the power button on the lock screen", "make the power button do nothing on the lock screen", "stop the power button from sleeping a locked computer|laptop|pc", "turn off the power button on the lock screen", "ignore the power button on the lock screen"]
+run = "zone behavior tap_to_sleep off"
+theme = "power"
+
+[[phrase]]
+say = ["turn on caffeine when I sign in", "turn caffeine on when I sign in", "start with caffeine on", "keep the computer|laptop|pc awake every time I sign in", "always turn on caffeine"]
+run = "zone behavior caffeine_at_sign_in on"
+theme = "power"
+
+[[phrase]]
+say = ["don't turn on caffeine when I sign in", "leave caffeine off when I sign in", "start with caffeine off", "stop turning on caffeine when I sign in"]
+run = "zone behavior caffeine_at_sign_in off"
+theme = "power"
+
 [[command]]
 path = "zone settings"
 summary = "read the idle timers and power behavior as JSON"
@@ -328,7 +358,7 @@ theme = "power"
 path = "zone behavior"
 summary = "read or set the Chill screensaver or physical power-key behavior"
 safety = "changes"
-args = [{name = "KEY", values = ["chill", "power_key"]}, {name = "VALUE", optional = true, values = ["half", "skip", "menu", "logind"]}]
+args = [{name = "KEY", values = ["chill", "power_key", "tap_to_sleep", "caffeine_at_sign_in"]}, {name = "VALUE", optional = true, values = ["half", "skip", "menu", "logind", "on", "off"]}]
 
 [[setting]]
 key = "zone.lock"

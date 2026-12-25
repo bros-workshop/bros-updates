@@ -431,11 +431,21 @@ end
 -- `bro pin`) lets a session still running the previous Hyprland keep the build made for it after an
 -- upgrade rebuilt the plugin, instead of dlopen'ing one built for the new headers.
 function M.plugin_path(p, comp)
+    local commit = (getenv("HYPRLAND_INSTANCE_SIGNATURE") or ""):match("^(%x+)_")
+    if commit and #commit == 40 and comp:match("^[%w_-]+$") then
+        -- The running compositor can differ from the installed one until logout.
+        local root = (p.halfpipe or "/usr/lib/bros-halfpipe") .. "/" .. commit .. "/"
+        local manifest = readfile(root .. "manifest")
+        if manifest then
+            local name = comp == "showoff" and "hypr-showoff-mixer.so" or ("hypr-" .. comp .. ".so")
+            if manifest:sub(1, 41) == commit .. "_" and exists(root .. name) then return root .. name end
+            return nil, "missing matching Halfpipe module for " .. comp
+        end
+    end
     local dir = p.lib .. "/" .. comp
     local cur = trim(readfile(dir .. "/current") or "")
     if cur == "" then return nil, "not built (" .. dir .. "/current missing)" end
     local path = cur:sub(1, 1) == "/" and cur or (dir .. "/" .. cur)
-    local commit = (getenv("HYPRLAND_INSTANCE_SIGNATURE") or ""):match("^(%x+)_")
     local builds = readfile(dir .. "/builds")
     if builds and commit and #commit == 40 then
         local cur_commit, match = nil, nil
@@ -753,6 +763,21 @@ function M.run(opts, hl_api)
         local bro = shq(M.bro_path(p))
         pcall(hl_api.on, "hyprland.start", function() pcall(hl_api.exec_cmd, bro .. " session start >/dev/null 2>&1") end)
         pcall(hl_api.on, "monitor.added", function() pcall(hl_api.exec_cmd, bro .. " spot --quiet >/dev/null 2>&1") end)
+    end
+
+    -- Games open on their own desktop, "gaming". When the last one closes, go back to the desktop before it, as
+    -- SUPER + D does. A launcher that closes before its game opens gets a moment first.
+    if not (me and me.flags.verify) and hl_api.on and hl_api.timer then
+        pcall(hl_api.on, "window.close", function()
+            local active = hl_api.get_active_workspace()
+            if not active or active.name ~= "gaming" then return end
+            M._game_over = hl_api.timer(function()
+                active = hl_api.get_active_workspace()
+                if active and active.name == "gaming" and active.windows == 0 then
+                    hl_api.dispatch(hl_api.dsp.focus({ workspace = "previous" }))
+                end
+            end, { timeout = 1500, type = "oneshot" })
+        end)
     end
 
     -- Safe mode already fired hyprland.start with its built-in recovery

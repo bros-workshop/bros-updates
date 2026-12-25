@@ -1,25 +1,71 @@
 """A first finding and one next step, drawn from the checks in a selected brief."""
 import json
 import re
+import shutil
 import subprocess
 
-from lingo import state, stats
+from lingo import env, state, stats
 import abilities
 import controls
 import diagnose
 import battery
 import playback
 import preferences
+import voice_setting
 import words as w
+
+# As grammar.normalize leaves them: it drops the "can you" from "can you hear me".
+HEARING = {"are you listening", "are you listening to me", "hear me", "who can hear me", "do you record me",
+           "do you send my voice anywhere", "do you save what i say"}
+SHARING = {"is this private", "is it private", "does anything leave my computer", "does this send my data anywhere",
+           "is this computer spying on me"}
+STOP_LISTENING = {"stop listening", "stop listening to me"}
+
+
+def waiting_for_phrase():
+    try:
+        return voice_setting.read().get("hey_bro") is True
+    except (ValueError, OSError):
+        return False
+
+
+def hearing(session, text):
+    """What opens the microphone now, and what becomes of the words. Every line here has to stay true."""
+    phrase, waiting, choices = voice_setting.phrase(), waiting_for_phrase(), []
+    leaves = w.LEAVES_T3 if shutil.which("t3") else w.LEAVES_NOTHING
+    if not voice_setting.kit():
+        title, body = w.NO_EARS, f"{w.NO_EARS_BODY} {leaves}"
+    else:
+        if (env.state_dir() / "mixer/microphone-off").exists():
+            title, body = w.MIC_OFF, ""
+        elif waiting:
+            title, body = w.WAITING.format(phrase=phrase), w.WAITING_BODY
+        else:
+            title, body = w.ON_REQUEST, w.ON_REQUEST_BODY
+        body = f"{body} {w.HEARD_HERE} {leaves}".strip()
+        if waiting:
+            choices.append(session.plans.button(w.STOP_WAITING.format(phrase=phrase), session.ask, "turn off hey bro"))
+    if text in SHARING:
+        body += " " + privacy()
+        choices.append(session.preferences.item("Open Privacy", ("studio", preferences.PAGES["privacy"]), "apps"))
+    return dict(title=title, body=body, choices=choices, guided=True)
 
 
 def alternative(session, text):
     """A familiar task outside the briefs can still have a useful local shortcut."""
+    if text in HEARING | SHARING | STOP_LISTENING:
+        return hearing(session, text)
     if re.fullmatch(r"(?:open|launch|start) (?:(?:my|the|a) )?(?:web )?browser", text):
         return dict(title="Press Alt+I to open your browser.")
     if re.fullmatch(r"(?:power off|shut down|(?:power|shut) (?:it|this|the computer|my laptop) (?:off|down))"
                     r"(?: now)?(?: please)?(?: i am done)?", text):
         return dict(title="I can’t shut down from here.", body="Press Super+Alt+C and choose Shut down.")
+    if re.fullmatch(r"lock (?:it|(?:the |my |this )?(?:screen|computer|laptop|pc))", text):
+        return dict(title=KEYS["Super+L"])
+    if re.fullmatch(r"take a screenshot|screenshot(?: this)?", text):
+        return dict(title=KEYS["Super+Print"])
+    if text in {"who are you", "what are you"}:
+        return dict(title=w.WHO.format(name=w.UI["name"]), body=w.WHO_BODY, choices=session.suggestions(here=True))
     if re.match(r"(?:(?:change|replace|pick|choose|set) (?:my |the |a )?(?:new )?|new )"
                 r"(?:wallpaper|desktop background|background (?:picture|image|for (?:my|the) desktop))\b", text):
         button = session.preferences.item("Open Wallpapers", ("studio", preferences.PAGES["wallpaper"]), "apps")

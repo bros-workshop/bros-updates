@@ -1,0 +1,343 @@
+--- a/cursor/meson.build
++++ b/cursor/meson.build
+@@ -18,11 +18,12 @@
+ 		'wayland-cursor.c',
+ 		'os-compatibility.c',
+ 		'xcursor.c',
++		'hyprcursor-file.c',
+ 	],
+ 	# To avoid an unnecessary SONAME bump, wayland 1.x.y produces
+ 	# libwayland-cursor.so.0.x.y.
+ 	version: '.'.join(['0', wayland_version[1], wayland_version[2]]),
+-	dependencies: [ wayland_client_dep ],
++	dependencies: [ wayland_client_dep, dependency('zlib') ],
+ 	c_args: [ '-DICONDIR="@0@"'.format(icondir) ],
+ 	install: true,
+ )
+--- a/cursor/wayland-cursor.c
++++ b/cursor/wayland-cursor.c
+@@ -136,6 +136,7 @@
+ 	struct wl_shm *shm;
+ 	struct shm_pool *pool;
+ 	int size;
++	char *name; /* where cursors are loaded from, one at a time */
+ };
+ 
+ struct cursor_image {
+@@ -346,18 +347,17 @@
+ 	return &cursor->cursor;
+ }
+ 
+-static void
+-load_callback(struct xcursor_images *images, void *data)
++static struct wl_cursor *
++load_cursor(struct wl_cursor_theme *theme, const char *name)
+ {
+-	struct wl_cursor_theme *theme = data;
++	struct xcursor_images *images;
+ 	struct wl_cursor *cursor;
+ 	struct wl_cursor **p;
+ 	size_t s;
+ 
+-	if (wl_cursor_theme_get_cursor(theme, images->name)) {
+-		xcursor_images_destroy(images);
+-		return;
+-	}
++	images = xcursor_load_images(theme->name, name, theme->size);
++	if (!images)
++		return NULL;
+ 
+ 	cursor = wl_cursor_create_from_xcursor_images(images, theme);
+ 
+@@ -366,7 +366,8 @@
+ 		p = realloc(theme->cursors, s * sizeof theme->cursors[0]);
+ 
+ 		if (p == NULL) {
+-			free(cursor);
++			wl_cursor_destroy(cursor);
++			cursor = NULL;
+ 		} else {
+ 			theme->cursor_count = s;
+ 			theme->cursors = p;
+@@ -375,6 +376,7 @@
+ 	}
+ 
+ 	xcursor_images_destroy(images);
++	return cursor;
+ }
+ 
+ /** Load a cursor theme to memory shared with the compositor
+@@ -411,12 +413,11 @@
+ 	if (!theme->pool)
+ 		goto err;
+ 
+-	xcursor_load_theme(name, size, load_callback, theme);
+-
+-	if (theme->cursor_count == 0)
+-		xcursor_load_theme(NULL, size, load_callback, theme);
++	if (!xcursor_theme_exists(name))
++		name = xcursor_theme_exists("default") ? "default" : NULL;
+ 
+-	if (theme->cursor_count == 0)
++	theme->name = name ? strdup(name) : NULL;
++	if (!theme->name)
+ 		load_fallback_theme(theme);
+ 
+ 	return theme;
+@@ -441,11 +442,15 @@
+ 	shm_pool_destroy(theme->pool);
+ 
+ 	free(theme->cursors);
++	free(theme->name);
+ 	free(theme);
+ }
+ 
+ /** Get the cursor for a given name from a cursor theme
+  *
++ * The first call for a name loads the cursor. Call this only on the thread that
++ * uses the theme.
++ *
+  * \param theme The cursor theme
+  * \param name Name of the desired cursor
+  * \return The theme's cursor of the given name or %NULL if there is no
+@@ -462,7 +467,7 @@
+ 			return theme->cursors[i];
+ 	}
+ 
+-	return NULL;
++	return theme->name ? load_cursor(theme, name) : NULL;
+ }
+ 
+ /** Find the frame for a given elapsed time in a cursor animation
+--- a/cursor/xcursor.c
++++ b/cursor/xcursor.c
+@@ -24,12 +24,13 @@
+  */
+ 
+ #define _GNU_SOURCE
++#include "hyprcursor-file.h"
+ #include "xcursor.h"
+ #include <stdbool.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+-#include <dirent.h>
++#include <unistd.h>
+ 
+ /*
+  * Cursor files start with a header.  The header
+@@ -682,56 +683,6 @@
+ 	return result;
+ }
+ 
+-static void
+-load_all_cursors_from_dir(const char *path, int size,
+-			  void (*load_callback)(struct xcursor_images *, void *),
+-			  void *user_data)
+-{
+-	FILE *f;
+-	DIR *dir;
+-	struct dirent *ent;
+-	char *full;
+-	struct xcursor_images *images;
+-
+-	if (!path)
+-		return;
+-
+-	dir = opendir(path);
+-	if (!dir)
+-		return;
+-
+-	for (ent = readdir(dir); ent; ent = readdir(dir)) {
+-#ifdef _DIRENT_HAVE_D_TYPE
+-		if (ent->d_type != DT_UNKNOWN &&
+-		    ent->d_type != DT_REG &&
+-		    ent->d_type != DT_LNK)
+-			continue;
+-#endif
+-
+-		full = xcursor_build_fullname(path, "", ent->d_name);
+-		if (!full)
+-			continue;
+-
+-		f = fopen(full, "r");
+-		if (!f) {
+-			free(full);
+-			continue;
+-		}
+-
+-		images = xcursor_xc_file_load_images(f, size);
+-
+-		if (images) {
+-			images->name = strdup(ent->d_name);
+-			load_callback(images, user_data);
+-		}
+-
+-		fclose(f);
+-		free(full);
+-	}
+-
+-	closedir(dir);
+-}
+-
+ struct xcursor_nodelist {
+ 	size_t nodelen;
+ 	const char *node;
+@@ -750,38 +701,49 @@
+ 	return false;
+ }
+ 
+-static void
+-xcursor_load_theme_protected(const char *theme, int size,
+-		   void (*load_callback)(struct xcursor_images *, void *),
+-		   void *user_data,
+-		   struct xcursor_nodelist *visited_nodes)
++/* Look in every folder of a theme and of the themes it inherits, in the order
++ * the whole theme used to be loaded in. With a name, load that cursor; without
++ * one, only find out whether there are any cursors. */
++static bool
++xcursor_search_theme(const char *theme, const char *name, int size,
++		     struct xcursor_images **images,
++		     struct xcursor_nodelist *visited_nodes)
+ {
+ 	char *full, *dir;
+ 	char *inherits = NULL;
+ 	const char *path, *i;
+ 	char *xcursor_path;
+ 	size_t si;
++	bool found = false;
++	FILE *f;
+ 	struct xcursor_nodelist current_node;
+ 
+-	if (!theme)
+-		theme = "default";
+-
+ 	current_node.next = visited_nodes;
+ 	current_node.node = theme;
+-	current_node.nodelen = strlen(theme);
++	current_node.nodelen = strcspn(theme, ":");
+ 	visited_nodes = &current_node;
+ 
+ 	xcursor_path = xcursor_library_path();
+ 	for (path = xcursor_path;
+-	     path;
++	     path && !found;
+ 	     path = xcursor_next_path(path)) {
+ 		dir = xcursor_build_theme_dir(path, theme);
+ 		if (!dir)
+ 			continue;
+ 
+-		full = xcursor_build_fullname(dir, "cursors", "");
+-		load_all_cursors_from_dir(full, size, load_callback,
+-					  user_data);
++		full = xcursor_build_fullname(dir, "cursors", name ? name : "");
++		if (full && !name) {
++			found = access(full, F_OK) == 0 || hyprcursor_has(dir);
++		} else if (full) {
++			f = fopen(full, "re");
++			if (!f)
++				f = hyprcursor_open(dir, name, size);
++			if (f) {
++				*images = xcursor_xc_file_load_images(f, size);
++				found = *images != NULL;
++				fclose(f);
++			}
++		}
+ 		free(full);
+ 
+ 		if (!inherits) {
+@@ -793,44 +755,41 @@
+ 		free(dir);
+ 	}
+ 
+-	for (i = inherits; i; i = xcursor_next_path(i)) {
+-		si = strlen(i);
++	for (i = inherits; i && !found; i = xcursor_next_path(i)) {
++		si = strcspn(i, ":");
+ 		if (nodelist_contains(visited_nodes, i, si))
+ 			continue;
+-		xcursor_load_theme_protected(i, size, load_callback, user_data, visited_nodes);
++		found = xcursor_search_theme(i, name, size, images, visited_nodes);
+ 	}
+ 
+ 	free(inherits);
+ 	free(xcursor_path);
++	return found;
+ }
+ 
+-/** Load all the cursors of a theme
+- *
+- * This function loads all the cursor images of a given theme and its
+- * inherited themes. Each cursor is loaded into a struct xcursor_images object
+- * which is passed to the caller's load callback. If a cursor appears
+- * more than once across all the inherited themes, the load callback
+- * will be called multiple times, with possibly different struct xcursor_images
+- * objects which have the same name. The user is expected to destroy the
+- * struct xcursor_images objects passed to the callback with
+- * xcursor_images_destroy().
++/** Find out whether a theme, or one it inherits, has any cursors */
++bool
++xcursor_theme_exists(const char *theme)
++{
++	return xcursor_search_theme(theme, NULL, 0, NULL, NULL);
++}
++
++/** Load one cursor of a theme
+  *
+- * \param theme The name of theme that should be loaded
++ * \param theme The name of the theme
++ * \param name The name of the cursor
+  * \param size The desired size of the cursor images
+- * \param load_callback A callback function that will be called
+- * for each cursor loaded. The first parameter is the struct xcursor_images
+- * object representing the loaded cursor and the second is a pointer
+- * to data provided by the user.
+- * \param user_data The data that should be passed to the load callback
++ * \return The images, or NULL when neither the theme nor one it inherits has
++ * that cursor. Destroy them with xcursor_images_destroy().
+  */
+-void
+-xcursor_load_theme(const char *theme, int size,
+-		   void (*load_callback)(struct xcursor_images *, void *),
+-		   void *user_data)
+-{
+-	xcursor_load_theme_protected(theme,
+-				     size,
+-				     load_callback,
+-				     user_data,
+-				     NULL);
++struct xcursor_images *
++xcursor_load_images(const char *theme, const char *name, int size)
++{
++	struct xcursor_images *images = NULL;
++
++	if (!name || !*name || strchr(name, '/') ||
++	    !xcursor_search_theme(theme, name, size, &images, NULL))
++		return NULL;
++	images->name = strdup(name);
++	return images;
+ }
+--- a/cursor/xcursor.h
++++ b/cursor/xcursor.h
+@@ -26,6 +26,7 @@
+ #ifndef XCURSOR_H
+ #define XCURSOR_H
+ 
++#include <stdbool.h>
+ #include <stdint.h>
+ 
+ struct xcursor_image {
+@@ -51,8 +52,9 @@
+ void
+ xcursor_images_destroy(struct xcursor_images *images);
+ 
+-void
+-xcursor_load_theme(const char *theme, int size,
+-		   void (*load_callback)(struct xcursor_images *, void *),
+-		   void *user_data);
++bool
++xcursor_theme_exists(const char *theme);
++
++struct xcursor_images *
++xcursor_load_images(const char *theme, const char *name, int size);
+ #endif

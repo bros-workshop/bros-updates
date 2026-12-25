@@ -20,7 +20,9 @@ bro_put_text "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$unit" <<UNIT
 [Unit]
 Description=Prefer the stronger radio on your current Wi-Fi network
 PartOf=graphical-session.target
+After=graphical-session.target
 [Service]
+# Stays open: NetworkManager starts nothing of ours when a Wi-Fi scan ends. It sleeps between scans.
 ExecStart="$root/roam/bin/bro-roam" daemon
 Restart=on-failure
 [Install]

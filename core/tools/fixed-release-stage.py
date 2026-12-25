@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Build a fixed-release profile matrix or assemble one signed, offline apply stage."""
 import argparse
+import base64
 from datetime import date
 import gzip
+import hashlib
 import io
 import json
 import re
@@ -12,11 +14,12 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from fixed_release import (
-    HOUSE_DIRECTORY, LEXAR, LEXAR_WELCOME_LOCK, NATIVE_RETIREMENTS, OID, PROFILE_FORMAT, PUBLIC_PREDECESSORS,
-    RESOLVER_FIELDS, REVISION, authenticate, closure, db_fields, digest, house_rows,
+    HALFPIPE, HALFPIPE_LIBRARIES, HALFPIPE_MODULES, HOUSE_DIRECTORY, LEXAR, LEXAR_WELCOME_LOCK, NATIVE_RETIREMENTS, OID, PROFILE_FORMAT, PUBLIC_PREDECESSORS,
+    RESOLVER_FIELDS, REVISION, authenticate, closure, db_fields, digest, house_rows, package_blob,
     directory, inspect_payload, lexar_welcome_profiles, make_generation, payload_metadata,
     profile_db_path, profile_lock, profile_name, profiles,
     read_manifest, require, select_manifest, verify_database, verify_lexar_evidence, write_blob,
@@ -75,15 +78,34 @@ def package_desc(row, metadata):
     return (desc + "\n").encode()
 
 
+def shell_package(path):
+    """The signed row and the resolver fields of a bros-qoopa archive."""
+    metadata = payload_metadata(path)
+    qoopa = {key: metadata[label][0] for key, label in
+             (("name", "pkgname"), ("version", "pkgver"), ("arch", "arch"))} | pin(path)
+    require(qoopa["name"] == "bros-qoopa" and qoopa["arch"] == "x86_64",
+            "Use the x86_64 bros-qoopa package.")
+    return qoopa, metadata
+
+
+def added_package(origin, archive, caches):
+    """The signed row and resolver record of a distribution package a release adds. Its detached
+    signature lies beside it as ARCHIVE.sig, and the install checks it against the distribution's keyring."""
+    metadata = payload_metadata(archive)
+    signature = Path(f"{archive}.sig").read_bytes()
+    row = {key: metadata[label][0] for key, label in
+           (("name", "pkgname"), ("version", "pkgver"), ("arch", "arch"))} | pin(archive)
+    row |= {"origin": origin, "filename": archive.name, "locators": [f"{url}/{quote(archive.name)}" for url in caches],
+            "signature": {"base64": base64.b64encode(signature).decode(), "evidence": f"{archive.name}.sig",
+                          "sha256": hashlib.sha256(signature).hexdigest()}}
+    return row, package_desc(row, metadata) + f"\n%PGPSIG%\n{row['signature']['base64']}\n".encode()
+
+
 def build(args, output):
     require(args.sequence > 0, "Use a positive release sequence.")
     lock = load_json(args.lock.read_bytes())
     require(lock["revision"] == REVISION, "Use the oz5 inventory lock.")
-    metadata = payload_metadata(args.qoopa)
-    qoopa = {key: metadata[label][0] for key, label in
-             (("name", "pkgname"), ("version", "pkgver"), ("arch", "arch"))} | pin(args.qoopa)
-    require(qoopa["name"] == "bros-qoopa" and qoopa["arch"] == "x86_64",
-            "Use the x86_64 bros-qoopa package.")
+    qoopa, metadata = shell_package(args.qoopa)
     manifest = {"format": PROFILE_FORMAT, "sequence": args.sequence, "revision": REVISION,
                 "lock": pin(args.lock), "qoopa": qoopa,
                 "profiles": {profile_name(groups): {} for groups in profiles()}}
@@ -203,6 +225,49 @@ def check_bootloader(lock, name, receipt, fields):
             "The loader receipt must identify the exact stock Limine in the signed lock.")
 
 
+def check_halfpipe(lock, name, receipt, fields, archive, pool, matrix):
+    """Bind the ABI, module files and offline repair archives to this generation."""
+    base = lock["groups"]["base"]
+    stock = lock["packages"][base["hyprland"]]
+    require(name == HALFPIPE and receipt.get("ship") == archive.name
+            and receipt.get("stock", {}).get("sha256") == stock["sha256"]
+            and receipt["stock"].get("version") == stock["version"] == "0.57.2-2",
+            "Halfpipe needs the exact stock Hyprland rollback package.")
+    revision = receipt["fork_commit"]
+    require(re.fullmatch(r"[0-9a-f]{40}", revision), "Invalid Halfpipe commit.")
+    prefix = f"usr/lib/bros-halfpipe/{revision}/"
+    with tarfile.open(archive) as package:
+        manifest = package.extractfile(prefix + "manifest").read(4096).decode().splitlines()
+        require(len(manifest) == len(HALFPIPE_MODULES) + 2 and re.fullmatch("[0-9a-f]{40}", manifest[1])
+                and manifest[0] == revision + "_aq_0.16_hu_0.14_hg_0.7_hc_0.1_hlg_0.6",
+                "Halfpipe has a different module ABI or source identity.")
+        for filename in HALFPIPE_MODULES:
+            with package.extractfile(prefix + filename) as stream:
+                checksum = hashlib.file_digest(stream, "sha256").hexdigest()
+            require(f"{checksum}  {filename}" in manifest[2:], f"Halfpipe module differs: {filename}")
+    for lib in (*HALFPIPE_LIBRARIES, "gcc"):
+        row = lock["packages"][base[lib]]
+        require(receipt.get("abi", {}).get(lib) == row["version"], f"Halfpipe needs the frozen {lib}.")
+        if lib == "gcc":
+            continue
+        require(f"{lib}={row['version']}" in fields.get("depend", []), f"Halfpipe must pin {lib}.")
+        destination = matrix / "packages" / row["filename"]
+        if not destination.is_file() and pool:
+            destination.parent.mkdir(exist_ok=True)
+            shutil.copyfile(pool / row["filename"], destination)
+        require(destination.is_file() and pin(destination) == {k: row[k] for k in ("size", "sha256")},
+                f"Supply the locked {row['filename']} ({row['size']} bytes) with --halfpipe-libraries.")
+
+
+def stage_file(path, parent, name=None):
+    parent.mkdir(parents=True, exist_ok=True)
+    destination = parent / (name or path.name)
+    require(not destination.is_symlink() and (not destination.exists() or pin(destination) == pin(path)),
+            f"Conflicting house artifact {path.name}.")
+    if not destination.exists():
+        shutil.copyfile(path, destination)
+
+
 def house_candidate(args, output):
     source = args.base / HOUSE_DIRECTORY
     matrix = output / HOUSE_DIRECTORY
@@ -215,16 +280,45 @@ def house_candidate(args, output):
     require(pin(source / "lock.json") == before["lock"], "Base overlay lock differs from its manifest.")
     manifest = load_json(update_path.read_bytes())
     manifest.update(sequence=args.sequence, minimum_base=args.minimum_base)
+    # Stock and installed systems consume the same signed target. Preserve
+    # the sealed source inventory and rebuild every affected solver database.
+    if before["lock"]["sha256"] == LEXAR_WELCOME_LOCK:
+        manifest["retirements"] = sorted(NATIVE_RETIREMENTS)
     houses = manifest.setdefault("house_packages", {})
-    require(houses or args.house_package, "Provide at least one house package or carry forward a house generation.")
+    require(houses or args.house_package or args.shell or args.addition, "Provide at least one house package or carry forward a house generation.")
     shutil.copytree(source, matrix)
+    # Rebuild the house subset. Only remove exact predecessor names from
+    # this disposable copy (through 12.4 Git paths carried versions).
+    for entry in house_rows(before).values():
+        package = entry["package"]
+        for name in (package["filename"], package_blob(package)):
+            (matrix / "packages" / name).unlink(missing_ok=True)
     policy = update_path.with_name("fixed-release-predecessors.json")
     if policy.is_file():
         shutil.copyfile(policy, matrix.parent / policy.name)
-    reviewed, found, attachments = {}, set(), {}
+    shell = {}
+    if args.shell:
+        qoopa, fields = shell_package(args.shell)
+        require(qoopa["version"] != before["qoopa"]["version"], "Give a changed shell package a new version.")
+        manifest["qoopa"] = qoopa
+        shutil.copyfile(args.shell, matrix / "bros-qoopa.pkg.tar.zst")
+        row = qoopa | {"filename": f"bros-qoopa-{qoopa['version']}-x86_64.pkg.tar.zst"}
+        shell[(qoopa["sha256"],)] = package_desc(row, fields)
+    added = {}
+    for origin, path in args.addition:
+        archive = Path(path)
+        row, record = added_package(origin, archive, before["profiles"]["base"][origin]["cache"])
+        known = manifest.setdefault("additional_packages", {})
+        require(row["name"] not in known and row["name"] not in manifest.get("additions", []),
+                f"The predecessor already adds {row['name']}.")
+        known[row["name"]] = row
+        manifest["additions"] = sorted([*manifest.get("additions", []), row["name"]])
+        added[(row["sha256"],)] = record
+        stage_file(archive, matrix / "packages", package_blob(row))
+    reviewed, found = {}, set()
     for selection, build_path in args.house_package:
         stock, _, name = selection.partition("=")
-        name = name or f"bros-{stock}"
+        name = name or (HALFPIPE if stock == "hyprland" else f"bros-{stock}")
         require(stock not in reviewed, f"Duplicate house submission for {stock}.")
         receipt = Path(build_path)
         build_info = load_json(receipt.read_bytes())
@@ -239,6 +333,17 @@ def house_candidate(args, output):
         fields = payload_metadata(archive, house=True)
         if stock == "quickshell" and build_info.get("reproduced") is True:
             check_toolkit(lock, name, build_info, fields)
+        if stock == "hyprland":
+            check_halfpipe(lock, name, build_info, fields, archive, args.halfpipe_libraries, matrix)
+        if stock == "sddm":
+            rollback = lock["groups"]["base"].get(stock)
+            require(rollback and build_info.get("stock", {}).get("sha256") == rollback
+                    and build_info["stock"].get("version") == lock["packages"][rollback]["version"],
+                    "Front Door must identify the exact SDDM rollback package.")
+            for module in ("qt6-base", "qt6-declarative", "pam"):
+                version = lock["packages"][lock["groups"]["base"][module]]["version"]
+                require(build_info.get("abi", {}).get(module) == version,
+                        f"Front Door must match the frozen {module}.")
         if stock == "limine":
             check_bootloader(lock, name, build_info, fields)
         row = {key: fields[field][0] for key, field in (("name", "pkgname"), ("version", "pkgver"), ("arch", "arch"))}
@@ -246,17 +351,8 @@ def house_candidate(args, output):
         houses[stock] = {key: build_info[key] for key in ("fork_commit", "builder_sha256", "source_date_epoch")}
         houses[stock].update(package=row, source=source_pin)
         house_rows(manifest)
-        for kind, path in (("packages", archive), ("sources", corresponding)):
-            destination = matrix / kind / path.name
-            if kind == "sources" and getattr(args, "attach_sources", None):
-                # The source travels as a release attachment pinned in core/update/publish-assets.json.
-                args.attach_sources.mkdir(parents=True, exist_ok=True)
-                destination = args.attach_sources / path.name
-                attachments[path.name] = pin(path)
-            destination.parent.mkdir(exist_ok=True)
-            require(not destination.exists() or pin(destination) == pin(path), f"Conflicting house artifact {path.name}.")
-            if not destination.exists():
-                shutil.copyfile(path, destination)
+        stage_file(archive, matrix / "packages", package_blob(row))
+        stage_file(corresponding, args.attach_sources)
         reviewed[stock] = row, package_desc(row, fields), archive
 
     def regenerate(groups, factory, origins):
@@ -284,7 +380,7 @@ def house_candidate(args, output):
                 continue
             wanted = {(row["sha256"],) for row in rows.values()}
             contents = records(database, wanted)
-            contents.update({(row["sha256"],): data for row, data, _ in reviewed.values()})
+            contents.update({(row["sha256"],): data for row, data, _ in reviewed.values()} | shell | added)
             path = matrix / relative
             path.unlink()
             write_db(path, {f"{name}-{row['version']}": contents[(row["sha256"],)] for name, row in rows.items()})
@@ -297,6 +393,8 @@ def house_candidate(args, output):
         if factory == LEXAR:
             verify_database(matrix / profile_db_path(target, "bros"), "bros", new)
         if "bros" in origins:
+            if shell:
+                inspect_payload(args.shell, manifest["qoopa"], matrix / profile_db_path(target, "bros"))
             for stock, (row, _, archive) in reviewed.items():
                 if row["name"] in new:
                     inspect_payload(archive, row, matrix / profile_db_path(target, "bros"), stock=stock)
@@ -307,15 +405,42 @@ def house_candidate(args, output):
             regenerate(list(groups), LEXAR, ["extra"])
     require(found == reviewed.keys(), "Every submitted house package must replace a package in a signed profile.")
     (matrix.parent / "fixed-release.json").write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n")
-    if attachments:
-        listed = source.parent / "publish-assets.json"
-        rows = {row["name"]: row for row in (load_json(listed.read_bytes()) if listed.is_file() else [])}
-        for name, item in attachments.items():
-            require(rows.get(name, {"name": name} | item) == {"name": name} | item,
-                    f"Conflicting attachment pin for {name}.")
-            rows[name] = {"name": name} | item
-        (matrix.parent / "publish-assets.json").write_text(json.dumps(sorted(rows.values(), key=lambda r: r["name"]),
-                                                                       indent=1) + "\n")
+    # Keep unrelated attachments (including distro source) and the current
+    # package of each fork. Undo uses the prior generation's own checkpoint.
+    listed = source.parent / "publish-assets.json"
+    entries = load_json(listed.read_bytes()) if listed.is_file() else []
+    attachments = {row["name"]: row for row in entries}
+    require(len(attachments) == len(entries), "Repeated attachment name.")
+    for stock, entry in houses.items():
+        if stock not in reviewed:
+            package = entry["package"]
+            name = package_blob(package)
+            path = source / "packages" / name
+            if not path.exists():
+                path = source / "packages" / package["filename"]
+            require(pin(path) == {k: package[k] for k in ("sha256", "size")},
+                    f"Inherited package differs from its pin for {stock}.")
+            stage_file(path, matrix / "packages", name)
+    sources = {row["source"]["name"] for row in houses.values()}
+    for prior in house_rows(before).values():
+        name = prior["source"]["name"]
+        if name not in sources:
+            attachments.pop(name, None)
+    for row in houses.values():
+        item = row["source"]
+        name = item["name"]
+        require(attachments.get(name, item) == item, f"Conflicting attachment pin for {name}.")
+        attachments[name] = item
+        embedded = matrix / "sources" / name
+        if embedded.exists():
+            # Migrate sources carried in an older generation at the first cut.
+            require(pin(embedded) == {k: item[k] for k in ("sha256", "size")},
+                    f"Base source differs from its pin for {name}.")
+            stage_file(embedded, args.attach_sources)
+    if (matrix / "sources").exists():
+        shutil.rmtree(matrix / "sources")
+    (matrix.parent / "publish-assets.json").write_text(
+        json.dumps(sorted(attachments.values(), key=lambda r: r["name"]), sort_keys=True, indent=1) + "\n")
     inherited = args.base / ORIGIN_FILE
     text = inherited.read_text() if inherited.is_file() else None
     current = signed_origin(text) or PUBLIC_STABLE
@@ -363,7 +488,7 @@ def assemble(args, output):
                 package = entry["package"]
                 if package["name"] not in rows:
                     continue
-                archive = write_blob(work, args.commit, f"{HOUSE_DIRECTORY}/packages/{package['filename']}",
+                archive = write_blob(work, args.commit, f"{HOUSE_DIRECTORY}/packages/{package_blob(package)}",
                                      work / package["filename"], package["size"])
                 require(pin(archive) == {key: package[key] for key in ("sha256", "size")},
                         f"The signed bundle carries a different archive for {package['name']}.")
@@ -395,6 +520,10 @@ def main():
     house.add_argument("--sequence", type=int, required=True)
     house.add_argument("--minimum-base", type=int, required=True)
     house.add_argument("--house-package", nargs=2, action="append", default=[], metavar=("STOCK[=HOUSE]", "RECEIPT"))
+    house.add_argument("--halfpipe-libraries", type=Path, help="directory of locked Hypr library archives")
+    house.add_argument("--shell", type=Path, help="newer bros-qoopa archive to ship in place of the predecessor's")
+    house.add_argument("--addition", nargs=2, action="append", default=[], metavar=("REPOSITORY", "PACKAGE"),
+                       help="add a distribution package to every profile, with its signature beside it as PACKAGE.sig")
     house.add_argument("--origin", help="set the signed anonymous HTTPS Git update URL")
     house.add_argument("--move-source-from", help="authorize migration from the predecessor's exact update URL")
     house.add_argument("--allow-unreproduced-qa", action="store_true")
@@ -430,6 +559,10 @@ def main():
             args.pins = inputs["databases"]
             (build if args.command == "build" else candidate)(args, output)
         elif args.command == "house":
+            if args.attach_sources is None:
+                args.attach_sources = destination.with_name(destination.name + "-sources")
+            require(not args.attach_sources.resolve().is_relative_to(destination.resolve()),
+                    "Stage source attachments outside the release overlay.")
             house_candidate(args, output)
         else:
             assemble(args, output)

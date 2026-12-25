@@ -39,7 +39,7 @@ flags = [
     { name = "--version", summary = "version" },
 ]
 see = ["component:peaceout", "key:super+alt+c"]
-validate = { kind = "source", files = ["peaceout/bin/bro-peace", "peaceout/src/main.c", "peaceout/lib/settings.py"], subs = "case", ignore = ["--out", "--size", "--desktop"] }  # rendering flags
+validate = { kind = "source", files = ["peaceout/bin/bro-peace", "peaceout/src/main.c", "peaceout/lib/settings.py"], subs = "case", ignore = ["--out", "--size", "--desktop", "preview", "--follow"] }  # rendering flags, and the picture in Studio
 
 [[key]]
 chord = "XF86PowerOff"

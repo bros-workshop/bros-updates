@@ -7,7 +7,7 @@ BUILD ?= build
 .DEFAULT_GOAL := all
 PKGS    := sdl3 glesv2 egl pangocairo fontconfig json-c glib-2.0
 CC      ?= cc
-CFLAGS  ?= -O2 -g
+CFLAGS  ?= -O2
 WARN    := -Wall -Wextra -Wno-unused-parameter -Wshadow -Wformat=2 -Wno-format-nonliteral -Wno-missing-field-initializers
 HARDEN  := -fstack-protector-strong -D_FORTIFY_SOURCE=3 -fPIE
 VERSION := $(shell git -C . log -1 --format=%h -- . 2>/dev/null || echo dev)

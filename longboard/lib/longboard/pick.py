@@ -29,14 +29,9 @@ def entries() -> list[dict]:
             d = deckmod.resolve(e["name"])
         except deckmod.DeckError:
             continue
-        img = None
-        for c in (e["path"].parent / "preview.webp", e["path"].parent / e["name"] / "preview.webp"):
-            if c.is_file():
-                img = c
-                break
         from . import optin
         out.append({"name": e["name"], "title": d["title"], "blurb": d["blurb"], "origin": e["origin"],
-                    "preview": img, "palette": d["palette"], "border": deckmod.effective_colors(d)["border"],
+                    "preview": deckmod.picture(e["path"], e["name"]), "palette": d["palette"], "border": deckmod.effective_colors(d)["border"],
                     "opt_in": optin.deck_classes(d), "mark": optin.mark(optin.deck_classes(d)) or None})
     return out
 
@@ -138,18 +133,18 @@ def run_gtk(items: list[dict], screenshot: str | None = None) -> int:
             if it["preview"]:
                 try:
                     # via GdkPixbuf: its loaders cover WebP everywhere; GTK's own texture loader may not
-                    pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(it["preview"]), 704, 440, True)
+                    pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(it["preview"]), 704, 396, True)
                     pic = Gtk.Picture.new_for_paintable(Gdk.Texture.new_for_pixbuf(pb))
                 except GLib.Error:
                     pic = Gtk.Picture.new_for_filename(str(it["preview"]))
             if pic is not None:
                 if hasattr(pic, "set_content_fit"):
                     pic.set_content_fit(Gtk.ContentFit.COVER)
-                pic.set_size_request(352, 220)
+                pic.set_size_request(352, 198)
                 card.append(pic)
             else:
                 ph = Gtk.Box()
-                ph.set_size_request(352, 220)
+                ph.set_size_request(352, 198)
                 card.append(ph)
             row = Gtk.Box(spacing=8)
             tl = Gtk.Label(label=it["title"], xalign=0)

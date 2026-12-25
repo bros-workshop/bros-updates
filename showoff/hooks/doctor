@@ -5,9 +5,10 @@ lib="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}"
 for t in Hyprland hyprctl qs; do
     command -v "$t" >/dev/null 2>&1 || { echo "showoff: $t is missing, so there is no stage (bro show off can't run)"; exit 2; }
 done
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
 missing=()
-[ -s "$lib/drip/current" ] || missing+=("drip (windows just appear)")
-[ -s "$lib/kickflip/current" ] || missing+=("kickflip (no cube act)")
+bro_halfpipe_module drip || [ -s "$lib/drip/current" ] || missing+=("drip (windows just appear)")
+bro_halfpipe_module kickflip || [ -s "$lib/kickflip/current" ] || missing+=("kickflip (no cube act)")
 [ -x "$lib/zone/hyprbro-zone" ] || missing+=("zone (saver stills)")
 [ -x "$lib/bouncer/bouncer" ] || missing+=("bouncer (lock stills)")
 # the new show's files (clips, score, spectrum data): present and matching showoff/assets.manifest, or the classic reel plays

@@ -1,6 +1,8 @@
 #include "cube_renderer.hpp"
 #include "gl_state.hpp"
 #include "shaders.hpp"
+#include "../../core/lib/gl_program.h"
+#include "../../core/lib/gl_shared_context.hpp"
 
 #include <EGL/egl.h>
 
@@ -9,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <format>
+#include <utility>
 #include <sys/stat.h>
 
 #ifndef GL_TIME_ELAPSED_EXT
@@ -27,63 +30,12 @@ namespace kickflip {
         using PFNGETQUERYOBJECTUI64V = void (*)(GLuint, GLenum, uint64_t*);
         PFNGETQUERYOBJECTUI64V g_getQueryObjectui64v = nullptr;
 
-        GLuint compile(GLenum type, const char* src, std::string& err) {
-            GLuint s = glCreateShader(type);
-            glShaderSource(s, 1, &src, nullptr);
-            glCompileShader(s);
-            GLint ok = 0;
-            glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-            if (!ok) {
-                char  log[2048] = {0};
-                GLint n         = 0;
-                glGetShaderInfoLog(s, sizeof(log) - 1, &n, log);
-                err = std::format("shader compile failed: {}", log);
-                glDeleteShader(s);
-                return 0;
-            }
-            return s;
-        }
-
         GLuint link(const char* vs, const char* fs, std::string& err) {
-            const GLuint V = compile(GL_VERTEX_SHADER, vs, err);
-            if (!V)
-                return 0;
-            const GLuint F = compile(GL_FRAGMENT_SHADER, fs, err);
-            if (!F) {
-                glDeleteShader(V);
-                return 0;
-            }
-            GLuint p = glCreateProgram();
-            glAttachShader(p, V);
-            glAttachShader(p, F);
-            glLinkProgram(p);
-            glDeleteShader(V);
-            glDeleteShader(F);
-            GLint ok = 0;
-            glGetProgramiv(p, GL_LINK_STATUS, &ok);
-            if (!ok) {
-                char  log[2048] = {0};
-                GLint n         = 0;
-                glGetProgramInfoLog(p, sizeof(log) - 1, &n, log);
-                err = std::format("program link failed: {}", log);
-                glDeleteProgram(p);
-                return 0;
-            }
+            char log[2048] = {};
+            GLuint p = bros_link_program(vs, fs, nullptr, log, sizeof log);
+            if (!p) err = std::format("cube shader failed: {}", log);
             return p;
         }
-
-        constexpr const char* BLIT_FS = R"GLSL(#version 300 es
-precision highp float;
-in vec2 vUV;
-uniform sampler2D uTex;
-uniform vec2 uOffset;
-uniform vec2 uScale;
-out vec4 fragColor;
-void main() {
-    vec2 q = (vUV - 0.5) * uScale + 0.5 + uOffset;
-    fragColor = vec4(texture(uTex, vec2(q.x, 1.0 - q.y)).rgb, 1.0);
-}
-)GLSL";
 
         void setRainbow(GLint locArr, GLint locN) {
             int        n   = 0;
@@ -122,26 +74,77 @@ void main() {
         // GL objects must be freed via destroy() with the context current; a leak here is harmless at exit
     }
 
+    namespace {
+        GLuint faceProgram(std::string& err) {
+            const std::string FS = std::string{shaders::FACE_FS_HEAD} + shaders::SCANLINES_GLSL + shaders::FACE_FS_BODY;
+            return link(shaders::FACE_VS, FS.c_str(), err);
+        }
+        GLuint backdropProgram(std::string& err) {
+            return link(shaders::BACKDROP_VS, shaders::BACKDROP_FS, err);
+        }
+        GLuint blitProgram(std::string& err) {
+            return link(shaders::BACKDROP_VS, shaders::BLIT_FS, err);
+        }
+        GLuint raysProgram(std::string& err) {
+            const std::string FS = std::string{shaders::FACE_FS_HEAD} + shaders::SCANLINES_GLSL + shaders::RAYS_FS_BODY;
+            return link(shaders::BACKDROP_VS, FS.c_str(), err);
+        }
+        constexpr std::array PROGRAMS = {faceProgram, backdropProgram, blitProgram, raysProgram};
+    }
+
+    void CCubeRenderer::prepare() {
+        if (m_ready || m_worker.joinable())
+            return;
+        const EGLDisplay DISPLAY = eglGetCurrentDisplay();
+        const EGLContext CONTEXT = bros::sharedContext(DISPLAY, eglGetCurrentContext());
+        if (CONTEXT == EGL_NO_CONTEXT)
+            return; // init() builds them on the first swipe
+        try {
+            m_worker = std::jthread([this, DISPLAY, CONTEXT](std::stop_token stop) {
+                if (eglBindAPI(EGL_OPENGL_ES_API) && eglMakeCurrent(DISPLAY, EGL_NO_SURFACE, EGL_NO_SURFACE, CONTEXT)) {
+                    try {
+                        for (size_t i = 0; i < PROGRAMS.size() && !stop.stop_requested(); ++i) {
+                            std::string err; // init() tries again and reports it
+                            m_prepared[i] = PROGRAMS[i](err);
+                        }
+                    } catch (...) {}
+                    glFinish(); // complete the shared programs before the compositor takes them
+                    eglMakeCurrent(DISPLAY, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+                }
+                eglDestroyContext(DISPLAY, CONTEXT);
+                eglReleaseThread();
+            });
+        } catch (...) { eglDestroyContext(DISPLAY, CONTEXT); }
+    }
+
+    void CCubeRenderer::finishPrepare() {
+        if (m_worker.joinable())
+            m_worker.join();
+    }
+
     bool CCubeRenderer::init(std::string& err) {
         if (m_ready)
             return true;
+        finishPrepare();
         CGLStateGuard guard;
-        const std::string FACE_FS = std::string{shaders::FACE_FS_HEAD} + shaders::SCANLINES_GLSL + shaders::FACE_FS_BODY;
-        m_faceProg                = link(shaders::FACE_VS, FACE_FS.c_str(), err);
+        const auto    program = [&](size_t i) {
+            const GLuint READY = std::exchange(m_prepared[i], 0);
+            return READY ? READY : PROGRAMS[i](err);
+        };
+        m_faceProg = program(0);
         if (!m_faceProg)
             return false;
-        m_bdProg = link(shaders::BACKDROP_VS, shaders::BACKDROP_FS, err);
+        m_bdProg = program(1);
         if (!m_bdProg) {
             destroy();
             return false;
         }
-        m_blitProg = link(shaders::BACKDROP_VS, BLIT_FS, err);
+        m_blitProg = program(2);
         if (!m_blitProg) {
             destroy();
             return false;
         }
-        const std::string RAYS_FS = std::string{shaders::FACE_FS_HEAD} + shaders::SCANLINES_GLSL + shaders::RAYS_FS_BODY;
-        m_raysProg                = link(shaders::BACKDROP_VS, RAYS_FS.c_str(), err);
+        m_raysProg = program(3);
         if (!m_raysProg) {
             destroy();
             return false;
@@ -193,6 +196,10 @@ void main() {
     }
 
     void CCubeRenderer::destroy() {
+        m_worker.request_stop();
+        finishPrepare();
+        for (auto& program : m_prepared)
+            glDeleteProgram(std::exchange(program, 0));
         dropBackdrop();
         if (m_faceProg)
             glDeleteProgram(m_faceProg);

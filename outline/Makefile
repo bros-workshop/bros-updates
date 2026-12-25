@@ -2,7 +2,7 @@ HYPRLAND_HEADERS ?= /usr/include/hyprland
 BUILD            ?= build
 PREFIX           ?= $(HOME)/.local/lib/hyprbro/outline
 CXX              := g++
-OPT              ?= -O2 -g
+OPT              ?= -O2
 
 DEPS := pixman-1 libdrm hyprutils aquamarine hyprlang hyprgraphics hyprcursor egl glesv2 cairo pangocairo xkbcommon libinput wayland-server lua
 INCLUDES := -I$(HYPRLAND_HEADERS) -I$(HYPRLAND_HEADERS)/src -I$(HYPRLAND_HEADERS)/protocols

@@ -3,16 +3,22 @@
  "effect_choice": {
   "value": "zalgo",
   "label": "Zalgo",
-  "help": "glitch on purpose around your pointer: a cyan and magenta split in a rising digital haze that breaks into steps as you move, bursts that lose hold for a moment, a smear of stale pixels behind a fast swipe, and a turning border while you rest",
+  "help": "Your pointer glitches on purpose. Its colors split and break into steps as you move, and a fast swipe smears stale pixels behind it.",
   "preview": {
    "image": "{root}/fluid/previews/mouse-zalgo.jpg",
    "loop": "{root}/fluid/previews/mouse-zalgo.webp"
-  }
+  },
+  "mark": "glitch",
+  "color": "#cf9bff"
  },
  "sections": [
   {
    "title": "Zalgo",
    "subtitle": "used when Zalgo follows the mouse",
+   "for": {
+    "key": "effect",
+    "value": "zalgo"
+   },
    "options": [
     {
      "key": "zalgo.preset",
@@ -62,6 +68,11 @@
   {
    "title": "Zalgo: glitch",
    "subtitle": "used when Zalgo follows the mouse",
+   "for": {
+    "key": "effect",
+    "value": "zalgo"
+   },
+   "part": "Glitch",
    "options": [
     {
      "key": "zalgo.glitch",
@@ -255,6 +266,11 @@
   {
    "title": "Zalgo: rest",
    "subtitle": "used when Zalgo follows the mouse",
+   "for": {
+    "key": "effect",
+    "value": "zalgo"
+   },
+   "part": "At rest",
    "options": [
     {
      "key": "zalgo.ring",
@@ -497,6 +513,11 @@
   {
    "title": "Zalgo: bursts",
    "subtitle": "used when Zalgo follows the mouse",
+   "for": {
+    "key": "effect",
+    "value": "zalgo"
+   },
+   "part": "Bursts",
    "options": [
     {
      "key": "zalgo.bursts",
@@ -572,6 +593,11 @@
   {
    "title": "Zalgo: particles",
    "subtitle": "used when Zalgo follows the mouse",
+   "for": {
+    "key": "effect",
+    "value": "zalgo"
+   },
+   "part": "Particles",
    "options": [
     {
      "key": "zalgo.dust",
@@ -647,6 +673,11 @@
   {
    "title": "Zalgo: comfort",
    "subtitle": "used when Zalgo follows the mouse",
+   "for": {
+    "key": "effect",
+    "value": "zalgo"
+   },
+   "part": "Comfort",
    "options": [
     {
      "key": "zalgo.reduce_flashing",

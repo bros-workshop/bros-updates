@@ -18,7 +18,7 @@ sys.path.insert(0, str(CORE / "lib"))
 from fixed_release import (FORMAT, PROFILE_FORMAT, REVISION, compatible_replacements, digest,
                            match_profile, profile_name, profiles)
 from fixed_release_adopter import ProfileMismatch, inventory
-from fixed_release_alpm import BlockedDependencies, Transaction
+from fixed_release_alpm import BlockedDependencies, GREETER_DEFAULTS, Transaction
 from fixed_release_apply import apply, record
 from fixed_release_recovery import protect, read, recover, tree
 
@@ -233,25 +233,64 @@ class CompatibleReplacements(unittest.TestCase):
         self.assertEqual(binary.read_text(), "quickshell")
         self.assertEqual(str(alias.readlink()), "/usr/bin/quickshell")
 
+    def test_front_door_keeps_live_pam_and_x_scripts(self):
+        # Exercise libalpm's actual cross-name backup behavior. An ordinary
+        # replacement would move these local policies aside as .pacsave.
+        self.install("sddm", "0.21.0-6", path="usr/bin/sddm")
+        paths = sorted(GREETER_DEFAULTS)
+        old = self.local / "sddm-0.21.0-6/files"
+        old.write_bytes(desc({"FILES": sorted(["usr/bin/sddm", *paths]),
+                              "BACKUP": [path + "\t" + "0"*32 for path in paths]}))
+        for path in paths:
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text("local policy")
+        archive = self.world / "bros-sign-in-0.21.0-3-x86_64.pkg.tar.zst"
+        pkginfo = ("pkgname = bros-sign-in\npkgver = 0.21.0-3\narch = x86_64\n"
+                   "provides = sddm=0.21.0-6\nprovides = display-manager\nconflict = sddm\nreplaces = sddm\n"
+                   + "".join(f"backup = {path}\n" for path in paths))
+        with tarfile.open(archive, "w:zst") as package:
+            for path in [".PKGINFO", "usr/bin/sddm", *paths]:
+                data = pkginfo.encode() if path == ".PKGINFO" else b"stock"
+                entry = tarfile.TarInfo(path)
+                entry.size = len(data)
+                package.addfile(entry, io.BytesIO(data))
+        row = dict(name="bros-sign-in", version="0.21.0-3", arch="x86_64")
+        with patch.dict(GREETER_DEFAULTS, dict.fromkeys(paths, hashlib.sha256(b"stock").hexdigest())):
+            with Transaction(self.root, self.db, self.world / "log") as tx:
+                self.assertEqual(tx.prepare_batch([(archive, row)], ["sddm"]), ([row], ["sddm"]))
+                tx.apply()
+        for path in paths:
+            self.assertEqual((self.root / path).read_text(), "local policy")
+            self.assertFalse((self.root / (path + ".pacsave")).exists())
+            self.assertFalse((self.root / (path + ".pacnew")).exists())
+
     def test_loader_swap_to_house_limine_and_offline_undo(self):
-        stock_version, version, name = "12.11.1-1", "12.11.1-2", "bros-limine"
+        self.house_swap("limine", "12.11.1-1", "12.11.1-2", "bros-limine", "usr/share/limine/BOOTX64.EFI")
+
+    def test_halfpipe_swap_and_modules_undo_together(self):
+        modules = [f"usr/lib/bros-halfpipe/{'c'*40}/hypr-{component}.so" for component in
+                   ("bruddy", "drip", "kickflip", "notices", "outline", "pacer", "showoff-mixer")]
+        self.house_swap("hyprland", "0.57.2-2", "0.57.2-1", "bros-halfpipe", "usr/bin/Hyprland",
+                        extra="provides = wayland-compositor\n", modules=modules)
+
+    def house_swap(self, original, stock_version, version, name, path, *, extra="", modules=()):
         self.install(STOCK, LOCKED)
-        loader = self.install("limine", stock_version, path="usr/share/limine/BOOTX64.EFI")
+        binary = self.install(original, stock_version, path=path)
         shutil.copytree(self.root, self.snapshot, symlinks=True)
         before = tree(self.local)
         manifest = self.generation(STOCK)
         lock = self.lock()
-        stock = locked_row("limine", stock_version)
-        lock["groups"]["base"]["limine"] = stock["sha256"]
+        stock = locked_row(original, stock_version)
+        lock["groups"]["base"][original] = stock["sha256"]
         lock["packages"][stock["sha256"]] = stock
         record(self.stage / "lock.json", lock)
         manifest["lock"] = TOOLS["pin"](self.stage / "lock.json")
 
         archive = self.world / f"{name}-{version}-x86_64.pkg.tar.zst"
         info = (f"pkgname = {name}\npkgver = {version}\narch = x86_64\n"
-                f"provides = limine={stock_version}\nconflict = limine\nreplaces = limine\n")
+                f"provides = {original}={stock_version}\n{extra}conflict = {original}\nreplaces = {original}\n")
         with tarfile.open(archive, "w:zst") as package:
-            for path, contents in ((".PKGINFO", info), ("usr/share/limine/BOOTX64.EFI", name)):
+            for path, contents in ((".PKGINFO", info), (path, name), *((file, name) for file in modules)):
                 entry = tarfile.TarInfo(path)
                 entry.size = len(contents)
                 package.addfile(entry, io.BytesIO(contents.encode()))
@@ -266,20 +305,24 @@ class CompatibleReplacements(unittest.TestCase):
         db.unlink()
         TOOLS["write_db"](db, rows)
         manifest["databases"]["bros"] = TOOLS["pin"](db) | {"cache": []}
-        # Only the BrOS loader build may stand in for stock Limine.
-        manifest["house_packages"] = {"limine": declaration | {"package": row | {"name": "bros-loader"}}}
+        # Only the specific house package may replace this stock package.
+        manifest["house_packages"] = {original: declaration | {"package": row | {"name": "bros-loader"}}}
         self.assert_refused(manifest, ValueError, "house package identity")
-        manifest["house_packages"] = {"limine": declaration}
+        manifest["house_packages"] = {original: declaration}
         with patch("fixed_release_apply.write_blob", return_value=archive):
             journal = self.update(manifest)
         self.assertEqual(journal["house_packages"], {name: row["sha256"]})
-        self.assertIn("limine", journal["removals"])
-        self.assertNotIn("limine", inventory(journal["after"]))
-        self.assertEqual(loader.read_text(), name)
+        self.assertIn(original, journal["removals"])
+        self.assertNotIn(original, inventory(journal["after"]))
+        self.assertEqual(binary.read_text(), name)
+        for file in modules:
+            self.assertEqual((self.root / file).read_text(), name)
         self.assertTrue(recover("12", 1000, root=self.root, state=self.state,
                                 snapshot=lambda *_: self.snapshot, check_processes=lambda: None))
         self.assertEqual(tree(self.local), before)
-        self.assertEqual(loader.read_text(), "limine")
+        self.assertEqual(binary.read_text(), original)
+        for file in modules:
+            self.assertFalse((self.root / file).exists())
 
     def test_retained_replacement_and_conflicting_extra_through_undo(self):
         provider = self.install(PROVIDER, PROVIDES=[f"{STOCK}={PROVIDED}", "libfixture.so=1-64"],

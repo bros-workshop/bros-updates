@@ -11,7 +11,7 @@ blur, the mouse effects, the window effects, the cube, the animated cursor. It s
 alternating rounds with nobody touching the machine and reports the difference with an honest error bar.
 The results are called **gains**.
 
-Open Lift in Studio or say `bro lift` to measure the main effects in about 4 minutes. Touch the mouse,
+Open Lift in Toggles or say `bro lift` to measure the main effects in about 4 minutes. Touch the mouse,
 touchpad, or keyboard to pause. Lift restores the desktop and saves your progress.
 """
 see = ["concept:gains", "bro lift", "bro lift report"]
@@ -85,7 +85,7 @@ safety = "careful"
 
 [[command]]
 path = "lift open"
-summary = "open Lift from Studio"
+summary = "open Lift from Toggles"
 safety = "careful"
 hidden = true
 

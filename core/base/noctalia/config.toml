@@ -47,6 +47,7 @@ settings_show_advanced = true
 
     [shell.screenshot]
     copy_to_clipboard = true
+    directory = "~/Pictures/Screenshots"
     save_to_file = true
 
     [[shell.session.actions]]

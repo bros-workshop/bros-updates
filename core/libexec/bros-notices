@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+# Every config reload asks for the receiver. When one runs, stop here instead of loading Python to find out.
+# The wait lets a receiver that was just told to stop finish.
+if [[ $# == 2 && $1 == --surface && ${XDG_RUNTIME_DIR:-} == /* && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    lock=$XDG_RUNTIME_DIR/bros-notices-$HYPRLAND_INSTANCE_SIGNATURE.lock
+    if [[ -f $lock && ! -L $lock ]] && ! flock -s -w .5 -- "$lock" true; then exit 0; fi
+fi
 exec python3 -I -B -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from main import main; main()' "$here/../lib/notices" "$@"

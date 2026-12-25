@@ -8,6 +8,7 @@
 #   The Studio update sets aside your old shortcuts and additions once. Later edits stay with each map.
 #   (hidden) notice          the one "Your shortcuts moved" notice, sent by the registry after the first load
 #   (hidden) upgrade ARGS    the install hook's step (it calls the module directly; here for completeness)
+# bro-help: what happened to your shortcuts, and going back
 set -euo pipefail
 : "${HYPRBRO_ROOT:?}"
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"

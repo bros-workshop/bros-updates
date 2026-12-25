@@ -24,6 +24,7 @@ import abilities
 import advice
 import awake
 import backlight
+import bar_clock
 import battery
 import backups
 import decision
@@ -61,11 +62,7 @@ def appearance():
         if motion not in ("less", "full"):
             motion = (env.read_json(path) or {}).get("motion")
     calm = motion == "less" or (deck.get("_resolved") or {}).get("less_motion") or env.send_level() != "full-send"
-    kit = Path.home() / ".local/share/parakeet"
-    model = kit / "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
-    microphone = (kit / "venv/bin/python").is_file() and all(
-        (model / name).is_file() for name in ("tokens.txt", "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx"))
-    return dict(microphone=microphone, palette=env.palette(), face=re.sub(r" [0-9]+$", "", font), calm=bool(calm), words=w.UI,
+    return dict(microphone=voice_setting.kit(), palette=env.palette(), face=re.sub(r" [0-9]+$", "", font), calm=bool(calm), words=w.UI,
                 powerState=str(recent_readings.power_path()))
 
 
@@ -134,6 +131,7 @@ class Session:
         self.meter = microphone.Meter(command)
         self.levels = sound.Levels(command, self.meter)
         self.dictating = False
+        self.shown = None
         self.spoken_choices = {}
         self.pages = []
         self.turns = turns.Turns()
@@ -157,7 +155,8 @@ class Session:
                         "t3": t3.Inbox(command),
                         "desk": desk.Desks(command, self.devices),
                         "process": processes.Processes(self, size), "hush": quiet_time.QuietPlace(command),
-                        "backlight": self.backlight, "microphone": self.meter, "sound": self.levels}
+                        "backlight": self.backlight, "microphone": self.meter, "sound": self.levels,
+                        "barclock": bar_clock.BarClock(command)}
         self.owners = (self.preferences, self.playback, self.screen, self.plans, *self.actions.values())
         page = os.environ.pop("HYPRBRO_BIGBRO_PAGE", "")
         self.launch = (t3.intent(os.environ.pop("HYPRBRO_BIGBRO_T3", "")) or
@@ -504,6 +503,12 @@ class Session:
             return self.choose("load")
         if status != "ok" and text and (view := self.plans.find(text)):
             return view
+        # Point at what does it. He runs nothing here.
+        if status == "ok" and not matches[0].guessed and matches[0].argv[0] in {"lock", "peace", "update", "bar"}:
+            said = text if re.fullmatch(r"[\w .:%-]+", text) else matches[0].canonical.removeprefix("bro ")
+            return dict(kind="teach", title=w.NOT_HERE, body=w.IN_TERMINAL, code="bro " + said)
+        if re.match(r"(?:open|launch|start) \w", text):
+            return dict(title=advice.KEYS["Super+Space"])
         return dict(title=w.UNKNOWN, choices=self.suggestions())
 
     def action_for(self, text):
@@ -645,6 +650,12 @@ class Session:
                     self.options.clear()
                     return self.clause(part)
             request = decision.Request("choice", request.text)
+        if request.text in decision.NO:  # Nothing on screen asked for it. It is never a symptom to look up.
+            return dict(title=w.LEAVE)
+        if request.text in advice.STOP_LISTENING and advice.waiting_for_phrase():
+            request = decision.Request(request.mode, "turn off hey bro")
+        if request.text in decision.THANKS:
+            return dict(title=w.WELCOME)
         view = self.ask(request.text)
         if view.get("brief") and request.mode not in ("preview", "teach") and not decision.negated(request.text):
             request = decision.Request("review")
@@ -727,6 +738,17 @@ class Session:
         finally:
             self.dictating = previous
 
+    def spoken_yes(self, text):
+        """No voice approves a review. Keep the card it answers, and say what does."""
+        owner, card = self.reviewer(), self.shown
+        if not (owner and card and card.get("review") == owner.review[0]):
+            return None
+        said = set(decision.split(speech.lead(text) or text))
+        if not said or not said <= (decision.YES | {"send it"} if card.get("t3Draft") else decision.YES):
+            return None
+        return dict(card, spoken=speech.NO_VOICE_YES,
+                    prompt=card.get("prompt") or w.PRESS_ENTER.format(confirm=card["confirm"]))
+
     def receive(self, event):
         kind = event.get("type")
         if kind == "dictate":
@@ -734,6 +756,8 @@ class Session:
             inbox = self.actions["t3"]
             token = inbox.review[0] if inbox.review and inbox.review[0] == event.get("review") else None
             command = speech.request(event["text"], token, exact_sentence)
+            if (not command or command["type"] != "approve") and (card := self.spoken_yes(event["text"])):
+                return dict(view=card, progress=False)
             if not command:
                 return dict(quiet=True)
             if command["type"] == "ask":
@@ -905,6 +929,10 @@ class Session:
             if route := t3.intent(raw):
                 self.actions["t3"].dictated = event.get("dictated") is True
                 return self.publish(self.plan(route[0], **route[1]), progress=False)
+            # An example of a clock keeps its capitals, commas and colons.
+            if route := bar_clock.intent(raw):
+                self.actions["barclock"].dictated = event.get("dictated") is True
+                return self.publish(self.plan(route[0], **route[1]), progress=False)
             request = decision.parse(raw) if len(raw) <= 240 else decision.Request("invalid")
             # A spoken list owns “stop”. It pauses the list and leaves any job running.
             if (foreground and request.mode == "request" and
@@ -988,6 +1016,7 @@ class Session:
             view["processFrame"] = readings_summary(self.selected[0])
         self.taught = view.get("command") or view.get("code") or ""
         reply = dict(view=answer(view), progress=progress)
+        self.shown = reply["view"]
         if view.get("changed") == "deck.name":
             reply["appearance"] = appearance()
         return reply

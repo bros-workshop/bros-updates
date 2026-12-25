@@ -311,8 +311,6 @@ class NeverAutomatic(Box):
         it = next(i for i in pick.entries() if i["name"] == "zalgo")
         self.assertEqual(it["mark"], MARK)
         self.assertNotIn("zalgo", pick.FEATURED)
-        # the card itself says it
-        self.assertTrue((LB / "decks/zalgo/preview.webp").is_file())
 
     def test_wallpaper_library_marks_and_never_steps_onto_glitch_art(self):
         from longboard import library

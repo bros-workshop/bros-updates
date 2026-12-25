@@ -207,6 +207,7 @@ int config_font_pair_count(void);
 const char *config_font_pair_name(int i);
 // "{n}", "{tries}" ("2 tries"), "{time}" ("0:30") filled in; never a printf format
 void text_expand(const char *tmpl, char *out, size_t n, int tries_left, int seconds);
+void config_motif(struct config *c, const char *name);  // a Deck's shape by its name
 const char *config_canonical_key(const char *key); // deck/CLI name -> canonical, NULL if unknown
 const char *config_deck_name(const char *canon);   // canonical -> the deck's name for it (bro lock set)
 int config_preset_count(void);

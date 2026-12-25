@@ -1,6 +1,7 @@
 {
   "contract": 1,
   "id": "updates",
+  "window": "toggles",
   "title": "Updates",
   "icon": "refresh",
   "order": 83,
@@ -166,7 +167,7 @@
           "label": "Undo last update",
           "type": "action",
           "icon": "arrow-back-up",
-          "help": "Restore the previously installed BrOS release.",
+          "help": "Restore the previously installed BrOS release. BrOS asks first and says how long it takes.",
           "argv": [
             "bro",
             "update",

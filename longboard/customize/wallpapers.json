@@ -79,21 +79,24 @@
               "value": "single",
               "label": "One picture",
               "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/single.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/mode-single.jpg",
+                "loop": "{root}/longboard/customize/previews/wallpapers/mode-single.mp4"
               }
             },
             {
               "value": "continuation",
               "label": "Infinite",
               "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/continuation-order.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/mode-continuation.jpg",
+                "loop": "{root}/longboard/customize/previews/wallpapers/mode-continuation.mp4"
               }
             },
             {
               "value": "variants",
               "label": "Variations",
               "preview": {
-                "image": "{root}/longboard/customize/previews/preferences/variants-order.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/mode-variants.jpg",
+                "loop": "{root}/longboard/customize/previews/wallpapers/mode-variants.mp4"
               }
             }
           ]
@@ -153,6 +156,40 @@
       "title": "Wallpaper playback",
       "options": [
         {
+          "key": "wallpaper.crossfade",
+          "local": "~/.config/hyprbro/wallpapers.json",
+          "read_key": "crossfade",
+          "label": "Wallpaper crossfade",
+          "help": "How long one picture takes to become the next when you ride a Deck or pick a wallpaper.",
+          "type": "choice",
+          "layout": "tiles",
+          "explain": true,
+          "default": "full",
+          "set": ["bro", "wallpaper", "crossfade", "{value}"],
+          "unset": ["bro", "wallpaper", "crossfade", "default"],
+          "try": false,
+          "choices": [
+            {
+              "value": "full",
+              "label": "Full",
+              "help": "The default, and the smoothest. A Deck switch settles about 1.1 s after it starts to show.",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/crossfade-full.png",
+                "loop": "{root}/longboard/customize/previews/wallpapers/crossfade-full.mp4"
+              }
+            },
+            {
+              "value": "quick",
+              "label": "Quick",
+              "help": "Snappier and less smooth. A Deck switch settles in about 0.6 s, half a second sooner.",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/wallpapers/crossfade-quick.png",
+                "loop": "{root}/longboard/customize/previews/wallpapers/crossfade-quick.mp4"
+              }
+            }
+          ]
+        },
+        {
           "key": "wallpapers.transition_ms",
           "label": "Workspace fade time",
           "type": "slider",
@@ -163,21 +200,15 @@
           "default": 300,
           "help": "Fade between wallpaper panels. Zero switches instantly. Kickflip has its own animation.",
           "preview": {
-            "image": "{root}/longboard/customize/previews/wallpapers/transition-duration-sample.webp",
-            "argv": [
-              "python3",
-              "-I",
-              "{root}/longboard/customize/fade-preview.py",
-              "{value}",
-              "{output}"
-            ]
+            "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-fade.jpg",
+            "stage": "longboard/customize/WallpaperStage.qml"
           },
           "try": false
         },
         {
           "key": "noctalia.set_wallpaper",
-          "label": "Let the deck set Noctalia’s wallpaper",
-          "help": "Let Noctalia keep its current picture when this is off.",
+          "label": "Let the Deck set the wallpaper",
+          "help": "When this is off, riding to this Deck keeps the wallpaper you have.",
           "type": "choice",
           "layout": "chips",
           "choices": [
@@ -185,14 +216,16 @@
               "value": true,
               "label": "Set wallpaper",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/set_wallpaper-true.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/set_wallpaper-true.jpg",
+                "loop": "{root}/longboard/customize/previews/wallpapers/set_wallpaper-true.mp4"
               }
             },
             {
               "value": false,
               "label": "Leave wallpaper alone",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/set_wallpaper-false.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/set_wallpaper-false.jpg",
+                "loop": "{root}/longboard/customize/previews/wallpapers/set_wallpaper-false.mp4"
               }
             }
           ],
@@ -201,7 +234,10 @@
         {
           "key": "noctalia.wallpaper_fill",
           "label": "Picture fit",
-          "help": "Choose how Noctalia fits the picture to the output.",
+          "help": "How a picture sits on a screen of another shape.",
+          "preview": {
+            "stage": "longboard/customize/WallpaperStage.qml"
+          },
           "type": "choice",
           "layout": "chips",
           "choices": [
@@ -209,49 +245,49 @@
               "value": "center",
               "label": "Center",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-center.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-center.jpg"
               }
             },
             {
               "value": "crop",
               "label": "Crop",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-crop.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-crop.jpg"
               }
             },
             {
               "value": "fit",
               "label": "Fit",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-fit.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-fit.jpg"
               }
             },
             {
               "value": "stretch",
               "label": "Stretch",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-stretch.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-stretch.jpg"
               }
             },
             {
               "value": "repeat",
               "label": "Repeat",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-repeat.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-repeat.jpg"
               }
             },
             {
               "value": "span",
               "label": "Span",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-span.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-span.jpg"
               }
             },
             {
               "value": "keep",
               "label": "Keep current",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-keep.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_fill-keep.jpg"
               }
             }
           ],
@@ -260,91 +296,108 @@
         {
           "key": "noctalia.wallpaper_transition",
           "label": "Single-picture transitions",
-          "type": "order",
-          "help": "Choose the effects Noctalia can use. Per-workspace panels use a fade.",
+          "type": "multi",
+          "inherited_choices": [
+            "fade",
+            "wipe",
+            "disc",
+            "stripes",
+            "zoom",
+            "honeycomb",
+            "vortex",
+            "pixel",
+            "diamond",
+            "golden",
+            "melt",
+            "crt"
+          ],
+          "help": "Each change of picture uses one of these. Desktops with their own pictures always fade.",
+          "preview": {
+            "stage": "longboard/customize/WallpaperStage.qml"
+          },
           "choices": [
             {
               "value": "fade",
               "label": "Fade",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-fade.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-fade.jpg"
               }
             },
             {
               "value": "wipe",
               "label": "Wipe",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-wipe.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-wipe.jpg"
               }
             },
             {
               "value": "disc",
               "label": "Disc",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-disc.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-disc.jpg"
               }
             },
             {
               "value": "stripes",
               "label": "Stripes",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-stripes.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-stripes.jpg"
               }
             },
             {
               "value": "zoom",
               "label": "Zoom",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-zoom.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-zoom.jpg"
               }
             },
             {
               "value": "honeycomb",
               "label": "Honeycomb",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-honeycomb.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-honeycomb.jpg"
               }
             },
             {
               "value": "vortex",
               "label": "Vortex",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-vortex.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-vortex.jpg"
               }
             },
             {
               "value": "pixel",
               "label": "Pixel",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-pixel.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-pixel.jpg"
               }
             },
             {
               "value": "diamond",
               "label": "Diamond",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-diamond.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-diamond.jpg"
               }
             },
             {
               "value": "golden",
               "label": "Golden",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-golden.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-golden.jpg"
               }
             },
             {
               "value": "melt",
               "label": "Melt",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-melt.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-melt.jpg"
               }
             },
             {
               "value": "crt",
               "label": "Tube TV (CRT)",
               "preview": {
-                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-crt.webp"
+                "image": "{root}/longboard/customize/previews/wallpapers/wallpaper_transition-crt.jpg"
               }
             }
           ],
@@ -381,7 +434,8 @@
               "label": "Follow the deck",
               "help": "More work while a deck's wallpaper moves.",
               "preview": {
-                "image": "{root}/longboard/customize/previews/rain-live.png"
+                "image": "{root}/longboard/customize/previews/wallpapers/rain-live.jpg",
+                "loop": "{root}/longboard/customize/previews/wallpapers/rain-live.mp4"
               }
             },
             {
@@ -479,6 +533,7 @@
             "image": "{root}/longboard/customize/previews/wallpapers/yours.webp"
           },
           "help": "~/Pictures/Wallpapers and the folders you add",
+          "empty": "No pictures yet. Put some in Pictures/Wallpapers or choose Add a folder, the next entry.",
           "type": "choice",
           "layout": "tiles",
           "set": [

@@ -62,6 +62,13 @@ apply_now() {
     rm -f -- "$FIT_STATE/cursor-progress"
     "$LB" ride current --no-hooks >/dev/null 2>&1 || bro_die "cursor: no deck riding yet (bro deck ride golden-era)"
     fit_cursor_prepare "$HYPRBRO_SEND" || bro_die "cursor: could not draw that set; your pointer stays as it is"
+    # Nothing on disk has this size yet: draw the still variant first (about a second), so no app shows a
+    # stretched or wrong-size pointer until the moving one is ready.
+    if [ "${1:-}" = size ] && [ "${FIT_CURSOR_HAVE:-}" = later ]; then
+        python3 "$FIT_DIR/cursors/make.py" ensure --mode quick --level "$HYPRBRO_SEND" \
+            --deck "$HYPRBRO_DECK" --icons "$FIT_ICONS" >/dev/null ||
+            bro_die "cursor: could not draw that size; your pointer stays as it is"
+    fi
     fit_publish_files "$HYPRBRO_SEND"
     FIT_CURSOR_TRACK=1 fit_cursor_follow "$HYPRBRO_SEND"
     # Wait a moment for a new look to appear, well inside any caller's kill timer. SECONDS counts from our start.
@@ -69,6 +76,7 @@ apply_now() {
         fit_cursor_wait "$(( ${FIT_CURSOR_WAIT:-3} - SECONDS ))" ||
             bro_die "cursor: could not draw that set; your pointer stays as it is (log: $FIT_STATE/cursor-build.log)"
     fi
+    fit_tidy_later
     report
 }
 
@@ -112,7 +120,7 @@ do_size() {
     [[ "$want" =~ ^[0-9]+$ ]] && [ "$want" -ge 16 ] && [ "$want" -le 128 ] ||
         bro_die "cursor size: a number from 16 to 128 (32, 48 or 64 look best), or bigger / smaller"
     save size "$want"
-    apply_now
+    apply_now size
     local eff; eff=$(cursor_size_of)
     [ "$(configured_size)" != "$want" ] || [ "$eff" = "$want" ] || bro_warn "on this rig the cursor stays at $eff px (DisplayLink cursor plane; bro deck set cursor.displaylink_cap false lifts it)"
 }
@@ -239,6 +247,7 @@ animation) # Internal entry point for bro fit set cursor.animation.
         *) bro_die "cursor animation: full, chill or still" ;;
     esac
     ;;
+apply) apply_now size ;; # Internal: Studio kept a pointer it had been trying on (lib/tryon.py).
 goofy | regular) do_stance "$sub" ;;
 get) do_get "${1:-all}" ;;
 status)

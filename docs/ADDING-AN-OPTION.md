@@ -10,7 +10,134 @@ For a migrated page such as [Arcade](../arcade/customize/arcade.json), declare e
 4. Keep commands and phrases in the owner's `lingo.toml`. Remove migrated `[[setting]]` cards. Use `say` with `area` and `name` for exceptional spoken names and `aliases` for synonyms. A `control` of `"none: <reason>"` keeps a missing control visible to the audit. Omit the reserved `surface` field.
 5. Regenerate the settings index and rescue files with `python3 -B lingo/tools/compile-settings.py` and `python3 -B lingo/tools/compile-rescue.py`. Run Lingo and Studio checks under the test guard. Verify the owner's allowed values and defaults, then save and reset across both interfaces.
 
+## Studio or Toggles
+
+A setting has one place. If a rich preview could show it, it belongs in Studio. If not, it belongs in Toggles. The page
+file says so, and nothing else keeps a list:
+
+```json
+{"id": "drip", "sections": [{"title": "Which windows", "window": "toggles", "options": []}]}
+```
+
+- `"window": "toggles"` goes on a whole page, a section or one option. Without it, the setting is in Studio. A page can
+  have some in each window, and each window shows its own.
+- `"borrow"` on a Toggles page takes settings from another page. They leave that page. The owner still reads and saves them.
+- `"see": "page.key"` marks a second copy of a setting. Only the named one is shown. `"see": "@afterglow"` names a Toggles
+  area that has no page file.
+- `"own_editor": true` is for a Toggles page drawn by its own QML, as the clock is.
+- The name on the Toggles card is the page's name in `studio/share/navigation.json`. `"toggles"` there is its subtitle: one
+  or two words, in the style of "Send · Energy". `GROUPS` in `studio/system_controls.py` picks the card's heading.
+
+`bro studio PAGE [KEY]`, `bro toggles PAGE [KEY]` and search in either window open the right window at the right setting, so
+an old link keeps working when a setting moves. `bro studio check` reports a window, a `see` or a `borrow` that names
+nothing.
+
+## A setting that belongs to one choice
+
+Every setting can be reached and found. The ones that matter to what is picked now are in front, and the rest wait in one
+closed group at the end of the list. A setting that only does something under one choice says so in the page, on a whole
+section or on one option:
+
+```json
+{"title": "Hellfire · Torch", "part": "Torch", "for": {"key": "effect", "value": "hellfire"}, "options": []}
+```
+
+- `for` names the deciding option's key and its `value`, or `values` for several. The option can be a choice, a toggle or a
+  pool. It works in both contracts and in either kind of page.
+- `part` is the short heading under the picked thing's name. Leave it out when the section's title already says it.
+- A choice can carry `"mark"` (a name from `studio/ui/adaptive/Mark.qml`) and `"color"` (`#rrggbb`, readable on a dark page).
+  Its tile, headings and waiting line then wear them. Give both or neither.
+- `"others"` on the page names the closed group. The default is "Not in use now".
+- `"borrow"` on the page shows another page's settings among these. The other page still owns and saves them.
+
+- `"with"` on a section or an option names the choice whose symbol and color it wears, when that choice has a page row of its
+  own (Border width wears the picked Borders style).
+- `"pinned"` on the page lists the choices that stay at the top as one short row each, in order.
+- `"unmatched"` is the word for a choice when none of its tiles is what the desktop has now ("Yours"). A look the
+  Deck came with reads "This Deck's".
+- `"short_label"` is the label on a narrow row. `"show": "%"` writes a slider's 0.17 as 17%.
+
+Never use `visible_when`, and never leave a setting out because something else is picked. `bro studio check` reports both
+as **Out of reach**, along with a `for` whose option or value does not exist and a color that is hard to read.
+
+## Trying a page on
+
+When the real thing can show a change before it is saved, the page declares its owner's helper:
+
+```json
+"try_on": ["python3", "-I", "{root}/fluid/lib/mouse.py", "wear"],
+"mirror": true
+```
+
+Studio then plays every change live and offers **Keep** and **Put back**. The [protocol](../studio/README.md#trying-on) is
+six words long. The owner must hold the trial in memory, for as long as the helper's connection is open and no longer, so
+that a crash ends it too. `mirror` opens the big picture to the desktop behind it while the pointer is over it.
+`"try_on": false` on an option leaves that one to its ordinary Save.
+
+### A stage with real windows
+
+`"stage": {"samples": 1, "lines": [KEYS]}` puts real windows beside the choices. Leave `samples` out for two. `lines` are the settings written on
+them, and `"stage": {}` writes the pinned ones.
+A section or an option then says what the stage does when one of its settings changes:
+
+- `"plays"`: `open`, `close`, `swoop` (a sample is carried aside and back) or `turn` (the desktop turns). Leave it out when the
+  change shows by itself. A page can say it for all its sections.
+- `"behind"`: a picture for behind the glass, when the wallpaper is too calm to show it.
+
+The page's helper has to answer `stage` and `play` ([Studio's README](../studio/README.md#the-stage)).
+
+### Tiles that move
+
+`"preview": {"image": "....jpg", "reel": "...-reel.jpg", "fps": 12, "rest": 4}` on a choice plays a recording of the real effect.
+A reel is one JPG with its frames stacked, 300 × 86 each, recorded from the real renderer. `rest` is the frame a still tile
+shows, counted from 0. Pick the one that tells it apart from the others. Every new reel is part of the next update, so keep it
+under 100 KB where you can.
+
+### Colors
+
+A text setting whose placeholder or `format` is a color gets a color picker on its page, and the desktop wears each color while
+it is picked. `min_items` and `max_items` limit a list, `"color_alpha": false` leaves out transparency, and `"blank"` is the
+label for leaving the list empty ("Deck colors"). When the list's places have names, `"color_names": ["Black", ...]` puts them
+on the swatches, and a place left alone shows the Deck's own color. On a page without a live desktop, the setting's own stage
+(below) wears each color while it is picked.
+
+A page without a live trial says **Save**. Only something a person is trying on can be kept.
+
+## Showing the real thing in the page
+
+A program that can draw its own preview in a window belongs in the page. The page names the command:
+
+```json
+"guest": ["bro", "lock", "preview", "--follow"]
+```
+
+- The command opens one window and reads `{"show": KEY, "value": VALUE}` lines ([the protocol](../studio/README.md#the-real-thing-in-the-page)). It shows that option at that value, with the code that draws the real thing, and never saves. It ends when its input does. Programs in C can use `zone/src/common/follow.c`.
+- `"guest": false` on an option or a choice leaves that one to its picture.
+- `"look": [x, y, zoom]` on an option moves close to what it changes: the center as parts of the window, then how much closer.
+- `"guest_app": true` on the page is for an app window: it fills the picture at the desktop's own scale. Without it the program is a whole screen, drawn at the page's exact pixels.
+- `"guest_glass": true` on the page is for a see-through window that is only looked at (Terminal): the wallpaper behind it is soft, as the desktop's blur makes it, and clicks and keys stay with the page.
+
+A setting whose result is not a whole program can bring its own drawing instead:
+`"preview": {"stage": "COMPONENT/customize/NAME.qml"}`. Studio gives it `studio`, `option`, `candidate` (the choice under
+the pointer, or the number under the slider) and `resting`, and shows it once its `ready` is true. Hold still when
+`resting` is true, when `studio.calm` is, and when the window is not in use. LongBoard's `WallpaperStage.qml` plays the
+shell's own wallpaper shader on the person's own pictures this way; `longboard/tools/wallpaper-shader.py` keeps it the same.
+The Boot page's stages run the boot screens' own code: the splash's script, the entrance's shader, the sign-in theme.
+
+A stage can also have any of these:
+
+- `live`: `{command, say, on, place, guest_glass, fills}` gives one part of the picture, or all of it, to a program (`zone/customize/EveningStage.qml`, LongBoard's `DeckStage.qml`). `fills: true` gives the program the shape of its `place` and not the screen's, for a window on a drawn desktop (`arcade/customize/ArcadeStage.qml`). On a page with a `guest` such an option also says `"guest": false`, or two programs start.
+- `stands`: the colors that stand in for the ones a list leaves out.
+- `bands`: `{CHOICE: [four colors]}`, drawn on the choice's tile.
+
+To show something on a desktop, LongBoard's `Desktop.qml` draws the person's own picture with the real bar in their colors.
+
+Choices on tiles ship a picture. A setting without tiles that has its own stage needs none.
+A choice's `preview.tile` is the picture on its tile when the big picture is something else.
+
 ## Contract 1
+
+An option saved in another file than its page's `store.local` names that file in its own `local` (Wallpaper crossfade, on LongBoard's Wallpapers page). When what a choice costs matters, `"explain": true` writes the shown choice's `help` under the tiles.
 
 This example walks through Drip's `drip.fire`, the color of the close effect.
 The stored value is a named color such as `spirit`. Drip reads it when drawing
@@ -152,6 +279,13 @@ give too little context for Studio to pick an illustration.
 }
 ```
 
+When 0 means something else, `"zero": "Never"` says so. A range too wide for one even slider lists its useful values in
+`"stops": [60, 300, 900, 3600, 0]`, one notch each, with the default among them. Seconds read as minutes and hours by
+themselves.
+
+A `multi` setting that holds nothing until somebody chooses can say what is in use meanwhile, so its tiles show it:
+`"inherited_choices": [...]` on the option, or `"inherited_choices_key"` with the name the page's `get` command reports it under.
+
 When an owner can cheaply render the real appearance offscreen, add
 `preview.argv`. The Fit renderer accepts
 `["bro", "fit", "preview", "{key}", "{value}", "--output", "{output}"]`.
@@ -187,7 +321,7 @@ active compositor or persisted settings.
   still for reduced motion. Return `{"ok":false,"error":"…"}` on failure.
 - Close with `PREFIX SESSION --close`. Closing, leaving the page or quitting
   discards the demo. The provider must also expire idle sessions after a client
-  crash. Keep uses the option's ordinary setter.
+  crash. Save uses the option's ordinary setter.
 
 For a one-shot numeric renderer, use option-level `preview.argv` with
 `{value}` and `{output}` as described above. A page-level provider already

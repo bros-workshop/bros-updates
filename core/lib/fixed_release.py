@@ -15,7 +15,7 @@ from fixed_release_trust import ANCHOR, OID, TAG, authenticate_tag, copy_input, 
 
 from fixed_release_adopter import (expected, GROUPS, identity, load_json, match,
                                    package_differences, ProfileMismatch, SHA, shape)
-from fixed_release_alpm import compare_versions
+from fixed_release_alpm import GREETER_DEFAULTS, compare_versions
 
 FORMAT = "bros-fixed-release-transition-v1"
 PROFILE_FORMAT = "bros-fixed-release-transition-v2"
@@ -35,9 +35,79 @@ QOOPA_LIMIT = 128 * 1024**2
 HOUSE_DIRECTORY = "core/update/fixed-release-data"
 HOUSE_BINARY_LIMIT = 64 * 1024**2
 HOUSE_SOURCE_LIMIT = 64 * 1024**2
-NATIVE_RETIREMENTS = frozenset({
-    "cachyos-hello", "cachyos-kernel-manager", "cachyos-packageinstaller", "octopi", "paru",
-})
+# Pacstrap marks top-level requests explicit. Its local database is copied
+# verbatim from the sealed image (dc0b78dc). Bind each name to the original
+# %INSTALLDATE% and %REASON% as well as the version and arch in the signed lock.
+# A later install, even of identical bytes, is the person's own package.
+FACTORY_BATCHES = (
+    (1795631378, 0, "cachyos-hello"),
+    (1795631379, 0, "cachyos-kernel-manager"),
+    (1795631380, 0, "cachyos-packageinstaller"),
+    (1795631393, 0, "octopi paru"),
+    (1795631392, 0, "nodejs"),
+    (1795631392, 1, "ada c-ares simdjson"),
+    (1795631393, 1, """
+        ghc-libs haskell-ansi-terminal haskell-ansi-terminal-types haskell-character-ps
+        haskell-colour haskell-data-fix haskell-dlist haskell-erf haskell-hashable
+        haskell-indexed-traversable haskell-integer-conversion haskell-integer-logarithms
+        haskell-network-uri haskell-onetuple haskell-optparse-applicative haskell-os-string
+        haskell-prettyprinter haskell-prettyprinter-ansi-terminal haskell-primitive
+        haskell-quickcheck haskell-random haskell-scientific haskell-splitmix haskell-tagged
+        haskell-tasty haskell-terminal-size haskell-th-compat haskell-transformers-compat
+        haskell-unordered-containers haskell-vector-stream"""),
+    (1795631394, 0, "shellcheck"),
+    (1795631394, 1, """
+        haskell-aeson haskell-assoc haskell-base-orphans haskell-bifunctors haskell-comonad
+        haskell-contravariant haskell-diff haskell-distributive haskell-fgl
+        haskell-indexed-traversable-instances haskell-regex-base haskell-regex-tdfa
+        haskell-semialign haskell-semigroupoids haskell-statevar haskell-strict
+        haskell-text-iso8601 haskell-text-short haskell-th-abstraction haskell-these
+        haskell-time-compat haskell-uuid-types haskell-vector haskell-witherable"""),
+    (1795631378, 1, "bpf"),
+    (1795631379, 1, "scx-manager scx-scheds scx-tools"),
+    (1795631380, 0, "cachyos-rate-mirrors"),
+    (1795631380, 1, "librustls rate-mirrors"),
+    (1795631393, 0, "plocate"),
+    (1795631379, 1, "protobuf"),
+    (1795631394, 1, """
+        aalib aribb24 aribb25 cjson imlib2 libcaca libcddb libdvbpsi libebml libkate libmad
+        libmatroska libnfs librist libshout libtiger libvlc live-media lua51
+        mbedtls3 sdl12-compat sdl_image twolame vlc-plugin-a52dec vlc-plugin-aalib
+        vlc-plugin-alsa vlc-plugin-aom vlc-plugin-archive vlc-plugin-aribb24 vlc-plugin-aribb25
+        vlc-plugin-ass vlc-plugin-avahi vlc-plugin-bluray vlc-plugin-caca vlc-plugin-cddb
+        vlc-plugin-chromecast vlc-plugin-dav1d vlc-plugin-dbus vlc-plugin-dbus-screensaver
+        vlc-plugin-dca vlc-plugin-dvb vlc-plugin-dvd vlc-plugin-faad2 vlc-plugin-ffmpeg
+        vlc-plugin-firewire vlc-plugin-flac vlc-plugin-fluidsynth vlc-plugin-freetype
+        vlc-plugin-gme vlc-plugin-gnutls vlc-plugin-gstreamer vlc-plugin-inflate vlc-plugin-jack
+        vlc-plugin-journal vlc-plugin-jpeg vlc-plugin-kate vlc-plugin-libsecret vlc-plugin-lirc
+        vlc-plugin-live555 vlc-plugin-lua vlc-plugin-mad vlc-plugin-matroska vlc-plugin-mdns
+        vlc-plugin-modplug vlc-plugin-mpeg2 vlc-plugin-mpg123 vlc-plugin-mtp vlc-plugin-musepack
+        vlc-plugin-nfs vlc-plugin-notify vlc-plugin-ogg vlc-plugin-opus vlc-plugin-png
+        vlc-plugin-pulse vlc-plugin-samplerate vlc-plugin-sdl vlc-plugin-sftp vlc-plugin-shout
+        vlc-plugin-smb vlc-plugin-soxr vlc-plugin-speex vlc-plugin-srt vlc-plugin-svg
+        vlc-plugin-tag vlc-plugin-theora vlc-plugin-twolame vlc-plugin-udev vlc-plugin-vorbis
+        vlc-plugin-vpx vlc-plugin-x264 vlc-plugin-x265 vlc-plugin-xml vlc-plugins-base
+        vlc-plugins-video-output"""),
+    (1795631395, 0, "vlc-plugins-all"),
+    (1795631395, 1, """
+        ftgl glew glm libgoom2 libupnp projectm vlc-plugin-upnp vlc-plugin-zvbi
+        vlc-plugins-extra vlc-plugins-visualization"""),
+    (1795631381, 0, "cachyos-wallpapers"),
+    (1795631387, 1, "clang-libs llvm llvm-lit pahole"),
+    (1795631388, 1, "clang compiler-rt lld"),
+    (1795631389, 0, "linux-cachyos-headers"),
+    (1795631393, 0, "noto-fonts-cjk"),
+    (1795631394, 0, "ttf-meslo-nerd"),
+)
+FACTORY_STAMPS = {name: (date, reason) for date, reason, names in FACTORY_BATCHES for name in names.split()}
+NATIVE_RETIREMENTS = frozenset(FACTORY_STAMPS)
+HEADERS = "linux-cachyos-headers"
+HEADER_TOOLS = {HEADERS, "clang", "clang-libs", "compiler-rt", "lld", "llvm", "llvm-lit", "pahole"}
+NVIDIA_FILES = {
+    "sign-file": ("usr/lib/bros-install/sign-file", 0o755),
+    "sign-modules": ("usr/lib/bros-install/sign-nvidia-modules", 0o755),
+    "80-bros-nvidia-sign.hook": ("etc/pacman.d/hooks/80-bros-nvidia-sign.hook", 0o644),
+}
 
 
 def authenticate(private, stage_fd, pending, anchor=ANCHOR, *, first=False):
@@ -88,6 +158,7 @@ def check_boot_signer_files(modes, check=require):
 
 ROOT_DISPATCH = {
     *(path.encode() for path in BOOT_SIGNER_FILES),
+    *(f"installer/secureboot/target/{name}".encode() for name in NVIDIA_FILES),
     b"bin/bro", b"core/hooks/install-root", b"core/lib/hooks.sh",
     b"core/lib/root-hooks.sh", b"core/lib/release-path.sh", b"core/lib/update.py",
     b"core/lib/update_packages.py", b"core/lib/update_snapshots.py", b"core/lib/fixed_desktop_outputs.py",
@@ -176,7 +247,7 @@ def ahead_inventory(actual, target):
 
 def profile_differences(wanted, actual, *, allow_ahead=False, replacements=(), retired=()):
     differences = [item for item in package_differences(wanted, actual)
-                   if item[0] not in retired or item[2] is not None]
+                   if item[0] not in retired]
     if allow_ahead:
         ahead = ahead_inventory(actual, wanted)
         providers = set(replacements.values()) - wanted.keys() if replacements else set()
@@ -185,7 +256,11 @@ def profile_differences(wanted, actual, *, allow_ahead=False, replacements=(), r
     return differences
 
 
-COMPOSITOR = frozenset(roles.names("compositor"))
+STOCK_COMPOSITOR, HALFPIPE = roles.names("compositor")
+COMPOSITOR = frozenset((STOCK_COMPOSITOR, HALFPIPE))
+HALFPIPE_MODULES = frozenset(f"hypr-{name}.so" for name in
+                             ("bruddy", "drip", "kickflip", "notices", "outline", "pacer", "showoff-mixer"))
+HALFPIPE_LIBRARIES = ("aquamarine", "hyprcursor", "hyprgraphics", "hyprlang", "hyprutils", "hyprwire", "hyprland-guiutils")
 SYSTEM_FOUNDATION = re.compile(
     r"(?:linux(?:$|-)|(?:" + "|".join(re.escape(name) for name in roles.names("bootloader")) + r")(?:$|-)|grub(?:$|-)|shim(?:$|-)|sbctl$|mkinitcpio(?:$|-)|"
     r"(?:lib32-)?nvidia(?:$|-)|pacman$|(?:lib32-)?glibc$|eglexternalplatform$)"
@@ -206,7 +281,7 @@ def compatible_replacements(transaction, locked):
     })
 
 
-def generation_delta(before, after, *, repairs=()):
+def generation_delta(before, after, *, repairs=(), header_change=False, halfpipe=False):
     """Derive the only permitted transaction from complete package inventories."""
     changed = {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
     downgrades = {name for name in changed & before.keys() & after.keys()
@@ -219,8 +294,17 @@ def generation_delta(before, after, *, repairs=()):
     swaps = {name for stock, house in HOUSE_FOUNDATION.items()
              if house in after and stock not in after and (stock in before or house in before)
              for name in (stock, house)}
+    # A repair may correct a version, never add or remove a compositor.
+    # Only the signed house declaration can authorize the first swap.
+    if halfpipe:
+        require(len(COMPOSITOR & before.keys()) == 1 and COMPOSITOR & after.keys() == {HALFPIPE},
+                "The Halfpipe transaction needs exactly one installed compositor.")
+        swaps.update(COMPOSITOR)
+    if header_change and (HEADERS in before) != (HEADERS in after):
+        swaps.add(HEADERS)
     require(not any((SYSTEM_FOUNDATION.match(name) and name not in swaps)
-                    or (name in COMPOSITOR and name not in repairs) for name in changed),
+                    or (name in COMPOSITOR and name not in swaps
+                        and not (name in repairs and name in before and name in after)) for name in changed),
             "This update changes the boot or system foundation and cannot be installed here.")
     require(not downgrades - set(repairs),
             "BrOS would have to install older versions of " + ", ".join(sorted(downgrades - set(repairs))) + ".")
@@ -265,6 +349,11 @@ def retirement_names(manifest):
     return set(names)
 
 
+def package_blob(row):
+    """Give Git a stable delta base. Pacman keeps the versioned filename."""
+    return row["name"] + ".pkg.tar.zst" if row["origin"] == "bros" else row["filename"]
+
+
 def house_rows(manifest):
     """Validate the signed stock-to-house declarations before selecting a closure."""
     houses = manifest.get("house_packages", {})
@@ -274,7 +363,7 @@ def house_rows(manifest):
     assigned = set()
     for stock, entry in houses.items():
         require(re.fullmatch(r"[a-z0-9][a-z0-9@+_.-]*", stock) and not stock.startswith("bros-")
-                and stock not in {"noctalia", "hyprland"}
+                and stock != "noctalia"
                 and (stock in HOUSE_FOUNDATION or not SYSTEM_FOUNDATION.match(stock))
                 and not DRIVER_DOWNGRADES.match(stock),
                 f"House packages cannot replace {stock} in this transaction.")
@@ -284,7 +373,9 @@ def house_rows(manifest):
         shape(package, {"name", "version", "arch", "origin", "filename", "sha256", "size"}, "house package pin")
         name, _ = identity(package)
         require(name.startswith("bros-") and name != "bros-qoopa" and name not in assigned
-                and HOUSE_FOUNDATION.get(stock, name) == name,
+                and (stock == "sddm") == (name == "bros-sign-in")
+                and HOUSE_FOUNDATION.get(stock, name) == name
+                and (stock == STOCK_COMPOSITOR) == (name == HALFPIPE),
                 f"Invalid house package identity for {stock}.")
         validate_repository_rows({name: package}, houses={name})
         artifact(package, HOUSE_BINARY_LIMIT)
@@ -659,16 +750,31 @@ def inspect_payload(payload, package, database, *, stock="noctalia"):
     for field, key in (("pkgname", "name"), ("pkgver", "version"), ("arch", "arch")):
         require(fields.get(field) == [package[key]], f"BrOS package identity differs in {field}.")
     # A house build keeps the stock release it replaces and may carry its own
-    # package release, as bros-limine 12.11.1-2 provides limine=12.11.1-1.
+    # package release, as bros-limine 12.11.1-3 provides limine=12.11.1-1.
     provides = fields.get("provides") or []
+    if stock == "sddm":
+        require(package["name"] == "bros-sign-in" and provides == ["sddm=0.21.0-6", "display-manager"]
+                and fields.get("replaces") == ["sddm"]
+                and sorted(fields.get("backup", [])) == sorted(GREETER_DEFAULTS),
+                "Front Door must preserve the stock display manager and sign-in configuration.")
+        with tarfile.open(payload, "r|zst") as archive:
+            defaults = {member.name.removeprefix("./"): hashlib.file_digest(archive.extractfile(member), "sha256").hexdigest()
+                        for member in archive if member.name.removeprefix("./") in GREETER_DEFAULTS and member.isfile()}
+        require(defaults == GREETER_DEFAULTS, "Front Door changed the stock PAM policy or display scripts.")
+        provides = provides[:1]
     provided = provides[0].partition("=") if len(provides) == 1 else ("", "", "")
     release = package["version"].rpartition("-")[0]
-    require((provides == [f"{stock}={package['version']}"]
-             or (stock != "noctalia" and release and provided[:2] == (stock, "=")
-                 and provided[2].rpartition("-")[0] == release))
-            and fields.get("conflict") == [stock]
-            and fields.get("replaces", []) in ([[stock]] if stock == "noctalia" else [[], [stock]]),
-            f"{package['name']} must provide, conflict with, and replace only {stock}.")
+    if stock == STOCK_COMPOSITOR:
+        require(package["name"] == HALFPIPE and provides == ["hyprland=0.57.2-2", "wayland-compositor"]
+                and fields.get("conflict") == fields.get("replaces") == [stock],
+                "Halfpipe must replace stock Hyprland and provide its exact desktop interfaces.")
+    else:
+        require((provides == [f"{stock}={package['version']}"]
+                 or (stock != "noctalia" and release and provided[:2] == (stock, "=")
+                     and provided[2].rpartition("-")[0] == release))
+                and fields.get("conflict") == [stock]
+                and fields.get("replaces", []) in ([[stock]] if stock == "noctalia" else [[], [stock]]),
+                f"{package['name']} must provide, conflict with, and replace only {stock}.")
     with tarfile.open(database) as archive:
         path = f"{package['name']}-{package['version']}/desc"
         record = next(member for member in archive if member.name.removeprefix("./") == path)

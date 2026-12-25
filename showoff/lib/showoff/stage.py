@@ -32,6 +32,16 @@ def lua_str(s: str) -> str:
 
 def plugin_build(comp: str, commit: str) -> tuple[Path | None, str]:
     """The installed build of a HyprBro plugin for this Hyprland commit, or (None, why)."""
+    root = Path("/usr/lib/bros-halfpipe")
+    if root.is_dir() and comp in {"drip", "kickflip", "showoff", "outline"}:
+        # An empty commit is used for the availability check before startup.
+        name = "hypr-showoff-mixer.so" if comp == "showoff" else f"hypr-{comp}.so"
+        for manifest in root.glob("*/manifest"):
+            if not commit or manifest.parent.name == commit:
+                path = manifest.parent / name
+                if path.is_file():
+                    return path, ""
+        return None, f"{comp}: no matching Halfpipe module"
     d = env.lib_dir() / comp
     try:
         name = (d / "current").read_text().strip()

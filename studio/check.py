@@ -20,10 +20,10 @@ from lingo import catalog, coverage
 from lingo.env import products
 from welcome import model
 
-KINDS = ("catalog", "setter", "sentence", "customize", "preview", "welcome", "retired")
+KINDS = ("catalog", "setter", "sentence", "customize", "preview", "welcome", "retired", "reach")
 LABELS = {
     "catalog": "Catalog", "setter": "Setter", "sentence": "Sentence",
-    "customize": "Customize", "preview": "Preview", "welcome": "Welcome", "retired": "Retired keys",
+    "customize": "Customize", "preview": "Preview", "welcome": "Welcome", "retired": "Retired keys", "reach": "Out of reach",
 }
 # These checked owner commands emit choices in a blank HOME without applying settings.
 MEDIA_PROVIDERS = {
@@ -152,6 +152,88 @@ def bouncer_page(fallback):
     return generator, option_page
 
 
+def contrast(color, ground="#081322"):
+    """How well a color reads as text on Studio's own ground, by the usual 1 to 21 scale."""
+    def light(code):
+        parts = [int(code[n:n + 2], 16) / 255 for n in (1, 3, 5)]
+        return sum(weight * (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+                   for weight, c in zip((0.2126, 0.7152, 0.0722), parts))
+    high, low = sorted((light(color), light(ground)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def out_of_reach(page, pages):
+    """Yield (key, detail) for each setting a person could not get to, or could not tell apart once there.
+
+    Every setting is reachable: in front while the current pick uses it, in the closed group at the end while
+    it does not. A setting hidden outright, or tied to a pick that does not exist, is in neither."""
+    options = {opt["key"]: opt for opt in raw_options(page)}
+    marks = set(re.findall(r"\w+(?=:0x)", (ROOT / "studio/ui/adaptive/Mark.qml").read_text())) | {"blossom", "glitch"}
+
+    def tied(rule, key):
+        parent = options.get(rule.get("key")) if isinstance(rule, dict) else None
+        if parent is None:
+            yield key, f"{page['id']} ties it to a setting that is not on the page"
+            return
+        values = rule.get("values", [rule.get("value")])
+        known = [True, False] if parent.get("type") == "toggle" else [c.get("value") for c in parent.get("choices", [])]
+        if parent.get("choices_from") is None and (not values or any(v not in known for v in values)):
+            yield key, f"{page['id']} ties it to a choice {parent['key']} does not have"
+
+    borrowed = page.get("borrow", [])
+    titles = [section.get("title") for section in page.get("sections", []) + borrowed]
+    for thing in [page, *page.get("sections", []), *options.values()]:
+        if thing.get("window", "studio") not in ("studio", "toggles"):
+            yield thing.get("key", page["id"]), "`window` is studio or toggles"
+        there, _, key = str(thing.get("see", "@")).partition(".")
+        if not there.startswith("@") and (there not in pages or key and not any(
+                key == opt["key"] for opt in raw_options(pages[there]))
+                and not any(key == f"{b['page']}.{k}" for b in pages[there].get("borrow", []) for k in b["keys"])):
+            yield thing.get("key", page["id"]), f"`see` names {thing['see']}, which is not there"
+    for section in borrowed:
+        if "after" in section and section["after"] not in titles:
+            yield page["id"], f"nothing on the page is called {section['after']}"
+    for section in page.get("sections", []) + borrowed:
+        rows = [f"{section['page']}.{key}" for key in section["keys"]] if section in borrowed else \
+            [opt["key"] for opt in section.get("options", []) if isinstance(opt, dict)]
+        if section in borrowed:
+            lender = {opt["key"] for opt in raw_options(pages[section["page"]])} if section["page"] in pages else set()
+            for key in section["keys"]:
+                if key not in lender:
+                    yield key, f"{page['id']} borrows it from {section['page']}, which does not have it"
+        if "for" in section and rows:
+            yield from tied(section["for"], rows[0])
+    for key, opt in options.items():
+        if "for" in opt:
+            yield from tied(opt["for"], key)
+        if "visible_when" in opt:
+            yield key, f"{page['id']} hides it; use `for`, which tucks it away and leaves it in the list"
+        for choice in opt.get("choices", []):
+            mark, color = choice.get("mark"), choice.get("color")
+            if mark is not None and mark not in marks:
+                yield key, f"{choice_name(choice)} has no symbol called {mark}"
+            if (mark is None) != (color is None):
+                yield key, f"{choice_name(choice)} needs both a symbol and a color"
+            if color is not None and (not re.fullmatch(r"#[0-9a-f]{6}", color) or contrast(color) < 4.5):
+                yield key, f"{choice_name(choice)} needs a color that reads on Studio's background"
+    if "try_on" in page and not (page["try_on"] and all(reason(word) for word in page["try_on"])):
+        yield page["id"], "`try_on` must be the owner's command"
+    if page.get("mirror") and "try_on" not in page:
+        yield page["id"], "the opening to the desktop shows nothing without `try_on`"
+    # What a page that is tried on as an outfit names: its picks, its stage, and what each setting does there.
+    named = [("pinned", key) for key in page.get("pinned", [])]
+    named += [("stage", key) for key in page.get("stage", {}).get("lines", [])]
+    named += [("with", home["with"]) for home in [*page.get("sections", []), *options.values()] if "with" in home]
+    for field, key in named:
+        if key not in options:
+            yield key, f"{page['id']} names it in `{field}`, and it is not on the page"
+    if "stage" in page and "try_on" not in page:
+        yield page["id"], "the stage shows nothing without `try_on`"
+    for home in [page, *page.get("sections", []), *options.values()]:
+        if home.get("plays", "") not in ("", "open", "close", "swoop", "turn"):
+            yield home.get("key", page["id"]), f"no stage plays {home['plays']!r}"
+
+
 def media_exists(path, source):
     if not isinstance(path, str) or not path:
         return False
@@ -209,7 +291,7 @@ def provider_choices(provider, source):
         yield {"value": value, "label": label, "preview": {"image": asset}}
 
 
-MEDIA_FIELDS = ("image", "idle", "strip", "detail", "loop", "anim", "animation")
+MEDIA_FIELDS = ("image", "idle", "strip", "detail", "loop", "anim", "animation", "reel")
 
 
 def has_media(preview, source):
@@ -219,11 +301,14 @@ def has_media(preview, source):
 
 def preview_subjects(option, source, setting_preview=None):
     choices = list(provider_choices(option.get("choices_from"), source)) or option.get("choices") or []
+    # The owner's own drawing shows every choice.
+    own = option.get("preview")
+    drawn = isinstance(own, dict) and str(own.get("stage")).endswith(".qml") and (ROOT / own["stage"]).is_file()
     for choice in choices or [None]:
         preview = choice.get("preview") if choice is not None else option.get("preview")
         exemption = next((item[5:].strip() for item in (preview, option.get("preview"), setting_preview)
                           if preview_exemption(item)), None)
-        yield choice, has_media(preview, source), exemption
+        yield choice, drawn or has_media(preview, source), exemption
 
 
 def preview_gaps(option, source, setting_preview=None):
@@ -505,6 +590,9 @@ def audit(previews=None):
             views[setting].append((path, page, opt))
             owners.setdefault(setting, path.relative_to(ROOT).parts[0])
 
+    # Studio adds the Windows files page itself on a computer that has them.
+    sources = {name: entry for name, (_, entry) in effective.items()}
+    sources["windows-files"] = read(ROOT / "studio/share/windows-files.json")
     # Check shadowed files as well. They are shipped or consumed if the owner has not installed its page.
     for path, page in all_pages:
         for opt in raw_options(page):
@@ -512,6 +600,20 @@ def audit(previews=None):
             if identity in migrations:
                 add(identity, "retired", f"{path.relative_to(ROOT)} still declares it; use {migrations[identity]}",
                     effective[page["id"]][0].relative_to(ROOT).parts[0])
+
+        # The program that draws inside the page, and sliders whose notches are listed.
+        if "guest" in page and not (argv(page["guest"]) and page["guest"][0] == "bro"):
+            add(page["id"], "customize", "`guest` is the page's own `bro` command, as a list of words", path.relative_to(ROOT).parts[0])
+        for opt in raw_options(page):
+            stops = opt.get("stops")
+            if stops is not None and not (
+                    isinstance(stops, list) and len(stops) > 1 and len(set(stops)) == len(stops)
+                    and all(type(n) in (int, float) and opt["min"] <= n <= opt["max"] for n in stops)
+                    and opt.get("default") in stops and [n for n in stops if n] == sorted(n for n in stops if n)):
+                add(f"{page['id']}.{opt['key']}", "customize", "`stops` rise from `min` to `max` and hold the default. Only 0 may come last",
+                    path.relative_to(ROOT).parts[0])
+        for key, detail in out_of_reach(page, sources):
+            add(key, "reach", detail, path.relative_to(ROOT).parts[0])
 
     chapters = model.chapters()
     routed = {chapter for route in chapters["routes"].values() for chapter in route}

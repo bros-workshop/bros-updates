@@ -1,6 +1,6 @@
 # Install BrOS from a USB drive
 
-Already using BrOS? Open **Studio → Updates** or run `bro update check`, then `bro update` when ready. [Read about signed updates](UPDATES.md).
+Already using BrOS? Open **Toggles → Updates** or run `bro update check`, then `bro update` when ready. [Read about signed updates](UPDATES.md).
 
 **Full Send erases one entire internal drive.** That includes its operating system, recovery tools, games and personal files. You can’t keep Windows on that drive by making free space. To keep Windows, use a separate internal drive you can erase. Stop if Windows needs startup files on that drive.
 
@@ -57,7 +57,7 @@ On some Acer Nitro 5 laptops, **Security Boot Fail** appears before the blue scr
 
 ## 5. Choose the drive
 
-1. At **Welcome to BrOS**, check the hardware and Secure Boot status. Bigger text, high contrast and less motion are available. Wi-Fi is optional. Check the time zone and test the keyboard with sample characters before setting passwords.
+1. At **Welcome to BrOS**, check the hardware and Secure Boot status. Bigger text, high contrast and less motion are available. Wi-Fi is optional. Check the time zone, the date and the time, or choose **Set it from the internet**, and test the keyboard with sample characters before setting passwords.
 2. Match the drive by **model, capacity and contents**. Read the partition list. If two drives look alike, a drive is missing or a hardware check fails, stop. Don’t switch to a protected drive just to continue.
 3. Choose **Full Send** only for a drive you intend to erase completely. **Replace Windows** also erases Windows recovery tools. If the installer offers to keep or resume old files or games, stop and recheck the image.
 4. Type the displayed model or confirmation phrase as requested. Confirm your backup. If you choose **Encrypt BrOS with LUKS2**, save the disk unlock passphrase somewhere safe outside this PC. You’ll need it at startup. Your login password can’t replace it.
@@ -74,7 +74,9 @@ Choose **Restart into BrOS**. Remove the stick when the screen goes dark. Start 
 1. Choose **Enroll key from disk → BROSBOOT → BROS-PC.CER → View key 0**. Look for the named volume and scroll past the other files.
 2. Compare the full fingerprint with **your photograph from this installation**. The USB fingerprint won’t match. If the value is missing or different, stop. Only on a match, press **Enter** and choose **Continue → Yes → Reboot**.
 
-Unlock the disk if prompted. Give BrOS time to prepare the desktop before login. Sign in to open Welcome. For future releases, use **Studio → Updates**.
+Unlock the disk if prompted. Give BrOS time to prepare the desktop before login. Sign in to open Welcome. For future releases, use **Toggles → Updates**.
+
+BrOS starts right away from then on. To choose Spare BrOS or an earlier copy, tap **Escape** as the PC starts. The startup menu also comes up by itself after a start that didn’t reach the desktop, and on a PC that has Windows too.
 
 ## If installation stops
 

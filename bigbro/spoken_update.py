@@ -97,7 +97,7 @@ def rank(model, lines, timeout):
 
 
 class Picker:
-    """One optional job, concurrent with a cold Jean. No on-disk prompt or persistent server."""
+    """One optional job, concurrent with a cold voice. No on-disk prompt or persistent server."""
     def __init__(self, lines):
         self.lines = lines
         self.stop = threading.Event()
@@ -151,4 +151,4 @@ class Picker:
                     thinking.shutdown(self.process)
         except (OSError, ValueError, TypeError, IndexError, KeyError, http.client.HTTPException,
                 subprocess.SubprocessError):
-            pass  # Optional. Jean already has a bounded local selection.
+            pass  # Optional. The reader already has a bounded local selection.

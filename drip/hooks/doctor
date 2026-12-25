@@ -7,9 +7,13 @@ lib="$HYPRBRO_LIB/drip"
 status="$HYPRBRO_STATE/loader.json"
 frag="$HYPRBRO_HYPR/hyprbro/60-drip.lua"
 [ -f "$frag" ] || { echo "drip: not installed (no fragment)"; exit 1; }
-[ -f "$lib/current" ] || { echo "drip: no build in $lib (run: bro pin rebuild drip)"; exit 2; }
-cur=$(head -n1 "$lib/current")
-[ -f "$lib/$cur" ] || { echo "drip: $lib/current names $cur, which is missing (run: bro pin rebuild drip)"; exit 2; }
+if bro_halfpipe_module drip; then
+    cur=Halfpipe
+else
+    [ -f "$lib/current" ] || { echo "drip: no build in $lib (run: bro pin rebuild drip)"; exit 2; }
+    cur=$(head -n1 "$lib/current")
+    [ -f "$lib/$cur" ] || { echo "drip: $lib/current names $cur, which is missing (run: bro pin rebuild drip)"; exit 2; }
+fi
 fx="open $(sed -n 's/^ *open = \[==\[\(.*\)\]==\],$/\1/p' "$frag" | head -n1), close $(sed -n 's/^ *close = \[==\[\(.*\)\]==\],$/\1/p' "$frag" | head -n1)"
 grep -q '^ *enabled = false,' "$frag" && fx="effects off (locked-in)"
 why=""

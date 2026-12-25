@@ -1,5 +1,6 @@
 """Bounded recovery for the first freeze. The caller can select only its checkpoint."""
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
+import ctypes
 import errno
 import fcntl
 import hashlib
@@ -17,9 +18,9 @@ import uuid
 
 import boot_identity
 import roles
-from fixed_release import BOOT_SIGNER_FILES, OID, TAG, digest, directory, require
+from fixed_release import HEADERS, BOOT_SIGNER_FILES, OID, TAG, digest, directory, require
 from fixed_release_adopter import inventory, load_json, package_differences
-from fixed_release_alpm import Transaction
+from fixed_release_alpm import HEADER_TREE, Transaction
 from fixed_release_apply import (SIGNER_DIR, SIGNER_HOOKS, SIGNER_STATE, exchange_runtime, exclusive,
                                  flush_packages, mismatch_report, owned, owned_tree, record, sync_dir)
 
@@ -36,6 +37,8 @@ SHIM_LOADERS = {"efi/boot/bootx64.efi": "EFI/BOOT/grubx64.efi",
                 "efi/bros/shimx64.efi": "EFI/BrOS/grubx64.efi"}
 EFI_GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
 VERIFIER_RUNTIME = "usr/lib/bros/fixed-release"
+STAGED = ".bros-recovery"
+LIBC = ctypes.CDLL(None, use_errno=True)
 ENV = {"PATH": "/usr/bin", "LC_ALL": "C"}
 
 
@@ -722,6 +725,24 @@ def verify_changed_efi(root, paths, verifier, *, checkpoint=None, get_verifier=N
                     f"The signed EFI loader {name} does not match the current boot menu.")
 
 
+def header_boot_plan(before, journal, outgoing, incoming, root):
+    """Account only for signed header paths. Runtime module hashes stay exact."""
+    removing = HEADERS in journal["removals"]
+    if not removing and not any(row["name"] == HEADERS for row in journal["additions"]):
+        return before
+    modules = dict(before["usr/lib/modules"])
+    for path in outgoing if removing else incoming:
+        if not path.startswith((HEADER_TREE + "build/", HEADER_TREE + "vdso/")):
+            continue
+        name = path.removeprefix("usr/lib/modules/").rstrip("/")
+        if removing:
+            modules.pop(name, None)
+        else:
+            require(name not in modules, "Headers would replace existing system files.")
+            modules[name] = describe(root / path, boot=True)
+    return before | {"usr/lib/modules": modules}
+
+
 def verify_root_hook_boot(root, before, *, verifier=None, loader_enrollment=None, loader_changed=False):
     after = boot_evidence(root)
     # A new loader package changes its packaged loader. verify_changed_efi
@@ -921,6 +942,23 @@ def restore_root_hooks(root, checkpoint, snapshot, saved, *, writer=None):
         restore_hook_files(root, snapshot, SIGNER_PATHS)
 
 
+def close_lost_sockets(root):
+    """The running systemd keeps listening on a socket after its unit file is gone. Close those of BrOS now."""
+    if root != Path("/") or not Path("/run/systemd/system").is_dir():
+        return
+    def systemctl(*args):
+        return subprocess.run(["/usr/bin/systemctl", *args], env=ENV, check=False, timeout=30,
+                              capture_output=True, text=True).stdout
+    with suppress(OSError, subprocess.SubprocessError):
+        found = [dict(line.partition("=")[::2] for line in block.splitlines())
+                 for block in systemctl("show", "--property=Id,FragmentPath", "bros-*.socket").split("\n\n")]
+        lost = [unit["Id"] for unit in found if unit.get("FragmentPath", "").startswith("/etc/systemd/system/")
+                and not os.path.lexists(unit["FragmentPath"])]
+        if lost:
+            systemctl("stop", *lost, *(name.removesuffix(".socket") + ".service" for name in lost))
+            systemctl("daemon-reload")
+
+
 def restore_runtime(root, snapshot):
     source, target = snapshot / VERIFIER_RUNTIME, root / VERIFIER_RUNTIME
     if not os.path.lexists(source):
@@ -939,12 +977,19 @@ def restore_runtime(root, snapshot):
 
 def shell_evidence(root, paths):
     evidence = {}
+    # Verified ancestors are root-owned and not writable by other users.
+    # Check each once per pass, never reuse the cache across a mutation.
+    checked = set()
     for name in paths:
         path = root / name.rstrip("/")
-        # Directory entries can be absent during replay, but existing ancestors must be safe.
-        for parent in reversed(path.parents):
-            if parent.is_relative_to(root) and os.path.lexists(parent):
+        if path.parent not in checked:
+            for parent in reversed(path.parents):
+                if parent in checked or not parent.is_relative_to(root):
+                    continue
+                if not os.path.lexists(parent):
+                    break
                 owned(parent)
+                checked.add(parent)
         evidence[name] = describe(path, package=not name.endswith("/"))
     return evidence
 
@@ -956,7 +1001,16 @@ def copy(source, dest):
 def replace_file(source, dest):
     with tempfile.TemporaryDirectory(prefix=".bros-recovery-", dir=dest.parent) as temporary:
         staged = Path(temporary) / "file"
-        copy(source, staged)
+        # Avoid one child process per header. Keep cp -a for links,
+        # special modes, extended attributes and non-default ownership.
+        info = source.lstat()
+        if (stat.S_ISREG(info.st_mode) and info.st_uid == info.st_gid == 0
+                and stat.S_IMODE(info.st_mode) in (0o644, 0o755)
+                and not os.listxattr(source) and not os.listxattr(temporary)
+                and staged.parent.stat().st_gid == 0):
+            shutil.copy2(source, staged)
+        else:
+            copy(source, staged)
         if not staged.is_symlink():
             with staged.open("rb") as stream:
                 os.fsync(stream.fileno())
@@ -989,7 +1043,7 @@ def protect(root, state, journal, old_paths, new_paths, *, snapshot=snapshot_tre
     before = snapshot(root, plan["snapshot"])
     retain(plan["snapshot"])
     paths = sorted(set(old_paths).union(new_paths, journal.get("app_route_paths", ()),
-                                       journal.get("post_retirement_pacsaves", {}),
+                                       journal.get("post_retirement_pacsaves", {}), journal.get("nvidia_paths", ()),
                                        legacy_hook_paths(before, journal)))
     expected = shell_evidence(before, paths)
     require(expected == shell_evidence(root, paths), "Shell files differ from the recorded snapshot.")
@@ -1062,10 +1116,103 @@ def package_lock(database, *, check_processes=no_package_process):
         sync_dir(database)
 
 
+def filesystem_top(root, path):
+    """The highest directory at or below root on path's filesystem. A path that is still to be made counts as its parent."""
+    while not path.is_dir():
+        path = path.parent
+    device = path.stat().st_dev
+    while path != root and path.parent.stat().st_dev == device:
+        path = path.parent
+    return path
+
+
+def flush_filesystems(paths):
+    for path in paths:
+        with directory(path) as fd:
+            require(LIBC.syncfs(fd) == 0, f"BrOS could not write to disk: {os.strerror(ctypes.get_errno())}")
+
+
+def stage(source, dest):
+    """Copy one package file or link exactly. On Btrfs the copy shares the snapshot's blocks."""
+    info = source.lstat()
+    if stat.S_ISLNK(info.st_mode):
+        dest.symlink_to(os.readlink(source))
+    else:
+        with source.open("rb") as old, dest.open("xb") as new:
+            try:
+                fcntl.ioctl(new, fcntl.FICLONE, old.fileno())
+            except OSError as error:
+                if error.errno not in {errno.EXDEV, errno.EINVAL, errno.ENOTTY, errno.EOPNOTSUPP}:
+                    raise
+                shutil.copyfileobj(old, new)
+    # A change of owner clears special modes and file capabilities, so it goes first.
+    os.chown(dest, info.st_uid, info.st_gid, follow_symlinks=False)
+    if not stat.S_ISLNK(info.st_mode):
+        dest.chmod(stat.S_IMODE(info.st_mode))
+    for name in os.listxattr(source, follow_symlinks=False):
+        os.setxattr(dest, name, os.getxattr(source, name, follow_symlinks=False), follow_symlinks=False)
+    os.utime(dest, ns=(info.st_atime_ns, info.st_mtime_ns), follow_symlinks=False)
+
+
+@contextmanager
+def staged_files(root, snapshot, names, tops):
+    """Complete copies of the files to put back, on disk and beside nothing that runs. A cut can leave them behind."""
+    folders = {top: top / STAGED for top in sorted(set(tops.values()))}
+    try:
+        for folder in folders.values():
+            if os.path.lexists(folder):
+                shutil.rmtree(owned(folder, private=True))
+        files = {}
+        for number, name in enumerate(names):
+            folder = folders[tops[(root / name).parent]]
+            folder.mkdir(mode=0o700, exist_ok=True)
+            files[name] = folder / str(number)
+            stage(snapshot / name, files[name])
+        flush_filesystems(folder for folder in folders.values() if folder.exists())
+        yield files
+    finally:
+        for folder in folders.values():
+            shutil.rmtree(folder, ignore_errors=True)
+
+
 def restore_shell(root, snapshot, expected):
+    """Put the recorded files back. The journal says "restoring" until all of this is on disk, so a cut means doing it again.
+
+    Waiting for the disk after each file made this take minutes. Instead every file is first completed under
+    another name, the disk is waited for once, and only then do the files change places. A file therefore
+    never has half its contents under its own name, and the time with two releases mixed is about a second.
+    """
     current = shell_evidence(root, expected)
-    for name in reversed(expected):
-        if expected[name] is None and current[name] is not None:
+    folders = [name for name, wanted in expected.items()
+               if wanted is not None and wanted[0] == "directory" and current[name] != wanted]
+    files = [name for name, wanted in expected.items()
+             if wanted is not None and wanted[0] != "directory" and current[name] != wanted]
+    extra = [name for name in reversed(expected) if expected[name] is None and current[name] is not None]
+    tops = {}
+    for parent in {(root / name.rstrip("/")).parent for name in expected}:
+        tops[parent] = filesystem_top(root, parent)
+    with staged_files(root, snapshot, files, tops) as staged:
+        for name in folders:
+            path, wanted = root / name.rstrip("/"), expected[name]
+            if current[name] is None:
+                path.mkdir(mode=wanted[1])
+            with directory(path) as fd:
+                info = os.fstat(fd)
+                require(info.st_uid == 0 and not info.st_mode & 0o022,
+                        f"Unsafe recovery directory: {path}")
+                os.fchown(fd, wanted[2], wanted[3])
+                os.fchmod(fd, wanted[1])
+        # Missing files first, then the changed ones, and the newer release's own
+        # files go last, so a cut in between leaves as little as possible out of reach.
+        for name in sorted(files, key=lambda name: current[name] is not None):
+            path = root / name
+            try:
+                staged[name].replace(path)
+            except OSError as error:
+                if error.errno != errno.EXDEV:
+                    raise
+                replace_file(snapshot / name, path)  # A bind mount inside the same filesystem.
+        for name in extra:
             path = root / name.rstrip("/")
             if current[name][0] == "directory":
                 try:
@@ -1075,24 +1222,8 @@ def restore_shell(root, snapshot, expected):
                         raise
             else:
                 path.unlink()
-            sync_dir(path.parent)
-    for name, wanted in expected.items():
-        if wanted is None or current[name] == wanted:
-            continue
-        path = root / name.rstrip("/")
-        if wanted[0] == "directory":
-            if current[name] is None:
-                path.mkdir(mode=wanted[1])
-            with directory(path) as fd:
-                info = os.fstat(fd)
-                require(info.st_uid == 0 and not info.st_mode & 0o022,
-                        f"Unsafe recovery directory: {path}")
-                os.fchown(fd, wanted[2], wanted[3])
-                os.fchmod(fd, wanted[1])
-                os.fsync(fd)
-            sync_dir(path.parent)
-        else:
-            replace_file(snapshot / name, path)
+    if folders or files or extra:
+        flush_filesystems(sorted(set(tops.values())))
     actual = shell_evidence(root, expected)
     require(all(actual[name] == entry or entry is None and name.endswith("/")
                 and actual[name][0] == "directory" for name, entry in expected.items()),
@@ -1114,8 +1245,8 @@ def restore_database(database, state, evidence):
                     shutil.rmtree(path)
                 else:
                     path.unlink()
-            for path in source.iterdir():
-                copy(path, dest / path.name)
+            if paths := list(source.iterdir()):
+                subprocess.run(["/usr/bin/cp", "-a", "--", *paths, f"{dest}/"], env=ENV, check=True)
             info = source.stat()
             os.chown(dest, info.st_uid, info.st_gid)
             dest.chmod(stat.S_IMODE(info.st_mode))
@@ -1210,7 +1341,9 @@ def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
                             if app_worker in journal.get("app_route_paths", ()) else {})
             regular = {name: value for name, value in expected.items() if name not in restore_last}
             if not journal.get("root_hooks"):
-                verify_boot(root, checkpoint, loader_changed=loader_package_changed(journal.get("additions", ())))
+                paths = saved["package_paths"]
+                plan = header_boot_plan(saved["boot"], journal, paths, paths, root)
+                verify_boot(root, checkpoint, plan, loader_changed=loader_package_changed(journal.get("additions", ())))
             old_config = owned(checkpoint / "pacman.conf.before", private=True, file=True)
             require(digest(old_config) == journal["authorization"]["pacman_conf_sha256"],
                     "Protected pacman.conf differs from the approved checkpoint.")
@@ -1273,4 +1406,5 @@ def recover(number, uid, *, root=Path("/"), state=STATE, snapshot=snapshot_tree,
                 else:
                     journal["phase"] = "restored"
                     record(journal_path, journal)
+            close_lost_sockets(root)
             return True

@@ -28,6 +28,10 @@ if command == "deck" and sys.argv[2] == "ride":
     name = sys.argv[3]
     if name == "business":
         sys.exit(1)
+    if name == "zalgo":
+        print("ok, not riding Zalgo. Nothing changed.")
+        print("Gtk-WARNING: noise", file=sys.stderr)
+        sys.exit(1)
     if name != "hellfire":
         (root / "deck.json").write_text(json.dumps({"name": name}))
         (root / "longboard/current").write_text(name)
@@ -168,6 +172,7 @@ class Contract(unittest.TestCase):
         # This optional page normally needs a Windows volume.
         if not any(p["id"] == "windows-files" for p in pages):
             pages.append(json.loads((ROOT / "studio/share/windows-files.json").read_text()))
+        windows = {name: self.command("model", "--structure", "--window", name) for name in ("studio", "toggles")}
         vocabulary = {}
         for line in Path(__file__).with_name("search-words.tsv").read_text().splitlines():
             key, words = line.split("\t")
@@ -176,7 +181,8 @@ class Contract(unittest.TestCase):
         # Isolate each option so a hit on a neighbor cannot hide a regression.
         (self.home / "studio").symlink_to(ROOT / "studio")
         (self.home / "Fixture.js").write_text(
-            "var pages = " + json.dumps(pages) + "\nvar words = " + json.dumps(vocabulary))
+            "var pages = " + json.dumps(pages) + "\nvar words = " + json.dumps(vocabulary) +
+            "\nvar windows = " + json.dumps(windows))
         test = self.home / "tst_Search.qml"
         test.write_text("""
 import QtQuick
@@ -184,6 +190,7 @@ import QtTest
 import "Fixture.js" as Fixture
 import "studio/ui/StudioRoutes.js" as Routes
 import "studio/ui/Nav.js" as Nav
+import "studio/ui/Groups.js" as Groups
 import "studio/ui/adaptive" as Adaptive
 TestCase {
     name: "SearchVocabulary"
@@ -196,16 +203,46 @@ TestCase {
         const saved = skin.current
         for (const choice of skin.choices) {
             skin.current = choice.value
-            compare(Nav.optionVisible(page, count), choice.value === "hearts")
-            compare(Nav.optionVisible(page, pixel), ["boost","coins","ammo","hearts"].includes(choice.value))
+            compare(Nav.optionCounts(page, count), choice.value === "hearts")
+            compare(Nav.optionCounts(page, pixel), ["boost","coins","ammo","hearts"].includes(choice.value))
         }
         skin.current = "boost"
         verify(ids("heart count").includes("topshelf.battery_hearts"))
         skin.current = saved
     }
     function ids(query, page) { return Routes.index(Fixture.pages, query, page || "").map(r => r.whole ? r.page.id : r.id) }
+    function test_everySettingIsReachable() {
+        // Whatever is picked, each setting is in the list beside the editor once: in front, or in the closed group
+        // at the end under the thing it belongs to.
+        for (const page of Fixture.pages) {
+            const all = [].concat(...page.sections.map(s => s.options))
+            const rules = page.sections.concat(all).map(x => x.for?.key).filter(Boolean)
+            for (const parent of all.filter(o => rules.includes(o.key))) {
+                const saved = parent.current
+                for (const value of parent.type === "toggle" ? [true,false] : parent.choices.map(c => c.value)) {
+                    parent.current = value
+                    const rows = Routes.index(Fixture.pages, "", page.id).filter(r => r.page.id === page.id && r.setting)
+                    const shut = Groups.arrange(page, rows, "")
+                    const found = shut.pinned.concat(shut.entries.filter(e => e.kind === "row").map(e => e.row)).map(r => r.id)
+                    compare(shut.entries.filter(e => e.kind === "rest").length, shut.waiting.length ? 1 : 0)
+                    for (const thing of shut.waiting) {
+                        verify(!!thing.name, page.id + " has settings that belong to nothing named")
+                        const open = Groups.arrange(page, rows, thing.id)
+                        const line = open.entries.findIndex(e => e.kind === "thing" && e.thing.id === thing.id)
+                        for (let at = line + 1; ["row","part"].includes(open.entries[at]?.kind); at++)
+                            if (open.entries[at].kind === "row") found.push(open.entries[at].row.id)
+                    }
+                    compare(found.sort().join(" "), all.map(o => Routes.optionId(page, o)).sort().join(" "), page.id + " with " + value)
+                }
+                parent.current = saved
+            }
+        }
+    }
+    function test_devicesAreFound() {
+        for (const [query, place] of [["printer", "Devices"], ["monitor", "Devices"], ["wifi password", "Wi-Fi"]])
+            verify(Routes.index(Fixture.pages, query).some(r => r.link?.subtitle === place), query)
+    }
     function test_everydaySearch() {
-        const pages = Nav.sorted(Fixture.pages)
         const cases = [
             ["meters", "topshelf.meter_layout"],
             ["see-through bar", "topshelf.opacity"],
@@ -241,21 +278,49 @@ TestCase {
             ["night light", "Afterglow"],
             ["volume", "Mixer"],
             ["battery", "topshelf.battery_skin"],
-            ["clock", "topshelf.clock_position"]
+            ["window borders", "windows._resolved.looks.borders"],
+            ["rounded corners", "windows._resolved.looks.shape"],
+            ["see-through windows", "windows._resolved.looks.glass"],
+            ["closing effect", "drip.close_pool"],
+            ["clock", "clock"],
+            ["move clock", "topshelf.clock_position"],
+            ["time zone", "clock"]
         ]
-        for (const [query, expected] of cases) {
-            const first = Routes.index(pages, query, "", true)[0]
-            compare(first?.id || first?.link?.subtitle, expected, query)
-            if (query === "meters") verify(!first.choice, "Open the layout without picking a tile")
-            if (query === "different lock screen") compare(first.setting.key, "background")
+        // Either window finds it, wherever it is.
+        for (const [name, here] of Object.entries(Fixture.windows)) {
+            const pages = Nav.sorted(here.pages)
+            for (const [query, expected] of cases) {
+                const first = Routes.index(pages, query, "", here.elsewhere, true)[0]
+                // Each window offers its own part of Bouncer.
+                compare(first?.id || first?.link?.subtitle, query === "Bouncer" && name === "toggles" ? "password" : expected,
+                        query + " in " + name)
+                if (query === "meters") verify(!first.choice, "Open the layout without picking a tile")
+                if (query === "different lock screen") compare(first.setting.key, "background")
+            }
         }
+    }
+    function test_oneWindowEach() {
+        // Every setting is in one window, and a search in the other says which.
+        const seen = {}
+        for (const [name, here] of Object.entries(Fixture.windows))
+            for (const page of here.pages.concat(here.elsewhere.filter(p => p.own_editor)))
+                for (const o of [].concat(...page.sections.map(s => s.options))) {
+                    const id = Routes.optionId(page, o)
+                    verify(!seen[id] || seen[id] === page.window || page.own_editor, id + " is in both windows")
+                    seen[id] = page.window
+                }
+        for (const [id, window] of [["topshelf.opacity","studio"], ["notices.notifications.swipe","studio"], ["zone.saver","studio"],
+                                    ["zone.ac.idle","toggles"], ["boombox.pack","toggles"], ["welcome.motion","toggles"], ["clock.clock.zone","toggles"]])
+            compare(seen[id], window, id)
+        const [far] = Routes.index(Fixture.windows.studio.pages, "sound pack", "", Fixture.windows.studio.elsewhere)
+        compare([far.page.window, far.page.id], ["toggles", "boombox"])
     }
     Component {
         id: directory
         Adaptive.Directory {beside:true}
     }
     function test_frontPageButtons() {
-        const pages = Fixture.pages.filter(p => p.id !== "test")
+        const pages = Fixture.windows.studio.pages.filter(p => p.id !== "test")
         const calls = []
         const host = {studio:{pages}, product:"Studio", desktopSettings:true,
                       openPage:id=>calls.push(id), launch:args=>calls.push(args)}
@@ -264,18 +329,13 @@ TestCase {
             const view = createTemporaryObject(directory,this,{host,landing,width,height})
             verify(!view.scrolling, width)
             const rows = [].concat(...view.rows)
-            compare(rows.filter(r=>r.header).map(r=>r.header).sort(),["Away","Desktop","Look","This PC"])
+            compare(rows.filter(r=>r.header).map(r=>r.header).sort(),["Apps","Away","Desktop","Look"])
             for (const page of pages) {
                 const button = view.button(page.id)
                 verify(!!button && button.enabled, page.id)
                 compare(button.row.title, Nav.pageTitle(page))
                 button.click()
                 compare(calls.pop(), page.id)
-            }
-            for (const link of Routes.links) {
-                if (link.args.length===1 && link.args[0]==="toggles") continue
-                view.button("@"+link.subtitle).click()
-                compare(calls.pop(), link.args)
             }
             compare(calls.length,0)
         }
@@ -309,8 +369,8 @@ TestCase {
         for (const page of Fixture.pages) {
             // The lock screen leads with its four shortcuts on purpose.
             if (page.id === "bouncer") continue
-            const own = [].concat(...page.sections.map(s => s.options)).filter(o => Nav.optionVisible(page, o)).map(o => page.id + "." + o.key)
-            compare(ids("", page.id).filter(id => id.startsWith(page.id + ".")).join(" "), own.join(" "))
+            const own = [].concat(...page.sections.map(s => s.options)).map(o => Routes.optionId(page, o))
+            compare(ids("", page.id).join(" "), own.join(" "))
         }
     }
     function test_meterSearchFollowsOwner() {
@@ -330,24 +390,41 @@ TestCase {
         }
         setting.current = saved
     }
+    // The same words as the page's default ("Using 5 min"), and every notch leads back to its own number.
+    function test_amounts() {
+        const idle = {unit: " s", min: 0, max: 14400, zero: "Never", stops: [60, 300, 5400, 0]}
+        const said = [[0, "Never"], [45, "45 s"], [60, "1 min"], [90, "1 min 30 s"], [5400, "1 h 30 min"]]
+        for (const [n, words] of said) compare(Nav.amount(idle, n), words)
+        compare(Nav.amount({unit: "%"}, 60), "60%")
+        compare(Nav.amount({show: "%"}, 0.17), "17%")
+        compare(Nav.currentLabel({type: "text", blank: "Match the border", current: null}), "Match the border")
+        const look = {type: "choice", unmatched: "Yours", choices: [{value: "clear", label: "Clear"}], current: "", inherited_default: true}
+        compare(Nav.currentLabel(look), "This Deck's")
+        look.saved = {value: ""}
+        compare(Nav.currentLabel(look), "Yours")
+        idle.stops.forEach((n, i) => { compare(Nav.place(idle, n), i); compare(Nav.at(idle, i), n) })
+        compare(Nav.place(idle, 180), 0.5)
+        compare(Nav.place(idle, 7200), 2)
+        compare(Nav.place({}, 7), 7)
+    }
     function test_historicalWords() {
         const remaining = Object.assign({}, Fixture.words)
         const missing = []
-        for (const page of Fixture.pages) {
-            for (const group of page.sections) {
+        // A setting can be shown on two pages. Its words can come from either.
+        const shown = {}
+        for (const page of Fixture.pages)
+            for (const group of page.sections)
                 for (const option of group.options) {
-                    const id = page.id + "." + option.key
-                    if (!remaining[id]) continue
+                    const id = Routes.optionId(page, option)
                     // Test the words in the state where this control is enabled.
-                    const shown = Object.assign({}, option, {visible_when:null})
-                    const subject = Object.assign({}, page, {
-                        sections:[{title:group.title, options:[shown]}]})
-                    for (const term of remaining[id])
-                        if (!Routes.index([subject], term, "").some(r => r.id === id))
-                            missing.push(id + " / " + term)
-                    delete remaining[id]
+                    const open = Object.assign({}, option, {for:null})
+                    shown[id] = (shown[id] || []).concat(Object.assign({}, page, {sections:[{title:group.title, options:[open]}]}))
                 }
-            }
+        for (const id of Object.keys(remaining).filter(id => shown[id])) {
+            for (const term of remaining[id])
+                if (!shown[id].some(subject => Routes.index([subject], term, "").some(r => r.id === id)))
+                    missing.push(id + " / " + term)
+            delete remaining[id]
         }
         verify(!Object.keys(remaining).length, "Missing controls: " + Object.keys(remaining).join(", "))
         verify(!missing.length, missing.length + " missing words: " + missing.slice(0, 20).join(", "))
@@ -364,6 +441,12 @@ TestCase {
         sources = {json.loads(p.read_text())["id"]: json.loads(p.read_text()) for p in ROOT.glob("*/customize/*.json")}
         sources["topshelf"] = json.loads((ROOT / "topshelf/plugin/assets/customize/topshelf.json").read_text())
         options = {name: {o["key"]: o for s in page["sections"] for o in s["options"]} for name, page in sources.items()}
+        # What Toggles shows, and what another page shows, is not on this page.
+        moved = {(b["page"], key) for page in sources.values() if page.get("window") == "toggles"
+                 for b in page.get("borrow", []) for key in b["keys"]}
+        gone = {name: {o["key"] for s in page["sections"] for o in s["options"]
+                       if "see" in o or (name, o["key"]) in moved or page.get("window", "studio") !=
+                       o.get("window", s.get("window", page.get("window", "studio")))} for name, page in sources.items()}
         seen = 0
         for name, page in sources.items():
             layout = page.get("one_page")
@@ -395,7 +478,7 @@ TestCase {
                 page_id, _, key = ref.partition(".")
                 return options.get(page_id, {}).get(key)
             self.assertFalse([ref for ref in refs if not owner(ref)], name)
-            self.assertFalse(set(options[name]) - set(refs), name)
+            self.assertEqual(set(options[name]) - gone[name], {ref for ref in refs if ref in options[name]}, name)
             for ref, needs in layout.get("needs", {}).items():
                 self.assertIn(ref, refs)
                 for need in needs:
@@ -405,7 +488,8 @@ TestCase {
                 for choice in owner(ref).get("choices", []):
                     tile = (choice.get("preview") or {}).get("tile") if isinstance(choice.get("preview"), dict) else None
                     if tile:
-                        self.assertTrue(Path(tile.replace("{root}", str(ROOT))).is_file(), tile)
+                        # An owner names its own pictures from its folder, and everyone else's from the root.
+                        self.assertTrue((ROOT / "topshelf/plugin" / tile.replace("{root}", str(ROOT))).is_file(), tile)
         self.assertTrue(seen)
 
     def test_shelf_reset_removes_only_personal_edits(self):
@@ -651,6 +735,21 @@ TestCase {
         self.command("unset", "longboard", "wallpaper.follow_deck")
         self.assertEqual(self.calls()[-1], ["wallpaper", "follow-deck", "default"])
 
+    def test_a_choice_kept_in_a_file_of_its_own(self):
+        def fade():
+            return self.structured("longboard", "wallpapers")["wallpaper.crossfade"]
+        fresh = fade()
+        self.assertEqual((fresh["current"], fresh["inherited_default"], fresh["scope"]), ("full", True, "machine"))
+        self.assertEqual([c["value"] for c in fresh["choices"]], ["full", "quick"])
+        self.write("config/hyprbro/wallpapers.json", {"crossfade": "quick"})
+        saved = fade()
+        self.assertEqual((saved["current"], saved["inherited_default"], saved["unset_label"]),
+                         ("quick", False, "Reset to Full"))
+        self.command("set", "wallpapers", "wallpaper.crossfade", '"full"')
+        self.assertEqual(self.calls()[-1], ["wallpaper", "crossfade", "full"])
+        self.command("unset", "wallpapers", "wallpaper.crossfade")
+        self.assertEqual(self.calls()[-1], ["wallpaper", "crossfade", "default"])
+
     def test_wallpaper_panels_save_only_onto_the_deck_they_were_read_on(self):
         # Golden Era showed Zalgo's panels after an order read while Zalgo rode was saved after a ride.
         self.write("state/hyprbro/deck.json", {"name": "golden-era", "wallpapers": {"mode": "continuation"}})
@@ -677,16 +776,30 @@ TestCase {
             return self.command("set", "longboard", "name", json.dumps(name), "--expected-deck", before, ok=ok)
 
         self.assertNotIn("saved", ride("business"))  # Refused before the save.
+        self.assertEqual(ride("zalgo")["error"], "")  # "Not now" on its question.
         self.assertNotIn("saved", ride("hellfire"))  # Exited zero without saving.
         partial = ride("hyperborea")
         self.assertTrue(partial["saved"] and partial["partial"])
         self.assertNotIn("saved", ride("vaporwave"))  # Stale choice.
         self.assertNotIn("saved", ride("not listed", "hyperborea"))
-        self.assertEqual(len(self.calls()), 3)
+        self.assertEqual(len(self.calls()), 4)
         self.assertTrue(ride("golden-era", "hyperborea", ok=True)["saved"])
         marker.write_text("business")
         self.assertNotIn("saved", ride("vaporwave"))
-        self.assertEqual(len(self.calls()), 4)
+        self.assertEqual(len(self.calls()), 5)
+
+    def test_every_deck_of_ours_has_its_filmed_desktop(self):
+        for deck in (ROOT / "longboard/decks").glob("*/deck.json"):
+            for name in ("desktop.jpg", "desktop.mp4"):
+                self.assertTrue((deck.parent / name).is_file(), f"{deck.parent.name}: {name}")
+        self.write("config/hyprbro/decks/mine/deck.json", {"name": "mine", "title": "Mine", "extends": "golden-era"})
+        ask = ("import json, sys; sys.path[:0] = sys.argv[1:]; import model; "
+               "print(json.dumps([model.deck_sample(name)['film'] for name in ('golden-era', 'mine')]))")
+        process = subprocess.run([sys.executable, "-c", ask, str(ROOT / "studio"), str(ROOT)],
+                                 env=self.env, capture_output=True, text=True, timeout=5)
+        ours, mine = json.loads(process.stdout)
+        self.assertEqual(ours, str(ROOT / "longboard/decks/golden-era/desktop.mp4"))
+        self.assertEqual(mine, "")  # A person's own Deck keeps the drawn one.
 
     def test_nullable_window_gradients_restore_only_their_saved_deck(self):
         self.write("state/hyprbro/deck.json", {"name": "test"})
@@ -842,6 +955,27 @@ TestCase {
             ["unset", "switch.flag"], ["action"], ["drop", "--", "/test/file one", "/test/file two"],
         ])
 
+    def test_a_page_reset_reaches_what_only_the_owner_reports(self):
+        self.env["STUDIO_BRO"] = str(ROOT / "bin/bro")
+        self.write("data/hyprbro/customize/workspaces.json", json.loads(
+            (ROOT / "core/customize/workspaces.json").read_text()))
+        count = lambda: self.command("facts", "workspaces")["values"]["count"]["current"]
+        before = count()
+        self.command("set", "workspaces", "count", "7")
+        self.assertEqual(count(), 7)
+        self.assertEqual(self.command("defaults", "workspaces")["changed"], ["count"])
+        self.assertEqual(count(), before)
+        # Customize's button runs the same reset through the command.
+        self.assertIn('{ "bro", "studio", "defaults", pg.id }',
+                      (ROOT / "topshelf/plugin/panel_customize.luau").read_text())
+        self.command("set", "workspaces", "count", "7")
+        subprocess.run([ROOT / "studio/bin/bro-studio", "defaults", "workspaces"], env=self.env, check=True, timeout=20)
+        self.assertEqual(count(), before)
+
+    def test_resetting_the_screensaver_page_resets_the_saver(self):
+        page = json.loads((ROOT / "zone/customize/zone.json").read_text())
+        self.assertNotIn("reset", page)  # `bro zone reset` is the timings alone
+
     def test_text_can_store_empty_as_a_distinct_override(self):
         self.page["sections"][0]["options"].append({"key": "exclude", "type": "text", "empty_is_value": True})
         self.write(self.page_file, self.page)
@@ -872,7 +1006,8 @@ TestCase {
         self.assertFalse(opts["release.version"]["can_unset"])
         self.command("set", "test", "release.version", '"wrong"', ok=False)
         self.command("set", "test", "switch.flag", "false", ok=False)
-        self.command("action", "test", "undo", ok=False)
+        # A test session never starts it. bro update undo asks the question itself.
+        self.assertIn("sandbox", self.command("action", "test", "undo", ok=False)["error"])
         self.assertEqual(self.calls(), [["facts"]])
         self.command("set", "test", "switch.flag", "false", "--confirmed")
         self.assertIn("Update available", self.command("action", "test", "check")["output"])
@@ -950,6 +1085,13 @@ TestCase {
         self.assertIn(["desktop-pet", "unset", "bubble_style"], calls)
         self.assertIn(["desktop-pet", "hide"], calls)
         self.assertFalse([call for call in calls if call[0] == "bruddy"])
+
+    def test_saved_pet_choices_open_the_pet_page(self):
+        self.write("config/hyprbro/bruddy.json", {"enabled": "on", "height": 80, "talk": "chatty"})
+        values = self.structured("bruddy", "bruddy")
+        self.assertEqual([values[key]["current"] for key in ("enabled", "height", "talk")], ["on", 80, "chatty"])
+        self.assertEqual({values[key]["source"] for key in ("enabled", "height", "talk")}, {"local"})
+        self.assertEqual(values["head"]["source"], "default")
 
     def test_candidate_cache_follows_release_and_rollback(self):
         current = self.home / "current"

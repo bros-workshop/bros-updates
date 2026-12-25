@@ -8,9 +8,11 @@ set -uo pipefail
 [ -n "${1:-}" ] && export HYPRBRO_DECK="$1"
 # a look that follows the deck (neon: palette = deck) takes the new deck's colors, live; nothing for other looks.
 # Before the adopt guard: you picked that look yourself, so it follows the deck on an adopted machine too.
-python3 -I "$HYPRBRO_ROOT/fluid/lib/plasma.py" deck-sync || bro_warn "fluid: couldn't re-color the plasma for this deck"
-# the mouse effect: this deck's pairing (unless you picked one) in this deck's colors, live
-python3 -I "$HYPRBRO_ROOT/fluid/lib/mouse.py" deck-sync || bro_warn "fluid: couldn't apply this deck's mouse effect"
+# Then the mouse effect: this deck's pairing (unless you picked one) in this deck's colors, live.
+rc=0
+bro_py "$HYPRBRO_ROOT/fluid/lib/mouse.py" ride || rc=$?
+case "$rc" in 1 | 3) bro_warn "fluid: couldn't re-color the plasma for this deck" ;; esac
+case "$rc" in 0 | 1) ;; *) bro_warn "fluid: couldn't apply this deck's mouse effect" ;; esac
 grep -q '^adopted=1' "$HYPRBRO_CONFIG/env" 2>/dev/null && [ -z "${HYPRBRO_FORCE_DECK:-}" ] && exit 0  # adopt: your setup rules
 [ "${HYPRBRO_NO_LIVE:-0}" != 1 ] && [ "${HYPRBRO_NO_SYSTEMCTL:-0}" != 1 ] || exit 0
 if [ "$(bro_deck '.plasma.enabled' true)" = false ]; then

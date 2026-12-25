@@ -16,12 +16,14 @@ flowing); an older build is restarted cleanly instead (only if it is running). N
 or a sandbox HOME (same rule as core's bro_live_ok)."""
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
 import pwd
 import re
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -306,6 +308,22 @@ def write(st: State, text: str | None) -> bool:
 
 
 # ------------------------------------------------------------------------------------------------ live
+def trial_doors() -> list[Path]:
+    """Where cursor-fluid listens for something being tried on (fluid/effects/tryon.h): this session's, else any."""
+    folder = Path(os.environ.get("XDG_RUNTIME_DIR") or "/nonexistent") / "hyprbro"
+    sig = os.environ.get("HYPRBRO_HYPR_SIG") or os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    return [folder / ("fluid-try." + sig)] if sig else sorted(folder.glob("fluid-try.*"))
+
+
+def end_trial() -> None:
+    """A save, or a Deck change, that left cursor-fluid's files alone still takes off what Studio was trying on."""
+    if not live_allowed():
+        return
+    for door in trial_doors():
+        with contextlib.suppress(OSError), socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as s:
+            s.connect(str(door))
+
+
 def build_has_looks() -> bool | None:
     """Does the installed cursor-fluid read config.look (and reload on SIGHUP)? None = not installed here."""
     lib = Path(os.environ.get("HYPRBRO_LIB") or home() / ".local" / "lib" / "hyprbro") / "fluid" / "cursor-fluid"
@@ -456,6 +474,20 @@ def cmd_set(looks: dict, st: State, what: str, value: str, *, knobs: dict | None
     return publish(looks)
 
 
+def turned(looks: dict, look: str, tweaks: dict, what: str, value) -> tuple[str, dict]:
+    """The look and knobs after one change, unsaved. None = back to classic, or to the look's own value."""
+    if what == "look":
+        name = "classic" if value is None else str(value).strip().lower()
+        if name not in looks:
+            raise Problem(f"no look '{value}' (looks: {', '.join(looks)})")
+        return name, dict(tweaks) if value is None else {}
+    kn = knob_name(what)
+    rest = {k: v for k, v in tweaks.items() if k != kn}
+    if value is None:
+        return look, rest
+    return look, rest | {kn: float(fmt_knob(kn, knob_value(kn, str(value), 0)))}
+
+
 def cmd_unset(looks: dict, st: State, what: str) -> int:
     if what.strip().lower() in ("look", "style"):
         return cmd_set(looks, st, "look", "classic", knobs=st.tweaks)
@@ -508,7 +540,10 @@ def main(argv: list[str]) -> int:
     # Serialize the read, per-key edit, snapshot and reload with other Fluid writes.
     if argv and argv[0] in ("set", "unset", "deck-sync"):
         with effect_store.locked(sys.modules[__name__]):
-            return dispatch(argv)
+            try:
+                return dispatch(argv)
+            finally:
+                end_trial()
     return dispatch(argv)
 
 

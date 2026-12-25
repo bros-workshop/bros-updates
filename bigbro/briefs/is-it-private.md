@@ -2,7 +2,7 @@
 id = "is-it-private"
 kind = "knowledge"
 topic = "privacy"
-checked = "2026.12.1+46247d1e"
+checked = "2026.12.3+9cf48a66"
 say = [
   "is this computer spying on me",
   "what do you know about me",
@@ -48,7 +48,7 @@ A straight answer from the one being asked about. They may be curious, or someth
 
 There are three answers inside this question, and people deserve all three.
 
-**Big Bro himself.** The microphone meter runs only when you start a test. It closes after ten seconds or as soon as you leave. It saves no audio. There is no account or speech input. He takes readings while the instrument is open. You can look back up to 15 minutes, including across a break. The readings stay on this computer and clear at logout. An optional local model can choose a topic for an unfamiliar request. It saves its list of topics on this computer.
+**Big Bro himself.** The microphone meter runs only when you start a test. It closes after ten seconds or as soon as you leave. It saves no audio. There is no account. Speech is turned into words on this computer and no audio is saved. He listens for the wake phrase only if the person turned that on. He takes readings while the instrument is open. You can look back up to 15 minutes, including across a break. The readings stay on this computer and clear at logout. An optional local model can choose a topic for an unfamiliar request. It saves its list of topics on this computer.
 
 **The desktop.** Weather starts off on a fresh BrOS. Currency rates start off too. BrOS no longer checks for plugin updates or downloads community templates. Installed plugins can make their own connections. Pictures from the internet start on, so album art and notification images can load, and whoever hosts the picture can see it was asked for. The inline web overview sends the words to DuckDuckGo.
 
@@ -64,10 +64,10 @@ Anyone who can unlock the computer can read what's on it. For most people that's
 2. **Send less.** `bro stop loading pictures from the internet` turns off the one that starts on. Album art from the internet goes with it. `bro fetch pictures from the internet` brings it back.
 3. **Lock up.** Super+L when they walk away.
 
-If they ask how to check all this, the answer is the Privacy page in Studio, which shows the same list with switches.
+If they ask how to check all this, the answer is the Privacy page in Toggles, which shows the same list with switches.
 
 ## Say
 
 **Spoken:** The microphone meter is off until you test it. Want to see what this desktop sends?
 
-**Written:** I check the microphone level only when you ask. That test lasts ten seconds and saves no audio. On a fresh desktop, pictures from the internet are on. Weather and currency rates are off. Searches go to a search engine, and websites play by their own rules. You can turn off internet pictures in Studio.
+**Written:** I check the microphone level only when you ask. That test lasts ten seconds and saves no audio. On a fresh desktop, pictures from the internet are on. Weather and currency rates are off. Searches go to a search engine, and websites play by their own rules. You can turn off internet pictures in Toggles.

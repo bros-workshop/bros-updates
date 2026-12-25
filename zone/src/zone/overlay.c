@@ -3,6 +3,7 @@
 //   hyprbro-zone saver [--saver NAME] [--duration S] [--no-lock] [--manual] [--lock-cmd CMD] [--fps N]
 //                      [--outputs A,B] [--start-at S] [--no-fade]      (the last three: Lift scenarios)
 //   hyprbro-zone preview NAME [--size WxH] [--duration S]
+//   hyprbro-zone preview --follow                                  (inside Studio's page: common/follow.c)
 //
 // Saver lifecycle: (capture outputs for capture savers) -> map one overlay per output -> animate at <= fps
 // with a reduced internal resolution (viewporter upscales) -> at T draw the hand-off still once and stop
@@ -186,6 +187,37 @@ static void free_captures(struct run *r) {
     }
 }
 
+// Inside Studio: play what the page points at. Random plays its savers one after another.
+static bool g_follow;
+static const char *const RANDOM_POOL[] = {"starfield", "plasma", "burnout"};
+static void restart(struct run *r, bool inited) {
+    struct bro_app *a = &r->app;
+    for (int i = 0; i < a->nouts; i++) {
+        r->final_drawn[i] = false;
+        r->last_t[i] = 0;
+        r->nframes[i] = 0;
+        if (r->view_ok[i] && r->ops->view_fini) r->ops->view_fini(&r->c, &r->views[i]);
+        r->view_ok[i] = false;
+        a->outs[i].rscale = r->c.scale;
+    }
+    if (inited) r->ops->fini(&r->c);
+    r->t0 = bro_now();
+}
+static void follow_play(struct run *r, bool inited, const char *key, const char *value) {
+    static uint32_t turn;
+    struct bro_out *o = &r->app.outs[0];
+    const char *want = !strcmp(key, "saver") && value[0] ? value : r->c.deck.saver;
+    const struct saver_ops *ops = saver_find(!strcmp(want, "random") ? RANDOM_POOL[turn++ % 3] : want);
+    if (o->es) eglMakeCurrent(r->app.edpy, o->es, o->es, r->app.ectx);
+    restart(r, inited);
+    free_captures(r);
+    r->ops = ops ? ops : &saver_starfield;
+    r->c.level = !strcmp(key, "zone.chill") ? BRO_CHILL : BRO_FULL;
+    r->c.fps = r->c.level == BRO_CHILL ? 15 : 30;
+    o->rscale = r->c.scale = r->c.level == BRO_CHILL ? r->ops->scale_chill : r->ops->scale_full;
+    if (r->ops->needs_capture && o->lw > 0) bro_follow_desktop(&o->cap, r->c.deck.wallpaper, o->lw, o->lh);
+}
+
 static const char *g_outputs;   // --outputs: only these outputs (Lift measures one monitor)
 static double g_start_at;       // --start-at: begin the timeline here (Lift measures mid-animation)
 static bool g_no_fade;
@@ -198,6 +230,7 @@ static int parse_common(int argc, char **argv, int start, const char **saver, do
         else if (!strcmp(a, "--outputs") && v) g_outputs = argv[++i];
         else if (!strcmp(a, "--start-at") && v) g_start_at = atof(argv[++i]);
         else if (!strcmp(a, "--no-fade")) g_no_fade = true;
+        else if (!strcmp(a, "--follow")) g_follow = true;
         else if (!strcmp(a, "--manual")) *manual = true;
         else if (!strcmp(a, "--saver") && v) *saver = argv[++i];
         else if (!strcmp(a, "--duration") && v) *dur = atof(argv[++i]);
@@ -216,8 +249,7 @@ static int parse_common(int argc, char **argv, int start, const char **saver, do
 const char *zone_pick_saver(const char *want, const struct bro_deck *d, uint32_t seed) {
     const char *name = want && *want && strcmp(want, "deck") ? want : d->saver;
     if (!strcmp(name, "random")) {
-        static const char *pool[] = {"starfield", "plasma", "burnout"};
-        return pool[seed % 3];
+        return RANDOM_POOL[seed % 3];
     }
     if (!strcmp(name, "none") || !strcmp(name, "off")) return "none";
     return saver_find(name) ? name : "starfield";
@@ -254,7 +286,8 @@ int zone_saver_main(int argc, char **argv) {
         }
     }
     r->ops = saver_find(name);
-    r->c.T = dur > 0 ? dur : preview ? 20 : 60;
+    r->c.T = dur > 0 ? dur : g_follow ? 16 : preview ? 20 : 60;
+    if (g_follow) r->c.level = BRO_FULL;
     r->c.fade_in = (r->ops->needs_capture || preview || g_no_fade) ? 0 : 2.5;
     r->c.fps = fps > 0 ? fps : (r->c.level == BRO_CHILL ? 15 : 30);
     r->c.scale = r->c.level == BRO_CHILL ? r->ops->scale_chill : r->ops->scale_full;
@@ -265,6 +298,7 @@ int zone_saver_main(int argc, char **argv) {
     a->in.pointer = on_pointer;
     a->in.ud = r;
     a->hide_cursor = !preview;
+    if (preview && g_follow) bro_follow_start(a);
     if (!bro_wl_connect(a, true)) {
         LOGE("no wayland display");
         return EXIT_ERROR;
@@ -277,7 +311,7 @@ int zone_saver_main(int argc, char **argv) {
         LOGE("EGL init failed");
         return EXIT_ERROR;
     }
-    if (r->ops->needs_capture) {
+    if (r->ops->needs_capture && !a->follow) {
         double c0 = bro_now();
         int n = bro_capture_all(a, 400);
         LOGI("captured %d/%d outputs in %.0f ms", n, a->nouts, (bro_now() - c0) * 1000);
@@ -337,13 +371,37 @@ int zone_saver_main(int argc, char **argv) {
     bool fallback_tried = false;
     LOGI("saver %s on %d output(s): T=%.0fs fps=%d scale=%.2f level=%s%s", r->ops->name, a->nouts, r->c.T, r->c.fps,
          r->c.scale, bro_level_name(r->c.level), preview ? " (preview)" : "");
+    char key[64] = "saver", value[64] = "";
+    snprintf(value, sizeof value, "%.63s", want ? want : r->c.deck.saver);
     for (;;) {
+        if (a->follow) {
+            char k[sizeof key], v[sizeof value];
+            snprintf(k, sizeof k, "%s", key);
+            snprintf(v, sizeof v, "%s", value);
+            int heard = bro_follow_read(key, sizeof key, value, sizeof value);
+            if (heard < 0) break;
+            if (heard && (strcmp(k, key) || strcmp(v, value))) {
+                follow_play(r, inited, key, value);
+                inited = false;
+            }
+            if (a->outs[0].frame_pending) {   // the page has not shown the last frame yet: at rest, that is a long time
+                double held = bro_now();
+                if (bro_wl_dispatch_timeout(a, 60000) < 0) break;
+                if (bro_now() - held > 0.5) r->t0 += bro_now() - held;
+                continue;
+            }
+        }
         if (g_dismiss) {
             LOGI("dismissed by signal at t=%.1fs", bro_now() - r->t0);
             break;
         }
         if (r->dismissed) break;
         double now = bro_now(), t = now - r->t0;
+        if (a->follow && t > r->c.T + 3.0) {
+            follow_play(r, inited, key, value);
+            inited = false;
+            continue;
+        }
         if (preview && t > r->c.T + 3.0) {   // loop the preview
             r->t0 = now;
             t = 0;
@@ -366,6 +424,12 @@ int zone_saver_main(int argc, char **argv) {
             }
             if (!inited) {
                 if (!bro_out_begin(a, o)) continue;
+                if (a->follow && bro_gl_software()) {
+                    LOGI("no graphics card here: the page keeps its pictures");
+                    rc = EXIT_ERROR;
+                    goto out;
+                }
+                if (a->follow && r->ops->needs_capture && !o->cap.ready) bro_follow_desktop(&o->cap, r->c.deck.wallpaper, o->lw, o->lh);
                 bro_gpu_timer_init();
                 if (!r->ops->init(&r->c)) {
                     LOGE("%s init failed", r->ops->name);

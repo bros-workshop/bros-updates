@@ -201,7 +201,7 @@ class Backup(Cards):
                     return dict(title="Backpack", handoff=True)
             except (OSError, subprocess.TimeoutExpired):
                 pass
-            return dict(title="Open Backpack in Studio to review your files.")
+            return dict(title="Open Backpack in Toggles to review your files.")
         if isinstance(item, Pick):
             return self.pick(item.folder, item.drive.id if item.drive else "", selected=item.drive)
         issues, start = item

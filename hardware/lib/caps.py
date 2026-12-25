@@ -187,7 +187,7 @@ class Editor:
         final = self.expected = self._map()
         if (final["mode"] != choice or final["options"] != now["options"]
                 or identity(final) != identity(before) or group(final) != previous
-                or not self.owner.caps_current(policy) or json.loads(self.send("j/configerrors")) != []):
+                or not self.owner.caps_current(policy) or self._broken()):
             raise Unavailable()
         return final
 
@@ -205,11 +205,15 @@ class Editor:
                     token=self.review.token if self.review else None,
                     undo=self.undo.token if self.undo else None)
 
+    def _broken(self):
+        # Without a mistake in the settings the answer is a list with one empty line.
+        return any(json.loads(self.send("j/configerrors")))
+
     def _commit(self, op, state, policy, review=None):
         previous = NAMES[policy.action]
         choice = review.choice if review else previous
         ticket = secrets.token_hex(16)
-        if (json.loads(self.send("j/configerrors")) != []
+        if (self._broken()
                 or self._map(f'"prepare","{ticket}","{choice}"') != state
                 or (review and self.clock() >= review.deadline)):
             raise Unavailable("stale")

@@ -38,6 +38,7 @@ void items_init(struct items *I);
 void items_detect(struct items *I);
 struct item *items_find(struct items *I, const char *id);
 bool peace_test_mode(void);
+extern bool peace_show_only;                            // a picture in Studio: nothing below reaches the machine
 int hypr_request(const char *req, char *out, size_t n);
 int hypr_windows(char *who, size_t n);                  // number of mapped client windows (+ first titles)
 int hypr_close_all(void);                               // graceful close request to every window
@@ -57,5 +58,5 @@ struct peace_opts {
     double hold_s, countdown_s, close_timeout;
     bool close_apps;
 };
-int peace_menu_main(struct peace_opts *o);
+int peace_menu_main(struct peace_opts *o);   // with peace_show_only set: the menu in Studio's page
 int peace_render_main(int argc, char **argv);

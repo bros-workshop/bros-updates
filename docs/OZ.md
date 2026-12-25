@@ -1,6 +1,6 @@
 # HyprBro desktop quickstart
 
-For a fresh installation, [follow the BrOS USB guide](INSTALL.md). Full Send erases the selected internal drive. If you already have BrOS, use **Studio → Updates**.
+For a fresh installation, [follow the BrOS USB guide](INSTALL.md). Full Send erases the selected internal drive. If you already have BrOS, use **Toggles → Updates**.
 
 ## Using the desktop
 

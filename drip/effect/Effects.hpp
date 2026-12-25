@@ -13,6 +13,7 @@
 
 #include "BurnEffect.hpp"
 
+#include <functional>
 #include <string>
 
 namespace drip {
@@ -67,6 +68,10 @@ class EffectLibrary {
     // effect that fails to build is disabled on its own and listed in `warnings` (one line each).
     bool init(std::string& err, std::string& warnings, bool burnOnly = false);
     void destroy();  // same context
+    // Optional, before init(): build init()'s programs on another context of the share group, so that init()
+    // only has to make its meshes and textures. Returns early when stop() says so. Two threads may share the
+    // work: each program is built once, and a thread returns when none is left to start on.
+    static void prebuild(const std::function<bool()>& stop);
     bool ready(Kind k, bool shatterReducedMotion = false) const;
     bool prepareFire(int fire, std::string& err);  // build a burn color variant (lazy otherwise)
 

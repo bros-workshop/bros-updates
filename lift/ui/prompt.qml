@@ -28,6 +28,7 @@ ShellRoot {
             verticalAlignment: Text.AlignVCenter
         }
         Keys.onReturnPressed: clicked()
+        Keys.onEnterPressed: clicked()
     }
 
     PanelWindow {
@@ -92,17 +93,15 @@ ShellRoot {
                 spacing: 12
 
                 ActionButton {
-                    id: cancel
                     text: Quickshell.env("LIFT_CANCEL")
                     visible: text.length > 0
-                    focus: visible
                     onClicked: Qt.exit(1)
                 }
 
                 ActionButton {
                     text: Quickshell.env("LIFT_ACTION")
                     highlighted: true
-                    focus: !cancel.visible
+                    focus: true
                     onClicked: Qt.exit(0)
                 }
             }

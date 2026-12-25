@@ -1,14 +1,51 @@
 """Open the local notice log in a read-only window."""
 
+from datetime import datetime
+import json
 from pathlib import Path
 import sys
 
 import gi
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk
+from gi.repository import Gtk, Pango
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from notice_cli import read_log
+from notice_cli import model, read_log
+
+TAGS = {"good": "Info", "warn": "Heads-up", "bad": "Problem"}
+
+
+def entries(text):
+    """Each notice as (day, title, next step, when and where, original message), the newest first."""
+    for line in reversed(text.splitlines()):
+        try:
+            data = json.loads(line)
+            event = model.Event(data["source"], data["severity"], data["raw"])
+            card, at = model.friendly(event), datetime.fromisoformat(data["time"])
+            where = f"{at:%H:%M}  ·  {card.source}  ·  {TAGS[card.severity]}"
+            raw = event.raw.strip()
+            # some messages are the title itself or a code word between two BrOS parts
+            yield f"{at:%A, %B} {at.day}", card.title, card.step, where, "" if raw == card.title or " " not in raw else raw
+        except (KeyError, TypeError, ValueError):
+            yield "", line, "", "", ""
+
+
+def fill(buffer, text):
+    look = {"day": {"scale": 1.3, "weight": Pango.Weight.SEMIBOLD, "pixels_above_lines": 6, "pixels_below_lines": 14},
+            "title": {"scale": 1.1, "weight": Pango.Weight.SEMIBOLD, "pixels_below_lines": 3},
+            "step": {"pixels_below_lines": 3},
+            "where": {"scale": .9, "pixels_below_lines": 3},
+            "raw": {"family": "monospace", "scale": .92}}
+    tags = {name: buffer.create_tag(name, **style) for name, style in look.items()}
+    today = None
+    for day, title, step, where, raw in entries(text):
+        if day and day != today:
+            buffer.insert_with_tags(buffer.get_end_iter(), day + "\n", tags["day"])
+            today = day
+        for words, tag in ((title, "title"), (step, "step"), (where, "where"), (raw, "raw")):
+            if words:
+                buffer.insert_with_tags(buffer.get_end_iter(), words + "\n", tags[tag])
+        buffer.insert(buffer.get_end_iter(), "\n")
 
 
 def show_log(app):
@@ -19,16 +56,16 @@ def show_log(app):
     window = Gtk.ApplicationWindow(application=app, title="BrOS Notice Log")
     window.set_default_size(760, 480)
     window.set_titlebar(Gtk.HeaderBar())
-    details = Gtk.TextView(editable=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR)
-    details.set_top_margin(16)
-    details.set_bottom_margin(16)
-    details.set_left_margin(16)
-    details.set_right_margin(16)
+    details = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
+    details.set_top_margin(24)
+    details.set_bottom_margin(24)
+    details.set_left_margin(24)
+    details.set_right_margin(24)
     try:
         text = read_log()
+        fill(details.get_buffer(), text) if text else details.get_buffer().set_text("No notices recorded yet.")
     except OSError as error:
-        text = f"Couldn’t read the notice log.\n{error}"
-    details.get_buffer().set_text(text or "No notices recorded yet.")
+        details.get_buffer().set_text(f"Couldn’t read the notice log.\n{error}")
     scroll = Gtk.ScrolledWindow()
     scroll.set_child(details)
     window.set_child(scroll)

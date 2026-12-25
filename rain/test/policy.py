@@ -2,7 +2,7 @@ import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.pat
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from watch import covered, effect_for, panel
+from watch import covered, effect_for, moves, panel
 
 m = dict(id=0, width=1920, height=1080, scale=1.5, x=-1280, y=0, activeWorkspace={"id":1})
 def win(x, width, ws=1):
@@ -23,3 +23,4 @@ assert effect_for("business", "blossoms", None, "map", {}, {}, False) == "blosso
 assert effect_for("gamergirl", "still", "blossoms", "night", {}, {"night"}, False) == ""
 assert effect_for("business", "blossoms", None, "map", {}, {}, True) == ""
 assert effect_for("hackerman", "auto", "rain", "glyphs", {"glyphs"}, {}, False) == "rain"
+assert moves({"live": {"wallpaper": "rain"}}, "still") and moves({}, "blossoms") and not moves({}, "auto")

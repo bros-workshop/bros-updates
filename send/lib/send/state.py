@@ -68,24 +68,14 @@ def write_pin(level: str | None) -> None:
 
 
 def components() -> list[Path]:
-    """Component dirs in run order, via core's bro_components (same order every hook runner uses)."""
-    helper = env.ROOT / "core" / "lib" / "hooks.sh"
-    if helper.is_file():
-        # send.json describes the whole desktop. --only limits hook execution separately.
-        r = subprocess.run(["bash", "-c", '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_components'],
-                           capture_output=True, text=True, env=dict(os.environ, HYPRBRO_ROOT=str(env.ROOT),
-                                                                    HYPRBRO_ONLY=""))
-        if r.returncode == 0:
-            return [Path(x) for x in r.stdout.splitlines()]
+    """Component dirs in run order: core's bro_components rule, read here without a jq process for each one."""
     out = []
-    for d in sorted(env.ROOT.iterdir()):
-        cj = d / "component.json"
-        if cj.is_file():
-            try:
-                order = int(json.loads(cj.read_text()).get("order", 50))
-            except (ValueError, OSError):
-                order = 50
-            out.append((order, d.name, d))
+    for file in env.ROOT.glob("*/component.json"):
+        try:
+            order = int(json.loads(file.read_text()).get("order", 50))
+        except (ValueError, TypeError, AttributeError, OSError):
+            order = 50
+        out.append((order, file.parent.name, file.parent))
     return [d for _o, _n, d in sorted(out)]
 
 

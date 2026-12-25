@@ -107,8 +107,11 @@ def scan(pack, groups, progress=lambda *_: None):
         try:
             with usb.child(parent, name, mount) as (pin, info):
                 if stat.S_ISREG(info.st_mode):
-                    require(not usb.incompatible("data", info.st_size, pack.disk.fs), "size")
-                    files[path] = list(stamp(info))
+                    # One file the drive can't hold or we can't read must not stop the rest.
+                    if usb.incompatible("data", info.st_size, pack.disk.fs) or not os.access(name, os.R_OK, dir_fd=parent):
+                        skipped.append(path)
+                    else:
+                        files[path] = list(stamp(info))
                 else:
                     require(path not in SETTINGS, "source")
                     with folder(parent, [name], mount) as here:
@@ -117,6 +120,8 @@ def scan(pack, groups, progress=lambda *_: None):
                             visit(here, child, path + "/" + child, depth + 1)
         except FileNotFoundError:
             return  # Removed between listdir and opening it.
+        except PermissionError:
+            skipped.append(path)
         except Refused as exc:
             if exc.args != ("link",):
                 raise

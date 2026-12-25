@@ -25,10 +25,27 @@ NUMBERS = {
 DEFAULTS = {k: v[0] for k, v in CHOICES.items()} | BOOLEANS | {k: v[0] for k, v in NUMBERS.items()}
 
 
-def read():
-    data = deck.load_json(env.deck_file()) if env.deck_file().is_file() else {}
+def chosen(data):
     settings = DEFAULTS | {k: v for k, v in data.get("kickflip", {}).items() if k in DEFAULTS}
     settings["flick_mode"] = "momentum" if settings["flick"] in CHOICES["flick"][1:] else "one"
+    return settings
+
+
+def plugin_values(settings, level="full-send", tier="solid"):
+    """What hooks/install writes for these settings. A test holds the two together."""
+    values = {key: settings[key] for key in (*BOOLEANS, "bar", "settle", "flick_mode", "hold_fingers", "edge_flip_delay")}
+    values |= {key: float(settings[key]) for key in NUMBERS if key not in values}
+    values["backdrop"] = "solid" if settings["backdrop"] == "plain" else settings["backdrop"]
+    values["flick_preset"] = settings["flick"] if settings["flick"] in ("current", "calmest") else "calmer"
+    if level == "locked-in":
+        values["enabled"] = False
+    if level == "chill" or tier == "potato":
+        values |= {"reflection": 0.0, "holo": round(values["holo"] / 2, 2), "rays": 0.0}
+    return {"plugin.kickflip." + key: value for key, value in values.items()}
+
+
+def read():
+    settings = chosen(deck.load_json(env.deck_file()) if env.deck_file().is_file() else {})
     fragment = env.fragments_dir() / "50-kickflip.lua"
     applied = fragment.read_text() if fragment.is_file() else ""
     backdrop = re.search(r"^\s*backdrop = \[==\[([^\n]*)\]==\],$", applied, re.M)

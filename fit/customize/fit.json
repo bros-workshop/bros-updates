@@ -5,6 +5,7 @@
   "subtitle": "Pointer look, size and primary mouse button",
   "icon": "pointer",
   "order": 33,
+  "try_on": ["python3", "-I", "{root}/fit/lib/tryon.py"],
   "store": {
     "local": null,
     "deck_key": "cursor",
@@ -47,6 +48,7 @@
               "label": "Rainbow",
               "help": "the spinning deck rainbow, faceted neon: the house look",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-look-rainbow.jpg",
                 "image": "{root}/fit/customize/previews/cursor-rainbow.jpg",
                 "loop": "{root}/fit/customize/previews/loop-rainbow.webp"
               },
@@ -57,6 +59,7 @@
               "label": "Deck colors",
               "help": "your deck's two accents flow across the facets",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-look-deck.jpg",
                 "image": "{root}/fit/customize/previews/cursor-deck.jpg",
                 "loop": "{root}/fit/customize/previews/loop-deck.webp"
               }
@@ -66,6 +69,7 @@
               "label": "Neon",
               "help": "cyan tubes with a slow cyan, magenta and green aurora inside smoked glass",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-look-neon.jpg",
                 "image": "{root}/fit/customize/previews/cursor-neon.jpg",
                 "loop": "{root}/fit/customize/previews/loop-neon.webp"
               }
@@ -75,6 +79,7 @@
               "label": "Hot Pink",
               "help": "bubble-gum pulse with a traveling pink sheen",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-look-pink.jpg",
                 "image": "{root}/fit/customize/previews/cursor-pink.jpg",
                 "loop": "{root}/fit/customize/previews/loop-pink.webp"
               }
@@ -84,6 +89,7 @@
               "label": "Chrome",
               "help": "white chrome with a passing specular highlight",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-look-chrome.jpg",
                 "image": "{root}/fit/customize/previews/cursor-chrome.jpg",
                 "loop": "{root}/fit/customize/previews/loop-chrome.webp"
               }
@@ -93,6 +99,7 @@
               "label": "Phosphor",
               "help": "pixel-sharp green CRT glass with a rolling scanline and afterglow",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-look-phosphor.jpg",
                 "image": "{root}/fit/customize/previews/cursor-phosphor.jpg",
                 "loop": "{root}/fit/customize/previews/loop-phosphor.webp"
               }
@@ -102,6 +109,7 @@
               "label": "Brimstone",
               "help": "embers, a breathing molten edge and a spark off the tip",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-look-brimstone.jpg",
                 "image": "{root}/fit/customize/previews/cursor-brimstone.jpg",
                 "loop": "{root}/fit/customize/previews/loop-brimstone.webp"
               }
@@ -111,6 +119,7 @@
               "label": "Black Ice",
               "help": "cold facets with a traveling glint and growing frost",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-look-ice.jpg",
                 "image": "{root}/fit/customize/previews/cursor-ice.jpg",
                 "loop": "{root}/fit/customize/previews/loop-ice.webp"
               }
@@ -120,6 +129,7 @@
               "label": "Crosstalk",
               "help": "cyan and magenta pulled slightly out of register; made for Zalgo, good on any deck",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-look-crosstalk.jpg",
                 "image": "{root}/fit/customize/previews/cursor-crosstalk.jpg",
                 "loop": "{root}/fit/customize/previews/loop-crosstalk.webp"
               }
@@ -193,6 +203,7 @@
               "value": 32,
               "label": "32 · small",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-size-32.jpg",
                 "image": "{root}/fit/customize/previews/size-32.webp"
               }
             },
@@ -200,6 +211,7 @@
               "value": 48,
               "label": "48 · house",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-size-48.jpg",
                 "image": "{root}/fit/customize/previews/size-48.webp"
               }
             },
@@ -207,6 +219,7 @@
               "value": 64,
               "label": "64 · big",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-size-64.jpg",
                 "image": "{root}/fit/customize/previews/size-64.webp"
               }
             },
@@ -214,6 +227,7 @@
               "value": 72,
               "label": "72 px",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-size-72.jpg",
                 "image": "{root}/fit/customize/previews/size-72.webp"
               }
             },
@@ -221,6 +235,7 @@
               "value": 96,
               "label": "96 · huge",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-size-96.jpg",
                 "image": "{root}/fit/customize/previews/size-96.webp"
               }
             }
@@ -278,6 +293,8 @@
         },
         {
           "key": "buttons",
+          "window": "toggles",
+          "try_on": false,
           "label": "Primary mouse button",
           "help": "Choose the physical button that opens and selects.",
           "default": "righty",
@@ -338,6 +355,7 @@
               "value": "full",
               "label": "Full",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-motion-full.jpg",
                 "image": "{root}/fit/customize/previews/motion-full.jpg",
                 "loop": "{root}/fit/customize/previews/motion-full.webp"
               }
@@ -346,6 +364,7 @@
               "value": "chill",
               "label": "Chill",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-motion-chill.jpg",
                 "image": "{root}/fit/customize/previews/motion-chill.jpg",
                 "loop": "{root}/fit/customize/previews/motion-chill.webp"
               }
@@ -354,6 +373,7 @@
               "value": "still",
               "label": "Still",
               "preview": {
+                "tile": "{root}/fit/customize/previews/tile-motion-still.jpg",
                 "image": "{root}/fit/customize/previews/motion-still.jpg",
                 "loop": "{root}/fit/customize/previews/motion-still.webp"
               }

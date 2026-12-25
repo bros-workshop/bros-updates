@@ -1,13 +1,16 @@
 """Keep one reversible desktop undo while the source generation is still active."""
 import copy
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+import built_programs
 from fixed_desktop_outputs import contents, inspect, put
 
 
@@ -145,6 +148,144 @@ def choice(images):
     return deck.get("name"), deck.get("cursor", {}).get("look")
 
 
+MODULES = {"pacer": "pacer", "kickflip": "kickflip", "drip": "drip", "outline": "outline",
+           "notices": "notices", "showoff": "showoff-mixer", "bruddy": "bruddy"}
+
+
+def stock_build(folder, stem, commit):
+    """The saved module for exactly this compositor, or None.
+
+    The name must be the file's own hash, the record must name this commit
+    once, and the commit must be inside the file. A record alone can outlive
+    its file or point to another binary.
+    """
+    try:
+        name = (folder / "current").read_text().strip()
+        if not commit or not re.fullmatch(rf"hypr-{stem}-[0-9a-f]{{12}}\.so", name):
+            return None
+        rows = [line.split("\t") for line in (folder / "builds").read_text().splitlines()]
+        if [row[1] for row in rows if len(row) >= 2 and row[0] == name] != [commit]:
+            return None
+        path = folder / name
+        if path.is_symlink() or not path.is_file():
+            return None
+        data = path.read_bytes()
+        if name == f"hypr-{stem}-{hashlib.sha256(data).hexdigest()[:12]}.so" and commit.encode() in data:
+            return path
+    except (OSError, UnicodeError):
+        pass
+    return None
+
+
+def checkpoint_compositor(env):
+    """Commit of the compositor in the checkpoint, and whether it carries its own modules."""
+    try:
+        version = json.loads(subprocess.check_output(["/usr/bin/Hyprland", "--version-json"], env=env, timeout=30))
+        commit = version["commit"]
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return None, False
+    if not isinstance(commit, str) or not re.fullmatch("[0-9a-f]{40}", commit):
+        return None, False
+    return commit, (Path("/usr/lib/bros-halfpipe") / commit / "manifest").is_file()
+
+
+def reusable_modules(tree, lib, components, commit, env, *, packaged_now):
+    """Saved builds the previous installer may reuse, by component.
+
+    A build is reused only when it fits the checkpoint's compositor exactly
+    and came from the previous release's own sources. Anything else is
+    built again by that release's hook, which now sees the right headers.
+    """
+    found = {}
+    for component in sorted(set(components) & MODULES.keys()):
+        folder = lib / component
+        module = stock_build(folder, MODULES[component], commit)
+        if component in {"pacer", "kickflip", "drip"}:
+            # These hooks decide reuse themselves. The published Pacer hook
+            # trusts the record even when its file is gone, so drop a record
+            # that no longer describes a usable build.
+            if not module:
+                try:
+                    (folder / "current").unlink()
+                except OSError:
+                    pass
+            continue
+        if not module:
+            continue
+        if component == "bruddy":
+            # Its build keeps no source record. While the running system
+            # ships packaged modules, the only release that can have made
+            # this build is the one being restored.
+            if not packaged_now:
+                continue
+        else:
+            try:
+                source = subprocess.run(["/usr/bin/make", "-s", "-C", tree / component, "source-hash"],
+                                        env=env, text=True, capture_output=True, timeout=60)
+                if source.returncode or not source.stdout.strip() or (
+                        source.stdout.strip() != (folder / "source").read_text().strip()):
+                    continue
+            except (OSError, UnicodeError, subprocess.SubprocessError):
+                continue
+        found[component] = module
+    return found
+
+
+def reuse_builds(tree, components, env, *, packaged_now):
+    """Let the installer of the release TREE copy what it built on this PC before, where that fits the system in view."""
+    commit, packaged = checkpoint_compositor(env)
+    build = Path(__file__).resolve().parent / "undo-build"
+    modules = {}
+    if not packaged:
+        lib = Path(env.get("HYPRBRO_LIB") or Path(env["HOME"]) / ".local/lib/hyprbro")
+        modules = reusable_modules(tree, lib, components, commit, env, packaged_now=packaged_now)
+        for component, module in modules.items():
+            env["BROS_UNDO_" + component] = str(module)
+        if modules:
+            env["PATH"] = f"{build}:{env['PATH']}"
+    if saved := built_programs.usable(tree, components, packaged=packaged, modules=modules, env=env):
+        env["BROS_UNDO_SAVED"] = " ".join(saved)
+        env["BROS_UNDO_PROGRAMS"] = str(tree / built_programs.FOLDER)
+        env["BASH_ENV"] = str(build / "saved-programs.sh")
+
+
+def recovery_builds(tree, components):
+    """The settings reuse_builds adds, for an installer that runs on the system it was restored with."""
+    known = {"HOME": str(Path.home()), "PATH": "/usr/bin", **os.environ, "HYPRBRO_ROOT": str(tree)}
+    known.pop("HYPRBRO_HYPRLAND_JSON", None)
+    env = known.copy()
+    try:
+        reuse_builds(tree, components, env, packaged_now=False)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}  # The installer compiles what it needs.
+    return {name: value for name, value in env.items() if known.get(name) != value}
+
+
+def seconds(tree, components):
+    """About how long going back to TREE takes. Timed from 2026.12.4's desktop and 35,000 system files."""
+    ready = built_programs.usable(tree, components, packaged=True, modules={}, env=os.environ)
+    return 170 if set(ready) >= built_programs.PROGRAMS.keys() & set(components) else 260
+
+
+def install_desktop(command, env):
+    """Run the previous release's installer. Already unprivileged, in the verifier's private view of the checkpoint."""
+    if not os.getuid() or not os.geteuid():
+        raise ValueError("Run desktop hooks as the update user.")
+    packaged_now = env.get("BROS_UNDO_PACKAGED_NOW") == "1"
+    for name in list(env):
+        if name.startswith("BROS_UNDO_"):
+            del env[name]
+    # The checkpoint's tools come first, and the installer never downloads.
+    env["PATH"] = "/usr/bin:" + env.get("PATH", "")
+    env["HYPRBRO_SHOWOFF_NO_FETCH"] = "1"
+    env.pop("HYPRBRO_HYPRLAND_JSON", None)
+    reuse_builds(Path(env["HYPRBRO_ROOT"]), command[-1].split(","), env, packaged_now=packaged_now)
+    os.execve(command[0], command, env)
+
+
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(sys.argv[1]) / "longboard/lib"))
-    print(json.dumps(older_plan(*json.load(sys.stdin))))
+    if sys.argv[1] == "--install":
+        install_desktop(*json.load(sys.stdin))
+    else:
+        sys.path.insert(0, str(Path(sys.argv[1]) / "longboard/lib"))
+        print(json.dumps(older_plan(*json.load(sys.stdin))))

@@ -536,6 +536,8 @@ static GLuint ad_stage(GLenum type, const char *body) {
     return s;
 }
 static GLuint ad_link(const char *vs_body, const char *fs_body) {
+    GLuint kept = fx_program_kept(vs_body, fs_body);
+    if (kept) return kept;
     GLuint vs = ad_stage(GL_VERTEX_SHADER, vs_body), fs = vs ? ad_stage(GL_FRAGMENT_SHADER, fs_body) : 0;
     if (!vs || !fs) {
         if (vs) glDeleteShader(vs);
@@ -561,7 +563,7 @@ static GLuint ad_link(const char *vs_body, const char *fs_body) {
     if ((l = glGetUniformLocation(p, "uField")) >= 0) glUniform1i(l, 1);
     if ((l = glGetUniformLocation(p, "uGlowT")) >= 0) glUniform1i(l, 2);
     if ((l = glGetUniformLocation(p, "uCursor")) >= 0) glUniform1i(l, 3);
-    return p;
+    return fx_program_keep(vs_body, fs_body, p);
 }
 
 static int ad_levels(int w, int h) { int n = 1; while ((w > 1 || h > 1) && n < 6) { w = w > 1 ? w / 2 : 1; h = h > 1 ? h / 2 : 1; n++; } return n; }
@@ -582,9 +584,6 @@ static void ad_target(GLuint *tex, GLuint *fbo, int w, int h, int levels, GLenum
 static void adhd_destroy(void *st) {
     struct adhd *s = st;
     if (!s) return;
-    GLuint progs[] = {s->p_stamp, s->p_bar, s->p_disc, s->p_smear, s->p_under, s->p_glow, s->p_water, s->p_star};
-    for (size_t i = 0; i < sizeof progs / sizeof progs[0]; i++)
-        if (progs[i]) glDeleteProgram(progs[i]);
     if (s->cursor_tex) glDeleteTextures(1, &s->cursor_tex);
     if (s->field_tex) glDeleteTextures(1, &s->field_tex);
     if (s->glow_tex) glDeleteTextures(1, &s->glow_tex);

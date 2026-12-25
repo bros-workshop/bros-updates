@@ -91,7 +91,7 @@ class Recent(Cards):
             self.receipt = None
             return
         previous = view["previous"]
-        if view["changed"] == "bar.show-battery" and previous == w.VISIBLE:
+        if view["changed"] in {"bar.show-battery", "bar.show-usage"} and previous == w.VISIBLE:
             previous = w.RECENT_SHOWN
         self.verified.append(Row(time.time(), "settings", view["title"], w.RECENT_WAS.format(value=previous), area))
         self.receipt = self.preferences.undo

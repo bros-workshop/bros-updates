@@ -92,8 +92,13 @@ if command -v Hyprland >/dev/null; then
     if [ "$vrc" -eq 0 ] && grep -q "config ok" <<<"$vout"; then ok
     else no "B1: adopted config failed verification (exit $vrc): $(tail -n3 <<<"$vout")"; fi
 fi
+storage="$H/.config/noctalia/bros-storage.toml" own="$H/.config/noctalia/own.toml"
+check "B1: the shell's history key is a file" grep -Fxq "key_file = \"$H/.local/state/noctalia/storage.key\"" "$storage"
+printf '[storage]\nkey_source = "secret-service"\n' >"$own"
 # re-running is harmless (idempotent, nothing new)
 "$R/bin/bro" install --home "$H" --adopt --only pacer,fluid >/dev/null 2>&1
+check "B1: your own place for the history key wins" test ! -e "$storage"
+rm -f "$own"
 check "B1: second run keeps exactly one loader line" test "$(grep -c 'require, "hyprbro")' "$hl")" -eq 1
 # B2. undo
 "$R/bin/bro" uninstall --home "$H" --purge >"$W/un.log" 2>&1; rc=$?

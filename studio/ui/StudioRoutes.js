@@ -2,35 +2,19 @@
 .import "Nav.js" as Nav
 .import "SearchWords.js" as Words
 
-// A route is always the installed page and its exact key. Its destination
-// only determines which application presents that same owner's editor.
-function destination(page, key) {
-    if (["privacy", "updates", "report", "roam", "saving", "password"].includes(page))
-        return "toggles"
-    if (page === "fit" && key === "buttons"
-            || page === "notices" && key === "notifications.swipe"
-            || page === "zone" && key.endsWith(".idle"))
-        return "toggles"
-    return "studio"
-}
-
-// The application that presents most of a page.
-function hosted(page) {
-    const keys = [].concat(...(page.sections || []).map(s => s.options || [])).map(o => destination(page.id, o.key))
-    return keys.includes("studio") || !keys.length ? "studio" : "toggles"
-}
-
+// Toggles has these too, with editors of their own. Every other setting comes from a page file,
+// which also says the window it is in.
 const links = [
-    {title:"Toggles", subtitle:"System settings", icon:"caps", args:["toggles"]},
-    {title:"Hardware", subtitle:"Devices", icon:"hardware", args:["hardware"]},
-    {title:"Toggles", subtitle:"Wi-Fi", icon:"wifi", args:["toggles","wifi"], words:"wireless network"},
+    {title:"Toggles", subtitle:"System settings", icon:"toggles", args:["toggles"]},
+    {title:"Hardware", subtitle:"Devices", icon:"hardware", args:["hardware"], words:"printer printing keyboard mouse camera microphone dock monitor display ethernet usb"},
+    {title:"Toggles", subtitle:"Wi-Fi", icon:"wifi", args:["toggles","wifi"], words:"wireless network internet password"},
     {title:"Toggles", subtitle:"Bluetooth", icon:"bluetooth", args:["toggles","bluetooth"], words:"headset pairing controllers"},
     {title:"Toggles", subtitle:"Mixer", icon:"boombox", args:["toggles","mixer"], words:"audio device app volume"},
     {title:"Toggles", subtitle:"Caps Lock", icon:"caps", args:["toggles","caps"], words:"keyboard"},
     {title:"Toggles", subtitle:"Shortcuts", icon:"caps", args:["toggles","shortcuts"], words:"bindings keybinds"},
-    {desktop:true, title:"Studio", subtitle:"Notifications", icon:"notices", args:["studio","notifications"], words:"rules filter alerts history quiet time"},
-    {desktop:true, title:"Studio", subtitle:"Popups", icon:"notices", args:["studio","osd"], words:"brightness volume screen indicator"},
-    {desktop:true, title:"Studio", subtitle:"Launcher", icon:"caps", args:["studio","launcher"], words:"app grid usage"},
+    {desktop:true, title:"Toggles", subtitle:"Notifications", icon:"notices", args:["toggles","notifications"], words:"rules filter alerts history quiet time"},
+    {desktop:true, title:"Toggles", subtitle:"Popups", icon:"notices", args:["toggles","osd"], words:"brightness volume screen indicator"},
+    {desktop:true, title:"Toggles", subtitle:"Launcher", icon:"caps", args:["toggles","launcher"], words:"app grid usage"},
     {title:"Toggles", subtitle:"Afterglow", icon:"zone", args:["toggles","afterglow"], words:"warm screen"}
 ]
 function clean(value) {
@@ -42,7 +26,20 @@ function matches(fields, tokens) {
 }
 // Both Bouncer pages use their original editors, including the Toggles prompts.
 const lockShortcuts = ["bouncer.slide_text", "bouncer.background", "password.password.lock", "password.password.login"]
-function index(pages, query, pageId, desktopSettings = false) {
+// A setting keeps its owner's name wherever it is shown.
+function optionId(page, setting) {
+    return setting.owner ? setting.key : page.id + "." + setting.key
+}
+// The words a page goes by.
+function called(page) {
+    const info = Nav.info(page)
+    return [info[1], info[2], page.id, page.title].concat(page.navigation?.aliases || [], Words.pages[page.id] || [])
+}
+function has(page, key) {
+    return (page.sections || []).some(s => (s.options || []).some(o => o.key === key))
+}
+// `pages` is what this window shows. `elsewhere` is what the other one has: a search finds both.
+function index(pages, query, pageId, elsewhere = [], desktopSettings = false) {
     const raw = String(query).replace(/[?!,]/g, "").replace(/['’]s\b/gi, "")
     const tokens = raw.split(/\s+/).map(clean).filter(Boolean)
     const keywords = tokens.filter(t => !Words.filler.includes(t))
@@ -66,8 +63,9 @@ function index(pages, query, pageId, desktopSettings = false) {
                 found.push({link, rank: owns(words) ? 0 : clean(link.subtitle) === needle ? 1 : 5})
         }
     // A page's own name offers the page before any of its settings.
+    const all = pageId ? pages : pages.concat(elsewhere)
     if (!pageId && needle.length > 1)
-        for (const page of pages) {
+        for (const page of all) {
             const info = Nav.info(page)
             const own = [info[1], info[2], info[1] + " " + info[2], page.title, page.id].map(clean)
             for (const alias of page.navigation?.aliases || [])
@@ -85,40 +83,43 @@ function index(pages, query, pageId, desktopSettings = false) {
                 found.push({page, setting, group:"", choice:null, id:page.id, whole:true, rank})
             }
         }
-    for (const page of pages) {
-        if (pageId && page.id !== pageId && !(pageId === "bouncer" && page.id === "password")) continue
-        const info = Nav.info(page)
-        const names = [info[1], info[2], page.id, page.title].concat(page.navigation?.aliases || [], Words.pages[page.id] || [])
+    for (const page of all) {
+        if (pageId && page.id !== pageId) continue
         for (const group of page.sections || []) {
             for (const setting of group.options || []) {
-                // Folded settings have a direct way to reveal their prerequisite.
-                if (!Nav.optionVisible(page, setting) && !(needle && page.one_page?.fold?.some(rule => rule.controls.includes(setting.key)))) continue
-                const id = page.id + "." + setting.key
+                const key = setting.owner ? setting.key.slice(setting.owner.length + 1) : setting.key
+                // A borrowed setting that is still on its owner's page answers from there.
+                if (setting.owner && !pageId && all.some(p => p.id === setting.owner && has(p, key))) continue
+                const belongs = Nav.belongs(page, setting, group)
+                const id = optionId(page, setting)
+                const homes = [page].concat(setting.lender || [])
+                const names = [].concat(...homes.map(called))
                 // The previous browser also searched the descriptions under each tile.
                 // Include nested editors so a meter name or display field finds its owner.
-                const aliases = page.navigation?.settingAliases?.[setting.key] || []
+                const nav = homes[homes.length - 1].navigation
+                const aliases = nav?.settingAliases?.[key] || []
                 const words = Words.controls[id] || []
                 const direct = owns(words)
                 const items = setting.choices || []
                 const choice = needle && !direct ? items.find(c => [c.label,c.value].concat(c.aliases || []).some(s => clean(s) === needle))
                     || items.find(c => matches([c.label,c.value],terms))
                     || items.find(c => matches([c.help],terms)) : null
-                const fields = names.concat([id, group.title, setting.label, setting.short_label, setting.help],
-                    aliases, words, page.navigation?.earlierHelp?.[setting.key], setting.aliases || [],
+                const fields = names.concat([id, group.title, belongs?.name, setting.label, setting.short_label, setting.blank, setting.help],
+                    aliases, words, nav?.earlierHelp?.[key], setting.zero, setting.aliases || [],
                     items.map(c => [c.label,c.value,c.help].concat(c.aliases || []).join(" ")),
                     (setting.entries || []).map(e => [e.label,e.value].concat(e.aliases || []).join(" ")),
                     (setting.fields || []).map(f => [f.name,f.label].concat(f.choices || []).join(" ")))
                 if (needle && !matches(fields,terms)) continue
                 const shortcut = lockOverview ? lockShortcuts.indexOf(id) : -1
-                const called = [setting.label, setting.key].concat(aliases, setting.aliases || [], words)
+                const known = [setting.label, setting.key].concat(aliases, setting.aliases || [], words)
                 // "his head" names the page and the setting between them.
-                const both = terms.length > 1 && matches(names.concat(called), terms) && terms.some(t => clean(called.join(" ")).includes(t))
+                const both = terms.length > 1 && matches(names.concat(known), terms) && terms.some(t => clean(known.join(" ")).includes(t))
                 const rank = shortcut >= 0 ? shortcut - lockShortcuts.length
                     : !needle || direct || clean(id) === needle ? 0
-                    : original !== needle && called.some(s => clean(s) === original) ? 1
+                    : original !== needle && known.some(s => clean(s) === original) ? 1
                     : clean(setting.label) === needle || aliases.concat(setting.aliases || []).some(a => clean(a) === needle) ? 1
                     : choice && [choice.label, choice.value].concat(choice.aliases || []).some(v => clean(v) === needle) ? 2
-                    : names.some(s => clean(s) === needle) && Nav.featuredOptions[page.id] === setting.key ? 3
+                    : names.some(s => clean(s) === needle) && Nav.featuredOptions[page.id] === key ? 3
                     : both ? 3
                     : matches([setting.label,setting.key],terms) ? 4 : choice ? 5
                     : matches(names,terms) ? 6 : 7
@@ -126,7 +127,7 @@ function index(pages, query, pageId, desktopSettings = false) {
                 // help. Only a layout name should override the owner's reading.
                 const layout = id === "topshelf.meter_layout" && needle
                 const named = layout && choice && matches([choice.label, choice.value], terms)
-                const row = {page, setting, group:group.title, choice, id, rank}
+                const row = {page, setting, group:group.title, part:group.part || "", grouped:!!group.for, belongs, choice, id, rank}
                 if (layout && !named) {
                     row.choice = null
                     row.activeLayout = Nav.currentChoice(setting)
@@ -135,9 +136,10 @@ function index(pages, query, pageId, desktopSettings = false) {
             }
         }
     }
-    // Qt does not keep the order of equal rows.
+    // Qt does not keep the order of equal rows. Of two equal finds, the one that counts now comes first.
     found.forEach((row, at) => row.at = at)
-    return found.sort((a,b) => a.rank-b.rank || a.at-b.at)
+    const waits = row => needle && row.belongs && !row.belongs.counts ? 1 : 0
+    return found.sort((a,b) => a.rank-b.rank || waits(a)-waits(b) || a.at-b.at)
 }
 
 // Game sounds is a grouped write, not a master mute. Use the three

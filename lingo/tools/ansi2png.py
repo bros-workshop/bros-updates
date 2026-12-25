@@ -7,9 +7,18 @@
 """
 import argparse
 import re
+import sys
 import unicodedata
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+
+LINGO = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(LINGO / "lib"), str(LINGO.parent / "core/lib")]
+from lingo.welcome import OCT  # noqa: E402
+
+# No font has the octants the welcome art is lettered in: kitty draws them itself, and so does this.
+OCTANTS = {ch: bits for bits, ch in OCT.items() if ch != " "}
 
 FONTS = {
     "regular": ["/usr/share/fonts/TTF/JetBrainsMono-Regular.ttf"],
@@ -215,6 +224,13 @@ def main():
                         d.arc([mx - 2 * r, my - 2 * r, mx, my], 0, 90, fill=col)
                         d.line([mx, y0, mx, my - r], fill=col)
                         d.line([x0, my, mx - r, my], fill=col)
+                continue
+            if ch in OCTANTS:
+                for bit in range(8):
+                    if OCTANTS[ch] >> bit & 1:
+                        cx, cy = bit % 2, bit // 2
+                        d.rectangle([px + chw * cx // 2, py + chh * cy // 4,
+                                     px + chw * (cx + 1) // 2 - 1, py + chh * (cy + 1) // 4 - 1], fill=col)
                 continue
             d.text((px, py + 1), ch, font=f, fill=col)
     img.save(a.out)

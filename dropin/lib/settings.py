@@ -47,8 +47,9 @@ def validate(key, value):
         if low <= value <= high and (kind is float or isinstance(value, int)):
             return value
     if key == "limine.timeout":
-        if value == "system" or value is None:
+        if value in ("system", "skip", None):
             return None
+        value = {"always": 0, "wait": -1}.get(value, value) if isinstance(value, str) else value
         if isinstance(value, str) and re.fullmatch(r"-?[0-9]{1,3}", value):
             value = int(value)
         if type(value) is int and -1 <= value <= 999:
@@ -230,6 +231,15 @@ def main(action, *args):
         edit({key: validate(key, value)}, apply_boot=key not in ENTRANCE_KEYS)
         if key == "handover" and value == "retain":
             print("Keeping the splash frame could block sign-in. BrOS used the standard transition instead.")
+    elif action == "unset" and args == ("all",):
+        # One question and one password, however many choices go back.
+        path = Path(os.environ["HYPRBRO_CONFIG"]) / "dropin.json"
+        config = json.loads(path.read_text()) if path.exists() else {}
+        saved = {key: REMOVE for key in ALL_KEYS if key in config or key.startswith("limine.")
+                 and key.split(".")[1] in (config.get("limine") or {})}
+        if saved:
+            edit(saved, apply_boot=not saved.keys() <= ENTRANCE_KEYS)
+        print("Startup now uses its defaults." if saved else "Startup already uses its defaults.")
     elif action == "unset" and len(args) == 1:
         key = native_key(args[0])
         changed = edit({key: REMOVE}, apply_boot=key not in ENTRANCE_KEYS)

@@ -84,7 +84,7 @@ render = function()
   end
   if note then kids[#kids+1] = line(note, H.pal.warn) end
   kids[#kids+1] = ui.row({ gap = 8 }, {
-    H.action("settings", "Big Bro in Studio", function()
+    H.action("settings", "Big Bro in Toggles", function()
       sys.act({ bro, "studio", "bigbro" })
       panel.close()
     end),

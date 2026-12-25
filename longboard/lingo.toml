@@ -117,7 +117,7 @@ body = """
 Creates `~/.config/hyprbro/decks/NAME/deck.json` that extends another deck (the riding one by default):
 you only write the keys you change. Drop a `wallpaper.jpg` next to it. Then `bro deck ride NAME`.
 """
-args = [{ name = "NAME", summary = "lowercase letters, digits and dashes" }]
+args = [{ name = "NAME", summary = "letters, digits and spaces" }]
 flags = [
     { name = "--from", arg = "DECK", values = "@decks", summary = "the deck to start from" },
     { name = "--title", arg = "TEXT", summary = "display title" },
@@ -404,14 +404,14 @@ theme = "the look"
 summary = "the visual deck picker"
 
 [[phrase]]
-say = ["what deck am i on", "which deck is this", "what deck is this", "current deck", "what is riding", "what am i riding"]
+say = ["what deck am i on", "which deck is this", "what deck is this", "which|what deck am i riding", "current deck", "what is riding", "what am i riding"]
 run = "deck current"
 theme = "the look"
 summary = "what is riding"
 
 [[phrase]]
-say = ["make my own deck called {word}", "make a deck called {word}", "create a deck called {word}", "new deck called {word}"]
-run = "deck new {word}"
+say = ["make my own deck called {text}", "make a deck called {text}", "create a deck called {text}", "new deck called {text}"]
+run = "deck new {text}"
 theme = "the look"
 summary = "your own deck (extends the riding one)"
 
@@ -604,6 +604,12 @@ name = "transition"
 values = [["fade", ""], ["wipe", ""], ["disc", ""], ["stripes", ""], ["zoom", ""], ["honeycomb", ""], ["vortex", ""], ["pixel", ""], ["diamond", ""], ["golden", ""], ["melt", ""], ["crt", ""]]
 synonyms = { "fading" = "fade", "circle" = "disc", "hexagons" = "honeycomb", "swirl" = "vortex", "pixels" = "pixel", "pixelated" = "pixel", "diamonds" = "diamond", "melting" = "melt", "old tv" = "crt", "tv" = "crt" }
 sample = "honeycomb"
+
+[[slot]]
+name = "wfade"
+values = [["full", "1.5 seconds"], ["quick", "0.6 seconds"]]
+synonyms = { "normal" = "full", "smooth" = "full", "smoother" = "full", "slow" = "full", "slower" = "full", "long" = "full", "longer" = "full", "on" = "full", "fast" = "quick", "faster" = "quick", "quicker" = "quick", "short" = "quick", "shorter" = "quick", "snappy" = "quick" }
+sample = "full"
 
 [[slot]]
 name = "nscheme"
@@ -1137,17 +1143,17 @@ run = "deck set wallpapers.transition_ms 0"
 theme = "the look"
 
 [[phrase]]
-say = ["slower wallpaper fade", "fade the wallpapers slowly", "long wallpaper fade"]
+say = ["slower workspace|desktop fade", "fade the wallpapers slowly", "long workspace|desktop fade"]
 run = "deck set wallpapers.transition_ms 600"
 theme = "the look"
 
 [[phrase]]
-say = ["faster wallpaper fade", "quick wallpaper fade", "fade the wallpapers quickly"]
+say = ["faster workspace|desktop fade", "quick workspace|desktop fade", "fade the wallpapers quickly"]
 run = "deck set wallpapers.transition_ms 150"
 theme = "the look"
 
 [[phrase]]
-say = ["wallpaper fade {number} (ms|milliseconds)", "fade the wallpapers in {number} (ms|milliseconds)"]
+say = ["workspace|desktop|wallpaper fade {number} (ms|milliseconds)", "fade the wallpapers in {number} (ms|milliseconds)"]
 run = "deck set wallpapers.transition_ms {number}"
 theme = "the look"
 
@@ -1432,6 +1438,13 @@ safety = "changes"
 args = [{ name = "STATE", values = ["on", "off", "default"], summary = "on, off or default" }]
 
 [[command]]
+path = "wallpaper crossfade"
+summary = "how long one picture takes to become the next, on every deck"
+safety = "changes"
+args = [{ name = "SPEED", optional = true, values = ["full", "quick", "default"], summary = "full (1.5 s) or quick (0.6 s); bare says which" }]
+examples = [["bro set wallpaper crossfade quick", "a Deck switch finishes sooner"]]
+
+[[command]]
 path = "wallpaper refresh"
 summary = "make thumbnails and set cards now (install and add do it for you)"
 safety = "changes"
@@ -1483,6 +1496,11 @@ summary = "whether your picked wallpaper stays with its deck or goes with you to
 command = "wallpaper follow-deck"
 
 [[setting]]
+key = "wallpaper.crossfade"
+summary = "how long one picture takes to become the next, on every deck"
+command = "wallpaper crossfade"
+
+[[setting]]
 key = "wallpaper.folders"
 summary = "folders of your own pictures the pickers show (default ~/Pictures/Wallpapers)"
 command = "wallpaper add"
@@ -1508,7 +1526,7 @@ summary = "choose a picture or set from your own folders"
 command = "wallpaper set"
 
 [[phrase]]
-say = ["pick a|my wallpaper", "choose a|my wallpaper", "change (the|my) wallpaper", "wallpaper picker", "show me the wallpapers", "new wallpaper"]
+say = ["pick a|my wallpaper", "choose a|my wallpaper", "change (the|my) wallpaper", "wallpaper picker", "show me the wallpapers", "new wallpaper", "pick|choose a wallpaper from my pictures|photos"]
 run = "wallpaper pick"
 theme = "the look"
 summary = "the wallpaper picker"
@@ -1585,6 +1603,23 @@ run = "wallpaper follow-deck on"
 theme = "the look"
 
 [[phrase]]
+say = ["wallpaper crossfade {wfade}", "{wfade} wallpaper crossfade|fade", "make the wallpaper crossfade|fade {wfade}", "crossfade the wallpaper {wfade}", "set the wallpaper crossfade|fade (to) {wfade}", "set (a|the) {wfade} wallpaper crossfade|fade", "turn the wallpaper crossfade|fade {wfade}"]
+run = "wallpaper crossfade {wfade}"
+theme = "the look"
+summary = "how long one picture takes to become the next: full or quick"
+
+[[phrase]]
+# "quick" is a word sentences skip, so it is written out here.
+say = ["quick wallpaper crossfade|fade", "wallpaper crossfade|fade quick", "make the wallpaper crossfade|fade quick", "crossfade the wallpaper quick", "set the wallpaper crossfade|fade (to) quick", "set (a|the) quick wallpaper crossfade|fade", "turn the wallpaper crossfade|fade quick"]
+run = "wallpaper crossfade quick"
+theme = "the look"
+
+[[phrase]]
+say = ["default wallpaper crossfade", "reset the wallpaper crossfade|fade"]
+run = "wallpaper crossfade default"
+theme = "the look"
+
+[[phrase]]
 say = ["refresh (the) wallpapers", "make wallpaper thumbnails"]
 run = "wallpaper refresh"
 theme = "the look"
@@ -1640,7 +1675,7 @@ flags = [
 ]
 
 [[phrase]]
-say = ["ride a random deck", "surprise me with a deck", "random deck", "pick a deck for me", "shuffle the deck"]
+say = ["ride a random deck", "surprise me with a deck", "surprise me", "random deck", "pick a deck for me", "shuffle the deck"]
 run = "deck surprise"
 theme = "the look"
 
@@ -1720,6 +1755,11 @@ first_run = true
 key = "window.rounding_power"
 summary = "Shape the curve of rounded corners"
 command = "deck set window.rounding_power"
+
+[[setting]]
+key = "_resolved.looks.borders"
+summary = "Pick the colors that turn around the window in use"
+command = "window look borders"
 
 [[setting]]
 key = "window.border_colors"
@@ -2026,7 +2066,7 @@ path = "window look"
 summary = "apply a window appearance preset"
 safety = "changes"
 args = [
-    { name = "GROUP", values = ["shape", "glow", "glass", "wobble"], summary = "which part of the window look to change" },
+    { name = "GROUP", values = ["shape", "borders", "glow", "glass", "wobble"], summary = "which part of the window look to change" },
     { name = "PRESET", summary = "choose a window preset or use default to clear this group's changes" },
 ]
 flags = [
@@ -2055,6 +2095,46 @@ theme = "the look"
 [[phrase]]
 say = ["give my windows a halo"]
 run = "window look glow halo"
+theme = "the look"
+
+[[phrase]]
+say = ["give my windows rainbow borders", "rainbow window borders", "put rainbow borders on my windows"]
+run = "window look borders rainbow"
+theme = "the look"
+
+[[phrase]]
+say = ["give my windows hellfire borders", "hellfire window borders", "put hellfire borders on my windows"]
+run = "window look borders hellfire"
+theme = "the look"
+
+[[phrase]]
+say = ["give my windows dry ice borders", "dry ice window borders", "put dry ice borders on my windows"]
+run = "window look borders dryice"
+theme = "the look"
+
+[[phrase]]
+say = ["give my windows hackerman borders", "hackerman window borders", "put hackerman borders on my windows"]
+run = "window look borders hackerman"
+theme = "the look"
+
+[[phrase]]
+say = ["give my windows sunset borders", "sunset window borders", "put sunset borders on my windows"]
+run = "window look borders sunset"
+theme = "the look"
+
+[[phrase]]
+say = ["give my windows sakura borders", "sakura window borders", "put sakura borders on my windows"]
+run = "window look borders sakura"
+theme = "the look"
+
+[[phrase]]
+say = ["give my windows chrome borders", "chrome window borders", "put chrome borders on my windows"]
+run = "window look borders chrome"
+theme = "the look"
+
+[[phrase]]
+say = ["give my windows the deck's borders", "window borders from the deck"]
+run = "window look borders deck"
 theme = "the look"
 
 [[phrase]]

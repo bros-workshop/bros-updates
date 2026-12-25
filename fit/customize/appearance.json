@@ -5,6 +5,13 @@
   "subtitle": "Type, icons and app appearance",
   "icon": "typography",
   "order": 34,
+  "guest": [
+    "bro",
+    "style",
+    "preview",
+    "--follow"
+  ],
+  "guest_app": true,
   "store": {
     "local": null,
     "deck_key": null,
@@ -38,7 +45,7 @@
         {
           "key": "fit.font_ui",
           "label": "Interface font · BrOS picks",
-          "help": "Compare the typefaces at the current point size.",
+          "help": "The typeface for words in apps.",
           "default": "Inter 11",
           "type": "choice",
           "layout": "tiles",
@@ -62,7 +69,7 @@
         {
           "key": "fit.font_ui_size",
           "label": "Interface font size",
-          "help": "Updates the samples in the font picker.",
+          "help": "How big words are in apps.",
           "type": "number",
           "min": 8,
           "max": 32,
@@ -110,7 +117,7 @@
         {
           "key": "fit.font_mono",
           "label": "Monospace font · BrOS picks",
-          "help": "Compare the typefaces at the current point size.",
+          "help": "The typeface for the terminal and code. Every letter is as wide as the next.",
           "default": "JetBrainsMono Nerd Font 11",
           "type": "choice",
           "layout": "tiles",
@@ -134,7 +141,7 @@
         {
           "key": "fit.font_mono_size",
           "label": "Monospace font size",
-          "help": "Updates the samples in the font picker.",
+          "help": "How big words are in the terminal and in code.",
           "type": "number",
           "min": 8,
           "max": 32,
@@ -182,12 +189,12 @@
         {
           "key": "fit.icons",
           "label": "Icon theme",
-          "help": "The same eight apps and folder in each theme.",
+          "help": "What apps and folders look like.",
           "default": "HyprBro",
           "type": "choice",
           "layout": "tiles",
           "preview": {
-            "image": "{root}/fit/customize/previews/icons-glass.webp"
+            "image": "{root}/fit/customize/previews/icons-glass.jpg"
           },
           "choices_from": {
             "argv": [
@@ -206,7 +213,7 @@
         {
           "key": "fit.icon_style",
           "label": "BrOS icon style",
-          "help": "Applies when using the HyprBro icon theme.",
+          "help": "The look of the BrOS icons.",
           "default": "glass",
           "type": "choice",
           "layout": "tiles",
@@ -215,7 +222,7 @@
               "value": "glass",
               "label": "Glass",
               "preview": {
-                "image": "{root}/fit/customize/previews/icons-glass.webp"
+                "image": "{root}/fit/customize/previews/icons-glass.jpg"
               },
               "pick": true
             },
@@ -223,7 +230,7 @@
               "value": "candy",
               "label": "Candy",
               "preview": {
-                "image": "{root}/fit/customize/previews/icons-candy.webp"
+                "image": "{root}/fit/customize/previews/icons-candy.jpg"
               }
             }
           ],
@@ -234,7 +241,7 @@
         {
           "key": "fit.folder_glass",
           "label": "BrOS folder glass",
-          "help": "Applies to folders in the HyprBro icon theme.",
+          "help": "The glass on BrOS folders.",
           "default": "aero",
           "type": "choice",
           "layout": "tiles",
@@ -243,7 +250,7 @@
               "value": "aero",
               "label": "Aero",
               "preview": {
-                "image": "{root}/fit/customize/previews/folders-aero.webp"
+                "image": "{root}/fit/customize/previews/folders-aero.jpg"
               },
               "pick": true
             },
@@ -251,7 +258,7 @@
               "value": "smoked",
               "label": "Smoked",
               "preview": {
-                "image": "{root}/fit/customize/previews/folders-smoked.webp"
+                "image": "{root}/fit/customize/previews/folders-smoked.jpg"
               }
             }
           ],
@@ -286,7 +293,7 @@
           "type": "choice",
           "layout": "tiles",
           "preview": {
-            "image": "{root}/fit/customize/previews/gtk-dark.webp"
+            "image": "{root}/fit/customize/previews/gtk-dark.jpg"
           },
           "choices_from": {
             "argv": [
@@ -314,7 +321,7 @@
               "value": "deck",
               "label": "Follow the deck",
               "preview": {
-                "image": "{root}/fit/customize/previews/gtk-deck.webp"
+                "image": "{root}/fit/customize/previews/gtk-deck.jpg"
               },
               "try": false
             },
@@ -322,14 +329,14 @@
               "value": "light",
               "label": "Light",
               "preview": {
-                "image": "{root}/fit/customize/previews/gtk-light.webp"
+                "image": "{root}/fit/customize/previews/gtk-light.jpg"
               }
             },
             {
               "value": "dark",
               "label": "Dark",
               "preview": {
-                "image": "{root}/fit/customize/previews/gtk-dark.webp"
+                "image": "{root}/fit/customize/previews/gtk-dark.jpg"
               }
             }
           ],
@@ -373,7 +380,7 @@
               "value": "deck",
               "label": "Deck colors",
               "preview": {
-                "image": "{root}/fit/customize/previews/gtk-dark.webp"
+                "image": "{root}/fit/customize/previews/gtk-dark.jpg"
               },
               "pick": true
             },
@@ -381,7 +388,7 @@
               "value": "noctalia",
               "label": "Noctalia colors",
               "preview": {
-                "image": "{root}/fit/customize/previews/gtk-noctalia.webp"
+                "image": "{root}/fit/customize/previews/gtk-noctalia.jpg"
               }
             }
           ],
@@ -400,7 +407,7 @@
               "value": false,
               "label": "Solid",
               "preview": {
-                "image": "{root}/fit/customize/previews/gtk-dark.webp"
+                "image": "{root}/fit/customize/previews/gtk-dark.jpg"
               },
               "pick": true
             },
@@ -408,7 +415,7 @@
               "value": true,
               "label": "Glass",
               "preview": {
-                "image": "{root}/fit/customize/previews/gtk-glass.webp"
+                "image": "{root}/fit/customize/previews/gtk-glass.jpg"
               }
             }
           ],
@@ -434,6 +441,7 @@
       "options": [
         {
           "key": "cursor.theme",
+          "guest": false,
           "label": "Cursor theme",
           "help": "Choose one of the cursor themes on this machine.",
           "default": "HyprBro-Rainbow",
@@ -459,6 +467,7 @@
         },
         {
           "key": "cursor.style",
+          "guest": false,
           "label": "Cursor style",
           "help": "Rounded uses the Rainbow cursor.",
           "default": "sharp",
@@ -500,6 +509,8 @@
         },
         {
           "key": "cursor.displaylink_cap",
+          "window": "toggles",
+          "guest": false,
           "label": "DisplayLink cursor cap",
           "help": "Keep the cursor at or below 64 px on DisplayLink rigs.",
           "default": true,

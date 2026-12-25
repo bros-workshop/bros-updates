@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
+# bro-help: notifications: how they look, quiet time and the log
 set -euo pipefail
 exec python3 -I -B "$(dirname "$(realpath "$0")")/notice_cli.py" "$@"

@@ -9,6 +9,12 @@ LUAC=$(command -v luac5.5 || command -v luac)
 for f in "$REPO"/hypr/*.lua "$REPO"/hypr/config/*.lua; do
     check "compiles: ${f#"$REPO"/}" "$LUAC" -p "$f"
 done
+# The pocket-size rule is for calculators. LibreOffice Calc is a spreadsheet.
+CALC=$(sed -n 's/.*class = "\(\^[^"]*alc[^"]*\)".*/\1/p' "$REPO/hypr/config/windowrules.lua")
+for app in org.gnome.Calculator org.kde.kcalc qalculate-gtk galculator; do
+    check "pocket size: $app" grep -qE -- "$CALC" <<<"$app"
+done
+check_not "full size: LibreOffice Calc" grep -qE -- "$CALC" <<<libreoffice-calc
 if ! command -v Hyprland >/dev/null; then echo "hypr: Hyprland not installed, skipping --verify-config"; t_done; exit; fi
 t_world hypr
 H="$HOME/.config/hypr"

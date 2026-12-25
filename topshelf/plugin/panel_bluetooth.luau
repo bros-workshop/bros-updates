@@ -24,8 +24,6 @@ local st = {
   opt = {},          -- address -> { busy, expires }: the chip shown until Qoopa's own busy flag arrives
   fakeState = nil,   -- test bed: name of a bluetooth_states sub-fixture
   reading = false, readSince = 0, again = false, ticks = 0,
-  helper = nil,      -- real shell: is the one-click service fix installed (nil until checked this open)
-  helperGen = -1,    -- the open it was checked in
   svc = false,       -- one pending service request per open
 }
 local HOME_BRO = (noctalia.getenv("HOME") or "") .. "/.local/bin/bro"
@@ -268,26 +266,10 @@ local function submitCode(pairing)
   render()
 end
 
--- If the one-time enable did not run, the helper can start the service after a deliberate click.
-local function checkHelper(d)
-  if sys.FAKE() and not sys.LIVE_BUS() then
-    st.helper = d ~= nil and d.helper_present == true
-    return
-  end
-  if st.helperGen == openGeneration then return end
-  st.helperGen = openGeneration
-  local generation = openGeneration
-  if sys.TEST and not noctalia.fileExists(HOME_BRO) then st.helper = false; return end
-  local started = noctalia.runAsync({ broPath(), "bluetooth", "@service-ready" }, function(r)
-    if generation ~= openGeneration or not open then return end
-    st.helper = r.exitCode == 0
-    render()
-  end, 3000)
-  if not started then st.helper = false end
-end
-
+-- Someone turned the service off. Starting it again brings up the system's password window, which can wait minutes.
+local SERVICE_MS = 330000
 local function serviceOn()
-  if st.svc or st.helper ~= true then return end
+  if st.svc then return end
   local generation = openGeneration
   st.svc, st.note = true, nil
   local function finished(r)
@@ -303,9 +285,9 @@ local function serviceOn()
   local argv = { broPath(), "bluetooth", "on" }
   local started
   if sys.LIVE_BUS() and noctalia.fileExists(HOME_BRO) then
-    started = noctalia.runAsync(argv, finished, 60000)
+    started = noctalia.runAsync(argv, finished, SERVICE_MS)
   else
-    started = sys.act(argv, finished, nil, 60000)
+    started = sys.act(argv, finished, nil, SERVICE_MS)
   end
   if not started then finished({ exitCode = 1 }) end
   render()
@@ -503,10 +485,8 @@ local function stateCard(kind, d)
   if kind == "service" then
     if st.svc then
       kids[#kids + 1] = H.label("Turning on...", 10.5, H.pal.warn, "bold")
-    elseif st.helper == true then
+    else
       acts[#acts + 1] = H.action("bluetooth", "Turn on Bluetooth", serviceOn)
-    elseif st.helper == false then
-      kids[#kids + 1] = line("The Bluetooth service helper is missing. Choose Report a problem on the Shelf.", 10, "on_surface_variant", "medium", 3)
     end
   end
   if #acts > 0 then kids[#kids + 1] = ui.row({ gap = 8, align = "center" }, acts) end
@@ -581,7 +561,6 @@ render = function()
     else panel.render(controllers.render()); return end
   end
   local problem = problemOf(d)
-  if problem == "service" then checkHelper(d) end
   local connectedCount = 0
   if d then for _, dev in ipairs(d.devices or {}) do if dev.group == "connected" then connectedCount += 1 end end end
   local subtitle = if problem then SUBTITLE[problem]
@@ -671,10 +650,10 @@ function onOpen()
   open = true
   openGeneration += 1
   H.opened()
-  if sys.LIVE_BUS() then H.PROBE = false end   -- real capture, no layout-test bounds marks
+  if sys.LIVE_BUS() then H.PROBE = false end   -- real capture, no bounds marks
   panel.setWantsSecondTicks(true)
   starting, previous = nil, nil
-  st.data, st.shellOld, st.unreadable, st.helper = nil, false, false, nil
+  st.data, st.shellOld, st.unreadable = nil, false, false
   st.expanded, st.forgetFor, st.note, st.ticks, st.reading, st.again = nil, nil, nil, 0, false, false
   render()
   refresh()
@@ -682,7 +661,7 @@ end
 
 function onFrameTick() if open then H.tick() end end
 
--- The headless test bed presses named controls and swaps fixtures (see test/layout-test.sh and actions-check.sh).
+-- The headless test bed presses named controls and swaps fixtures (see test/actions-check.sh).
 function onIpc(event, payload)
   if not H.TEST then return end
   if event == "press-all" then H.pressAll()

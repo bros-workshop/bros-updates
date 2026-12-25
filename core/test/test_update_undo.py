@@ -5,6 +5,7 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "core/lib"))
 sys.path.insert(0, str(ROOT / "longboard/lib"))
+import built_programs
 import update
 import update_undo
 import fixed_release_recovery as recovery
@@ -23,6 +25,7 @@ OLD, NEW = "a" * 40, "b" * 40
 TAG = "v2026.12.2"
 STABLE = {"channel": "stable"}
 SUDO_TICKET = update.sudo_ticket
+INSTALL = update.install
 
 
 def stage_older(tree):
@@ -130,8 +133,9 @@ class Undo(unittest.TestCase):
             raise SystemExit("lost power")
         return True
 
-    def install(self, ident, components, *, user_only, capture):
+    def install(self, ident, components, *, user_only, capture, undo_system=None):
         self.assertTrue(user_only and capture)
+        self.assertEqual(undo_system, ("42", OLD, NEW, TAG) if ident == OLD else None)
         self.assertEqual(self.system, NEW)
         self.assertEqual(update.active_id(), NEW)
         self.installs.append(ident)
@@ -150,7 +154,7 @@ class Undo(unittest.TestCase):
         if self.failure == "interrupt":
             raise SystemExit("lost power")
         if self.failure in ("hook", "wrong-look"):
-            raise subprocess.CalledProcessError(1, ["bro", "install"])
+            raise subprocess.CalledProcessError(1, ["bro", "install"], output="pacer: build failed")
 
     def verify_source(self):
         self.assertEqual((self.system, self.head, update.active_id()), (NEW, NEW, NEW))
@@ -163,7 +167,11 @@ class Undo(unittest.TestCase):
         self.assertFalse((update.STATE / "undo-source.json").exists())
 
     def test_undo_then_reapply(self):
-        update.apply(STABLE, "undo")
+        with patch.object(update_undo, "seconds", return_value=61):
+            update.apply(STABLE, "undo")
+        self.assertEqual(self.output.getvalue().splitlines()[:3], [
+            "Going back to v2026.12.0. This takes about 2 minutes.", "Putting the previous system back…",
+            "Rolled back. You're on v2026.12.0 again."])
         self.assertEqual((self.system, self.head, update.active_id()), (OLD, OLD, OLD))
         self.assertEqual(update.read(update.RECORD, {})["undone"], OLD)
         self.assertEqual(update.read(self.paths["parked"], {})["deck"], "gamergirl")
@@ -171,6 +179,103 @@ class Undo(unittest.TestCase):
         self.assertEqual(update_undo.choice(update_undo.capture(update.HOME, self.paths)), ("gamergirl", "crosstalk"))
         self.assertEqual(update.read(self.paths["overrides"], {})["decks"]["golden-era"]["motif"], "blossom")
         self.assertFalse(self.paths["parked"].exists())
+
+    def test_frozen_hooks_get_checkpoint_usr_before_system_restore(self):
+        # The running Halfpipe has no headers. Even when there are no saved
+        # builds the old hook must see stock, with the live pointer unchanged.
+        run = subprocess.run
+        def stage(command, **options):
+            if command[:2] != ["sudo", "-n"]:
+                return run(command, **options)
+            self.assertEqual(command[2:8], [update.FIXED_RECOVERY, "stage-desktop", OLD, NEW, TAG, "42"])
+            args, env = json.loads(options["input"])
+            self.assertEqual(args[0], str(update.RELEASE / OLD / "bin/bro"))
+            self.assertNotIn("HYPRBRO_UPDATE_SUDO", env)
+            self.assertIn("--no-root", args)
+            self.assertEqual(env["HYPRBRO_ROOT"], str(update.RELEASE / OLD))
+            self.install(OLD, args[-1].split(","), user_only=True, capture=True, undo_system=("42", OLD, NEW, TAG))
+            return subprocess.CompletedProcess(command, 0)
+
+        update.save(update.STATE / "undo-failure.json", {"detail": "an earlier attempt"})
+        with patch.object(update, "install", INSTALL), patch.object(subprocess, "run", stage):
+            update.apply(STABLE, "undo")
+        self.assertEqual(self.system, OLD)
+        self.assertFalse((update.STATE / "undo-failure.json").exists())
+
+    def test_undo_leaves_no_copy_or_service_of_the_newer_release(self):
+        folder = Path(os.environ["XDG_CONFIG_HOME"]) / "systemd/user"
+        update.write(folder / "hyprbro-sendd.service", "newer send")
+        update.write(folder / "hyprbro-sendd.service.bak-hyprbro-1", "older send")
+        update.write(folder / "hyprbro-fit-ready.service", "newer fit")
+        update.write(folder / "hyprbro-mine.service.bak-hyprbro-1", "my own edit")
+        update.write(folder / "hyprbro-mine.service", "newer")
+        install = self.install
+
+        def older(ident, components, **options):
+            install(ident, components, **options)
+            (folder / "hyprbro-sendd.service").rename(folder / "hyprbro-sendd.service.bak-hyprbro-2")
+            update.write(folder / "hyprbro-sendd.service", "older send")
+
+        with patch.object(update, "install", older):
+            update.apply(STABLE, "undo")
+        self.assertEqual({path.name for path in folder.iterdir()},
+                         {"hyprbro-sendd.service", "hyprbro-mine.service", "hyprbro-mine.service.bak-hyprbro-1"})
+        self.assertEqual((folder / "hyprbro-sendd.service").read_text(), "older send")
+
+    def saved_module(self, lib, component, commit=OLD):
+        stem = update_undo.MODULES[component]
+        data = f"module for {commit}".encode()
+        name = f"hypr-{stem}-{update.hashlib.sha256(data).hexdigest()[:12]}.so"
+        folder = lib / component
+        folder.mkdir(parents=True)
+        (folder / name).write_bytes(data)
+        update.write(folder / "current", name + "\n")
+        update.write(folder / "builds", f"{name}\t{commit}\n")
+        return folder / name
+
+    def test_saved_module_must_match_file_and_compositor(self):
+        lib = self.state / "lib"
+        module = self.saved_module(lib, "pacer")
+        self.assertEqual(update_undo.stock_build(lib / "pacer", "pacer", OLD), module)
+        self.assertIsNone(update_undo.stock_build(lib / "pacer", "pacer", NEW))
+        self.assertIsNone(update_undo.stock_build(lib / "pacer", "pacer", None))
+        module.write_bytes(module.read_bytes() + b"changed")
+        self.assertIsNone(update_undo.stock_build(lib / "pacer", "pacer", OLD))
+        module.unlink()
+        self.assertIsNone(update_undo.stock_build(lib / "pacer", "pacer", OLD))
+
+    def test_only_the_previous_releases_own_builds_are_reused(self):
+        lib, tree = self.state / "lib", self.state / "old"
+        for component in ("outline", "notices"):
+            update.write(tree / component / "Makefile", "source-hash:\n\t@echo previous-sources\n")
+        modules = {name: self.saved_module(lib, name) for name in ("outline", "notices", "bruddy", "kickflip")}
+        update.write(lib / "outline/source", "previous-sources\n")
+        update.write(lib / "notices/source", "newer-sources\n")
+        # The published Pacer hook would trust this record without its file.
+        self.saved_module(lib, "pacer").unlink()
+        names = ["core", *update_undo.MODULES]
+
+        def found(**options):
+            return update_undo.reusable_modules(tree, lib, names, OLD, dict(os.environ), **options)
+
+        self.assertEqual(found(packaged_now=True), {"outline": modules["outline"], "bruddy": modules["bruddy"]})
+        self.assertFalse((lib / "pacer/current").exists())
+        self.assertTrue((lib / "kickflip/current").exists())
+        self.assertEqual(found(packaged_now=False), {"outline": modules["outline"]})
+        self.assertEqual(update_undo.reusable_modules(tree, lib, names, NEW, dict(os.environ), packaged_now=True), {})
+        self.assertFalse((lib / "kickflip/current").exists())
+
+    def test_reused_module_replaces_the_compile_in_published_makefiles(self):
+        tree, build = self.state / "old", self.state / "build"
+        update.write(tree / "outline/Makefile", "SO := $(BUILD)/hypr-outline.so\n$(SO):\n\t@echo compiling; exit 1\n"
+                     "install: $(SO)\n\t@cp \"$(SO)\" \"$(PREFIX)\"\n")
+        module = self.saved_module(self.state / "lib", "outline")
+        env = os.environ | {"HYPRBRO_COMPONENT": "outline", "HYPRBRO_ROOT": str(tree)}
+        command = [ROOT / "core/lib/undo-build/make", "-s", "-C", tree / "outline", f"BUILD={build}",
+                   f"PREFIX={self.state / 'installed.so'}", "install"]
+        self.assertEqual(subprocess.run(command, env=env, capture_output=True).returncode, 2)
+        subprocess.run(command, env=env | {"BROS_UNDO_outline": str(module)}, check=True, capture_output=True)
+        self.assertEqual((self.state / "installed.so").read_bytes(), module.read_bytes())
 
     def test_explicit_deck_choice_on_frozen_release_keeps_other_settings(self):
         update.apply(STABLE, "undo")
@@ -215,15 +320,16 @@ class Undo(unittest.TestCase):
         self.failure = "hook"
         with self.assertRaises(update.UpdateError) as caught:
             update.apply(STABLE, "undo")
-        self.assertEqual(str(caught.exception), "BrOS couldn't go back to v2026.12.0 and kept you on v2026.12.2. "
-                                              "Nothing was changed.")
+        self.assertEqual(str(caught.exception), "BrOS couldn't go back to v2026.12.0 and kept you on v2026.12.2.")
+        self.assertIn("pacer: build failed", update.read(update.STATE / "undo-failure.json", {})["detail"])
         self.assertNotIn("restore", self.calls)
         self.verify_source()
 
     def test_failed_final_system_switch_restores_source(self):
         self.failure = "root"
-        with self.assertRaisesRegex(update.UpdateError, "Nothing was changed"):
+        with self.assertRaisesRegex(update.UpdateError, "kept you on v2026.12.2"):
             update.apply(STABLE, "undo")
+        self.assertIn("root switch refused", update.read(update.STATE / "undo-failure.json", {})["detail"])
         self.assertIn("restore", self.calls)
         self.verify_source()
 
@@ -339,6 +445,120 @@ class Undo(unittest.TestCase):
                     recovery.verify_restored_generation(journal | changed, journal, update.HOME, saved)
             with self.assertRaises(ValueError):
                 recovery.verify_restored_generation(journal, journal, update.HOME, saved | {"config": "after"})
+
+
+
+class SavedPrograms(unittest.TestCase):
+    """The first update from a published release, and what going back then copies."""
+
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.lib, self.data, self.state = (self.home / name for name in ("lib", "data", "state"))
+        self.old, self.new = (self.lib / "release" / name for name in (OLD, NEW))
+        for tree in (self.old, self.new):
+            tree.mkdir(parents=True)
+        (self.lib / "release/current").symlink_to(OLD)
+        update.save(self.state / "updates/releases.json", {
+            "current": {"id": OLD}, "pending": {"old": {"id": OLD}, "generation_request": {"commit": NEW}}})
+        self.installed = [
+            self.data / "hyprbro/drip" / built_programs.ELSEWHERE[name] if name in built_programs.ELSEWHERE
+            else self.lib / name for names in built_programs.PROGRAMS.values() for name in names]
+        for path in self.installed:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy("/usr/bin/true", path)
+        self.modules = {}
+        for name in built_programs.MODULES:
+            self.modules[name] = self.lib / name / f"hypr-{name}-0123456789ab.so"
+            self.modules[name].write_bytes(name.encode())
+            update.write(self.lib / name / "current", self.modules[name].name + "\n")
+        self.save()
+        for path in self.installed:
+            path.write_text("the newer release's program")
+
+    def save(self):
+        subprocess.run([sys.executable, "-IB", ROOT / "core/lib/built_programs.py", "save", self.new, self.state,
+                        self.lib, self.data], check=True)
+
+    def usable(self, **options):
+        return built_programs.usable(self.old, [*built_programs.PROGRAMS, "core"], env=dict(os.environ),
+                                     **({"packaged": False, "modules": self.modules} | options))
+
+    def saved(self, name):
+        return self.old / built_programs.FOLDER / name
+
+    def test_the_release_before_is_saved_as_it_was(self):
+        self.assertEqual(self.usable(), sorted(built_programs.PROGRAMS))
+        compiled = update_undo.seconds(self.new, ["arcade"])
+        self.assertLess(update_undo.seconds(self.old, ["arcade", "core"]), compiled)
+        for names in built_programs.PROGRAMS.values():
+            for name in names:
+                self.assertEqual(self.saved(name).read_bytes(), Path("/usr/bin/true").read_bytes())
+                self.assertTrue(os.access(self.saved(name), os.X_OK))
+        # Nothing is saved again once the newer release runs, or by the installer that goes back.
+        (self.lib / "release/current").unlink()
+        (self.lib / "release/current").symlink_to(NEW)
+        self.save()
+        self.assertEqual(self.usable(), sorted(built_programs.PROGRAMS))
+        self.assertFalse((self.new / built_programs.FOLDER).exists())
+
+    def test_anything_missing_or_changed_is_compiled(self):
+        self.saved("arcade/hyprbro-arcade").write_text("altered")
+        self.saved("fluid/fxbook").unlink()
+        self.saved("zone/hyprbro-zone").unlink()
+        self.saved("zone/hyprbro-zone").symlink_to("/usr/bin/true")
+        self.modules["bruddy"].write_text("another build")
+        left = set(built_programs.PROGRAMS) - {"arcade", "fluid", "zone", "bruddy"}
+        self.assertEqual(self.usable(), sorted(left))
+        # A compositor with its own modules needs no saved one.
+        self.assertEqual(self.usable(packaged=True, modules={}), sorted(left | {"bruddy"}))
+        self.saved(built_programs.RECORD).write_text("{")
+        self.assertEqual(self.usable(), [])
+        shutil.rmtree(self.old / built_programs.FOLDER)
+        self.assertEqual(self.usable(), [])
+
+    def test_a_program_without_its_library_is_compiled(self):
+        source = self.home / "part.c"
+        source.write_text("int part(void) { return 0; }\nint main(void) { return part(); }\n")
+        library, program = self.home / "libpart.so", self.lib / "rain/rain"
+        subprocess.run(["cc", "-shared", "-fPIC", source, "-o", library], check=True)
+        program.unlink()
+        subprocess.run(["cc", source, "-Wl,--no-as-needed", library, "-o", program], check=True)
+        self.save()
+        self.assertIn("rain", self.usable())
+        library.unlink()
+        self.assertNotIn("rain", self.usable())
+
+    def test_an_edited_program_is_not_saved(self):
+        manifest = self.state / "manifest/arcade.tsv"
+        update.write(manifest, f"{'0' * 64}\tfile\t{self.lib / 'arcade/hyprbro-arcade'}\n")
+        self.save()
+        self.assertEqual(self.usable(), sorted(built_programs.PROGRAMS.keys() - {"arcade"}))
+
+    def test_published_installers_hand_the_programs_to_their_hooks(self):
+        # Every published installer clears the setting for itself first.
+        hook = self.old / "hook"
+        update.write(hook, '#!/usr/bin/env bash\necho "$HYPRBRO_COMPONENT ${BROS_DESKTOP_CACHE:-compiles}"\n')
+        hook.chmod(0o755)
+        installer = self.old / "bin/bro"
+        update.write(installer, "#!/usr/bin/env bash\nunset BROS_DESKTOP_CACHE\n"
+                     f"for name in arcade fluid fit; do HYPRBRO_COMPONENT=$name '{hook}'; done\n")
+        installer.chmod(0o755)
+        self.saved("fluid/fxbook").unlink()
+        env = os.environ | {"HYPRBRO_ROOT": str(self.old), "HYPRBRO_LIB": str(self.lib)}
+        command = [str(installer), "install", "--only", "arcade,fluid,fit"]
+        result = subprocess.run([sys.executable, "-IB", ROOT / "core/lib/update_undo.py", "--install"],
+                                input=json.dumps([command, env]), text=True, capture_output=True, check=True)
+        self.assertEqual(result.stdout.splitlines(),
+                         [f"arcade {self.old / built_programs.FOLDER}", "fluid compiles", "fit compiles"])
+
+    def test_every_program_a_hook_can_copy_is_saved(self):
+        named = set()
+        for hook in ROOT.glob("*/hooks/install"):
+            for folder, names in re.findall(r"BROS_DESKTOP_CACHE\"?/([a-z]+)/(\{[^}]+\}|[\w.-]+)", hook.read_text()):
+                if folder not in ("outline", "showoff"):
+                    named |= {f"{folder}/{name}" for name in names.strip("{}").split(",")}
+        self.assertEqual(named, {name for names in built_programs.PROGRAMS.values() for name in names}
+                         | set(built_programs.MODULES.values()))
 
 
 if __name__ == "__main__":

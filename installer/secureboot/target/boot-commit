@@ -43,6 +43,7 @@ import time
 MARKER = b"++CONFIG_B2SUM_SIGNATURE++"
 HEX = re.compile(rb"[0-9a-f]{128}")
 REFERENCE = re.compile(rb"boot\(\):/([^#\s]+)#([0-9a-fA-F]{128})")
+OTHER_PARTITION = re.compile(rb"(?:guid|uuid)\([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\):/[^#\s]+")
 SLOTS = (("EFI/BrOS", "shimx64.efi"), ("EFI/BOOT", "BOOTX64.EFI"))
 FIBMAP = 1
 QA_VENDOR = "BrOS QA"
@@ -380,6 +381,10 @@ def valid_menu(menu, entries=None):
                 return problem
         elif protocol in (b"efi", b"uefi", b"efi_chainload"):
             files = fields.get(b"path", []) + fields.get(b"image_path", [])
+            if files and all(OTHER_PARTITION.fullmatch(value) for value in files):
+                # Another system's own loader, like Windows Boot Manager on its startup partition.
+                # Limine leaves checksums off these and the firmware checks the signature.
+                continue
         elif protocol in (b"limine", b"multiboot", b"multiboot1", b"multiboot2"):
             files = fields.get(b"path", []) + fields.get(b"kernel_path", [])
             if files:

@@ -152,6 +152,10 @@ elif args[1] == "send":
         self.assertFalse(self.sent.exists())
         draft = self.send("dictate", text="Tell website try blue.")
         self.assertIn("Website refresh", session.speech.answer(draft))
+        self.assertIn("Say send it", session.speech.answer(draft))
+        # After a wake phrase or a tap nothing spoken sends it, so he never offers that.
+        self.assertTrue(session.speech.answer(draft, held=False).endswith(session.speech.NO_VOICE_YES))
+        self.assertEqual(self.send("dictate", text="Send it.")["review"], draft["review"])
         self.assertFalse(self.sent.exists())
         reply = self.send("dictate", text="Send it!", review=draft["review"])
         self.assertEqual(reply["title"], "Sent to T3.")
@@ -311,6 +315,22 @@ elif args[1] == "send":
         unit = hook.split('bro_put_text "$units/bros-t3-aloud.service" <<UNIT')[1].split("\nUNIT")[0]
         self.assertIn("After=graphical-session.target", unit)
         self.assertIn("Restart=on-failure", unit)
+
+    def test_store_is_not_watched_while_a_scan_is_already_due(self):
+        import incoming
+        from unittest.mock import Mock
+        reader = incoming.Reader(Mock())
+        self.addCleanup(reader.rest_store)
+        reader.busy = True
+        reader.scan()
+        self.assertEqual(len(reader.store), 2)
+        with patch.object(incoming.GLib, "timeout_add", return_value=1) as timer:
+            reader.schedule()
+            reader.schedule()
+            timer.assert_called_once()
+        self.assertFalse(reader.store)
+        reader.scan()
+        self.assertEqual(len(reader.store), 2)
 
     def test_unfamiliar_schema_has_a_thirty_second_limit(self):
         import incoming
@@ -548,6 +568,23 @@ elif args[1] == "send":
         db.set_authorizer(incoming.authorize)
         with self.assertRaises(sqlite3.DatabaseError):
             db.execute("SELECT payload_json FROM orchestration_v2_projection_turn_items")
+
+    def test_streaming_text_never_walks_every_thread(self):
+        import incoming
+        db = self.progress_db()
+        scan = incoming.Scanner()
+        scan.scan()
+        with patch.object(incoming, "SNAPSHOT", "not SQL"):
+            for size in range(3):
+                db.execute("UPDATE orchestration_v2_projection_turn_items SET payload_json=?", ("x" * size,))
+                db.commit()
+                self.assertEqual(scan.scan(), {})
+            self.assertFalse(scan.next_fallback)
+            db.execute("UPDATE orchestration_v2_projection_runs SET status='completed'")
+            db.commit()
+            with patch.object(t3, "threads", return_value=[]):
+                scan.scan()
+            self.assertTrue(scan.next_fallback)
 
     def test_progress_respects_age_and_races(self):
         import incoming

@@ -1,6 +1,14 @@
 {
   "contract": 1,
   "id": "saving",
+  "window": "toggles",
+  "borrow": [
+    {"title": "Plugged in", "after": "Automatic levels", "page": "zone", "keys": ["ac.idle", "ac.saver", "ac.screen_off", "ac.suspend"]},
+    {"title": "On battery", "after": "Plugged in", "page": "zone", "keys": ["battery.idle", "battery.saver", "battery.screen_off", "battery.suspend"]},
+    {"title": "Restart", "after": "Idle and power key", "page": "power", "keys": ["peaceout.reopen"]},
+    {"title": "Power buttons", "after": "Restart", "page": "topshelf", "keys": ["peace"]},
+    {"title": "Meters on the bar", "page": "topshelf", "keys": ["period_ms", "chill_factor", "pause_fullscreen", "idle_seconds"]}
+  ],
   "title": "Power saving",
   "icon": "battery",
   "order": 82,
@@ -452,14 +460,14 @@
               "value": "half",
               "label": "Lighter screensaver",
               "preview": {
-                "image": "{root}/zone/customize/decisions/chill-half.svg"
+                "image": "{root}/welcome/assets/saver-starfield.jpg"
               }
             },
             {
               "value": "skip",
               "label": "Skip to lock",
               "preview": {
-                "image": "{root}/zone/customize/decisions/chill-skip.svg"
+                "image": "{root}/bouncer/customize/previews/preset-neon-idle.jpg"
               }
             }
           ]
@@ -489,7 +497,7 @@
               "value": "menu",
               "label": "Power menu",
               "preview": {
-                "image": "{root}/zone/customize/decisions/power-menu.svg"
+                "image": "{root}/peaceout/customize/previews/dial.jpg"
               }
             },
             {
@@ -500,6 +508,30 @@
               }
             }
           ]
+        },
+        {
+          "key": "zone.tap_to_sleep",
+          "label": "Power button sleeps a locked computer",
+          "type": "toggle",
+          "default": true,
+          "help": "Tap the power button on the lock screen to sleep. When this is off, a tap does nothing there. Unlocked, it opens the power menu.",
+          "aliases": ["power button on the lock screen", "power key when locked", "sleep from the lock screen", "sleep button"],
+          "summary": {"on": "A tap on the lock screen sleeps", "off": "A tap on the lock screen does nothing"},
+          "preview": {"image": "{root}/bouncer/customize/previews/preset-neon-idle.jpg"},
+          "set": ["bro", "zone", "behavior", "tap_to_sleep", "{value}"],
+          "unset": ["bro", "zone", "behavior", "tap_to_sleep", "on"]
+        },
+        {
+          "key": "zone.caffeine_at_sign_in",
+          "label": "Caffeine on at sign-in",
+          "type": "toggle",
+          "default": false,
+          "help": "The Caffeine tile starts each session switched on. While it is on, the screen stays lit and unlocked and the computer stays awake, on battery too.",
+          "aliases": ["keep awake after sign-in", "caffeine tile", "stay awake at start"],
+          "summary": {"on": "Caffeine is on after each sign-in", "off": "Caffeine starts switched off"},
+          "preview": {"image": "{root}/zone/customize/previews/caffeine.png"},
+          "set": ["bro", "zone", "behavior", "caffeine_at_sign_in", "{value}"],
+          "unset": ["bro", "zone", "behavior", "caffeine_at_sign_in", "off"]
         }
       ]
     },

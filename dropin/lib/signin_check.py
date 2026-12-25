@@ -5,6 +5,7 @@ A greeter, any login or an uncertain observation rules out a destructive action.
 An active service alone is not proof that X opened its display.
 """
 from contextlib import ExitStack
+import ctypes
 import fcntl
 import json
 import os
@@ -33,6 +34,12 @@ RETRY_LIMIT = 25
 PROMPT_LIMIT = 120
 ISSUE = Path("/run/issue.d/80-bros-sign-in.issue")
 SAMPLE_ERRORS = (ValueError, OSError, subprocess.SubprocessError, KeyError, TypeError, IndexError)
+# The boot loader's own count of starts that never got here. See start_record().
+STARTS = boot_target._var("BrOSStart", boot_target._BROS)
+COUNTED = boot_target._var("BrOSStartCounted", boot_target._BROS)
+SESSIONS = Path("/run/systemd/sessions")
+SETTLED = 60
+BRIEF = 10
 NOTICE = {"retry": recovery.RETRY, "previous": recovery.PREVIOUS, "choices": recovery.TITLE}
 
 
@@ -495,7 +502,9 @@ def show_menu(expected, reason):
         with ExitStack() as locks:
             if can_restart_machine(locks) and valid():
                 try:
-                    command("systemctl", "--no-block", "--check-inhibitors=yes", "reboot", timeout=4)
+                    # The menu has to be there for someone who asked to choose.
+                    menu = ("--boot-loader-menu=30",) if action == "boot" else ()
+                    command("systemctl", "--no-block", "--check-inhibitors=yes", *menu, "reboot", timeout=4)
                     return True
                 except SAMPLE_ERRORS:
                     pass
@@ -761,6 +770,93 @@ def check(boot, state, persist, report, soft_count=0):
     return current.kind
 
 
+def misses():
+    """How many starts in a row did not get here, this one included. None without a record."""
+    try:
+        data = STARTS.read_bytes()
+    except FileNotFoundError:
+        return None
+    return data[4] if len(data) == 5 else None
+
+
+def good_start():
+    """Put the loader's count back to 0, creating it the first time."""
+    if misses() == 0:
+        return
+    if STARTS.exists():
+        fd = os.open(STARTS, os.O_RDONLY | os.O_CLOEXEC)
+        try:
+            # efivarfs guards every variable with the immutable flag.
+            flags = bytearray(4)
+            fcntl.ioctl(fd, 0x80086601, flags)
+            value = int.from_bytes(flags, sys.byteorder)
+            if value & 0x10:
+                fcntl.ioctl(fd, 0x40086602, (value & ~0x10).to_bytes(4, sys.byteorder))
+        finally:
+            os.close(fd)
+    fd = os.open(STARTS, os.O_WRONLY | os.O_CREAT | os.O_CLOEXEC, 0o644)
+    try:
+        os.write(fd, b"\x07\0\0\0\0")
+    finally:
+        os.close(fd)
+    print("BrOS start recorded as good", flush=True)
+
+
+def session_events(scope):
+    """A descriptor that wakes when a login starts, ends or changes. Nothing polls."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    fd = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
+    if fd < 0:
+        raise OSError(ctypes.get_errno(), "inotify_init1")
+    scope.callback(os.close, fd)
+    if libc.inotify_add_watch(fd, os.fsencode(SESSIONS), 0x80 | 0x100 | 0x200) < 0:
+        raise OSError(ctypes.get_errno(), "inotify_add_watch")
+    return fd
+
+
+def start_record(ready):
+    """Tell the boot loader when this start turned out well.
+
+    The loader adds one to its record before it starts BrOS and shows the
+    startup menu by itself while the record is above 0. A desktop that stays
+    for a minute proves the start. So does an orderly shutdown from the sign-in
+    screen or from a desktop that did not end at once. A desktop that falls
+    back to sign-in within seconds, a hang and a cut of power do not.
+    """
+    count = misses()
+    if count == 0 or (count is not None and not COUNTED.exists()):
+        return  # already good, or a copy the person picked from the menu
+    if "/.snapshots/" in Path("/proc/cmdline").read_text():
+        return
+    with ExitStack() as scope:
+        wake, told = os.pipe2(os.O_CLOEXEC | os.O_NONBLOCK)
+        scope.callback(os.close, wake)
+        scope.callback(os.close, told)
+        scope.callback(signal.signal, signal.SIGTERM, signal.signal(signal.SIGTERM, lambda *_: None))
+        scope.callback(signal.set_wakeup_fd, signal.set_wakeup_fd(told))
+        events = session_events(scope)
+        good, since = ready, None
+        while True:
+            now = time.monotonic()
+            if graphical_login():
+                since = now if since is None else since
+            elif since is not None:
+                good, since = now - since >= BRIEF, None
+            if since is not None and now - since >= SETTLED:
+                good = True
+                break
+            woken = select.select([wake, events], [], [], None if since is None else SETTLED - (now - since))[0]
+            if wake in woken:
+                if since is not None:
+                    good = time.monotonic() - since >= BRIEF
+                break
+            if events in woken:
+                time.sleep(.3)  # logind rewrites a session file a few times in a row
+                os.read(events, 65536)
+        if good:
+            good_start()
+
+
 def main():
     if os.geteuid() or len(sys.argv) != 1:
         return 64
@@ -802,6 +898,8 @@ def main():
         result = check(boot, state, persist, report, count)
         write(RUNTIME / "finished", "", public=True)
         print("BrOS sign-in check:", result, flush=True)
+        if result != "trying-previous":
+            start_record(result in ("ready", "retried", "manual", "interrupted", "signed"))
         return 0
     finally:
         os.close(lock)

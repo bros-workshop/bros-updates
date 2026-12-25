@@ -1,0 +1,42 @@
+# What a release keeps in the repository only: one Git pathspec per line, read by core/lib/release_store.py.
+# `bro release` leaves these out of the installed copy, and the updater checks a release without them.
+# Nothing on a PC may read them. core/test/test_release_store.py looks for readers.
+
+# Qoopa runs from its own package. Studio reads one picture from here, qoopa/assets/house-stock.jpg.
+qoopa/.github
+qoopa/brand
+qoopa/docs
+qoopa/lib
+qoopa/nix
+qoopa/protocols
+qoopa/src
+qoopa/tests
+qoopa/third_party
+qoopa/tools
+qoopa/assets/firefox_theme
+qoopa/assets/templates
+qoopa/assets/translations
+qoopa/assets/emoji.json
+qoopa/assets/unicode.json
+
+# Making the install stick and the public repository.
+installer/factory
+tools/fork-sources.tsv
+tools/public-files
+tools/public-manifest.tsv
+tools/public-replacements.tsv
+
+# Tests, which run from a checkout. fluid/test stays: the mouse effect previews read its pointer.
+arcade/test
+bigbro/test
+bruddy/test
+core/test
+dropin/test
+hardware/test
+hypr/test
+installer/test
+lift/evidence
+lingo/test
+studio/test
+topshelf/test
+usb/test

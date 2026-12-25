@@ -145,6 +145,7 @@ struct ui {
     char message[256];
     enum message_kind msg_kind;
     double msg_t0;
+    double note_until;               // a passing note (the power key while something holds sleep) goes away by itself
     bool caps, num;
     char layout[24];
     int n_layouts;
@@ -197,6 +198,14 @@ struct locker {
     double preview_reveal_t0;        // the preview's stand-in for the unlock reveal (with the success line)               // the preview acts out faillock: 3 misses, then a 30 s lockout
     int inotify_fd;
     int preview_w, preview_h;
+    // preview --follow: Studio hosts the window and says on stdin which option to show, with which value.
+    bool follow;
+    char show[128], show_value[1024]; // one override on top of the saved look
+    char show_motif[16];             // the Deck's own shape, which is no option of the lock screen
+    char follow_in[4096];
+    size_t follow_len;
+    int act, act_step;               // enum follow_act: what the screen does by itself to show that option
+    double act_at;                   // next step, 0 = it stands still
     struct xdg_wm_base *wm_base;
     struct xdg_surface *xsurf;
     struct xdg_toplevel *xtop;
@@ -411,6 +420,7 @@ bool gl_render_output(struct locker *L, struct output *o, const struct frame *f)
 bool gl_render_overlay(struct locker *L, struct output *o, const struct frame *f);
 unsigned gl_upload_capture(struct gl_ctx *g, struct output *o);
 unsigned gl_blur_capture(struct gl_ctx *g, struct output *o, int w, int h);
+bool gl_software(void);
 void gl_delete_texture(struct gl_ctx *g, unsigned *tex);
 
 // ---- plain.c
@@ -470,6 +480,11 @@ struct thumb_job {
 double gl_crt_preview_time(const struct locker *L, double now, bool hum);
 enum preview_pose { POSE_IDLE, POSE_PLAYING, POSE_NOTIFICATIONS, POSE_PASSWORD, POSE_WRONG, POSE_GLINT, POSE_GLINT_SETTLED };
 int render_preview_shot(struct locker *L, const char *path, int w, int h, enum preview_pose pose);
+enum preview_pose preview_pose_for(const char *key);
+void preview_stage(struct locker *L, const char *selected, enum preview_pose pose, double now);
+bool preview_typed(const struct locker *L, const char *selected, enum preview_pose pose);
+bool preview_desktop(struct locker *L, struct output *o);
+const char *preview_overrides(struct locker *L);
 void lk_wallpaper_path(const struct config *cfg, char path[PATH_MAX]);
 int rendertest_thumbs(const char *dir, const struct thumb_job *jobs, int n);
 int rendertest_greeter_kit(const char *dir, int n, const int *ws, const int *hs, const float *scales);

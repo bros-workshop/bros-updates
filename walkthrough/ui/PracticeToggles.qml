@@ -9,15 +9,27 @@ Rectangle {
     color: "#fa0d1626"
     radius: 15
     border.color: "#648db3da"
-    readonly property var catalog: ({cards: [
-        ["wifi","Wi-Fi","Networks"], ["bluetooth","Bluetooth","Devices"],
-        ["mixer","Mixer","Sound"], ["hardware","Hardware","Connected devices"],
-        ["afterglow","Afterglow","Warmer at night"], ["caps","Caps Lock","Choose its job"],
-        ["shortcuts","Shortcuts","Keys and gestures"], ["privacy","Privacy","Internet access"],
-        ["updates","Updates","BrOS releases"], ["password","Password","Sign-in attempts"],
-        ["saving","Power saving","Power profiles"], ["report","Report","Support details"],
-        ["notices","Notices","Dismiss alerts"], ["fit","Mouse","Primary button"]
-    ].map(row => ({id:row[0],title:row[1],detail:row[2]}))})
+    // studio/test/t_toggles.py compares these with the home Toggles really opens on.
+    readonly property var names: ({
+        "": [["wifi","Wi-Fi","Networks"], ["bluetooth","Bluetooth","Pair devices"], ["mixer","Mixer","App volume"],
+            ["hardware","Hardware","Devices"], ["afterglow","Afterglow","Night light"]],
+        "Sound and alerts": [["boombox","Boombox","Sounds"], ["notifications","Notifications","History"],
+            ["notices","Notices","Quiet time"], ["osd","Popups","Which ones"], ["bigbro","Big Bro","Assistant"],
+            ["arcade","Arcade","Game sound"]],
+        "Desktop": [["shortcuts","Shortcuts","Key bindings"], ["caps","Caps Lock","Key behavior"],
+            ["launcher","Launcher","Frequent apps"], ["fit","Fit","Mouse buttons"], ["drip","Drip","Which windows"],
+            ["motion","Less motion","Calmer screen"], ["studio","Studio","Live changes"]],
+        "This computer": [["saving","Send","Energy"], ["clock","Clock","Date and time"], ["updates","BrOS","Updates"],
+            ["boot","Drop In","Startup timing"], ["roam","Roam","Wi-Fi roaming"], ["apps","Apps","App manager"],
+            ["backpack","Backpack","Your files"]],
+        "Privacy and help": [["privacy","Privacy","Your data"], ["password","Bouncer","Passwords"],
+            ["walkthrough","Walk Through","Tutorial"], ["report","Bro Signal","Support"]]
+    })
+    function cards(rows) { return rows.map(row => ({id:row[0],title:row[1],detail:row[2]})) }
+    readonly property var catalog: ({
+        first: cards(names[""]),
+        groups: Object.keys(names).filter(title => title).map(title => ({title: title, cards: cards(names[title])}))
+    })
     readonly property var readings: ({
         wifi: {on:true,connected:true,label:"Connected"},
         bluetooth: {on:true,connected:false,label:"On"},
@@ -30,6 +42,7 @@ Rectangle {
         source: "file://" + Theme.root + "/studio/ui/adaptive/Prism.qml"
     }
     Loader {
+        id: view
         anchors.fill: parent; anchors.margins: 2
         focus: false
         Component.onCompleted: setSource("file://" + Theme.root + "/studio/ui/toggles/Home.qml", {
@@ -39,8 +52,9 @@ Rectangle {
     }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true }
     Rectangle {
-        x: parent.width*.75-12; y: 103
-        width: parent.width-x-16; height: (parent.height-164)*.376+9
+        readonly property rect spot: view.item ? view.item.quickSpot("hardware") : Qt.rect(0,0,0,0)
+        x: view.x + spot.x - 4; y: view.y + spot.y - 4
+        width: spot.width + 8; height: spot.height + 8
         radius: 13; color: "transparent"; border.width: 3; border.color: "#ffd28a"
         opacity: panel.plugged ? .94 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.less ? 0 : 320 } }

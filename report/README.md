@@ -1,6 +1,6 @@
 # Bro Signal
 
-Open **Studio → Customize → Bro Signal → Read the local preview**, or run `bro signal preview`. The preview shows the issue body. Reports use an installation-specific random ID. Name sharing is separately controlled with `bro signal name on` and `bro signal name off`.
+Open **Toggles → Bro Signal → Read the local preview**, or run `bro signal preview`. The preview shows the issue body. Reports use an installation-specific random ID. Name sharing is separately controlled with `bro signal name on` and `bro signal name off`.
 
 Use `bro signal on` to allow reporting and `bro signal off` to withdraw permission. `bro signal status` shows the local settings and delivery status. `bro signal now` requests a delivery. A credential in the desktop keyring gives access to one private repository dedicated to this installation. The owner can revoke it from GitHub. See [enrollment and owner setup](ENROLLMENT.md).
 

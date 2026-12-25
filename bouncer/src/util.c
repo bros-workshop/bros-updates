@@ -168,7 +168,7 @@ void log_msg(char lvl, const char *fmt, ...) {
     localtime_r(&ts.tv_sec, &tm);
     char stamp[32];
     strftime(stamp, sizeof stamp, "%Y-%m-%d %H:%M:%S", &tm);
-    fprintf(stderr, "%s[%d] %c %s\n", log_tag, (int)getpid(), lvl, msg);
+    if (lvl != 'L') fprintf(stderr, "%s[%d] %c %s\n", log_tag, (int)getpid(), lvl, msg);   // L: the log only
     if (log_file) fprintf(log_file, "%s.%03ld %s[%d] %c %s\n", stamp, ts.tv_nsec / 1000000, log_tag, (int)getpid(), lvl, msg);
 }
 

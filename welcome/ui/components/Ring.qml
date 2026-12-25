@@ -69,10 +69,10 @@ Item {
         PauseAnimation { duration: 180 }
         NumberAnimation { target: r; property: "sweep"; to: 360; duration: 1100; easing.type: Easing.InOutCubic }
     }
-    SequentialAnimation on breathe {
-        running: !Theme.calm && r.visible
-        loops: Animation.Infinite
-        NumberAnimation { to: 0.7; duration: 2400; easing.type: Easing.InOutSine }
-        NumberAnimation { to: 1.0; duration: 2400; easing.type: Easing.InOutSine }
+    // one breath in 4.8 s. 20 steps a second is as fine as the glow's own shades
+    property int step: 0
+    Timer {
+        interval: 50; repeat: true; running: !Theme.calm && r.visible
+        onTriggered: { r.step = (r.step + 1) % 96; r.breathe = 0.85 + 0.15 * Math.cos(r.step * Math.PI / 48) }
     }
 }

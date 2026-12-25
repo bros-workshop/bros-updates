@@ -62,6 +62,11 @@ local function answer(line)
         events["hyprland.start"]()
         return HyprShortcuts.json(launches)
     end
+    if line == "ride" then  -- hl.deck.apply: the files' values again, no new parse
+        config.kb_options = fixture == "plain" and "[[EMPTY]]" or "compose:ralt"
+        events["config.reloaded"]()
+        return "ok"
+    end
     if line == "inspect" then
         local binds = {}
         for b in pairs(active) do binds[#binds+1] = { b.key, b.ignore_mods } end
@@ -71,7 +76,7 @@ local function answer(line)
     if line == "replace" then devices[2].address = "another"; return "ok" end
     if line == "move" then devices[1].active_layout_index = 0; devices[2].active_layout_index = 0; return "ok" end
     if line == "custom" then config.kb_options = "compose:lwin"; return "ok" end
-    if line == "j/configerrors" then return "[]" end
+    if line == "j/configerrors" then return '[""]' end  -- what hyprctl answers when all is well
     if line == "[[BATCH]]switchxkblayout all 0;switchxkblayout all 1" then
         batches = batches + 1
         devices[1].active_layout_index, devices[2].active_layout_index = 1, 1

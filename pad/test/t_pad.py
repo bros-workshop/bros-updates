@@ -71,7 +71,7 @@ def verify_files(app, launch, notebook):
                                 ("utf-16-le", b"\xff\xfe", "\n"), ("utf-32-be", b"\0\0\xfe\xff", "\r\n")):
         original = mark + ("Café" + ending + "Sunday").encode(codec)
         path.write_bytes(original)
-        launch(str(path))
+        launch(os.path.relpath(path) if mark else str(path))  # the way a terminal names it, too
         wait()
         sheet, = [w for w in app.get_windows() if isinstance(w, FileSheet)]
         assert sheet.text() == "Café" + ending + "Sunday"

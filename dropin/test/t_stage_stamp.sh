@@ -12,14 +12,17 @@ rig="$work/home/.config/hyprbro/rig.json"
 state="$work/varlib/installed.json"
 echo '{"boot":{"loader":"grub","initramfs":"none"},"session":{"display_manager":"gdm"}}' >"$rig"
 echo '{"palette":{"bg":"#001122"}}' >"$deck"
+: >"$work/agree.py"  # stands in for the system drive and startup partition checks, which have their own tests
+hide=(); [ ! -d /usr/lib/hyprbro ] || hide=(--tmpfs /usr/lib/hyprbro)  # this PC's own sign-in files
 apply() {
     bwrap --unshare-all --uid 0 --gid 0 --die-with-parent --clearenv \
-        --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \
+        --ro-bind /usr /usr "${hide[@]}" --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \
         --dir /etc --dir /boot --dir /var/tmp --proc /proc --dev /dev \
-        --ro-bind "$dropin" /src/dropin --bind "$work" /fixture \
+        --ro-bind "$dropin" /src/dropin --ro-bind "$work/agree.py" /src/core/lib/root_guard.py \
+        --ro-bind "$work/agree.py" /src/core/lib/boot_identity.py --bind "$work" /fixture \
         --setenv PATH /usr/bin --setenv HOME /fixture/home --setenv HYPRBRO_USER test \
         --setenv HYPRBRO_USER_HOME /fixture/home --setenv DROPIN_VARLIB /fixture/varlib \
-        /src/dropin/hooks/install-root "$@" >"$work/apply.log" 2>&1
+        /src/dropin/hooks/install-root "$@" >"$work/apply.log" 2>&1 || { cat "$work/apply.log" >&2; return 1; }
 }
 stamp() { jq -r '.boot_hash // empty' "$state"; }
 apply

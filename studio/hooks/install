@@ -9,4 +9,21 @@ else
     for app in studio toggles hardware; do
         bro_put "$HYPRBRO_ROOT/studio/share/bro-$app.desktop" "${XDG_DATA_HOME:-$HOME/.local/share}/applications/bro-$app.desktop" 0644
     done
+    for page in studio motion popups; do
+        jq --arg root "$HYPRBRO_ROOT" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' "$HYPRBRO_ROOT/studio/customize/$page.json" |
+            bro_put_text "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/$page.json"
+    done
+    # Compile the real imports under Quickshell, with a private runtime
+    # directory even during an offline install. Qt regenerates missing or
+    # incompatible units automatically on launch.
+    if ! bro_dry_run && command -v qs >/dev/null; then
+        (
+            runtime=$(mktemp -d) || exit 1
+            trap 'rm -rf -- "$runtime"' EXIT
+            STUDIO_QML=$(readlink -f "$HYPRBRO_ROOT/studio/ui/shell.qml")
+            export STUDIO_QML STUDIO_COMPILE_ONLY=1 XDG_RUNTIME_DIR="$runtime"
+            export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+            timeout 8 qs -p "$HYPRBRO_ROOT/studio/launch.qml"
+        ) >/dev/null 2>&1 || bro_warn 'Studio will prepare its interface the first time you open it.'
+    fi
 fi

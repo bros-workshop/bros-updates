@@ -192,7 +192,7 @@ Item {
         Column {
             id:stack;width:scroll.width-14
             spacing:panel.privacy?Math.max(3,Math.min(22,Math.floor(scroll.height/panel.page.main_controls.length)-72))
-                :panel.updates||panel.notices?(panel.dense?9:22):7
+                :panel.updates||panel.notices?(panel.dense?9:panel.notices&&scroll.height<680?10:22):7
             y:panel.overview&&!panel.narrow?Math.min(44,Math.max(0,(scroll.height-height)/2)):
                 panel.privacy||panel.notices?Math.max(0,(scroll.height-height)/2):0
             Column {
@@ -254,7 +254,7 @@ Item {
                     }
                     enabled:!panel.busy&&!!panel.fields.check
                     text:panel.metered?"Download and install":panel.restart?"Restart":panel.needsSource?"Choose an update source":
-                        panel.starting?"Starting…":panel.startError||panel.job.state==="failed"?"Try again":
+                        panel.starting?"Starting…":panel.startError||panel.job.state==="failed"&&!panel.job.undo?"Try again":
                         panel.check.offer?"Install "+panel.check.tag:panel.checkLabel
                     onClicked:{
                         if(panel.restart){panel.editorView.host.launch(["peace"]);return}
@@ -525,7 +525,7 @@ Item {
             width:panel.notices?222:panel.overview?182:154
             size:panel.page.main_actions||panel.notices||panel.updates?12:13
             enabled:!!panel.last&&!panel.busy&&(!panel.overview||panel.known(panel.fields[panel.last]))
-            text:panel.last?"Undo "+panel.fields[panel.last]?.label:"Undo"
+            text:panel.last?"Undo "+(panel.fields[panel.last]?.short_label||panel.fields[panel.last]?.label):"Undo"
             onClicked:panel.undo()
         }
     }

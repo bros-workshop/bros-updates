@@ -114,6 +114,26 @@ class Tickets(unittest.TestCase):
                          ["compose", "preview", "compose", "review", "review"])
         self.assertEqual(self.store.read(result)["state"], "saved")
 
+    def test_escape_on_review_keeps_what_was_written(self):
+        fake = {"description": "Window closes", "name": "", "category": "steam"}
+        with patch.object(app.pipeup, "ticket", side_effect=[{"action": "review", **fake}, None, None]) as screen:
+            self.assertIsNone(app.compose(self.store, self.path, self.path, "general"))
+        self.assertEqual([(call.kwargs["page"], call.kwargs["description"]) for call in screen.call_args_list],
+                         [("compose", ""), ("review", "Window closes"), ("compose", "Window closes")])
+
+    def test_words_of_a_closed_report_come_back_until_it_is_saved(self):
+        fake = {"description": "Window closes", "name": "Oz", "category": "steam"}
+        opened = lambda screen: [screen.call_args_list[0].kwargs[key] for key in ("description", "name", "category")]
+        with patch.object(app.pipeup, "ticket", return_value={"action": "cancel", **fake}):
+            self.assertIsNone(app.compose(self.store, self.path, self.path, "general"))
+        self.assertEqual(self.store.ids(), [])
+        with patch.object(app.pipeup, "ticket", side_effect=[{"action": "review", **fake}, {"action": "save"}]) as screen:
+            app.compose(self.store, self.path, self.path, "general")
+        self.assertEqual(opened(screen), ["Window closes", "Oz", "steam"])
+        with patch.object(app.pipeup, "ticket", return_value=None) as screen:
+            app.compose(self.store, self.path, self.path, "update")
+        self.assertEqual(opened(screen), ["", "", "update"])
+
     def test_saved_and_metered_queue_require_separate_authorization(self):
         self.store.save(self.ticket, [png()])
         self.assertEqual(self.send(metered=True), "This ticket is not queued.")
@@ -190,8 +210,12 @@ class Tickets(unittest.TestCase):
                        "URL https://my-name:pass@example.invalid/files\n"
                        "Config /home/a-user/my-game.ini\n"
                        "Email test@example.invalid and 192.168.1.1\n"
+                       "Cannot open /home/a-user/Taxes 2026/tax return.pdf: gone\n"
+                       "At 16:21:22 the card 0000:01:00.0 lost fe80::1c2:3ff and 2001:db8:0:1:2:3:4:5\n"
                        "Authorization: Bearer hidden_secret")
         self.assertIn("GPU: NVIDIA", result)
+        self.assertIn("Cannot open [redacted path]: gone", result)
+        self.assertIn("At 16:21:22 the card 0000:01:00.0 lost [redacted address] and [redacted address]\n", result)
         for secret in ("secret_here", "my-name", "my-game.ini", "192.168.1.1", "test@", "hidden_secret"):
             self.assertNotIn(secret, result)
 

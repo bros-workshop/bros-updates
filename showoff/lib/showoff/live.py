@@ -339,6 +339,9 @@ class LiveShow(director.Show):
         err = open(self.stage.run_dir / "presenter.err", "w")
         mon = (director.focused_monitor() or {}).get("name", "")
         plog = self.stage.run_dir / "presenter.log"
+        # Nobody touches a key for three minutes, so the screensaver and the lock wait until the show is over.
+        director.host_ctl("eval", 'hl.window_rule({ name = "bro-showoff-awake", match = { class = "^bro-showoff$" }, '
+                                  'idle_inhibit = "focus" })')
         self.presenter = subprocess.Popen([str(exe), stage_socket, stagemod.OUTPUT, self.host_socket, *(["--monitor", mon] if mon else []),
                                            "--log", str(plog)],
                                           env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}, stdin=subprocess.DEVNULL,

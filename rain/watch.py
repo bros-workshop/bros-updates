@@ -15,11 +15,13 @@ import sys
 import time
 
 sys.dont_write_bytecode = True
+sys.modules.setdefault("_hashlib", None)  # OpenSSL would stay loaded all day for three wallpaper names.
 
 EVENTS = {b"workspace", b"workspacev2", b"focusedmon", b"movewindow", b"openwindow",
           b"closewindow", b"activewindowv2", b"fullscreen", b"changefloatingmode", b"pin",
           b"activespecialv2", b"monitoraddedv2", b"focusedmonv2", b"activespecial", b"moveworkspace", b"monitoradded", b"monitorremoved", b"configreloaded"}
 
+LINGER = 5  # Seconds to stay after a Deck without a moving picture. rain/hooks/deck starts the watcher again.
 RETRY_WINDOW = 3  # A replacement that fails this quickly waits for the next input change.
 
 
@@ -94,6 +96,11 @@ def changes(fd):
         pos += 16
         yield os.fsdecode(data[pos:pos+n].rstrip(b"\0"))
         pos += n
+
+
+def moves(deck, choice):
+    """Whether this Deck and choice have a moving picture at all. rain/hooks/install asks the same with grep."""
+    return choice == "blossoms" or deck.get("live", {}).get("wallpaper") in ("rain", "blossoms")
 
 
 def effect_for(deck, choice, motif, picture, rain, garden, less_motion):
@@ -196,6 +203,8 @@ def main():
         if (state/"rain.still").exists():
             choice = "still"
         motif = deck.get("live", {}).get("wallpaper")
+        nonlocal leave
+        leave = None if moves(deck, choice) else time.monotonic() + LINGER
         reduced = less_motion()
         allowed = (choice != "still" and not reduced and (choice == "blossoms" or motif in ("rain", "blossoms"))
                    and walls.get("deck")==deck.get("name") and not lid_closed and level=="full-send"
@@ -242,11 +251,15 @@ def main():
 
     signal.signal(signal.SIGTERM, shutdown)
     partial = b""
+    leave = None
     try:
         refresh(input_changed=True)
         while True:
             dirty = renderer_exited = False
-            for key, _ in selector.select():
+            ready = selector.select(None if leave is None else max(0, leave - time.monotonic()))
+            if not ready and leave is not None and time.monotonic() >= leave:
+                return
+            for key, _ in ready:
                 if key.data == "ipc":
                     block = events.recv(65536)
                     if not block:

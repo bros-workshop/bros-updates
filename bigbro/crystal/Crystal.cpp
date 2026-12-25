@@ -2,49 +2,29 @@
 #include <QFile>
 #include <QColor>
 
-namespace {
-GLuint compile(GLenum kind, const char *source) {
-    GLuint shader=glCreateShader(kind);
-    glShaderSource(shader,1,&source,nullptr);
-    glCompileShader(shader);
-    GLint ok;
-    glGetShaderiv(shader,GL_COMPILE_STATUS,&ok);
-    if(!ok) {
-        char log[4096];
-        glGetShaderInfoLog(shader,sizeof log,nullptr,log);
-        qFatal("Crystal shader: %s",log);
-    }
-    return shader;
-}
-}
+#include "../../core/lib/gl_program.h"
+
 Crystal::Lens::Lens() {
     QFile shader("bigbro/crystal/interior.frag");
     if(!shader.open(QIODevice::ReadOnly)) qFatal("Missing crystal shader");
 
-    GLuint vertex=compile(GL_VERTEX_SHADER,R"(#version 300 es
+    const char *vertex=R"(#version 300 es
         void main() {
             vec2 uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
             gl_Position=vec4(uv*2.-1.,0.,1.);
-        })");
+        })";
     auto source=shader.readAll();
     source.replace("/*CUES*/",QString("const float firstLight=float(%1), alignment=float(%2), ignition=float(%3), settled=float(%4);")
         .arg(Cue::firstLight).arg(Cue::alignment).arg(Cue::ignition).arg(Cue::settled).toUtf8());
-    auto link=[&](QByteArray code) {
-        GLuint id=glCreateProgram();
-        GLuint fragment=compile(GL_FRAGMENT_SHADER,code.constData());
-        glAttachShader(id,vertex);
-        glAttachShader(id,fragment);
-        glLinkProgram(id);
-        glDeleteShader(fragment);
-        GLint ok;
-        glGetProgramiv(id,GL_LINK_STATUS,&ok);
-        if(!ok) qFatal("Crystal link failed");
+    auto link=[&](const QByteArray &code) {
+        char log[4096]={};
+        GLuint id=bros_link_program(vertex,code.constData(),nullptr,log,sizeof log);
+        if(!id) qFatal("Crystal shader: %s",log);
         return id;
     };
     program=link(source);
     source.insert(source.indexOf('\n')+1,"#define VOLUME_PASS 1\n");
     volume=link(source);
-    glDeleteShader(vertex);
     glUseProgram(volume);
     glUniform1i(glGetUniformLocation(volume,"turbulence"),1);
     glUseProgram(program);

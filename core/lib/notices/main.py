@@ -1,6 +1,10 @@
 """Session notice receiver, Wayland surface supervisor, and preview entry point."""
-import argparse
+import sys
+# asyncio and hashlib would load OpenSSL. Nothing here uses the network or needs its hashes.
+sys.modules.setdefault("ssl", None)
+sys.modules.setdefault("_hashlib", None)
 import asyncio
+import ctypes
 from dataclasses import dataclass
 import fcntl
 import json
@@ -12,13 +16,9 @@ import socket
 import stat
 import struct
 import subprocess
-import sys
 import time
 
-from PIL import Image
-
-from model import BASE_SECONDS, Card, DiagnosticLog, Event, PACKET_LIMIT, friendly, socket_path, state_dir
-from render import DPI, GAP, PAD, image, palette
+from model import BASE_SECONDS, Card, DiagnosticLog, Event, PACKET_LIMIT, friendly, palette, socket_path, state_dir
 from send import deliver
 from settings import load
 from recovery import Settings
@@ -167,6 +167,9 @@ class Session:
             if quiet:
                 self.log.append(event)
                 return b"ok"
+            # Most sessions never show a card, so the drawing code loads with the first one, before its clock starts.
+            import render  # noqa: F401
+            now = time.monotonic()
             self.position = settings["position"]
             self.colors = current_colors()
             self.active = [notice for notice in self.active if notice.expires > now]
@@ -246,6 +249,7 @@ class Session:
             await cancel(pending)
 
     async def refresh_config(self, *, retry=True):
+        before = self.config_seen
         output = await command("hyprctl", "-j", "configerrors", timeout=.4)
         if output is None:
             return
@@ -261,7 +265,9 @@ class Session:
         raw = "\n".join(errors).strip("\n")
         if not raw.strip():
             async with self.room:
-                self.config_seen = None
+                # An answer from before the compositor sent a new error must not make that error new again.
+                if self.config_seen == before:
+                    self.config_seen = None
             return
         event = Event(CONFIG_SOURCE, "error", raw)
         if len(event.packet()) <= PACKET_LIMIT:
@@ -388,6 +394,8 @@ class Session:
                 self.visible.clear()
                 self.child.stdin.write(bytes(self.frame_header().size))
                 await self.child.stdin.drain()
+                # Cards are megabytes of pixels. Hand them back once the last one is gone.
+                ctypes.CDLL(None).malloc_trim(0)
             # visible describes the frame sent. A dismissal during drain()
             # changes active and must still send a hide on the next pass.
             now = time.monotonic()
@@ -403,6 +411,8 @@ class Session:
         return CARD_HEADER if self.card_clicks else CLOSE_HEADER
 
     def frame(self, now, serial):
+        from PIL import Image
+        from render import DPI, GAP, PAD, image
         items = []
         for notice in self.active if self.position.startswith("top") else reversed(self.active):
             age = now - notice.born
@@ -482,6 +492,8 @@ async def run(surface):
 
 
 def preview(path, deck):
+    from PIL import Image
+    from render import DPI, image
     colors = current_colors()
     if deck:
         if not deck.replace("-", "").isalnum():
@@ -493,6 +505,12 @@ def preview(path, deck):
 
 
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--surface":
+        try:
+            return asyncio.run(run(sys.argv[2]))
+        except (OSError, ValueError, TimeoutError, RuntimeError) as err:
+            sys.exit(f"bros-notices: {err}")
+    import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--surface", metavar="PATH")
     opts = parser.add_mutually_exclusive_group()

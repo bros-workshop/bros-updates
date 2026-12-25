@@ -47,11 +47,18 @@ repo_git() {
     # A preview must finish its Git work before the temporary overlay is removed.
     if (( ${#dry[@]} )); then git -c maintenance.auto=false -c gc.auto=0 -C "$dest" "$@"; else git -C "$dest" "$@"; fi
 }
+# A power cut can stop a copy halfway, and Git then calls the missing files deleted. Only a whole copy gets the name.
+copy_checkout() {
+    rm -rf -- "$dest.copying"
+    git clone "$bundle" "$dest.copying"
+    sync -f "$dest.copying"
+    mv -T -- "$dest.copying" "$dest"
+}
 prepare_checkout() {
     if [ -d "$dest/.git" ]; then
         repo_git pull --ff-only "$bundle" HEAD
     else
-        git clone "$bundle" "$dest"
+        copy_checkout
     fi
 }
 

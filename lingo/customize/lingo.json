@@ -5,6 +5,8 @@
   "subtitle": "the HyprBro terminal: welcome art and text colors",
   "icon": "terminal-2",
   "order": 40,
+  "guest": ["bro", "term", "preview", "--follow"],
+  "guest_glass": true,
   "store": {
     "local": "~/.config/hyprbro/lingo/settings.json",
     "deck_key": "lingo",
@@ -79,8 +81,7 @@
               "label": "Rotate",
               "help": "a different piece each time; the HyprBro wordmark comes up most",
               "preview": {
-                "image": "{root}/lingo/customize/previews/welcome-random.jpg",
-                "loop": "{root}/lingo/customize/previews/welcome-random.webp"
+                "image": "{root}/lingo/customize/previews/welcome-random.jpg"
               }
             },
             {
@@ -88,8 +89,7 @@
               "label": "One a day",
               "help": "the same piece all day",
               "preview": {
-                "image": "{root}/lingo/customize/previews/welcome-daily.jpg",
-                "loop": "{root}/lingo/customize/previews/welcome-daily.webp"
+                "image": "{root}/lingo/customize/previews/welcome-daily.jpg"
               }
             },
             {
@@ -114,15 +114,14 @@
               "value": true,
               "label": "On",
               "preview": {
-                "image": "{root}/lingo/customize/previews/motion.jpg",
-                "loop": "{root}/lingo/customize/previews/motion.webp"
+                "image": "{root}/lingo/customize/previews/motion.jpg"
               }
             },
             {
               "value": false,
               "label": "Off",
               "preview": {
-                "image": "{root}/lingo/customize/previews/motion.jpg"
+                "image": "{root}/lingo/customize/previews/motion-off.jpg"
               }
             }
           ]
@@ -135,7 +134,7 @@
         {
           "key": "text",
           "label": "Text colors",
-          "help": "headings, cards, the welcome, the rainbow bro, the prompt segment",
+          "help": "headings, cards, the welcome and the prompt segment; a typed bro command is always a rainbow",
           "type": "choice",
           "default": "rainbow",
           "choices": [

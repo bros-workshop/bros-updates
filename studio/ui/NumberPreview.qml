@@ -1,23 +1,33 @@
 import QtQuick
 import QtQuick.Effects
+import "Nav.js" as Nav
 
 Item {
     id: preview
     required property var studio
     required property var option
     required property real candidate
+    // The real program is about to draw this: no still of the draft is worth making.
+    property bool hosted: false
     readonly property real low: option.min ?? 0
     readonly property real high: option.max ?? 100
     readonly property real fraction: high > low ? Math.max(0, Math.min(1, (candidate - low) / (high - low))) : 0
     readonly property string key: "" + (option.key || "")
     readonly property string kind: illustration()
     readonly property bool workspaceCount: studio.page.id === "workspaces" && key === "count" && kind === "count"
-    readonly property string valueText: Number(candidate.toPrecision(12)) + (option.unit || "")
+    readonly property string valueText: Nav.amount(option, candidate)
+    // A stage may have a program draw part of it: {command, say, on, place}, the place in our own units.
+    readonly property var live: {
+        const want = visual.item?.live, at = want?.place
+        return !want ? null : {command: want.command, say: want.say, on: want.on, place: Qt.rect(sketch.x + at.x, sketch.y + at.y, at.width, at.height)}
+    }
     readonly property string ownerStage: {
         if (studio.page.id === "fit" && key === "lean" && option.preview?.stage === "cursor")
             return "fit/customize/FitCursorStage.qml";
         if (studio.page.id === "fluid" && ["brush","swirl","linger","brightness"].includes(key) && option.preview?.stage === "plasma")
             return "fluid/customize/PlasmaStage.qml";
+        if (option.owner === "zone" ? /^zone\.(ac|battery)\./.test(key) : studio.page.id === "zone" && /^(ac|battery)\./.test(key))
+            return "zone/customize/EveningStage.qml";
         return "";
     }
     function illustration() {
@@ -44,7 +54,7 @@ Item {
         studio: preview.studio
         option: preview.option
         candidate: preview.candidate
-        requested: preview.visible && !studio.page.live_preview && visual.status !== Loader.Ready
+        requested: preview.visible && !preview.hosted && !studio.page.live_preview && visual.status !== Loader.Ready
     }
     Rectangle {
         id: panel
@@ -58,7 +68,7 @@ Item {
             id: sketch
             anchors.fill: parent
             anchors.margins: Math.min(30, panel.height * 0.12)
-            anchors.bottomMargin: preview.workspaceCount ? anchors.margins : 46
+            anchors.bottomMargin: preview.workspaceCount || preview.ownerStage.startsWith("zone/") ? anchors.margins : 46
             visible: visual.status !== Loader.Ready && image.status !== Image.Ready
             active: preview.visible && visible
             sourceComponent: {
@@ -130,7 +140,7 @@ Item {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 12
             color: studio.ink
-            visible: !preview.workspaceCount
+            visible: !preview.workspaceCount && !preview.ownerStage.startsWith("zone/")
             text: preview.valueText
             font.family: studio.face
             font.pixelSize: 16

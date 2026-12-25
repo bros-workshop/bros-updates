@@ -215,8 +215,8 @@ FocusScope {
         refreshOnReturn = true
         if (page === "desk")
             Quickshell.execDetached([rootPath + "/bin/bro", "bigbro", "desk"])
-        else if (page === "fit" || page === "mouse")
-            Quickshell.execDetached([rootPath + "/bin/bro", "studio", page])
+        else if (page === "cursor" || page === "mouse")
+            Quickshell.execDetached([rootPath + "/bin/bro", "studio", page === "cursor" ? "fit" : page])
         else
             navigateRequested(page)
     }

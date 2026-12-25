@@ -19,13 +19,15 @@ ts_guard() {
     [ -n "${HYPRBRO_IN_JAIL:-}" ] && return 0
     [ "${HYPRBRO_ALLOW_SPLIT_HOME:-0}" = 1 ] && return 0
     if declare -F bro_env_sane >/dev/null; then bro_env_sane || exit 3; fi
-    local v val bad="" home
-    home=$(readlink -m "$HOME")
+    local v bad="" names=() places=("$HOME") real=()
     for v in XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME NOCTALIA_CONFIG_HOME NOCTALIA_STATE_HOME \
              NOCTALIA_DATA_HOME HYPRBRO_CONFIG HYPRBRO_STATE HYPRBRO_HYPR; do
-        val="${!v:-}"
-        [ -n "$val" ] || continue
-        case "$(readlink -m "$val")" in "$home" | "$home"/*) ;; *) bad="$bad $v=$val" ;; esac
+        [ -z "${!v:-}" ] || { names+=("$v"); places+=("${!v}"); }
+    done
+    mapfile -d '' -t real < <(readlink -zm -- "${places[@]}")   # one process for all of them: a ride waits for this
+    [ -n "${real[0]:-}" ] || bad=" (no answer about $HOME)"
+    for v in "${!names[@]}"; do
+        case "${real[v + 1]:-}/" in "${real[0]}"/*) ;; *) bad="$bad ${names[v]}=${places[v + 1]}" ;; esac
     done
     [ -z "$bad" ] && return 0
     echo "topshelf: refusing to write: not under HOME=$HOME:$bad" >&2
@@ -60,7 +62,8 @@ ts_msg() {
     timeout 3 noctalia msg "$@" >/dev/null 2>&1 || true
 }
 
-# ts_overrides_json: deck.topshelf merged with $HYPRBRO_CONFIG/topshelf.json (local wins). Needs python.
+# ts_deck_with_local [DECK]: deck.topshelf merged with $HYPRBRO_CONFIG/topshelf.json (local wins), written to
+# deck-effective.json. gen-noctalia.py --local --effective does the same on the way.
 ts_deck_with_local() {
     local deck="${1:-$HYPRBRO_DECK}" out="$TS_STATE/deck-effective.json"
     mkdir -p -- "$TS_STATE"
@@ -112,9 +115,8 @@ ts_prism_tier() {
     return 0
 }
 
-# ts_generate [DECK] [LEVEL]: print the Noctalia layer for the current deck/rig/send level.
-ts_generate() {
-    local deck level
+# ts_generator_args [DECK] [LEVEL]: fill ts_args with what the generator is told about this machine.
+ts_generator_args() {
     local -a flags=()
     if [ -f "$HYPRBRO_LIB/boombox/default-pack" ] && [ ! -e "$HYPRBRO_STATE/hold/boombox" ]; then
         flags+=(--boombox-installed)
@@ -126,15 +128,22 @@ ts_generate() {
     if ! ts_prism_marker prism_controls && ts_prism_capable prism_controls; then
         flags+=(--prism-controls)
     fi
-    deck=$(ts_deck_with_local "${1:-$HYPRBRO_DECK}")
-    level="${2:-$HYPRBRO_SEND}"
-    python3 -I "$TS_COMP/tools/gen-noctalia.py" --deck "$deck" --send "$level" --rig "$HYPRBRO_RIG" \
-        --base "$TS_NOCT_CONFIG" --state-dir "$HYPRBRO_STATE" "${flags[@]}"
+    ts_args=(--deck "${1:-$HYPRBRO_DECK}" --send "${2:-$HYPRBRO_SEND}" --rig "$HYPRBRO_RIG"
+        --base "$TS_NOCT_CONFIG" --state-dir "$HYPRBRO_STATE" "${flags[@]}")
+}
+
+# ts_generate [DECK] [LEVEL]: print the Noctalia layer for the current deck/rig/send level.
+ts_generate() {
+    local -a ts_args
+    ts_generator_args "$@"
+    mkdir -p -- "$TS_STATE"
+    bro_py "$TS_COMP/tools/gen-noctalia.py" --local "$TS_LOCAL" --effective "$TS_STATE/deck-effective.json" "${ts_args[@]}"
 }
 
 # ts_write_toml [DECK] [LEVEL]: (re)write topshelf.toml only when its content changes (Noctalia hot-reloads it).
 ts_write_toml() {
-    local tmp
+    local tmp try="$TS_NOCT_CONFIG/topshelf.try.toml"
+    [ -e "$try" ] || rm -f -- "$try"   # what a power cut in the middle of a try (lib/tryon.py) leaves: a link to nowhere
     tmp=$(mktemp "${TMPDIR:-/tmp}/topshelf.XXXXXX")
     ts_generate "$@" >"$tmp" || { rm -f -- "$tmp"; bro_err "topshelf: config generator failed"; return 1; }
     if [ -f "$TS_TOML" ] && cmp -s -- "$tmp" "$TS_TOML"; then rm -f -- "$tmp"; return 0; fi

@@ -67,6 +67,8 @@ with tempfile.TemporaryDirectory(dir=os.environ["HYPRBRO_TEST_SANDBOX"]) as tmp:
     check("a remap keeps the actual key", moved.words() == "Alt + /" and moved.original_words() == "Super + ?")
     titles = [r.meaning.title for r in rows]
     check("the close row has both of its keys", any(len(r.chips) >= 2 and "lose" in r.meaning.title for r in rows), titles[:5])
+    check("a retired second key is not shown", not [r.meaning.title for r in rows if len(r.chips) > 1
+          and any(c.words() == "No key" for c in r.chips)])
     check("workspace number keys form a family",
           any(c.family and len(c.entries) >= 3 for r in rows for c in r.chips))
 
@@ -92,6 +94,17 @@ with tempfile.TemporaryDirectory(dir=os.environ["HYPRBRO_TEST_SANDBOX"]) as tmp:
     check("... and that slot's classic keys", alias.get("target_original") == "SUPER + W")
     meaning = ov.Describer().describe(alias)
     check("... so it is described like the close key", "lose" in meaning.title, meaning.title)
+
+    # bro runs many things: each gets its own name, never the first app that also starts with bro
+    names = {b.get("slot"): ov.Describer().describe(b).title for b in binds}
+    for slot, title in (("toggles.open", "Open Toggles"), ("hardware.open", "Open Hardware"), ("session.lock", "Lock the screen"),
+                        ("studio.open", "Open BrOS Studio")):
+        check(f"{slot} is called {title}", names.get(slot) == title, names.get(slot))
+
+    dump = {"description": "Peace Out (power menu)", "action": "exec_cmd", "args": ["/lib/hyprbro-peace"], "original": "SUPER + ALT + C"}
+    check("a described key never shows its command", ov.Describer().describe(dump).subtitle == "")
+    dump = {"action": "exec_cmd", "args": ["$HOME/.local/bin/bro unbail"], "description": "Unbail", "original": "SUPER + U"}
+    check("... nor another bro app's words", ov.Describer().describe(dump).subtitle == "", ov.Describer().describe(dump).subtitle)
 
     # notes saved against chord ids follow their shortcut to its slot id
     notes_path = os.path.join(tmp, "notes.json")

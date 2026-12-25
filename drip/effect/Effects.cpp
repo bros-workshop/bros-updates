@@ -258,6 +258,23 @@ EffectLibrary::~EffectLibrary() {
     delete m_glitch;
 }
 
+void EffectLibrary::prebuild(const std::function<bool()>& stop) {
+    // What init() asks for. A pair missing here is only built later, by init().
+    static constexpr const char* programs[][2] = {
+        {"quad.vert", "surface.frag"},           {"flames_grid.vert.glsl", "flames_back.frag"}, {"flames_grid.vert.glsl", "flames_front.frag"},
+        {"particles.vert", "particles.frag"},    {"fx_quad.vert", "stardust_surface.frag"},     {"stardust_stars.vert", "fx_star.frag"},
+        {"fx_quad.vert", "portal_surface.frag"}, {"portal_sparks.vert", "fx_star.frag"},        {"fx_quad.vert", "liquid_surface.frag"},
+        {"fx_quad.vert", "glitch_surface.frag"}, {"fx_quad.vert", "crossfade.frag"},            {"spiral.vert", "spiral.frag"},
+        {"smoke.vert", "smoke.frag"},            {"shatter.vert", "shatter.frag"},              {"shatter_light.vert", "shatter_light.frag"},
+        {"slime.vert", "slime.frag"},
+    };
+    while (!stop()) {
+        const size_t next = burn::stockNext++;
+        if (next >= std::size(programs)) return;
+        burn::stockProgram(programs[next][0], programs[next][1]);
+    }
+}
+
 bool EffectLibrary::init(std::string& err, std::string& warnings, bool burnOnly) {
     if (m_ready) return true;
     std::string e;

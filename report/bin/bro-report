@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# bro-help: preview and control optional BrOS check-ins (= bro signal)
 """BrOS Signal commands and maintainer inbox."""
 
 from collections import Counter

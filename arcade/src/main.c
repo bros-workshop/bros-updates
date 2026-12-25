@@ -21,6 +21,9 @@
 #include <dirent.h>
 #include <errno.h>
 #include <strings.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <json-c/json.h>
 
 #ifndef ARCADE_VERSION
 #define ARCADE_VERSION "1.0"
@@ -108,6 +111,10 @@ typedef struct {
     float mouse_x, mouse_y;
     bool mouse_moved, click;
     bool focused, visible;
+    bool attract;
+    uint64_t attract_seed;
+    bool follow;            // Studio hosts this window and says which setting to show
+    char show[32], value[16];
     bool running;
     bool reload;
     // headless
@@ -143,6 +150,7 @@ static bool cartridge_sound(const App *a) {
 
 // Apply the game's default without turning an unrelated save into a mute.
 static void game_audio(App *a, bool survivors) {
+    if (a->attract) return;
     bool cartridge = a->hh.player != NULL;
     a->audio_on = cartridge ? cartridge_sound(a) :
                   survivors ? a->set.survivors_sound : a->set.sound;
@@ -154,6 +162,19 @@ static void game_audio(App *a, bool survivors) {
         a->hh.notice = NULL;
 }
 
+// What Studio asked for, over the saved settings.
+static void follow_settings(App *a) {
+    static const char *crt[] = {"off", "subtle", "medium", "full"};
+    const char *v = a->value;
+    bool on = strcmp(v, "off") && strcmp(v, "false");
+    if (!strcmp(a->show, "arcade.colors")) a->set.follow_deck = strcmp(v, "classic") != 0;
+    else if (!strcmp(a->show, "arcade.shake")) a->set.shake = on;
+    else if (!strcmp(a->show, "arcade.numbers")) a->set.numbers = on;
+    else if (!strcmp(a->show, "arcade.grind.mode")) a->set.grind_mode = !strcmp(v, "infinite");
+    else if (!strcmp(a->show, "arcade.crt"))
+        for (int i = 0; i < 4; i++) if (!strcmp(v, crt[i])) a->set.crt = i;
+}
+
 static void reload_env(App *a) {
     if (a->swap_pending) {
         a->swap_pending = false;
@@ -163,6 +184,8 @@ static void reload_env(App *a) {
         // settings may have changed under us (`bro arcade set …`); keep the window state we own
         bool fs = a->set.fullscreen;
         settings_load(&a->set);
+        if (a->attract) a->set.fullscreen = false;
+        if (a->follow) follow_settings(a);
         if (a->win && fs != a->set.fullscreen) SDL_SetWindowFullscreen(a->win, a->set.fullscreen);
         bool launcher=a->scr==SCR_LAUNCH ||
             ((a->scr==SCR_SETTINGS || a->scr==SCR_KEYS || a->scr==SCR_SCORES) && a->back_scr==SCR_LAUNCH);
@@ -182,7 +205,7 @@ static void reload_env(App *a) {
             a->pv[i].st = NULL;
         }
     }
-    a->level = send_level();
+    a->level = a->follow ? LEVEL_FULL : send_level();
     char p[1024];
     const char *st = getenv("HYPRBRO_STATE"), *xs = getenv("XDG_STATE_HOME"), *h = getenv("HOME");
     if (st && *st) snprintf(p, sizeof p, "%s/bailed", st);
@@ -192,20 +215,26 @@ static void reload_env(App *a) {
 }
 
 // ------------------------------------------------------------------------------------------- previews
+// The launcher card opens 16 s into a run. An exhibit opens in the fourth wave,
+// with a full swarm, a guardian and the pilot still at full health.
+#define ATTRACT_WARM 86
+static void warm_preview(int i, void *game, int seconds) {
+    Events ev = {0};
+    for (int k = 0; k < 120 * seconds; k++) {
+        Input in = {0};
+        in.mouse_x = -1;
+        GAMES[i]->autopilot(game, &in);
+        ev.n = 0;
+        GAMES[i]->tick(game, &in, &ev);
+        if (GAMES[i]->over_now(game)) break;
+    }
+}
+
 static void preview_reset(App *a, int i) {
     if (a->pv[i].st) GAMES[i]->destroy(a->pv[i].st);
     a->pv[i].st = GAMES[i]->create((uint64_t)(1000 + i * 77 + (int)(a->now * 10)), a->mode[i]);
     a->pv[i].since_over = 0;
-    // warm the demo up so the card shows a game in progress
-    Events ev = {0};
-    for (int k = 0; k < 120 * 16; k++) {
-        Input in = {0};
-        in.mouse_x = -1;
-        GAMES[i]->autopilot(a->pv[i].st, &in);
-        ev.n = 0;
-        GAMES[i]->tick(a->pv[i].st, &in, &ev);
-        if (GAMES[i]->over_now(a->pv[i].st)) break;
-    }
+    warm_preview(i, a->pv[i].st, 16);
 }
 
 static void previews_tick(App *a, int ticks) {
@@ -235,7 +264,10 @@ static void start_game(App *a, int idx) {
         memset(a->pressed, 0, sizeof a->pressed);
         a->click = false;
     }
-    a->game = GAMES[idx]->create((uint64_t)time(NULL) ^ (uint64_t)(idx * 7919), a->mode[idx]);
+    uint64_t seed = a->attract ? a->attract_seed : (uint64_t)time(NULL) ^ (uint64_t)(idx * 7919);
+    a->game = GAMES[idx]->create(seed, a->mode[idx]);
+    if (a->follow) a->attract_seed++;     // another run every time
+    if (a->attract) warm_preview(idx, a->game, GAMES[idx] == &GAME_SURVIVORS ? ATTRACT_WARM : 16);
     a->acc = 0;
     a->over_saved = false;
     a->over_rank = -1;
@@ -338,6 +370,7 @@ static DrawCtx dctx(App *a, bool preview) {
     c.detail = a->level == LEVEL_FULL ? 1.0f : 0.5f;
     if(!preview && GAMES[a->cur]==&GAME_SURVIVORS && a->budget.lean) c.detail=.5f;
     c.preview = preview;
+    c.exhibit = a->attract && !preview;
     c.covered = a->scr != SCR_PLAY;
     c.numbers = a->set.numbers;
     c.reduce_motion = a->reduced || a->bailed || !a->set.shake;
@@ -1190,7 +1223,8 @@ static void game_ticks(App *a, int n, bool demo) {
         in.turn = DIR_NONE;
         in.mouse_x = -1;
         if (demo) {
-            GAMES[a->cur]->autopilot(a->game, &in);
+            // Only a crash shows what the shake does: a moment of play, then straight on into a wall.
+            if (strcmp(a->show, "arcade.shake") || a->now - a->scr_t0 < .8) GAMES[a->cur]->autopilot(a->game, &in);
         } else {
             for (int i = 0; i < ACT_COUNT; i++) {
                 in.held[i] = a->held[i];
@@ -1509,8 +1543,9 @@ static void update(App *a, double dt, bool demo) {
         if (pages_offset(&a->pages,a->reduced)<1) previews_tick(a, a->reduced?0:ticks);
     }
     if (a->scr == SCR_PLAY && a->game) {
-        game_ticks(a, ticks, demo);
+        game_ticks(a, ticks, demo || a->attract);
         if (GAMES[a->cur]->over_now(a->game)) {
+            if (a->attract) { start_game(a, a->cur); return; }
             finish_game(a);
             go(a, SCR_OVER);
         }
@@ -2122,6 +2157,8 @@ static void usage(void) {
            "  hyprbro-arcade GAME [--mode M]  straight into a game (grind | night | shatter | skate | survivors)\n"
            "  hyprbro-arcade --list           the games and their modes\n"
            "  hyprbro-arcade --cartridges     open the handheld shelf\n"
+           "  hyprbro-arcade survivors --attract [--seed N]  silent, self-playing window (Esc closes)\n"
+           "  hyprbro-arcade --follow                        Studio's Arcade page: the setting named on stdin, played\n"
            "  hyprbro-arcade --fullscreen\n"
            "  hyprbro-arcade --greet          open with a hello (\"bro you got any games on your phone\")\n"
            "  hyprbro-arcade --icon NAME SIZE OUT.png   render an app glyph (arcade grind night shatter skate survivors cartridges)\n"
@@ -2193,7 +2230,7 @@ static int find_mode(int gi, const char *m) {
 static bool init_gl_window(App *a, int w, int h, bool headless) {
     SDL_SetHint(SDL_HINT_APP_ID, "hyprbro-arcade");
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, headless ? "offscreen" : "wayland,x11");
-    if (!SDL_Init(SDL_INIT_VIDEO | (headless ? 0 : SDL_INIT_GAMEPAD))) {
+    if (!SDL_Init(SDL_INIT_VIDEO | (headless || a->attract ? 0 : SDL_INIT_GAMEPAD))) {
         fprintf(stderr, "arcade: SDL_Init: %s\n", SDL_GetError());
         return false;
     }
@@ -2234,10 +2271,52 @@ static const char *font_dir(char *buf, size_t n) {
     return NULL;
 }
 
+// Studio's Arcade page (studio/ui/Guest.qml) writes {"show": KEY, "value": VALUE} lines on stdin. The newest counts, and
+// the end of them is the end of the page. The game that shows the setting best plays itself with it.
+static bool follow(App *a) {
+    static char in[2048];
+    static size_t len;
+    ssize_t n = read(STDIN_FILENO, in + len, sizeof in - 1 - len);
+    if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) return false;
+    if (n < 0) return true;
+    len += (size_t)n;
+    in[len] = 0;
+    char *line = in, *end, was[sizeof a->show];
+    bool heard = false;
+    SDL_strlcpy(was, a->show, sizeof was);
+    for (; (end = strchr(line, '\n')); line = end + 1) {
+        *end = 0;
+        json_object *said = json_tokener_parse(line), *k, *v;
+        if (said && json_object_object_get_ex(said, "show", &k) && json_object_object_get_ex(said, "value", &v)) {
+            SDL_strlcpy(a->show, json_object_get_string(k), sizeof a->show);
+            SDL_strlcpy(a->value, v ? json_object_get_string(v) : "", sizeof a->value);
+            heard = true;
+        }
+        json_object_put(said);
+    }
+    len = strlen(line);
+    memmove(in, line, len + 1);
+    if (len == sizeof in - 1) len = 0;
+    if (!heard) return true;
+    reload_env(a);
+    bool grind = !strcmp(a->show, "arcade.grind.mode") || !strcmp(a->show, "arcade.shake");
+    int game = find_game(grind ? "grind" : !strcmp(a->show, "arcade.numbers") ? "survivors" : "shatter");
+    int mode = grind && !strcmp(a->show, "arcade.grind.mode") ? a->set.grind_mode : 0;
+    if (!a->game || a->cur != game || a->mode[game] != mode || (grind && strcmp(was, a->show))) {
+        a->mode[game] = mode;
+        a->shake = a->kick = 0;
+        start_game(a, game);
+    }
+    return true;
+}
+
 // One real window iteration, also used by the offscreen playback test.
 static bool app_frame(App *a, double *last, bool demo, bool stats) {
     SDL_Event e;
-    bool idle = !a->focused || !a->visible;
+    // SDL holds off the screensaver, the lock and sleep from its first window on. Only a game being played should.
+    if (a->focused && a->visible && (a->scr == SCR_PLAY || a->scr == SCR_HANDHELD)) SDL_DisableScreenSaver();
+    else SDL_EnableScreenSaver();
+    bool idle = (!a->focused && !a->attract) || !a->visible;
     bool got;
     bool settled = a->scr==SCR_LAUNCH && a->chan_t0<0 && a->quit_t0<=0 &&
         !a->pages.held && a->pages.position==a->pages.target &&
@@ -2262,6 +2341,16 @@ static bool app_frame(App *a, double *last, bool demo, bool stats) {
         got = delay > 0 ? SDL_WaitEventTimeout(&e, (int)ceil(delay * 1000)) : SDL_PollEvent(&e);
     } else got = SDL_PollEvent(&e);
     while (got) {
+        // An exhibit can be watched alongside another focused app.
+        if (a->attract && e.type != SDL_EVENT_QUIT &&
+            (e.type < SDL_EVENT_WINDOW_FIRST || e.type > SDL_EVENT_WINDOW_LAST)) {
+            if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) {
+                a->running = false;
+                return false;
+            }
+            got = SDL_PollEvent(&e);
+            continue;
+        }
         switch (e.type) {
         case SDL_EVENT_DROP_FILE:
             if (a->scr==SCR_CARTRIDGES) cartridge_drop(&a->shelf,e.drop.data);
@@ -2311,7 +2400,7 @@ static bool app_frame(App *a, double *last, bool demo, bool stats) {
             memset(a->cart_down,0,sizeof a->cart_down);
             memset(a->padxy, 0, sizeof a->padxy);
             memset(a->padlast, 0, sizeof a->padlast);
-            if (a->scr == SCR_PLAY) go(a, SCR_PAUSE);
+            if (a->scr == SCR_PLAY && !a->attract) go(a, SCR_PAUSE);
             handheld_pause(a);
             memset(a->held, 0, sizeof a->held);
             break;
@@ -2328,7 +2417,7 @@ static bool app_frame(App *a, double *last, bool demo, bool stats) {
             a->visible = false;
             a->quick_tap = 0;
             a->keys_capture = a->reset_pending = false;
-            if (a->scr == SCR_PLAY) go(a, SCR_PAUSE);
+            if (a->scr == SCR_PLAY && !a->attract) go(a, SCR_PAUSE);
             handheld_pause(a);
             break;
         case SDL_EVENT_WINDOW_EXPOSED:
@@ -2366,7 +2455,7 @@ static bool app_frame(App *a, double *last, bool demo, bool stats) {
     const Survivors *playing=a->focused && a->visible && a->audio_on &&
         a->scr==SCR_PLAY && GAMES[a->cur]==&GAME_SURVIVORS ? a->game : NULL;
     sfx_music(playing?(int)playing->world:-1,playing?playing->wave:0,a->set.music);
-    if (!a->focused || !a->visible) {
+    if ((!a->focused && !a->attract) || !a->visible) {
         // nothing moves while you're away: no ticks, no frames
         if (a->quit_t0 <= 0) { a->now = now; return false; }
     }
@@ -2375,7 +2464,11 @@ static bool app_frame(App *a, double *last, bool demo, bool stats) {
     else a->budget = (SvBudget){0};
     update(a, dt, demo);
     render(a);
+    Uint64 drawn = SDL_GetTicksNS();
     SDL_GL_SwapWindow(a->win);
+    // A page at rest takes no pictures. Look again now and then, or when it asks for something.
+    if (a->follow && SDL_GetTicksNS() - drawn > 45 * SDL_NS_PER_MS)
+        poll(&(struct pollfd){STDIN_FILENO, POLLIN, 0}, 1, 600);
     return true;
 }
 
@@ -2415,10 +2508,10 @@ int main(int argc, char **argv) {
             static const char *crt[] = {"off", "subtle", "medium", "full"};
             printf("{\"arcade\":{\"colors\":\"%s\",\"crt\":\"%s\",\"sound\":%s,"
                    "\"volume\":%d,\"music\":%d,\"survivors\":{\"sound\":%s},\"cartridges\":{\"sound\":%s,\"volume\":%d},"
-                   "\"numbers\":\"%s\",\"shake\":\"%s\",\"fullscreen\":\"%s\",\"grind\":{\"mode\":\"%s\"}}}\n",
+                   "\"numbers\":%s,\"shake\":\"%s\",\"fullscreen\":\"%s\",\"grind\":{\"mode\":\"%s\"}}}\n",
                    prefs.follow_deck ? "deck" : "classic", crt[prefs.crt],
                    prefs.sound ? "true" : "false", prefs.volume, prefs.music, prefs.survivors_sound ? "true" : "false",
-                   prefs.cartridges_sound ? "true" : "false", prefs.cartridges_volume, prefs.numbers ? "on" : "off", prefs.shake ? "on" : "off",
+                   prefs.cartridges_sound ? "true" : "false", prefs.cartridges_volume, prefs.numbers ? "true" : "false", prefs.shake ? "on" : "off",
                    prefs.fullscreen ? "on" : "off", prefs.grind_mode ? "infinite" : "walls");
             return 0;
         } else if (!strcmp(s, "--list")) {
@@ -2438,6 +2531,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(s, "--size") && i + 1 < argc) sscanf(argv[++i], "%dx%d", &rw, &rh);
         else if (!strcmp(s, "--mode") && i + 1 < argc) mode_s = argv[++i];
         else if (!strcmp(s, "--fullscreen")) fullscreen = true;
+        else if (!strcmp(s, "--attract")) a->attract = true;
+        else if (!strcmp(s, "--follow")) a->follow = true;
         else if (!strcmp(s, "--cartridges")) cartridges = true;
         else if (!strcmp(s, "--bench") && i + 1 < argc) bench = atoi(argv[++i]);
         else if (!strcmp(s, "--greet")) greet = true;
@@ -2454,8 +2549,21 @@ int main(int argc, char **argv) {
     if (bench > 0 && !render_dir) render_dir = "/dev/null";
     a->headless = render_dir != NULL || icon_name != NULL;
     a->greet = greet;
-    if (a->headless) store_set_readonly(true);
+    // `--render DIR` with `--attract` draws the exhibit offscreen, as a film still or a test sees it.
+    if (a->attract && (direct_idx < 0 || GAMES[direct_idx] != &GAME_SURVIVORS ||
+                       icon_name || fullscreen || cartridges)) {
+        fprintf(stderr, "arcade: try hyprbro-arcade survivors --attract [--seed N]\n");
+        return 2;
+    }
+    if (a->follow) {
+        fcntl(STDIN_FILENO, F_SETFL, fcntl(STDIN_FILENO, F_GETFL) | O_NONBLOCK);
+        a->attract = true;
+        if (direct_idx < 0) direct_idx = find_game("shatter");
+    }
+    a->attract_seed = seed;
+    if (a->headless || a->attract) store_set_readonly(true);
     settings_load(&a->set);
+    if (a->attract) a->set.fullscreen = false;
     a->discoveries=store_fusions();
     if (fullscreen) a->set.fullscreen = true;
     for (int i = 0; i < NGAMES; i++)
@@ -2508,8 +2616,10 @@ int main(int argc, char **argv) {
             if (gi < 0) { fprintf(stderr, "arcade: unknown scene %s\n", scene); return 2; }
             start_game(a, gi);
             srand((unsigned)seed);
-            GAMES[gi]->destroy(a->game);
-            a->game = GAMES[gi]->create(seed, a->mode[gi]);
+            if (!a->attract) {
+                GAMES[gi]->destroy(a->game);
+                a->game = GAMES[gi]->create(seed, a->mode[gi]);
+            }
             if (GAMES[gi] == &GAME_SURVIVORS) {
                 fprintf(stderr, "survivors material=%d\n", gfx_pet_style(a->g));
                 fprintf(stderr, "survivors head=%s reduced=%d\n", sv_ids[((Survivors *)a->game)->head], dctx(a, false).reduce_motion);
@@ -2641,6 +2751,7 @@ int main(int argc, char **argv) {
     double st_t0 = a->now, gpu_acc = 0;
     int st_frames = 0, gpu_n = 0;
     while (a->running) {
+        if (a->follow && !follow(a)) break;
         if (!app_frame(a, &last, demo, stats)) continue;
         double now = a->now;
         if (stats) {

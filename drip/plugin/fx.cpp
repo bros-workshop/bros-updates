@@ -1,10 +1,12 @@
 #include "fx.hpp"
 #include "config.hpp"
 #include "gl_state.hpp"
-#include "../effect/FireContext.hpp"
+#include "../../core/lib/gl_shared_context.hpp"
+#include "../effect/Pass.hpp"
 
 #include <hyprland/src/debug/log/Logger.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/render/OpenGL.hpp>
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -42,6 +44,9 @@ DRIP_NS_BEGIN namespace fx {
         Clock::time_point    g_deadline[burn::kFireVariants];
         SP<CEventLoopTimer>  g_statusTimer;
         std::jthread          g_compiler;
+        enum class ePrebuild { NONE, WORKING, DONE };
+        std::atomic<ePrebuild> g_prebuild = ePrebuild::NONE;
+        void                 (*g_onFailed)(const std::string&) = nullptr;
 
         unsigned drainGLErrors() {
             unsigned n = 0;
@@ -51,6 +56,17 @@ DRIP_NS_BEGIN namespace fx {
         }
         void compileFire(std::stop_token stop, EGLDisplay display, EGLContext context) {
             const bool current = eglBindAPI(EGL_OPENGL_ES_API) && eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, context);
+            if (g_prebuild == ePrebuild::WORKING) {
+                if (current) {
+                    try {
+                        drip::EffectLibrary::prebuild([&] { return stop.stop_requested(); });
+                    } catch (...) {} // init() builds what is missing
+                    drainGLErrors();
+                    glFinish(); // complete the shared GL objects before exposing them
+                }
+                g_prebuild = ePrebuild::DONE;
+                g_prebuild.notify_all();
+            }
             if (current) {
                 const bool frameLog = std::getenv("HYPRDRIP_FRAME_LOG") != nullptr;
                 while (!stop.stop_requested()) {
@@ -96,8 +112,10 @@ DRIP_NS_BEGIN namespace fx {
         }
 
         void startFireCompiler() {
+            if (g_compiler.joinable())
+                return;
             const EGLDisplay display = eglGetCurrentDisplay();
-            const EGLContext worker = burn::createFireContext(display, eglGetCurrentContext());
+            const EGLContext worker = bros::sharedContext(display, eglGetCurrentContext());
             if (worker == EGL_NO_CONTEXT) {
                 LOG(Log::WARN, "[hypr-drip] cannot create the shared Fire EGL context (EGL 0x{:x}); using Inferno", eglGetError());
                 return;
@@ -111,9 +129,43 @@ DRIP_NS_BEGIN namespace fx {
         }
     }
 
+    namespace {
+        bool preparing() {
+            return !g_ready && g_prebuild != ePrebuild::NONE;
+        }
+
+        void armTimer() {
+            if (!g_statusTimer) {
+                g_statusTimer = makeShared<CEventLoopTimer>(std::nullopt,
+                    [](SP<CEventLoopTimer>, void*) { reportPreparedFire(); }, nullptr);
+                g_pEventLoopManager->addTimer(g_statusTimer);
+            }
+            if (!g_statusTimer->armed())
+                g_statusTimer->updateTimeout(std::chrono::milliseconds(25));
+        }
+    }
+
+    bool begin(void (*failed)(const std::string&)) {
+        if (g_ready || g_failed)
+            return g_ready;
+        g_prebuild = ePrebuild::WORKING;
+        startFireCompiler();
+        if (!g_compiler.joinable()) {
+            g_prebuild = ePrebuild::NONE;
+            return false;
+        }
+        g_onFailed = failed;
+        armTimer();
+        return true;
+    }
+
     bool ensure(std::string& err) {
         if (g_ready)
             return true;
+        if (g_prebuild == ePrebuild::WORKING) {
+            drip::EffectLibrary::prebuild([] { return false; });
+            g_prebuild.wait(ePrebuild::WORKING); // the program the worker is on
+        }
         if (g_failed) {
             err = "effects failed to initialize earlier";
             return false;
@@ -130,6 +182,8 @@ DRIP_NS_BEGIN namespace fx {
         }
         const GLenum GLERR = glGetError();
         drainGLErrors();
+        burn::dropStock();
+        g_prebuild = ePrebuild::NONE;
         if (!ok || GLERR != GL_NO_ERROR) {
             if (ok) {
                 CGLStateGuard guard;
@@ -155,11 +209,17 @@ DRIP_NS_BEGIN namespace fx {
     }
 
     drip::EffectLibrary* lib() {
+        if (preparing()) {
+            std::string err;
+            Render::GL::g_pHyprOpenGL->makeEGLCurrent();
+            if (!ensure(err))
+                g_onFailed("effects failed to initialize: " + err);
+        }
         return g_ready ? g_lib : nullptr;
     }
 
     void requestFire(int fire) {
-        if (!g_compiler.joinable() || fire <= 0 || fire >= burn::kFireVariants)
+        if (!g_ready || !g_compiler.joinable() || fire <= 0 || fire >= burn::kFireVariants)
             return;
         const unsigned bit = 1u << fire;
         if (g_requested & bit)
@@ -171,16 +231,18 @@ DRIP_NS_BEGIN namespace fx {
         }
         g_compileWake.notify_one();
         g_deadline[fire] = Clock::now() + std::chrono::seconds(6);
-        if (!g_statusTimer) {
-            g_statusTimer = makeShared<CEventLoopTimer>(std::nullopt,
-                [](SP<CEventLoopTimer>, void*) { reportPreparedFire(); }, nullptr);
-            g_pEventLoopManager->addTimer(g_statusTimer);
-        }
-        if (!g_statusTimer->armed())
-            g_statusTimer->updateTimeout(std::chrono::milliseconds(25));
+        armTimer();
     }
 
     void reportPreparedFire() {
+        if (preparing()) {
+            if (g_prebuild == ePrebuild::WORKING) {
+                g_statusTimer->updateTimeout(std::chrono::milliseconds(25));
+                return;
+            }
+            if (!lib())
+                return;
+        }
         const auto eglError = g_workerError.load(std::memory_order_acquire);
         if (eglError != EGL_SUCCESS && !g_workerErrorReported) {
             g_workerErrorReported = true;
@@ -215,7 +277,9 @@ DRIP_NS_BEGIN namespace fx {
         const auto variant = config::fire().variant;
         const unsigned bit = 1u << variant;
         const char* status = "preparing";
-        if (g_prepared.load(std::memory_order_acquire) & bit)
+        if (preparing())
+            status = "preparing";
+        else if (g_prepared.load(std::memory_order_acquire) & bit)
             status = "ready";
         else if (!(g_requested & bit) || !g_compiler.joinable() ||
                  g_workerError.load(std::memory_order_acquire) != EGL_SUCCESS ||
@@ -244,6 +308,8 @@ DRIP_NS_BEGIN namespace fx {
             g_compileWake.notify_one();
             g_compiler.join();
         }
+        burn::dropStock();
+        g_prebuild = ePrebuild::NONE;
         if (g_lib && g_ready) {
             CGLStateGuard guard;
             g_lib->destroy();

@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <sstream>
 #include <vector>
 
 using namespace Pacer;
@@ -183,10 +184,13 @@ namespace {
                                                                 "hypr-pacer: extra margin, in % of the blur radius, around each partial re-blur (0 can leave 1-level rounding differences at its edges)", 25,
                                                                 SIntValueOptions{.min = 0, .max = 200});
 
+        g_config.liveBlurCache = makeShared<CBoolValue>("plugin:pacer:live_blur_cache",
+                                                        "hypr-pacer: keep the blur behind each floating or acrylic surface and reuse it while nothing behind it changes (same pixels)", true);
+
         for (const SP<IValue>& v : std::initializer_list<SP<IValue>>{g_config.enabled, g_config.borderFps, g_config.borderPeriod, g_config.frameCap, g_config.frameCapMonitors,
                                                                       g_config.frameCapFps, g_config.frameCapMarginUs, g_config.glowBand, g_config.tightDamage, g_config.syncToFrames,
                                                                       g_config.syncToCursor, g_config.exactDamage, g_config.opaqueBand, g_config.cursorPlaneCache, g_config.cursorPlaneCacheClient,
-                                                                      g_config.partialPreblur, g_config.partialPreblurMaxPct, g_config.partialPreblurExtraPct, g_config.opaqueFix, g_config.idlePauseSeconds, g_config.idlePauseCursor, g_config.coveredCull}) {
+                                                                      g_config.partialPreblur, g_config.partialPreblurMaxPct, g_config.partialPreblurExtraPct, g_config.liveBlurCache, g_config.opaqueFix, g_config.idlePauseSeconds, g_config.idlePauseCursor, g_config.coveredCull}) {
             if (!HyprlandAPI::addConfigValueV2(g_handle, v))
                 PLOG(Log::ERR, "failed to register {}", v->name());
         }
@@ -206,10 +210,14 @@ namespace {
         g_listeners.emplace_back(ev.workspace.specialActive.listen(KICK));
 
         // Runtime settings can change without a reload or a rotating border.
-        g_listeners.emplace_back(ev.config.props_refreshed.listen(KICK));
+        g_listeners.emplace_back(ev.config.props_refreshed.listen([KICK] {
+            guarded("blur settings", [] { BlurCache::reset(); });
+            KICK();
+        }));
         g_listeners.emplace_back(ev.config.reloaded.listen([] {
             guarded("config reloaded", [] {
                 PreBlur::reset();
+                BlurCache::reset();
                 FrameCap::sync();
                 Border::kick();
             });
@@ -218,6 +226,7 @@ namespace {
         const auto MONCHANGED = [] {
             guarded("monitor change", [] {
                 PreBlur::reset();
+                BlurCache::reset();
                 FrameCap::onMonitorChanged();
                 CursorPlane::onMonitorChanged();
                 Border::kick();
@@ -258,25 +267,38 @@ namespace {
         guarded("hyprctl pacer", [&] {
             const bool JSON = req.format == IPC::Socket1::FORMAT_JSON;
             if (JSON)
-                out = std::format(R"({{"version":"{}","active":{},"inactive_reason":"{}","border":{},"glow":{},"frame_cap":{},"cursor_plane":{},"partial_preblur":{}}})", PACER_VERSION, g_active,
+                out = std::format(R"({{"version":"{}","active":{},"inactive_reason":"{}","border":{},"glow":{},"frame_cap":{},"cursor_plane":{},"partial_preblur":{},"live_blur_cache":{}}})", PACER_VERSION, g_active,
                                   g_active ? "" : g_inactiveReason, g_active ? Border::status(true) : "null", g_active ? Glow::status(true) : "null",
                                   g_active ? FrameCap::status(true) : "null", g_active ? CursorPlane::status(true) : "null",
-                                  g_active ? PreBlur::status(true) : "null");
+                                  g_active ? PreBlur::status(true) : "null", g_active ? BlurCache::status(true) : "null");
             else {
                 out = std::format("{} {} ({})\n", PACER_NAME, PACER_VERSION, g_active ? "active" : "inactive: " + g_inactiveReason);
                 if (g_active)
-                    out += Border::status(false) + Glow::status(false) + FrameCap::status(false) + CursorPlane::status(false) + PreBlur::status(false) + OpaqueFix::status(false) + Covered::status(false);
+                    out += Border::status(false) + Glow::status(false) + FrameCap::status(false) + CursorPlane::status(false) + PreBlur::status(false) + Backdrop::status() + BlurCache::status(false) + OpaqueFix::status(false) + Covered::status(false);
             }
         });
         return IPC::Socket1::SResponse{out};
     }
 
     // `hyprctl pacerpreblur refresh`: re-blur every monitor the stock way (tests: reference screenshots)
+    // `pacerpreblur changed LAYER X Y W H...` and `forget`: hypr-outline calls these for the mouse effect, whose
+    // subsurface commits never reach the hooks here (PreBlur::changed)
     IPC::Socket1::SResponse hyprctlPreBlur(const IPC::Socket1::SRequest& req) {
         std::string out = "usage: pacerpreblur refresh\n";
         guarded("hyprctl pacerpreblur", [&] {
             if (g_active && req.command.find("refresh") != std::string::npos) {
                 PreBlur::refreshAll();
+                out = "ok\n";
+            } else if (const auto AT = req.command.find("changed "); g_active && AT != std::string::npos) {
+                std::istringstream in(req.command.substr(AT + 8));
+                uintptr_t          layer = 0;
+                CRegion            region;
+                in >> std::hex >> layer >> std::dec;
+                for (double x, y, w, h; in >> x >> y >> w >> h;)
+                    region.add(CBox{x, y, w, h});
+                out = PreBlur::changed(rc<const void*>(layer), region) ? "ok\n" : "no\n";
+            } else if (g_active && req.command.find("forget") != std::string::npos) {
+                PreBlur::forgetReported();
                 out = "ok\n";
             }
         });
@@ -364,6 +386,10 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             PLOG(Log::WARN, "partial pre-blur unavailable: {}", err); // stock pre-blur, everything else works
         err.clear();
 
+        if (!BlurCache::init(err))
+            PLOG(Log::WARN, "live blur cache unavailable: {}", err); // stock live blur
+        err.clear();
+
         if (!OpaqueFix::init(err))
             PLOG(Log::WARN, "opaque fix unavailable: {}", err); // stock opaque check
         err.clear();
@@ -411,6 +437,7 @@ APICALL EXPORT void PLUGIN_EXIT() {
         Covered::shutdown();
         Border::shutdownCursorPause();
         OpaqueFix::shutdown();
+        BlurCache::shutdown();
         PreBlur::shutdown();
         FrameCap::shutdown();
         CursorPlane::shutdown();

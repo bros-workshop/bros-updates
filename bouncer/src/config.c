@@ -856,6 +856,12 @@ static bool permits_slide_effect(json_object *root) {
     return allowed;
 }
 
+void config_motif(struct config *c, const char *name) {
+    static const char *const M[] = {"ring", "star", "flame", "grid", "blossom"};
+    for (size_t i = 0; name && i < sizeof M / sizeof M[0]; i++)
+        if (!strcasecmp(name, M[i])) c->motif = (enum motif)i;
+}
+
 static void load_deck(struct config *c) {
     const char *path = getenv("HYPRBRO_DECK");
     char def[PATH_MAX];
@@ -895,12 +901,7 @@ static void load_deck(struct config *c) {
         jcolor(pal, "warn", &c->pal.warn);
         jcolor(pal, "bad", &c->pal.bad);
     }
-    const char *motif = jstr(root, "motif");
-    if (motif) {
-        static const char *const M[] = {"ring", "star", "flame", "grid", "blossom"};
-        for (size_t i = 0; i < sizeof M / sizeof M[0]; i++)
-            if (!strcasecmp(motif, M[i])) c->motif = (enum motif)i;
-    }
+    config_motif(c, jstr(root, "motif"));
     json_object *fit = jget(root, "fit");
     if (jstr(fit, "font_ui")) font_family(c->font, sizeof c->font, jstr(fit, "font_ui"));
     resolve_image(c->wallpaper, sizeof c->wallpaper, jstr(root, "wallpaper"), path);

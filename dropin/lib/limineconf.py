@@ -23,7 +23,7 @@ END = "# <<< hyprbro dropin"
 MARK = "#hyprbro-dropin-was# "
 
 KNOWN_GLOBALS = {
-    "timeout", "quiet", "serial", "serial_baudrate", "global_dtb", "default_entry", "remember_last_entry",
+    "timeout", "skip_menu", "quiet", "serial", "serial_baudrate", "global_dtb", "default_entry", "remember_last_entry",
     "graphics", "wallpaper", "wallpaper_style", "backdrop", "verbose", "terse", "randomise_memory",
     "randomize_memory", "hash_mismatch_panic", "measured_boot", "firmware_logo", "keyboard_layout", "mouse",
     "interface_resolution", "interface_rotation", "interface_branding", "interface_branding_colour",
@@ -106,6 +106,16 @@ def block_keys(block_text):
     return keys
 
 
+def keep_own_wait(header, block_text):
+    """A menu wait somebody typed into the file is a choice too. 4 is what the BrOS installer writes and 5
+    what the base system does, so only another value keeps the default from skipping the menu."""
+    keys = block_keys(block_text)
+    waits = [ln.split(":", 1)[1].strip().lower() for ln in header if option_key(ln) == "timeout"]
+    if "skip_menu" in keys and "timeout" not in keys and any(w not in ("4", "5") for w in waits):
+        return "".join(ln for ln in block_text.splitlines(keepends=True) if option_key(ln) != "skip_menu")
+    return block_text
+
+
 def apply(text, block_text):
     """Return the new text. Our block's own keys must be known Limine globals; keys already in the file
     are never judged (the file is not ours: `comment:`, future options, anything). Every active header line
@@ -114,6 +124,7 @@ def apply(text, block_text):
         raise ValueError("block lacks markers")
     header, body = split(text)
     header = strip_block(header)
+    block_text = keep_own_wait(header, block_text)
     keys = set(block_keys(block_text))
     bad = [k for k in keys if k not in KNOWN_GLOBALS]
     if bad:

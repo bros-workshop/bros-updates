@@ -52,7 +52,9 @@ def normalize(text):
             return match[1] + " " + str(NUMBERS[match[2].lower()]) + " "
         return match[0]
 
-    return UNITS.sub(number, text)
+    text = UNITS.sub(number, text)
+    return re.sub(r"(?<= to | at )([a-z]+(?:[ -][a-z]+)?)$",  # "set the volume to fifteen"
+                  lambda match: str(NUMBERS.get(match[1].lower().replace("-", " "), match[1])), text, flags=re.I)
 
 
 def key(text):
@@ -157,12 +159,16 @@ def plain(text, limit=180):
     return line if len(line) <= limit else line[:limit].rsplit(" ", 1)[0] + "…"
 
 
-def answer(view):
+NO_VOICE_YES = "I can’t take a yes by voice. Press Enter."
+
+
+def answer(view, *, held=True):
     title = plain(view.get("title", ""), 72)
     if view.get("t3Draft"):
         message = plain(view["purpose"])
         if title and message and message == view["purpose"].strip():
-            return f"To {title}. {message} Say send it, or scratch that."
+            # “Send it” counts only on a held key. Never offer it after a wake phrase or a tap.
+            return f"To {title}. {message} " + ("Say send it, or scratch that." if held else NO_VOICE_YES)
         return f"To {title}. Review the draft on screen." if title else "Review the draft on screen."
     if view.get("t3Follow"):
         return view["t3Follow"]

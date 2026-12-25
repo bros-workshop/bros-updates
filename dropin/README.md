@@ -4,7 +4,7 @@ Power button to desktop as one designed sequence, in the deck's colors, around o
 signed **BrOS** (the OS; HyprBro is its desktop layer).
 
 ```
-Limine menu ──► Plymouth splash ──► SDDM greeter ──► desktop entrance ──► desktop
+(startup menu) ──► Plymouth splash ──► SDDM greeter ──► desktop entrance ──► desktop
 neon scene:      it collapses, a      opens on the      opens on the same    the overlay is
 bands + tabs,    comet draws the      splash's last     ring + BrOS; the     gone (0 cost)
 the ring behind  ring, "BrOS"         frame; the ring   word fades in the
@@ -53,7 +53,7 @@ The startup check waits for sign-in, tries once more after a confirmed failure a
 keyboard choices. Use the arrow keys and Enter or press a number. **Try again** asks for an ordinary
 restart. The retry stays spent across that restart until sign-in works. **Choose another version of
 BrOS** appears only for a recognized startup menu with another entry. It explains how to select that
-entry yourself. BrOS leaves the default alone. **More** leads to text sign-in and help with the log.
+entry yourself, and its restart brings the menu up for 30 seconds. BrOS leaves the default alone. **More** leads to text sign-in and help with the log.
 
 Plymouth has already released the display at this point. Starting it again could compete with sign-in.
 On an idle startup console, a short-lived renderer uses the installed Plymouth artwork and Linux
@@ -70,7 +70,27 @@ operation or a scheduled shutdown keep the restart on hold.
 Edit the wording in [lib/recovery.py](lib/recovery.py). [lib/signin_check.py](lib/signin_check.py)
 owns the safety checks and restart decision. The renderer never decides whether to restart.
 
-## The boot menu (Limine)
+## The startup menu (Limine)
+
+BrOS starts without showing it. `dropin.limine.timeout` is the setting (Toggles → Drop In → Startup menu, or
+`bro skip the startup menu` / `bro show the startup menu for 4 seconds`):
+
+| Value | In `limine.conf` | What happens |
+|---|---|---|
+| `system` (default) | `skip_menu: yes` | Straight into BrOS. A PC with another system listed shows the menu for the file's own `timeout` |
+| `0` | `timeout: 4`, `skip_menu: always` | Straight into BrOS whatever is listed |
+| `4`, `10`, … | `timeout: N` | The menu, for that long |
+| `-1` | `timeout: no` | The menu, until a choice |
+
+A `timeout` typed into `limine.conf` by hand (anything but 4, the installer's, or 5, the base system's) counts
+as a choice and keeps the menu. `skip_menu` belongs to `bros-limine`. A loader without it ignores the line and
+shows the menu for `timeout`.
+
+**Escape** opens the menu from the moment the loader starts until Linux takes over. **After a start that didn't
+reach the desktop** the menu comes up by itself for 30 seconds. The loader keeps the count in the firmware
+variable `BrOSStart`; `lib/signin_check.py` (`start_record`) creates it and puts it back to 0 after a desktop
+that stays a minute or an orderly shutdown. [Boot Lineup](../docs/forks/BOOT-LINEUP.md#the-skipped-menu) has the
+loader's side.
 
 ![before and after](shots/limine-before-after.png)
 
@@ -131,7 +151,7 @@ bottom margin).
 | `brand/` | the BrOS logo kit: `gen_brand.py` (any deck's palette) and `house/` (SVG + PNG 16–1024 + ANSI, house palette) | — |
 | `hooks/` | `install`, `deck`, `doctor`, `bail` (user); `install-root` (system) | — |
 | `bin/bro-dropin` | `bro dropin status / apply / acts / shuffle / preview / entrance / brand` | user |
-| `tools/plyshot` | runs a theme through the **installed** Plymouth engine headlessly (frame dumps, CPU) | tests, install-root smoke test |
+| `tools/plyshot` | runs a theme through the **installed** Plymouth engine headlessly (frame dumps, CPU) | tests; install-root builds it and tries every new splash with it |
 | `tools/qemu` | boots a throwaway disk (OVMF + Limine + host kernel + test initramfs) in QEMU, screendumps | tests |
 | `tools/nested` | nested-Hyprland runners for the greeter, the entrance and the fragment | tests |
 
@@ -333,9 +353,22 @@ bro dropin entrance crt-warmup    # render the entrance offscreen
 bro dropin brand [OUTDIR]         # the BrOS logo kit in the current deck's colors
 ```
 
+## Studio's Boot page
+
+Each setting on it is shown by the boot screens' own code, for the Deck in use. `lib/studio_stage.py` makes the parts the
+way `bro boot apply` does and keeps them in `~/.cache/hyprbro/boot-stage`.
+
+| stage | what it runs |
+|---|---|
+| `customize/SplashStage.qml` | the splash's own Plymouth script (`customize/splash.js` reads the language), with its own pictures |
+| `customize/EntranceStage.qml` | the entrance's shader over your own desktop. After an edit of `entrance/hyprbro-entrance.c`, run `tools/entrance-shader.py` |
+| `customize/SignInStage.qml` | the sign-in theme itself, with a stand-in for SDDM |
+| `customize/MenuStage.qml` | the menu's picture and text from `limine/` |
+
 ## Tests (none needs root; none touches the live session)
 
 ```sh
+python3 test/test_studio_stage.py                  # what Studio's Boot page draws with: the shader is current, menus, entrance, splash
 python3 test/test_limineconf.py                    # byte-identical entries, exact restore, refusals, CRLF, non-UTF-8
 test/t_boot_hash.sh                                # word-only source edits keep boot_hash; code/deck changes don't
 test/t_entrance.sh                                 # self-test, keyframe, BrOS wordmark, scanline pitch (NESTED=1: 1.5x buffer)

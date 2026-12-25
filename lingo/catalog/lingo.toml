@@ -202,7 +202,7 @@ flags = [
     { name = "--dry-run", summary = "print the kitty command line, start nothing" },
 ]
 see = ["key:super+alt+return", "bro palette", "place:bro-term-config"]
-validate = { kind = "source", files = ["lingo/bin/bro-term", "lingo/lib/lingo/brot.py"], subs = "py:TERM_SUBS", ignore = ["--class", "--config", "--title", "--override", "--directory", "--detach", "--rcfile", "--init-command", "--login", "--interactive", "--static", "--single-instance", "--instance-group", "--prerender", "--sweep"] }  # kitty/shell flags; --static is `bro lingo motd`'s
+validate = { kind = "source", files = ["lingo/bin/bro-term", "lingo/lib/lingo/brot.py"], subs = "py:TERM_SUBS", ignore = ["--class", "--config", "--title", "--override", "--directory", "--detach", "--rcfile", "--init-command", "--login", "--interactive", "--static", "--single-instance", "--instance-group", "--prerender", "--sweep", "preview", "--follow", "--listen-on"] }  # kitty/shell flags; --static is `bro lingo motd`'s; the picture in Studio
 
 [[command]]
 path = "term art"
@@ -275,8 +275,8 @@ summary = "the terminal's text colors: rainbow (default), deck, or a named set"
 headline = "Taste the rainbow."
 safety = "changes"
 body = """
-Everything bro draws in the HyprBro terminal — headings, cards, the welcome art, the rainbow `bro` as you type,
-the prompt segment — uses one gradient. **rainbow** (the default for every deck): every color, pink first and
+Everything bro draws in the HyprBro terminal — headings, cards, the welcome art, the prompt segment — uses one
+gradient (a `bro` command you type is always a rainbow). **rainbow** (the default for every deck): every color, pink first and
 a little wider than the others (`bro term pink` tips the balance). **deck**: the riding deck's own colors (what
 hellfire shows as red-orange). Or a named set: synthwave, sunset, ice, candy. A deck can opt out with
 `lingo.text = "deck"`; your choice here wins over the deck's. Light decks get darker stops so text stays
@@ -459,7 +459,7 @@ summary = "close a stuck app by name (asks first)"
 headline = "Put it out of its misery."
 safety = "careful"
 body = "Finds the app by window class or process name (your own processes only; never the desktop's own: Hyprland, the bar, audio, your shells), says what it found and asks before closing it politely (SIGTERM). Still there? `--force` ends it hard."
-args = [{ name = "APP", summary = "app or window name, e.g. firefox" }]
+args = [{ name = "APP", repeat = true, summary = "app or window name, e.g. firefox" }]
 flags = [{ name = "--force", summary = "end it hard (SIGKILL)" }, { name = "--yes", summary = "don't ask" }]
 examples = [["bro kill firefox", "asks, then closes it"]]
 see = ["key:super+escape"]
@@ -703,6 +703,7 @@ say = ["kill {app}", "close {app}", "force quit|close {app}", "end {app}", "{app
 run = "kill {app}"
 theme = "apps"
 summary = "close a stuck app (asks first)"
+risk = "changes" # It names the running app and asks once itself.
 
 [[phrase]]
 say = ["undo that|it", "undo", "take that back", "go back", "revert that|it", "never mind", "put it back"]

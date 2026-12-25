@@ -50,6 +50,20 @@ except ValueError:
 # a later limine-entry-tool run rewrites entries: our block must still apply cleanly afterwards
 rewritten = new.replace("#bbbb", "#9999").replace("7.3.5-2-cachyos", "7.3.6-1-cachyos")
 check("block survives an entry rewrite", lc.managed(rewritten) and lc.remove(rewritten) == orig.replace("#bbbb", "#9999").replace("7.3.5-2-cachyos", "7.3.6-1-cachyos"))
+# the startup menu: skipped by default, but a wait typed into the file by hand is kept
+sys.path.insert(0, os.path.join(HERE, "..", "limine"))
+import gen_limine  # noqa: E402
+skip = lc.BEGIN + "\nbackdrop: 0b0d12\n%s\n" + lc.END + "\n"
+for wait, choice, active in (("5", None, {"timeout": ["timeout: 5"], "skip_menu": ["skip_menu: yes"]}),
+                             ("4", None, {"timeout": ["timeout: 4"], "skip_menu": ["skip_menu: yes"]}),
+                             ("12", None, {"timeout": ["timeout: 12"]}), ("no", None, {"timeout": ["timeout: no"]}),
+                             ("12", 0, {"timeout": ["timeout: 4"], "skip_menu": ["skip_menu: always"]}),
+                             ("5", 10, {"timeout": ["timeout: 10"]}), ("5", -1, {"timeout": ["timeout: no"]})):
+    mine = orig.replace("timeout: 5\n", "timeout: %s\n" % wait)
+    out = lc.apply(mine, skip % "\n".join(gen_limine.menu_wait(choice)))
+    got = lc.active_globals(out)
+    check("startup menu: file says %s, setting says %s" % (wait, choice),
+          {k: got[k] for k in ("timeout", "skip_menu") if k in got} == active and lc.remove(out) == mine)
 # ---------------------------------------------------------------- the real machine's file (round 2 bugs)
 import subprocess, tempfile
 real = lc.read_text(os.path.join(HERE, "fixtures", "real-cachyos-limine.conf"))

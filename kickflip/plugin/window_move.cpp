@@ -110,7 +110,7 @@ namespace kickflip {
                 if (face.ws == from || face.ws == to)
                     face.everCaptured = false;
 
-        m_lastActive[mon.get()] = to;
+        m_lastActive[mon.get()] = {to};
         m_lastActiveMon[mon.get()] = mon;
         onWorkspaceSwitch(mon, from, to, direction);
     }

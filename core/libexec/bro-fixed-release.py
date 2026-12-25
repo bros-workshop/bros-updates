@@ -141,7 +141,7 @@ def apply_authenticated(private, action, tag, commit, arguments):
             if (authorization["tag"], authorization["commit"]) == (tag, commit) and journal["phase"] != "restored":
                 raise RuntimeError("BrOS could not confirm recovery of the previous system generation.") from error
             # This return path either stops before mutation or finishes recovery.
-            print(error or "BrOS update interrupted.", file=sys.stderr)
+            print(str(error) or "Update stopped. BrOS is as it was before.", file=sys.stderr)
             sys.exit(4)
         print(f"BROS_CHECKPOINT {number}", flush=True)
         # Keep this one authorization available for rollback. The user-level

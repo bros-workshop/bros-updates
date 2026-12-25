@@ -67,6 +67,7 @@ arcade unset shake
 arcade unset sound
 arcade unset survivors.sound
 arcade unset volume
+arcade watch
 back up my files
 backpack
 backpack backup
@@ -76,6 +77,7 @@ backpack status
 bail
 bail --status
 bar
+bar clock
 bar close
 bar colors accent
 bar colors accent cpu
@@ -184,6 +186,8 @@ bar set clock_position left
 bar set clock_size large
 bar set clock_size normal
 bar set clock_size small
+bar set clock_style one-line
+bar set clock_style two-lines
 bar set corners cut
 bar set corners round
 bar set corners square
@@ -279,6 +283,8 @@ bar set replace_panels false
 bar set replace_panels true
 bar set show_battery false
 bar set show_battery true
+bar set show_usage false
+bar set show_usage true
 bar set spark_style accent
 bar set spark_style rainbow
 bar set spark_style time
@@ -646,6 +652,7 @@ boot shuffle verbose-ledger
 boot shuffle verbose-phosphor
 boot shuffle warp
 boot status
+boot unset all
 boot unset entrance
 boot unset entrance_duration
 boot unset entrance_wordmark
@@ -675,6 +682,15 @@ border use legacy
 catch me up on T3
 changes
 check my backup drive
+clock
+clock get
+clock get bar
+clock get internet
+clock get server
+clock get time
+clock get zone
+clock status
+clock zones
 connect my headphones
 controller
 controller layout swap ab
@@ -1262,6 +1278,7 @@ deck unset window.wobble_intensity
 deck unset window.wobble_stiffness
 deck unset zone.saver
 desktop-pet
+desktop-pet board
 desktop-pet camp
 desktop-pet get
 desktop-pet get body
@@ -1281,8 +1298,10 @@ desktop-pet get speaker_name
 desktop-pet get talk
 desktop-pet get wandering
 desktop-pet hide
+desktop-pet nod
 desktop-pet pick
 desktop-pet return
+desktop-pet sack
 desktop-pet unset body
 desktop-pet unset bubble_style
 desktop-pet unset build
@@ -1518,6 +1537,7 @@ dropin shuffle verbose-ledger
 dropin shuffle verbose-phosphor
 dropin shuffle warp
 dropin status
+dropin unset all
 dropin unset entrance
 dropin unset entrance_duration
 dropin unset entrance_wordmark
@@ -1567,6 +1587,7 @@ fluid unset brush
 fluid unset linger
 fluid unset look
 fluid unset swirl
+forget my clipboard when I restart
 fx
 fx add close burn
 fx add close glitch-out
@@ -2818,10 +2839,13 @@ plasma unset look
 plasma unset swirl
 privacy
 privacy get currency
+privacy get forget
 privacy get pictures
 privacy get weather
 privacy set currency off
 privacy set currency on
+privacy set forget off
+privacy set forget on
 privacy set pictures off
 privacy set pictures on
 privacy set weather off
@@ -2903,9 +2927,13 @@ set afterglow to 40 percent
 set mouse effect default
 set mouse effect hackerman
 set screen brightness to 50 percent for 20 minutes
+set the clock from the internet
+set the time zone to Chicago
 set up for a movie
 set wake phrase to Hey Computer
+set wallpaper crossfade quick
 shelf
+shelf clock
 shelf close
 shelf colors accent
 shelf colors accent cpu
@@ -3014,6 +3042,8 @@ shelf set clock_position left
 shelf set clock_size large
 shelf set clock_size normal
 shelf set clock_size small
+shelf set clock_style one-line
+shelf set clock_style two-lines
 shelf set corners cut
 shelf set corners round
 shelf set corners square
@@ -3109,6 +3139,8 @@ shelf set replace_panels false
 shelf set replace_panels true
 shelf set show_battery false
 shelf set show_battery true
+shelf set show_usage false
+shelf set show_usage true
 shelf set spark_style accent
 shelf set spark_style rainbow
 shelf set spark_style time
@@ -3425,9 +3457,35 @@ spot --print
 studio
 studio bouncer
 studio check
+studio defaults windows
+studio get apps
+studio get changes
+studio get levels
+studio get messages
 studio launcher
 studio notifications
 studio osd
+studio set apps grid
+studio set apps list
+studio set apps now
+studio set apps try
+studio set changes grid
+studio set changes list
+studio set changes now
+studio set changes try
+studio set levels grid
+studio set levels list
+studio set levels now
+studio set levels try
+studio set messages grid
+studio set messages list
+studio set messages now
+studio set messages top right
+studio set messages try
+studio unset apps
+studio unset changes
+studio unset levels
+studio unset messages
 style
 style apply
 style cursors
@@ -3535,6 +3593,10 @@ wallpaper colors deck
 wallpaper colors default
 wallpaper colors keep
 wallpaper colors picture
+wallpaper crossfade
+wallpaper crossfade default
+wallpaper crossfade full
+wallpaper crossfade quick
 wallpaper folders
 wallpaper follow-deck default
 wallpaper follow-deck off
@@ -3557,6 +3619,7 @@ wallpaper status
 wallpaper tidy
 wallpaper try hellfire
 wallpaper undo
+watch Little Bro play
 welcome
 welcome --chapter cube
 welcome --guide plain
@@ -3623,16 +3686,34 @@ workspaces set count 5
 workspaces unset count
 zalgo
 zone
+zone behavior caffeine_at_sign_in
+zone behavior caffeine_at_sign_in half
+zone behavior caffeine_at_sign_in logind
+zone behavior caffeine_at_sign_in menu
+zone behavior caffeine_at_sign_in off
+zone behavior caffeine_at_sign_in on
+zone behavior caffeine_at_sign_in skip
 zone behavior chill
 zone behavior chill half
 zone behavior chill logind
 zone behavior chill menu
+zone behavior chill off
+zone behavior chill on
 zone behavior chill skip
 zone behavior power_key
 zone behavior power_key half
 zone behavior power_key logind
 zone behavior power_key menu
+zone behavior power_key off
+zone behavior power_key on
 zone behavior power_key skip
+zone behavior tap_to_sleep
+zone behavior tap_to_sleep half
+zone behavior tap_to_sleep logind
+zone behavior tap_to_sleep menu
+zone behavior tap_to_sleep off
+zone behavior tap_to_sleep on
+zone behavior tap_to_sleep skip
 zone dismiss
 zone get
 zone get ac.idle

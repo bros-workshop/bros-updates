@@ -2,6 +2,7 @@
 import argparse
 from collections import deque
 import ctypes
+import fcntl
 from contextlib import suppress
 from dataclasses import dataclass, replace
 import json
@@ -17,6 +18,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import time
+import weakref
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from awareness import Awareness, REFRESH, T3_APPS, context
@@ -262,11 +264,108 @@ class Motion:
     clip: dict | None = None    # named contact clip and its timing options
     base: dict | None = None    # an overlay emote: the pose he held when it began, which it blends over and back to
 
+    @property
+    def shelf_hop(self):
+        return (self.name in {"stand_up", "perch"} and self.end.shelf is not None
+                and self.start.point != self.end.point)
+
+
+@dataclass
+class Breath:
+    """The rest of one breath, handed to the surface to play on the shared monotonic clock."""
+    began: float
+    period: float
+    step: int          # the first of its steps
+    keys: tuple        # the tile key of each step from there
+    frames: list       # (tile name, joints) for the same steps
+    x: int
+    y: int
+
+    def now(self, now):
+        return max(0, min(len(self.keys)-1, int((now-self.began)/self.period+1e-6)))
+
+    @property
+    def end(self):
+        return self.began+self.period*len(self.keys)
+
+    def line(self):
+        runs = []
+        for name, _ in self.frames:
+            if runs and runs[-1][0] == name:
+                runs[-1][1] += 1
+            else:
+                runs.append([name, 1])
+        tiles = " ".join(f"{name.removeprefix('terrain_')}:{steps}" for name, steps in runs)
+        return f"*{round(self.began*1e9)} {round(self.period*1e9)} {self.x} {self.y} {tiles}"
+
+
+class Tiles:
+    """One anonymous ARGB32 store per surface, shared with its Wayland worker.
+
+    The low 32 bits of a tile ID are its byte offset. The high bits identify
+    the generation so a late frame can never show a recycled slot. Layout
+    matches struct tile_header in surface.c.
+    """
+    header = struct.Struct("=QII")
+
+    def __init__(self):
+        self.fd = os.memfd_create("bruddy-tiles")
+        self.close = weakref.finalize(self, os.close, self.fd)
+        self.end = self.serial = 0
+        self.free = {}
+        self.live = {}
+
+    def put(self, image, label="terrain"):
+        image.flush()
+        pixels = image.get_data()
+        size = self.header.size + len(pixels)
+        slots = self.free.setdefault(size, [])
+        if slots:
+            offset = slots.pop()
+        else:
+            offset = self.end
+            self.end += size
+            if self.end > 1 << 32:
+                raise ValueError("Little Bro tile store full")
+        self.serial += 1
+        ident = (self.serial << 32) | offset
+        header = self.header.pack(ident, image.get_width(), image.get_height())
+        fcntl.lockf(self.fd, fcntl.LOCK_EX)
+        try:
+            if os.pwritev(self.fd, (header, pixels), offset) != size:
+                raise OSError("incomplete Little Bro tile")
+        finally:
+            fcntl.lockf(self.fd, fcntl.LOCK_UN)
+        name = f"{label}_{ident}"
+        self.live[name] = offset, size
+        return name
+
+    def release(self, name):
+        offset, size = self.live.pop(name)
+        self.free[size].append(offset)
+
+
+def fit(image, size):
+    """Resample a drawing to the output's own pixels, once, where the surface used to do it for every frame."""
+    if size in (None, (image.get_width(), image.get_height())):
+        return image
+    import cairo
+    image.set_device_scale(1, 1)
+    small = cairo.ImageSurface(cairo.FORMAT_ARGB32, *size)
+    ctx = cairo.Context(small)
+    ctx.scale(size[0]/image.get_width(), size[1]/image.get_height())
+    ctx.set_source_surface(image)
+    ctx.set_operator(cairo.OPERATOR_SOURCE)
+    ctx.paint()
+    return small
+
 
 class Session:
     def __init__(self, selector, storage, pointer=None, visit=None, foley=None, events=None):
         self.selector = selector
         self.storage = storage
+        self._tiles = None
+        self.named = {}
         self.pointer = pointer
         self.visit = visit
         self.wandering, self.next_trip, self.last_trip = "little", None, None
@@ -288,6 +387,7 @@ class Session:
         self.deck = {}
         self.height = 72
         self.density = 1
+        self.tile_size = None   # pixels his surface covers on the output
         self.sleeping = self.suppressed = False
         self.doze_pending = False
         self.deadline = self.action = None
@@ -304,6 +404,7 @@ class Session:
         self.next_hobby = None
         self.breath_at = None
         self.breath_step = 0
+        self.breath = None      # the part of a breath the surface is playing
         self.next_idle = self.idle_move = self.last_idle = None
         self.last_picture = None
         self.seated = False
@@ -332,6 +433,12 @@ class Session:
         self.events = events
         self.awareness = Awareness(events) if events else None
 
+    @property
+    def tiles(self):
+        if self._tiles is None:
+            self._tiles = Tiles()
+        return self._tiles
+
     def unmount(self):
         child, self.child = self.child, None
         if child:
@@ -347,12 +454,14 @@ class Session:
                     child.kill()
                     child.wait()
                 child.stdout.close()
-        for png in self.storage.glob("*.png"):
-            png.unlink()
+        if self._tiles is not None:
+            self._tiles.close()
+            self._tiles = None
+        self.named.clear()
         self.rest_xy = None
         self.retired.clear()
         self.furniture = None
-        self.key = self.requested = self.cached_frame = self.breath_at = None
+        self.key = self.requested = self.cached_frame = self.breath_at = self.breath = None
         self.breath_step = 0
         self.idle_move = None
         self.surface_visible = False
@@ -446,20 +555,62 @@ class Session:
             self.waiting_for_camp = True
             self.camp_ready_at = time.monotonic()+delay
 
+    def catch_up(self, now=None):
+        """Which step the surface has reached, for anything that draws or blends from what is on screen."""
+        if self.breath:
+            at = self.breath.now(time.monotonic() if now is None else now)
+            self.breath_step = self.breath.step+at
+            self.clips.joints = self.breath.frames[at][1]
+            self.requested = self.tile_message(self.breath.frames[at][0], self.breath.x, self.breath.y)
+
+    def play_breath(self, now):
+        """Leave the rest of a breath to the surface once every step of it is drawn. False until then."""
+        frames = self.cached_frame[1]
+        if self.tile_key(BREATH_FRAMES-1) not in frames:
+            return False
+        keys = tuple(self.tile_key(step) for step in range(self.breath_step, BREATH_FRAMES))
+        if not all(key in frames for key in keys):
+            return False
+        period = BREATH_SECONDS[self.breath_cycle]/BREATH_FRAMES
+        breath = Breath(now, period, self.breath_step, keys, [frames[key] for key in keys], *self.rest_xy)
+        self.clips.joints = breath.frames[0][1]
+        self.send_pose(self.tile_message(breath.line()))
+        self.breath, self.breath_at = breath, breath.end
+        return True
+
+    def end_breath(self, now):
+        """Hold the step on screen and count the steps here again."""
+        self.catch_up(now)
+        breath, self.breath = self.breath, None
+        self.breath_at = breath.began+breath.period*(self.breath_step-breath.step+1)
+        held, self.requested = self.requested, None
+        self.send_pose(held)
+
     def send_pose(self, message):
+        if self.breath and message != self.requested:
+            # The next step is due when it would have been.
+            self.breath_at = self.breath.began+self.breath.period*(self.breath_step-self.breath.step+1)
+            self.breath = None
         if self.child and not self.suppressed and message != self.requested:
-            self.child.stdin.write((message + "\n").encode())
+            with suppress(BrokenPipeError):  # his display was unplugged: the surface's end of file stops him next
+                self.child.stdin.write((message + "\n").encode())
             self.requested = message
 
     def show(self, pose):
-        if not self.child or self.suppressed or self.requested == pose or self.lean or (self.contact and self.contact.gap):
+        # A remount (new Deck, head, height or output) clears these. Light
+        # can change on the same surface, so it is part of the key.
+        key = pose, self.renderer.dimming
+        if (not self.child or self.suppressed or self.lean or (self.contact and self.contact.gap)
+                or (key in self.named and self.named[key] == self.requested)):
             return
-        from actor import put
+        from actor import render
         sample = ("idle", 0, 0) if pose == "standing" else ("mapped", .65, 0)
-        put(self.storage, self.deck, self.height, pose, self.density,
-            renderer=self.renderer, sample=sample, look=self.look)
+        if key not in self.named:
+            image = render(self.deck, self.height, pose, self.density,
+                           renderer=self.renderer, sample=sample, look=self.look)
+            self.named[key] = self.tiles.put(fit(image, self.tile_size), pose)
         self.rest_xy = None
-        self.send_pose(pose)
+        self.send_pose(self.named[key])
 
     def mount(self, point, plane):
         world = self.world
@@ -469,6 +620,10 @@ class Session:
             h = self.contact.gap
         x, y, _, _ = terrain.box(point, w, h, world.bounds if plane == "overlay" else None)
         x, y = round(x-ox), round(y-oy)
+        if self.shelf():
+            # The rig moves inside the tile when its padding reaches the bezel.
+            y = max(0, y)
+            plane = "overlay"
         scale = round(world.monitor["scale"]*120)
         output = world.monitor["name"]
         moving = plane != "bottom" or (self.contact and self.contact.gutter)
@@ -478,13 +633,15 @@ class Session:
             self.unmount()
             self.key = key
             self.density = math.ceil(scale/120)
+            self.tile_size = (w*scale+119)//120, (h*scale+119)//120
             lib = Path(os.getenv("HYPRBRO_LIB", Path.home() / ".local/lib/hyprbro"))
             executable = os.getenv("HYPRBRO_BRUDDY_SURFACE", str(lib / "bruddy/surface"))
-            argv = [executable, output, str(self.storage), str(x), str(y), str(w), str(h), str(scale),
+            argv = [executable, output, f"tiles:{self.tiles.fd}", str(x), str(y), str(w), str(h), str(scale),
                     "30000" if self.level == "chill" else "60000"]
             if plane != "bottom":
                 argv.append(plane)
-            self.child = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+            self.child = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
+                                          pass_fds=(self.tiles.fd,))
             self.selector.register(self.child.stdout, selectors.EVENT_READ, "surface")
         return x, y
 
@@ -505,30 +662,41 @@ class Session:
             self.furniture = None
         if key:
             self.frame += 1
-            self.renderer.save_tile(furnish.layer(*key), self.storage / f"terrain_{self.frame}.png")
-            self.furniture = key, self.frame
+            name = self.tiles.put(fit(furnish.layer(*key), self.tile_size))
+            self.furniture = key, int(name.removeprefix("terrain_"))
+
+    def tile_message(self, *parts):
+        scene = f"+{self.furniture[1]}\n" if self.furniture else ""
+        return scene+" ".join(map(str, parts))
 
     def send_tile(self, name, x, y):
-        scene = f"+{self.furniture[1]}\n" if self.furniture else ""
-        self.send_pose(f"{scene}{name} {x} {y}")
+        self.send_pose(self.tile_message(name, x, y))
+
+    def shelf(self):
+        if self.animation:
+            return self.animation.start.shelf or self.animation.end.shelf
+        return self.contact and self.contact.shelf
 
     def draw(self, body, point, plane, facing, cache=None, sample=("mapped", .65, 0)):
         from actor import render
         if self.suppressed:
             return
+        self.catch_up()
         x, y = self.mount(point, plane)
         offset = round(point[0] - (self.world.bounds[0]+x+self.world.canvas[0]/2), 2)
         masks = self.menu[0]+body.get("_behind", ())
         if self.contact and self.contact.ledge:
             masks += (self.contact.ledge,)
+        shelf = self.shelf()
         if self.world.shell:
             tile = terrain.box(point, *self.world.canvas)
-            masks += tuple(r for r in self.world.shell if terrain.intersects(tile, r))
+            masks += tuple(r for r in terrain.without_shelf(self.world.shell, shelf) if terrain.intersects(tile, r))
         # Keep one resting location warm through visits and gestures. A
         # different gaze, clipping edge or light needs its own set of tiles.
         ox, oy = self.world.bounds[:2]
         cuts = tuple((a-ox-x, b-oy-y, w, h) for a, b, w, h in masks)
-        signature = (cache, facing, offset, self.look, self.backdrop, cuts, self.renderer.dimming)
+        headroom = point[1]-oy if shelf else None
+        signature = (cache, facing, offset, self.look, self.backdrop, cuts, self.renderer.dimming, headroom)
         if cache and (not self.cached_frame or self.cached_frame[0] != signature):
             if self.cached_frame:
                 self.retired.extend(name for name, _ in self.cached_frame[1].values())
@@ -542,7 +710,6 @@ class Session:
             if key in frames:
                 return frames[key]
             self.frame += 1
-            name = f"terrain_{self.frame}"
             pose = body
             if key[0] in ("settle_in", "recline", "cushion", "rise"):
                 pose = furnish.seated(body, key)
@@ -560,7 +727,8 @@ class Session:
                 if move and move != "shift":
                     pose["_idle"] = idle_pose(move, phase*12)
             image = render(self.deck, self.height, pose, self.density, facing=facing, offset_x=offset,
-                           backdrop=self.backdrop, renderer=self.renderer, look=self.look, sample=sample)
+                           backdrop=self.backdrop, renderer=self.renderer, look=self.look, sample=sample,
+                           headroom=headroom)
             if self.contact and self.contact.home in ("room", "column") and not self.renderer.failed:
                 furnish.outline(image, self.density, self.height)
             if self.contact and self.contact.gap and plane == "bottom":
@@ -574,7 +742,7 @@ class Session:
                 edges.behind(image, (0, 0), self.density, [trim, (0, 0, w, pad), (0, h-pad, w, pad)])
             if masks:
                 edges.behind(image, (ox+x, oy+y), self.density, masks)
-            self.renderer.save_tile(image, self.storage / f"{name}.png")
+            name = self.tiles.put(fit(image, self.tile_size))
             if not cache:
                 self.retired.append(name)
             frames[key] = name, pose.get("_joints")
@@ -585,8 +753,8 @@ class Session:
         self.set_furniture(point, cuts)
         self.send_tile(name, x, y)
         # Leave a short grace period for a pending Wayland frame.
-        while len(self.retired) > 40:
-            (self.storage / f"{self.retired.popleft()}.png").unlink(missing_ok=True)
+        while len(self.retired) > 4:
+            self.tiles.release(self.retired.popleft())
         # Pre-render one tick ahead, without a burst of work on entry or
         # pointer movement. The next cycle needs no rendering at all.
         if active and 0 < self.breath_step < BREATH_FRAMES-1 and len(frames) > 1:
@@ -610,6 +778,7 @@ class Session:
 
     def rest(self):
         from moves import authored, pose, seat_offset, travel
+        self.catch_up()
         contact = self.contact
         if not contact or self.suppressed:
             return
@@ -688,6 +857,7 @@ class Session:
 
     def start(self, name, source, target, now, *, velocity_y=0, base=None, **options):
         from moves import desktop_travel, motion_length, pose, seat_offset, touchdown_time
+        self.catch_up()
         self.camp.cancel()
         self.stay.interrupt()
         if self.animation and now < self.animation.began+self.animation.duration:
@@ -789,6 +959,9 @@ class Session:
         from actor import rig
         name = motion.name
         elapsed = min(motion.duration, max(0, now-motion.began))
+        if motion.shelf_hop:
+            from moves import shelf_hop
+            return shelf_hop(motion, elapsed, self.height)
         if name == "edge_look":
             from moves import pose
             body = pose("neutral")
@@ -837,6 +1010,10 @@ class Session:
             from moves import seat_offset
             point = motion.end.x, motion.end.y+seat_offset(self.height)
             faced = self.look_side
+        if motion.base is not None and self.seated:
+            # An overlay (a nod, a chuckle) plays where he sits, at his seat height.
+            from moves import seat_offset
+            point = point[0], point[1]+seat_offset(self.height)
         return body, point, -faced if looks_back(name, elapsed) else faced
 
     def show_motion(self, now):
@@ -845,7 +1022,9 @@ class Session:
         name = motion.name
         t = min(motion.duration, max(0, now-motion.began))
         sample = ("mapped", t, 0)
-        if name == "wander":
+        if motion.shelf_hop:
+            sample = ("mapped", t, body["_drop"])
+        elif name == "wander":
             sample = ("mapped", t, 1+body.get("_drop",0))
         elif name in {"walk", "camp_walk"}:
             from moves import CAMP_WALK_LEAD
@@ -855,7 +1034,7 @@ class Session:
         elif name in {"perch", "stand_up"}:
             u = t/motion.duration
             sample = ("sit", 1.84*(u if name == "perch" else 1-u), point[1]-motion.start.y)
-        elif name in self.gestures():
+        elif name in self.gestures() or (motion.base is not None and self.seated):
             from moves import seat_offset
             sample = ("sit", 1.84+t, seat_offset(self.height))
         elif name in {"idle", "board", "sack"}:
@@ -881,12 +1060,15 @@ class Session:
 
     def remaining_clear(self, motion, now):
         world = self.world
+        if motion.shelf_hop:
+            return world.shelf_path(motion.start, motion.end)
         if motion.name == "board":
             return world.route_ok("board", motion.start, motion.end, self.height)
         obstacles = world.obstacles(motion.start, motion.end)
         remaining = max(0, motion.began+motion.duration-now)
         return all(terrain.clear(self.scene_motion(motion, now+remaining*i/12, entry=False)[1],
-                                 world.canvas, world.bounds, obstacles, clip=motion.plane == "overlay")
+                                 world.canvas, world.bounds, obstacles, clip=motion.plane == "overlay",
+                                 shelf=motion.start.shelf or motion.end.shelf)
                    for i in range(13))
 
     def transfer(self, origin, target, now, *, hidden=False):
@@ -930,8 +1112,18 @@ class Session:
         # A newly covering window clips him before he sets off.
         same_app = origin.camp and any(p.camp and p.window == origin.window for p in world.rails)
         obstacles = world.obstacles(origin) if same_app else world.obstacles()
-        if not terrain.clear(origin.point, world.canvas, world.bounds, obstacles, clip=origin.plane == "overlay"):
-            if self.on_foot:
+        if not terrain.clear(origin.point, world.canvas, world.bounds, obstacles, clip=origin.plane == "overlay",
+                             shelf=origin.shelf):
+            # A window over the floor or a ledge leaves no visible walk out.
+            # Tuck directly onto the covering window, without a trip behind it.
+            tile = terrain.box(origin.point, *world.canvas)
+            cover = next((w for w in reversed(world.windows) if w["id"] != origin.window
+                          and terrain.intersects(tile, w["box"])), None)
+            rail = next((p for p in world.rails if cover and p.window == cover["id"]
+                         and p.plane == "top" and not p.camp), None)
+            if rail and not self.quiet and not origin.camp:
+                self.start("tuck", origin, rail, now, via=(), quick=True, covered=True)
+            elif self.on_foot:
                 self.transfer(origin, world.rails[0] if world.rails else world.floor, now)
             else:
                 self.cancel_events()
@@ -957,7 +1149,9 @@ class Session:
                 if target.y > origin.y:
                     target = world.beneath(target, origin.x)
                 if world.route_ok("drop" if falling else move, origin, target, self.height):
-                    if (self.on_foot and action != "burn" and target.y-origin.y > self.height and
+                    if closing and self.on_foot and not continued_fall and target.y > origin.y:
+                        self.start("plunge", origin, target, now, lost_support=True)
+                    elif (self.on_foot and action != "burn" and target.y-origin.y > self.height and
                             abs(target.x-origin.x) < self.height/2):
                         self.start("plunge", origin, target, now, velocity_y=velocity_y)
                     else:
@@ -1174,6 +1368,13 @@ class Session:
             action = motion.name
             if motion.passage or action == "tuck":
                 target = world.refresh(motion.end, previous)
+                if action == "tuck" and motion.clip.get("covered") and target:
+                    # Opening animations change the rectangle every frame. Keep
+                    # the original fold clock while the upper corner moves.
+                    motion.end = target
+                    distance = math.dist(motion.start.point, target.point)
+                    motion.clip.update(path=[(motion.start.point, target.point, distance)], distance=distance)
+                    return
                 withdrawing = motion.name == "passage" and not motion.passage.into
                 if withdrawing:
                     if not (points or ground):
@@ -1194,17 +1395,19 @@ class Session:
                 return
             if motion.landed and not existing:
                 continued_fall = True
-            elif action in stationary and existing:
+            elif action in stationary and existing and not motion.shelf_hop:
                 dx, dy = existing.x-self.contact.x, existing.y-self.contact.y
                 if action == "move" and (dx or dy):
                     # Hold the balance pose until the ledge stops moving.
                     motion.began = max(motion.began, now-.22)
-                motion.start = replace(motion.start, x=motion.start.x+dx, y=motion.start.y+dy)
-                motion.end = replace(motion.end, x=motion.end.x+dx, y=motion.end.y+dy)
+                motion.start = replace(motion.start, x=motion.start.x+dx, y=motion.start.y+dy,
+                                       inset=existing.inset, shelf=existing.shelf)
+                motion.end = replace(motion.end, x=motion.end.x+dx, y=motion.end.y+dy,
+                                     inset=existing.inset, shelf=existing.shelf)
                 self.contact = existing
                 if action == "doze" or not self.quiet:
                     return
-            elif action not in stationary:
+            elif action not in stationary or motion.shelf_hop:
                 end = world.refresh(motion.end, previous)
                 if end and action in {"close", "burn", "drop", "fall"} and end.y > motion.start.y:
                     end = world.beneath(end, motion.start.x)
@@ -1332,6 +1535,7 @@ class Session:
         if route:
             self.animation = Motion("inspect", contact, contact, now, route.duration, "overlay", passage=route)
         elif contact.ledge or contact.plane == "top":
+            self.catch_up(now)
             self.animation = Motion("edge_look", contact, contact, now, 1.8, contact.plane, entry={"held": self.clips.joints})
         else:
             self.look_side = -contact.facing
@@ -1339,24 +1543,71 @@ class Session:
             return
         self.action, self.deadline = "motion", now
 
+    def request_move(self, action, now):
+        """A direct invitation can replace an idle gesture, never a safety response."""
+        if (not isinstance(action, str) or not self.contact or not self.last_picture
+                or self.quiet or self.suppressed or self.peek or self.menu[0]
+                or self.held_clip or self.contact.camp or self.contact.gap
+                or self.action in {"pickup", "held", "release", "wake", "grip"}
+                or (self.speech and self.speech.active)):
+            return False
+        key = action.lower().replace(" ", "").replace("-", "").replace("_", "")
+        name = {"hackysack": "sack", "sack": "sack", "longboard": "board",
+                "board": "board", "nod": "nod"}.get(key)
+        if not name:
+            return False
+        motion = self.animation
+        if motion and motion.shelf_hop:
+            return False
+        if motion and motion.name not in {*self.gestures(), "move", "notice", "idle", "perch"}:
+            # The bag has already rolled to a stop. A new trick can take over
+            # during the look down, without another sit and stand in between.
+            if motion.name != "sack" or now-motion.began < 4.5:
+                return False
+        if name == "nod":
+            if motion:
+                self.cancel_events()
+                self.animation = None
+            return self.emote(name, now)
+        if self.renderer.failed or self.contact.plane != "top":
+            return False
+        return self.rail_hobby(name, now, requested=True)
+
     def play_on_rail(self, now):
         """An occasional hobby on a clear window top, away from the active app interior."""
-        from figure.motion import distance
-        source = self.contact
-        if source.plane != "top" or self.renderer.failed:
+        if self.contact.plane != "top" or self.renderer.failed:
             return False
         name = ("idle", "board", "sack")[self.pastime % 3]
         self.pastime += 1
+        return self.rail_hobby(name, now)
+
+    def rail_hobby(self, name, now, *, requested=False):
+        from figure.motion import distance
+        from moves import PASTIMES
+        source = self.contact
         target = source
+        length = 0
         if name == "board":
-            if not self.clips.can_play(self, now) or self.clips.next_ride is None or now < self.clips.next_ride:
+            if not requested and (not self.clips.can_play(self, now) or self.clips.next_ride is None
+                                  or now < self.clips.next_ride):
                 return False
-            target = replace(source, x=source.x+source.facing*distance(7.1)*self.height/96)
+            length = distance(PASTIMES[name])*self.height/96
+        if source.shelf and not source.inset:
+            trip = self.world.shelf_trick(source, length, self.height)
+            if not trip:
+                return False
+            source, target = trip
+        elif name == "board":
+            target = replace(source, x=source.x+source.facing*length)
             if not self.world.route_ok(name, source, target, self.height):
                 return False
+        if name == "board":
             self.clips.next_ride, self.clips.played = now+86400, now
-        self.after_stand = name, target
-        self.start("stand_up", source, source, now)
+        if source != self.contact or self.seated or (self.animation and self.animation.name == "perch"):
+            self.after_stand = name, target
+            self.start("stand_up", self.contact, source, now)
+        else:
+            self.start(name, source, target, now)
         return True
 
     def explore(self, now):
@@ -1402,7 +1653,7 @@ class Session:
                 self.speech.clear("hidden")
             self.cancel_events()
             self.surface_visible = False
-            self.breath_at = None
+            self.breath_at = self.breath = None
             self.suppressed = True
             self.camp.cancel()
             self.stay = furnish.Stay()
@@ -1535,6 +1786,14 @@ class Session:
             self.camp.cancel()
         if now < self.clips.busy_until:
             self.stay.interrupt()
+        if self.breath:
+            self.catch_up(now)
+            breath = self.breath
+            if now+1e-7 >= breath.end:
+                self.breath = None
+            elif not self.can_breathe() or breath.keys != tuple(
+                    self.tile_key(breath.step+i) for i in range(len(breath.keys))):
+                self.end_breath(now)
         if not self.can_breathe():
             if self.camp.current or self.stay.unpack or self.stay.lounge:
                 self.stay.interrupt()
@@ -1613,6 +1872,8 @@ class Session:
             # Bypass the rig and placement math while the current and next
             # frames are both ready. A fresh placement always goes via draw.
             if self.rest_xy and self.breath_step and not self.stay.unpack:
+                if self.play_breath(now):
+                    return
                 frames = self.cached_frame[1]
                 ready = frames.get(self.tile_key(self.breath_step))
                 if ready and (self.breath_step == BREATH_FRAMES-1 or self.tile_key(self.breath_step+1) in frames):
@@ -1680,6 +1941,14 @@ class Session:
             if following and self.world.route_ok(following[0], self.contact, following[1], self.height):
                 self.start(following[0], self.contact, following[1], now)
                 return
+            # Voluntary trips end at the quiet spot. A resize or a move out
+            # of a covering window still keeps its newly chosen support.
+            if (not self.quiet and motion.start.shelf and not self.seated
+                    and (self.contact.inset or motion.name in {"jump", "walk", "wander"})):
+                seat = self.world.shelf_seat(self.contact)
+                if seat and seat.point != self.contact.point:
+                    self.start("perch", self.contact, seat, now)
+                    return
             self.prepare_rest(now, initial=motion.start.plane != motion.end.plane)
             if motion.name == "walk" and self.contact.plane == "overlay" and not self.quiet and self.idle_enabled:
                 self.action, self.deadline = "explore_edge", now+.15
@@ -2258,6 +2527,8 @@ def main():
                             elif action == "pick" and session.child and not (session.sleeping or session.suppressed or session.animation):
                                 session.show("rising")
                                 session.action, session.deadline = "pickup", time.monotonic()+.14
+                            elif session.child and not hidden:
+                                session.request_move(action, time.monotonic())
                             dirty = time.monotonic()
                     elif session.child and key.fileobj is session.child.stdout:
                         try:

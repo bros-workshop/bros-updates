@@ -343,6 +343,7 @@ static void launcher_test(App *a, double *last) {
     tap(SDLK_LEFT);
     settle(a,last,0);
     assert(!a->game && !a->shelf.worker);
+    assert(SDL_ScreenSaverEnabled()); // an open launcher does not keep the computer awake
     printf("PASS one-to-one drag and two-finger swipe, flick, wheel, dots, arrows, fade, keyboard, gamepad, one ready, Esc and idle\n");
 }
 
@@ -360,6 +361,7 @@ static void launch(App *a, double *last) {
     }
     assert(!a->shelf.worker && a->hh.player);
     for (int i = 0; i < 6; i++) app_frame(a, last, false, false);
+    assert(!SDL_ScreenSaverEnabled()); // a game being played does, also with a gamepad
     assert(glGetError() == GL_NO_ERROR);
 }
 
@@ -620,6 +622,7 @@ static void window_test(void) {
     t = wall(); u = cpu();
     while (wall() - t < 1.9) frames += app_frame(a, &last, false, false);
     measure("Window paused", t, u, frames);
+    assert(SDL_ScreenSaverEnabled());
     assert(!memcmp(&frozen, player_frame(a->hh.player), sizeof frozen));
     tap(SDLK_UP);
     tap(SDLK_UP);
@@ -744,6 +747,46 @@ static void window_test(void) {
     puts("PASS focus, resume, gamepad, persistent save, relaunch and shutdown");
 }
 
+static void attract_test(void) {
+    App a = {.attract=true, .attract_seed=7, .running=true, .focused=true, .visible=true,
+             .chan_t0=-1, .chan_target=-1};
+    store_set_readonly(true);
+    settings_default(&a.set);
+    assert(g_file_set_contents("deck.json", "{\"name\":\"hackerman\"}", -1, NULL));
+    g_setenv("HYPRBRO_DECK", "deck.json", TRUE);
+    assert(init_gl_window(&a, 640, 680, false));
+    char fb[1100];
+    a.g = gfx_create(font_dir(fb, sizeof fb));
+    reload_env(&a);
+    start_game(&a, find_game("survivors"));
+    Survivors *s = a.game;
+    assert(s->world == SV_CODE && s->foes && s->clock);
+    assert(dctx(&a, false).exhibit && !dctx(&a, true).exhibit);
+    SvPoint start = s->pos;
+    int score = s->score, xp = s->xp, level = s->level;
+    game_ticks(&a, 480, true);
+    assert(s->score > score && (s->xp != xp || s->level > level));
+    printf("Hackerman 4s: score %d -> %d, XP %d -> %d, foes %d\n", score, s->score, xp, s->xp, s->foes);
+    s->outcome = -1;
+    s->ending = 100;
+    update(&a, 0, false);
+    s = a.game;
+    assert(s->pos.x == start.x && s->pos.y == start.y && s->score == score);
+    int ticks = s->clock;
+    post_event(SDL_EVENT_WINDOW_FOCUS_LOST);
+    tap(SDLK_F11);
+    tap(SDLK_M);
+    double last = wall() - .05;
+    assert(app_frame(&a, &last, false, false));
+    assert(!a.focused && !a.set.fullscreen && a.scr == SCR_PLAY && s->clock > ticks);
+    assert(!a.audio_on && !SDL_WasInit(SDL_INIT_AUDIO | SDL_INIT_GAMEPAD));
+    tap(SDLK_ESCAPE);
+    app_frame(&a, &last, false, false);
+    assert(!a.running);
+    app_close(&a);
+    puts("PASS seeded, silent, unfocused Survivors window and automatic replay");
+}
+
 int main(int argc, char **argv) {
     assert(argc == 1 || argc == 2);
     shelf_worker = ARCADE_TEST_WORKER;
@@ -761,5 +804,6 @@ int main(int argc, char **argv) {
     }
     SDL_Quit();
     window_test();
+    attract_test();
     return 0;
 }

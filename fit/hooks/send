@@ -9,8 +9,19 @@ case "$level" in full-send|chill|locked-in) ;; *) bro_err "fit: unknown send lev
 bro_bailed || fit_cursor_prepare "$level"
 # env drop-in for the next login + the X11 fallback; the Hyprland fragment is NOT touched here (it only
 # changes with the deck, so a send switch never triggers a config reload)
-fit_py "$FIT_DIR/toolkit/fitapply.py" send-prep --level "$level" >/dev/null
+prep=(send-prep --level "$level")
+if ! bro_bailed && fit_cursor_managed; then prep+=(--icons "$FIT_ICONS"); fi
+# Imported, not run by path, so Python can use the release's compiled copy.
+answer=$(fit_py -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); import fitapply; fitapply.main()' \
+    "$FIT_DIR/toolkit" "${prep[@]}")
 bro_bailed && exit 0
+# shellcheck disable=SC2034 # both are for fit_cursor_follow
+if ((${#prep[@]} > 3)); then
+    FIT_CURSOR_HAVE=${answer#*$'\n'}
+    FIT_CURSOR_TARGET=${FIT_CURSOR_HAVE%%$'\n'*}
+    FIT_CURSOR_HAVE=${FIT_CURSOR_HAVE#*$'\n'}
+fi
 # A previous palette or lean can leave a theme with the right name and a stale
 # stamp. Use the same freshness check and still stand-in as the Studio setter.
 fit_cursor_follow "$level"
+fit_tidy_later

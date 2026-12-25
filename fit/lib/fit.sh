@@ -8,6 +8,7 @@ FIT_DIR="${FIT_DIR:-$HYPRBRO_ROOT/fit}"
 FIT_ICONS="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
 FIT_STATE="$HYPRBRO_STATE/fit"
 export PYTHONDONTWRITEBYTECODE=1
+export HYPRBRO_FIT_THEME_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/fit/themes"
 : "${TMPDIR:=${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/tmp/fit}"
 export TMPDIR
 FIT_DIRS_LOG="$FIT_STATE/dirs-created"
@@ -38,7 +39,9 @@ fit_rmdirs_created() {
 
 fit_mkdirs "$TMPDIR" "$FIT_STATE" || true
 
-fit_py() { python3 "$@"; }
+fit_py() { # a program of Fit's from its release's bytecode (core/lib/run.py), or plain python3 arguments
+    if [[ $1 == *.py && -r $FIT_DIR/../core/lib/run.py ]]; then python3 -B "$FIT_DIR/../core/lib/run.py" "$@"; else python3 "$@"; fi
+}
 
 # fit_guard_home: refuse to write config when any XDG home or HyprBro dir lies outside the HOME being
 # written. That is the signature of a test harness that sandboxed HOME but inherited XDG_CONFIG_HOME & co.
@@ -46,11 +49,14 @@ fit_py() { python3 "$@"; }
 # state dir (the restore ledger would be lost). core's dry-run jail (HYPRBRO_IN_JAIL=1) is fine.
 fit_guard_home() {
     [ -n "${HYPRBRO_IN_JAIL:-}" ] && return 0
-    local h v bad=""
-    h="$(readlink -m "$HOME")"
+    local v bad="" names=() places=("$HOME") real=()
     for v in XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME HYPRBRO_STATE HYPRBRO_CONFIG HYPRBRO_HYPR HYPRBRO_LIB; do
-        [ -n "${!v:-}" ] || continue
-        case "$(readlink -m "${!v}")/" in "$h"/*) ;; *) bad="$bad $v=${!v}" ;; esac
+        [ -z "${!v:-}" ] || { names+=("$v"); places+=("${!v}"); }
+    done
+    mapfile -d '' -t real < <(readlink -zm -- "${places[@]}")   # one process for all of them: a ride waits for this
+    [ -n "${real[0]:-}" ] || bad=" (no answer about $HOME)"
+    for v in "${!names[@]}"; do
+        case "${real[v + 1]:-}/" in "${real[0]}"/*) ;; *) bad="$bad ${names[v]}=${places[v + 1]}" ;; esac
     done
     [ -z "$bad" ] && return 0
     bro_err "fit: refusing to touch config for HOME=$HOME, outside it:$bad (sandbox HOME without sandboxed XDG dirs?)"
@@ -59,10 +65,14 @@ fit_guard_home() {
 
 fit_sandboxed() {
     local real
-    real=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6)
-    [ -n "$real" ] || return 0
-    [ "$(readlink -f "$HOME")" != "$(readlink -f "$real")" ]
+    if [ "${_FIT_SANDBOXED%%:*}" != "$HOME" ]; then   # (asked several times in one hook)
+        real=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6)
+        _FIT_SANDBOXED="$HOME:1"
+        [ -z "$real" ] || [ "$(readlink -f "$HOME")" != "$(readlink -f "$real")" ] || _FIT_SANDBOXED="$HOME:0"
+    fi
+    [ "${_FIT_SANDBOXED##*:}" = 1 ]
 }
+_FIT_SANDBOXED=""
 
 fit_live_ok() {
     [ "${HYPRBRO_NO_LIVE:-0}" = 1 ] && return 1
@@ -82,7 +92,7 @@ fit_launcher_watch() {
         systemctl --user enable --now hyprbro-fit-launchers.path >/dev/null 2>&1 || true
     else
         systemctl --user disable --now hyprbro-fit-launchers.path >/dev/null 2>&1 || true
-        systemctl --user stop hyprbro-fit-launchers.service >/dev/null 2>&1 || true
+        systemctl --user stop hyprbro-fit-launchers.service hyprbro-fit-ready.service >/dev/null 2>&1 || true
     fi
 }
 
@@ -109,7 +119,7 @@ fit_cursor_live() {
     local theme="$1" size="$2" sig reply
     fit_live_ok || { echo "fit: live cursor switch skipped (sandbox/dry-run): $theme $size" >&2; return 0; }
     sig="${HYPRBRO_HYPR_SIG:-$(bro_hypr_sig)}"
-    if [ -n "$sig" ] && command -v hyprctl >/dev/null; then
+    if [ "${FIT_CURSOR_SHOWN:-}" != "$theme $size" ] && [ -n "$sig" ] && command -v hyprctl >/dev/null; then
         # A fragment reload can briefly leave the IPC request unanswered. Report
         # failure after retrying rather than claiming a saved choice is on screen.
         for _ in 1 2 3; do
@@ -146,8 +156,34 @@ fit_build_cursors() {
     [ "${1:-}" = --force ] && { force=--force; shift; }
     level="${1:-$HYPRBRO_SEND}"
     fit_mkdirs "$FIT_ICONS"
-    nice -n 10 python3 "$FIT_DIR/cursors/make.py" ensure --mode sync --level "$level" --deck "${HYPRBRO_DECK:-}" \
+    OPENBLAS_NUM_THREADS=1 fit_py "$FIT_DIR/cursors/make.py" ensure --mode "${FIT_CURSOR_MODE:-sync}" --level "$level" --deck "${HYPRBRO_DECK:-}" \
         --icons "$FIT_ICONS" $force >/dev/null || return 1
+}
+
+# fit_tidy [--all]: keep all drawn pointers together under 100 MB (cursors/tidy.py)
+# In a session it also gets every other Deck ready, if something changed for them.
+fit_tidy() {
+    bro_py "$FIT_DIR/cursors/tidy.py" "$FIT_ICONS" "$@"
+    if fit_cursor_managed; then fit_ready --check; fi
+}
+
+# fit_ready [--check]: draw what the Decks you are not riding still need, out of sight (lib/ready.py). It does
+# nothing without the note that says so. --check: look whether there is a reason for the note first.
+fit_ready() {
+    if [ "${1:-}" = --check ]; then bro_py "$FIT_DIR/lib/ready.py" --check || return 0; fi
+    [ -e "$FIT_STATE/unready" ] && [ "$HYPRBRO_SEND" != locked-in ] && [ "${HYPRBRO_STAGED_UPDATE:-0}" != 1 ] || return 0
+    if ! fit_sandboxed && systemctl --user start --no-block hyprbro-fit-ready.service 2>/dev/null; then return 0; fi
+    env -u HYPRBRO_BATCH setsid -f chrt --idle 0 ionice -c 3 nice -n 19 "$FIT_DIR/bin/bro-fit" ready \
+        >>"$FIT_STATE/cursor-build.log" 2>&1 </dev/null || true
+}
+
+# fit_tidy_later: tidy after the caller, when nothing else needs the processor
+fit_tidy_later() {
+    if ! fit_cursor_managed; then fit_tidy; return; fi
+    # shellcheck disable=SC2016 # expands in the detached shell
+    env -u HYPRBRO_BATCH setsid -f chrt --idle 0 ionice -c 3 nice -n 19 bash -c \
+        '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; . "$HYPRBRO_ROOT/fit/lib/fit.sh"; fit_tidy' \
+        >>"$FIT_STATE/cursor-build.log" 2>&1 </dev/null || true
 }
 
 # fit_cursor_managed: true when a cursor theme that still has to be drawn goes to the detached worker
@@ -162,14 +198,65 @@ fit_cursor_managed() {
 # fit_cursor_prepare [LEVEL]: call before writing files that name the cursor. When we draw in this process,
 # do it first, so the files are written once, naming themes that exist.
 fit_cursor_prepare() {
-    local level="${1:-$HYPRBRO_SEND}" look
-    fit_cursor_managed && return 0
-    read -r _ _ _ _ _ look < <(fit_cursor_target6 "$level")
-    [ "${look:--}" = - ] && return 0
+    local level="${1:-$HYPRBRO_SEND}"
     fit_mkdirs "$FIT_ICONS"
-    fit_build_cursors "$level" || return 1
+    if fit_cursor_managed; then
+        # Restore before the toolkit chooses the theme to write. A cache miss
+        # leaves the actual drawing to the worker, as on a first visit.
+        FIT_CURSOR_HAVE=$(fit_py "$FIT_DIR/cursors/make.py" ensure --mode have --level "$level" \
+            --deck "${HYPRBRO_DECK:-}" --icons "$FIT_ICONS") || return 1
+    else
+        fit_build_cursors "$level" || return 1
+    fi
     FIT_CURSOR_PREPARED="$level ${HYPRBRO_DECK:-}"
 }
+
+# fit_ride [LEVEL]: icons, pointer, toolkit files and fragment for a Deck ride, in one process (lib/ride.py).
+# Leaves what fit_cursor_follow needs, and FIT_KITTY_CHANGED non-empty when kitty has to read its files again.
+# shellcheck disable=SC2034 # FIT_KITTY_CHANGED is for the caller
+fit_ride() {
+    local level="${1:-$HYPRBRO_SEND}" cursors=have gs=--no-gsettings said fragment work
+    if bro_bailed; then cursors=none; elif ! fit_cursor_managed; then cursors="${FIT_CURSOR_MODE:-sync}"; fi
+    fit_gsettings_ok && gs=""
+    fit_mkdirs "$FIT_ICONS" "$FIT_STATE"
+    fit_mkdirs "$HYPRBRO_FIT_THEME_CACHE" || HYPRBRO_FIT_THEME_CACHE=""
+    # Three processes already render in parallel. A full Rayon pool per
+    # process makes each tiny SVG filter compete with the other tiles.
+    exec {said}< <(RAYON_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 HYPRBRO_FIT_SETTLE_LATER="${FIT_CURSOR_MODE:-}" \
+        fit_py "$FIT_DIR/lib/ride.py" --level "$level" --cursors "$cursors" $gs)
+    work=$!
+    if IFS= read -r -d '' -u "$said" FIT_CURSOR_HAVE && IFS= read -r -d '' -u "$said" FIT_CURSOR_TARGET &&
+            IFS= read -r -d '' -u "$said" fragment; then
+        FIT_CURSOR_PREPARED="$level ${HYPRBRO_DECK:-}"
+        printf '%s' "$fragment" | bro_fragment 30 fit
+        fit_ride_ready
+    fi
+    IFS= read -r -d '' -u "$said" FIT_KITTY_CHANGED || true
+    exec {said}<&-
+    wait "$work"
+}
+
+# fit_ride_ready: this Deck's pointer and fragment are on disk. A ride (bro_run_ride, core/lib/hooks.sh) hears it on
+# HYPRBRO_RIDE_CUE with the pointer to show, and switches to that at the moment everything else changes.
+# FIT_CURSOR_SHOWN then says that the compositor's pointer is taken care of.
+fit_ride_ready() {
+    local cue="${HYPRBRO_RIDE_CUE:-}" show size
+    case "$cue" in '' | *[!0-9]*) return 0 ;; esac
+    unset HYPRBRO_RIDE_CUE
+    if ! bro_bailed && fit_cursor_managed && fit_live_ok; then
+        show=$(fit_cursor_on_disk)
+        read -r _ size _ <<<"$FIT_CURSOR_TARGET"
+        if [ -n "$show" ] && printf 'pointer %s %s\n' "$show" "$size" >&"$cue"; then
+            # (a worker that is drawing for an earlier ride may be about to switch: then follow it up)
+            compgen -G "$FIT_STATE/cursor-job.*" >/dev/null || FIT_CURSOR_SHOWN="$show $size"
+        fi
+    fi
+    printf 'ready\n' >&"$cue" || true
+    exec {cue}>&-
+}
+
+# fit_cursor_on_disk: which of the themes make.py named (FIT_CURSOR_HAVE) can be shown now; nothing if none can
+fit_cursor_on_disk() { awk '$1 == "target" || $1 == "standin" || $1 == "stale" { print $2; exit }' <<<"$FIT_CURSOR_HAVE"; }
 
 # fit_publish_files [LEVEL]: toolkit files + Hyprland fragment for the riding deck
 fit_publish_files() {
@@ -190,7 +277,11 @@ fit_publish_files() {
 fit_cursor_follow() {
     local level="${1:-$HYPRBRO_SEND}" theme size look out show later=0
     FIT_CURSOR_STATE=shown FIT_CURSOR_JOB=""
-    read -r theme size _ _ _ look < <(fit_cursor_target6 "$level")
+    if [ "${FIT_CURSOR_PREPARED:-}" = "$level ${HYPRBRO_DECK:-}" ] && [ -n "${FIT_CURSOR_TARGET:-}" ]; then
+        read -r theme size _ _ _ look <<<"$FIT_CURSOR_TARGET"
+    else
+        read -r theme size _ _ _ look < <(fit_cursor_target6 "$level")
+    fi
     if [ "${look:--}" = - ]; then
         bro_bailed || fit_cursor_live "$theme" "$size" || return 1
         return 0
@@ -201,8 +292,12 @@ fit_cursor_follow() {
         bro_bailed || fit_cursor_live "$theme" "$size" || return 1
         return 0
     fi
-    out=$(python3 "$FIT_DIR/cursors/make.py" ensure --mode have --level "$level" --deck "${HYPRBRO_DECK:-}" \
-        --icons "$FIT_ICONS") || return 1
+    if [ "${FIT_CURSOR_PREPARED:-}" = "$level ${HYPRBRO_DECK:-}" ] && [ "${FIT_CURSOR_HAVE:-}" = "target $theme" ]; then
+        out="$FIT_CURSOR_HAVE"
+    else
+        out=$(fit_py "$FIT_DIR/cursors/make.py" ensure --mode have --level "$level" --deck "${HYPRBRO_DECK:-}" \
+            --icons "$FIT_ICONS") || return 1
+    fi
     show=$(awk '$1 == "target" || $1 == "standin" || $1 == "stale" { print $2; exit }' <<<"$out")
     grep -qx later <<<"$out" && later=1
     if [ -n "$show" ] && ! bro_bailed; then
@@ -222,7 +317,10 @@ fit_cursor_spawn() {
     FIT_CURSOR_JOB=$(mktemp "$FIT_STATE/cursor-job.XXXXXX") || return 1
     if [ "$FIT_CURSOR_STATE" = standin ]; then printf 'shown\n' >"$FIT_CURSOR_JOB"; fi
     # a hook batch collects reload requests and commits them when it ends; the worker outlives it
-    env -u HYPRBRO_BATCH setsid -f "$FIT_DIR/lib/cursor-finish" "$1" "$2" "$FIT_CURSOR_JOB" \
+    # Send's helper may use little memory; what it starts to draw a pointer gets a scope of its own.
+    local -a own=()
+    if grep -qs hyprbro-sendd /proc/self/cgroup; then own=(systemd-run --user --scope --collect --quiet); fi
+    env -u HYPRBRO_BATCH setsid -f "${own[@]}" "$FIT_DIR/lib/cursor-finish" "$1" "$2" "$FIT_CURSOR_JOB" \
         >>"$FIT_STATE/cursor-build.log" 2>&1 </dev/null || { rm -f -- "$FIT_CURSOR_JOB"; return 1; }
     if [ "${FIT_CURSOR_TRACK:-0}" = 1 ]; then
         local progress title
@@ -259,6 +357,7 @@ fit_cursor_wait() {
 # (rainbow) as an explicit pick, so an update never changes anyone's cursor by itself; then the riding deck is
 # re-resolved (no hooks) so this run already sees it. Fresh installs skip it (pairings apply from the start).
 fit_pairing_upgrade() {
+    [ ! -e "$FIT_STATE/pairings-v1" ] && [ -e "$FIT_STATE/ledger.json" ] || return 0
     local out
     out=$(fit_py "$FIT_DIR/lib/pairing.py" upgrade 2>/dev/null) || return 0
     if [ "$out" = pinned ] && [ -x "$HYPRBRO_ROOT/longboard/bin/bro-longboard" ]; then
@@ -293,7 +392,11 @@ fit_build_icons() {
     local force=""
     [ "${1:-}" = --force ] && force=--force
     fit_mkdirs "$FIT_ICONS"
-    nice -n 10 python3 "$FIT_DIR/icons/build.py" --out "$FIT_ICONS/HyprBro" \
+    fit_mkdirs "$HYPRBRO_FIT_THEME_CACHE" || HYPRBRO_FIT_THEME_CACHE=""
+    # Three processes already render in parallel. A full Rayon pool per
+    # process makes each tiny SVG filter compete with the other tiles.
+    RAYON_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+        nice -n 10 python3 "$FIT_DIR/icons/build.py" --out "$FIT_ICONS/HyprBro" \
         --deck "$HYPRBRO_DECK" $force
 }
 
@@ -308,7 +411,7 @@ fit_apply_toolkit() {
     local gs=--no-gsettings
     fit_gsettings_ok && gs=""
     fit_mkdirs "$FIT_STATE" || return 1
-    flock "$FIT_STATE/apply.lock" python3 "$FIT_DIR/toolkit/fitapply.py" apply --level "${1:-$HYPRBRO_SEND}" $gs
+    OPENBLAS_NUM_THREADS=1 flock "$FIT_STATE/apply.lock" python3 -B "$FIT_DIR/../core/lib/run.py" "$FIT_DIR/toolkit/fitapply.py" apply --level "${1:-$HYPRBRO_SEND}" $gs
 }
 
 # Keep the last effective change when reapplying an identical toolkit configuration.
@@ -326,5 +429,17 @@ fit_record_apply() {
 fit_reload_kitty() {
     fit_live_ok || return 0
     fit_sandboxed && return 0
-    pkill -USR1 -x kitty >/dev/null 2>&1 || true
+    fit_signal_kitty
+}
+
+# USR1 ends a kitty that is still starting (its first half second), so that one gets it as soon as it holds the signal.
+fit_signal_kitty() {
+    local pid left=20
+    for pid in $(pgrep -x -r D,R,S kitty); do
+        until grep -qsE '^Sig(Blk|Cgt):.*[2367abef]..$' "/proc/$pid/status"; do
+            [ -d "/proc/$pid" ] && [ "$((left -= 1))" -gt 0 ] || continue 2
+            sleep 0.1
+        done
+        kill -USR1 "$pid" 2>/dev/null || true
+    done
 }

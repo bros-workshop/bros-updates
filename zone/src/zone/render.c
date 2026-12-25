@@ -95,7 +95,7 @@ int zone_render_main(int argc, char **argv) {
         nt = (int)(sizeof def / sizeof *def);
         memcpy(times, def, sizeof def);
     }
-    if (strcmp(out, ":film:")) mkdir(out, 0755);
+    if (strcmp(out, ":film:") && strcmp(out, ":warm:")) mkdir(out, 0755);
 
     struct bro_app app = {0};
     if (!bro_egl_init(&app, true)) {
@@ -142,6 +142,15 @@ int zone_render_main(int argc, char **argv) {
     if (ops->view_init && !ops->view_init(&c, &v)) {
         fprintf(stderr, "render: view init failed\n");
         return 1;
+    }
+    if (!strcmp(out, ":warm:")) {
+        ops->draw(&c, &v, 0, 0);
+        ops->draw(&c, &v, 1./30, 1./30);
+        glFinish();
+        if (ops->view_fini) ops->view_fini(&c, &v);
+        if (ops->fini) ops->fini(&c);
+        bro_egl_fini(&app);
+        return 0;
     }
     if (!strcmp(out, ":film:")) {
         struct film_frame film = {0};

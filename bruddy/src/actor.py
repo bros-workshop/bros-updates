@@ -34,7 +34,8 @@ def idle():
     return clip, list(rig.run(clip, fps=entry["frames"] / clip.duration))
 
 
-def render(deck, height, pose_name, density=1, *, facing=1, offset_x=0, backdrop=None, renderer=None, sample=None, look=None):
+def render(deck, height, pose_name, density=1, *, facing=1, offset_x=0, backdrop=None, renderer=None, sample=None,
+           look=None, headroom=None):
     """Keep a fixed foot line and bounded head envelope across all poses.
 
     backdrop: luminance 0-1 of the page behind him; None = unknown, and nothing is drawn.  The soft rim
@@ -88,6 +89,10 @@ def render(deck, height, pose_name, density=1, *, facing=1, offset_x=0, backdrop
     ctx.scale(density, density)
     opacity = pose.get("opacity", 1)
     ox, oy, scale = width/2 + offset_x, canvas_height - (1 if clip else 2) - lift, height / 96
+    if headroom is not None:
+        # The surface stops at the bezel. Keep the requested height and let
+        # the solved pose determine how far below the lip he needs to sit.
+        oy = min(oy, headroom+1)
 
     if "_bead" in pose:
         trail = pose["_bead"]
@@ -125,7 +130,7 @@ def render(deck, height, pose_name, density=1, *, facing=1, offset_x=0, backdrop
     if renderer is not None:
         solved = rig.solve(pose, BODY)
         figure = renderer.frame(ctx, pose, solved, sample, look, facing, ox, oy,
-                                scale, density, backdrop)
+                                scale, density, backdrop, shelf=headroom is not None)
     if figure is None and (breath := pose.get("_breath")):
         from figure.beats import air
         lift_chest = air(breath[0])
@@ -134,6 +139,9 @@ def render(deck, height, pose_name, density=1, *, facing=1, offset_x=0, backdrop
                     head_tuck=pose["head_tuck"]+3.6*lift_chest-5.9*air(breath[0]-.055))
     if figure is None and (gesture := pose.get("_idle")):
         pose = {**pose, **{key: pose[key]+value for key, value in gesture.items()}}
+    if figure is None and headroom is not None:
+        bones = rig.solve(pose, BODY)
+        oy = max(oy, (bones.head[1]+bones.head_r)*scale+1)
     solids("back")
     if opacity < 1:
         ctx.push_group()
@@ -152,8 +160,8 @@ def render(deck, height, pose_name, density=1, *, facing=1, offset_x=0, backdrop
     if grouped:
         ctx.push_group()
     try:
-        bones = draw.draw_bruddy(ctx, pose, "desktop", width/2 + offset_x, canvas_height - (1 if clip else 2) - lift,
-                         bp=BODY, scale=height / 96, facing=facing, head_opts=opts, t=t, clip=clip or props, clip_t=t, figure=figure,
+        bones = draw.draw_bruddy(ctx, pose, "desktop", ox, oy,
+                         bp=BODY, scale=scale, facing=facing, head_opts=opts, t=t, clip=clip or props, clip_t=t, figure=figure,
                          solved=solved if figure is not None else None)
     finally:
         heads.draw = original

@@ -34,55 +34,60 @@ lua_str() {
     printf "[%s[%s]%s]" "$eq" "$1" "$eq"
 }
 
-# Only owner-validated literal keys reach this table. Keep each guard for older plugins.
+# optional_lines KEY VALUE...: only owner-validated literal keys reach this table. Keep each guard for older plugins.
 optional_lines() {
     local key value
-    while IFS= read -r key; do
-        value=$(jq -r --arg k "$key" '.optional[$k]' <<<"$1")
+    while [ $# -ge 2 ]; do
+        key=$1 value=$2
+        shift 2
         case "$key" in exclude_class|exclude_title) value=$(lua_str "$value") ;; esac
         printf '        if hl.get_config("plugin.drip.%s") ~= nil then hl.config({ plugin = { drip = { %s = %s } } }) end\n' "$key" "$key" "$value"
-    done < <(jq -r '.optional | keys[]' <<<"$1")
+    done
 }
 
 write_fragment() {
     local settings open close fire perapp ropen rclose optin palette smoke_theme level quality enabled tier nd maxfps scanlines sound sound_file blur_xray less_motion combo shatter_force shatter_reduced_motion
-    settings=$(python3 -B "$here/settings.py" fragment)
-    open=$(jq -r .open <<<"$settings")
-    close=$(jq -r .close <<<"$settings")
-    fire=$(jq -r '.fire | if type == "array" then join(" ") else . end' <<<"$settings")
-    perapp=$(jq -r .per_app <<<"$settings")
-    ropen=$(jq -r .random_open <<<"$settings")
-    rclose=$(jq -r .random_close <<<"$settings")
-    optin=$(jq -r .glitch_opt_in <<<"$settings")
-    nd=$(jq -r .neighbor_delay <<<"$settings")
-    scanlines=$(jq -r .scanlines <<<"$settings")
-    sound=$(jq -r .sound <<<"$settings")
-    sound_file=$(jq -r .sound_file <<<"$settings")
+    settings=$(python3 -B "$HYPRBRO_ROOT/core/lib/run.py" "$here/settings.py" fragment)
+    # One pass over the validated settings. NUL separators preserve spaces
+    # and line breaks in app rules and file names without evaluating shell text.
+    local -a values
+    mapfile -d '' -t values < <(jq --raw-output0 '
+        .open, .close, (.fire | if type == "array" then join(" ") else . end),
+        .per_app, .random_open, .random_close, .glitch_opt_in, .neighbor_delay,
+        .scanlines, .sound, .sound_file, .blur_xray,
+        (if .combo == 2 or .combo == 3 then .combo else 1 end),
+        ((.shatter_force // 0.5) | if type == "number" then
+            (tostring | if test("^[0-9]+$") then . + ".0" else . end)
+            else ({"calm":"0.0", "punchy":"0.5", "violent":"1.0"}[.] // "0.5") end),
+        .less_motion, (.less_motion and .enabled), (if .less_motion then false else .enabled end),
+        .max_fps, (.quality | if . == 1 then "1.0" else tostring end),
+        (.optional | keys[] as $k | $k, .[$k])
+    ' <<<"$settings")
+    [ "${#values[@]}" -ge 19 ] || return 1
+    open=${values[0]} close=${values[1]} fire=${values[2]} perapp=${values[3]}
+    ropen=${values[4]} rclose=${values[5]} optin=${values[6]} nd=${values[7]}
+    scanlines=${values[8]} sound=${values[9]} sound_file=${values[10]} blur_xray=${values[11]}
+    combo=${values[12]} shatter_force=${values[13]} less_motion=${values[14]}
+    shatter_reduced_motion=${values[15]} enabled=${values[16]} maxfps=${values[17]} quality=${values[18]}
     if [ -z "$sound_file" ]; then
         sound_file="$data/drip/fwoosh-default.wav"
         if [ -f "$HOME/.local/share/hyprbro/drip/fwoosh.wav" ]; then
             sound_file="$HOME/.local/share/hyprbro/drip/fwoosh.wav"
         fi
     fi
-    blur_xray=$(jq -r .blur_xray <<<"$settings")
     palette=""
     smoke_theme=""
     if [ -f "$HYPRBRO_DECK" ]; then
-        palette=$(jq -r '(.palette.rainbow // []) | map(select(type == "string")) | .[0:8] | join(" ")' "$HYPRBRO_DECK" 2>/dev/null || true)
-        smoke_theme=$(jq -r '[.palette.muted,.palette.surface,.palette.accent] |
-            if all(.[]; type == "string" and test("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")) then map(.[0:7]) | join(" ") else "" end' "$HYPRBRO_DECK" 2>/dev/null || true)
+        { read -r palette; read -r smoke_theme; } < <(jq -r '
+            ((.palette.rainbow // []) | map(select(type == "string")) | .[0:8] | join(" ")),
+            ([.palette.muted,.palette.surface,.palette.accent] |
+            if all(.[]; type == "string" and test("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")) then map(.[0:7]) | join(" ") else "" end)
+            ' "$HYPRBRO_DECK" 2>/dev/null) || true
     fi
     [ -n "$palette" ] || palette="#ff4545 #ff922b #ffdf44 #45da72 #38d9de #5185ff #b669ff"
 
     level="${HYPRBRO_SEND_NOW:-}"   # set by hooks/send (the level being applied right now)
     [ -n "$level" ] || level=$(cat "$HYPRBRO_STATE/send" 2>/dev/null || echo "$HYPRBRO_SEND")
-    combo=$(jq -r 'if .combo == 2 or .combo == 3 then .combo else 1 end' <<<"$settings")
-    shatter_force=$(jq -r '(.shatter_force // 0.5) | if type == "number" then (tostring | if test("^[0-9]+$") then . + ".0" else . end) else ({"calm":"0.0", "punchy":"0.5", "violent":"1.0"}[.] // "0.5") end' <<<"$settings")
-    less_motion=$(jq -r .less_motion <<<"$settings")
-    shatter_reduced_motion=$(jq -r '.less_motion and .enabled' <<<"$settings")
-    enabled=$(jq -r 'if .less_motion then false else .enabled end' <<<"$settings")
-    maxfps=$(jq -r .max_fps <<<"$settings")
-    quality=$(jq -r '.quality | if . == 1 then "1.0" else tostring end' <<<"$settings")
     case "$level" in
         locked-in | chill)
             quality=$(awk -v q="$quality" 'BEGIN { print (q > 0.5 ? 0.5 : q) }')
@@ -134,7 +139,7 @@ if so then
         if hl.get_config("plugin.drip.scanlines") ~= nil then hl.config({ plugin = { drip = { scanlines = $scanlines } } }) end
         if hl.get_config("plugin.drip.sound") ~= nil then hl.config({ plugin = { drip = { sound = $sound } } }) end
         if hl.get_config("plugin.drip.sound_file") ~= nil then hl.config({ plugin = { drip = { sound_file = $(lua_str "$sound_file") } } }) end
-$(optional_lines "$settings")
+$(optional_lines "${values[@]:19}")
     end
 elseif HyprBro and HyprBro.status then
     HyprBro.status.plugins[#HyprBro.status.plugins + 1] = { comp = "drip", loaded = false, why = why }
@@ -147,7 +152,9 @@ if [ "${1:-}" = --fragment ]; then write_fragment; exit 0; fi
 # Reuse requires both the installed Hyprland ABI and the exact plugin sources.
 source_id=$(python3 "$here/tools/embed_shaders.py" --source-id)
 need_build=1
-if [ -f "$lib/current" ] && [ -f "$lib/builds" ]; then
+if bro_halfpipe_module drip; then
+    need_build=0
+elif [ -f "$lib/current" ] && [ -f "$lib/builds" ]; then
     commit=$(Hyprland --version-json 2>/dev/null | jq -r '.commit // empty' 2>/dev/null || true)
     cur=$(head -n1 "$lib/current")
     if [ -n "$commit" ] && [ -f "$lib/$cur" ] && LC_ALL=C grep -aFq -- "$source_id" "$lib/$cur" && awk -F'\t' -v f="$cur" -v c="$commit" '$1 == f && $2 == c { found = 1 } END { exit !found }' "$lib/builds"; then

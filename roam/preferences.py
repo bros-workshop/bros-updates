@@ -2,7 +2,6 @@
 import json
 import os
 from pathlib import Path
-import tomllib
 
 CONFIG = Path(os.environ.get("HYPRBRO_CONFIG", Path.home() / ".config/hyprbro")) / "roam.toml"
 DEFAULT = dict(margin=17, cooldown=180, bands="higher")
@@ -18,7 +17,10 @@ def check(cfg):
 
 
 def config():
-    return check(DEFAULT | (tomllib.loads(CONFIG.read_text()) if CONFIG.exists() else {}))
+    if not CONFIG.exists():
+        return check(DEFAULT)
+    import tomllib  # The watcher stays open all day, and most people have no file.
+    return check(DEFAULT | tomllib.loads(CONFIG.read_text()))
 
 
 if __name__ == "__main__":

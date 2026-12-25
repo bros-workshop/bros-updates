@@ -3,16 +3,22 @@
  "effect_choice": {
   "value": "hellfire",
   "label": "Hellfire",
-  "help": "your pointer is on fire: a warm blaze wraps the arrow and streams back off it as you move; a fast swipe drags a burning scorch that chars, smolders and blows away as ash",
+  "help": "Your pointer is on fire. A fast swipe drags a burning scorch that chars, smolders and blows away as ash.",
   "preview": {
    "image": "{root}/fluid/previews/mouse-hellfire.jpg",
    "loop": "{root}/fluid/previews/mouse-hellfire.webp"
-  }
+  },
+  "mark": "flame",
+  "color": "#ff8a4c"
  },
  "sections": [
   {
    "title": "Hellfire",
    "subtitle": "used when Hellfire follows the mouse",
+   "for": {
+    "key": "effect",
+    "value": "hellfire"
+   },
    "options": [
     {
      "key": "hellfire.preset",
@@ -62,6 +68,11 @@
   {
    "title": "Hellfire · Torch",
    "subtitle": "the flame on your cursor at rest",
+   "for": {
+    "key": "effect",
+    "value": "hellfire"
+   },
+   "part": "Torch",
    "options": [
     {
      "key": "hellfire.torch",
@@ -297,6 +308,11 @@
   {
    "title": "Hellfire · Plume",
    "subtitle": "the flame while you move (below the scorch speed)",
+   "for": {
+    "key": "effect",
+    "value": "hellfire"
+   },
+   "part": "Plume",
    "options": [
     {
      "key": "hellfire.plume",
@@ -414,6 +430,11 @@
   {
    "title": "Hellfire · Scorch",
    "subtitle": "the burning trail a fast swipe leaves",
+   "for": {
+    "key": "effect",
+    "value": "hellfire"
+   },
+   "part": "Scorch",
    "options": [
     {
      "key": "hellfire.scorch",
@@ -673,6 +694,11 @@
   {
    "title": "Hellfire · Fire",
    "subtitle": "color and strength of the whole fire",
+   "for": {
+    "key": "effect",
+    "value": "hellfire"
+   },
+   "part": "Fire",
    "options": [
     {
      "key": "hellfire.heat",

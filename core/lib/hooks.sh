@@ -31,6 +31,18 @@ export HYPRBRO_SEND="${HYPRBRO_SEND:-$(cat "$HYPRBRO_STATE/send" 2>/dev/null || 
 # Where the Hyprland side lives (fragments go to $HYPRBRO_HYPR/hyprbro/<order>-<comp>.lua).
 export HYPRBRO_HYPR="${HYPRBRO_HYPR:-${XDG_CONFIG_HOME:-$HOME/.config}/hypr}"
 
+# Installed files decide whether to build. Leave existing local builds and
+# their commit records intact for a running stock session and for undo.
+# (HYPRBRO_HALFPIPE_DIR: for tests, where Halfpipe's modules are looked for.)
+bro_halfpipe_module() {
+    local file="hypr-$1.so" path
+    [[ $1 != showoff ]] || file=hypr-showoff-mixer.so
+    for path in "${HYPRBRO_HALFPIPE_DIR:-/usr/lib/bros-halfpipe}"/*/"$file"; do
+        [[ -s $path && -s ${path%/*}/manifest ]] && return 0
+    done
+    return 1
+}
+
 # ---------------------------------------------------------------------------------------- components
 # bro_component_order DIR: the "order" of a component (default 50). Uses jq when present, else a sed
 # fallback that understands the one-line `"order": 40` form every component.json uses.
@@ -48,16 +60,28 @@ bro_component_order() {
 # bro_components: component dirs in run order (component.json "order", then name).
 # Honors HYPRBRO_ONLY="comp,comp" (used by `bro install --only`).
 bro_components() {
-    local d name
+    local d name hook="${1:-}" dirs=() rows=()
     for d in "$HYPRBRO_ROOT"/*/; do
         d="${d%/}"
         [ -f "$d/component.json" ] || continue
+        # Runtime batches need no order lookup (a jq process) for components
+        # that cannot participate. Install and registry walks still list all.
+        [ -z "$hook" ] || [ -x "$d/hooks/$hook" ] || continue
         name="${d##*/}"
         if [ -n "${HYPRBRO_ONLY:-}" ]; then
             case ",$HYPRBRO_ONLY," in *",$name,"*) ;; *) continue ;; esac
         fi
-        printf '%s\t%s\n' "$(bro_component_order "$d")" "$d"
-    done | sort -n -k1,1 -k2,2 | cut -f2
+        dirs+=("$d")
+    done
+    [ "${#dirs[@]}" -gt 0 ] || return 0
+    # one jq for all of them; a file it can't read sends every one through bro_component_order instead
+    mapfile -t rows < <(jq -r '"\(.order // 50 | tostring | if test("^[0-9]+$") then . else "50" end)\t\(input_filename | rtrimstr("/component.json"))"' \
+        "${dirs[@]/%//component.json}" 2>/dev/null)
+    if [ "${#rows[@]}" != "${#dirs[@]}" ]; then
+        rows=()
+        for d in "${dirs[@]}"; do rows+=("$(bro_component_order "$d")"$'\t'"$d"); done
+    fi
+    printf '%s\n' "${rows[@]}" | sort -n -k1,1 -k2,2 | cut -f2
 }
 
 bro_install_components() {
@@ -218,7 +242,7 @@ bro_hook_targets() {
             bro_held "${d##*/}" && continue
         fi
         echo "$d"
-    done < <(bro_components)
+    done < <(bro_components "$hook")
     return 0
 }
 
@@ -278,22 +302,177 @@ bro_build_done() {
 # HYPRBRO_HOOK_TIMEOUT seconds (default 120). Fragment writes inside the batch cause ONE Hyprland reload
 # at the end (bro_reload_commit), not one per file. install/install-root are the installer's, not this.
 bro_run_hook() {
-    local hook="$1" d fails=0 rc
+    local hook="$1" d fails=0
     shift
     bro_env_sane || return 125
     case "$hook" in install | install-root) echo "bro: bro_run_hook won't run $hook hooks (that's bro install's job)" >&2; return 125 ;; esac
     while IFS= read -r d; do
-        rc=0
-        HYPRBRO_COMPONENT="${d##*/}" HYPRBRO_COMPONENT_DIR="$d" HYPRBRO_BATCH=1 \
-            bro_timeout "${HYPRBRO_HOOK_TIMEOUT:-120}" "$d/hooks/$hook" "$@" || rc=$?
-        if [ "$rc" -ne 0 ]; then
-            if [ "$rc" -eq 124 ]; then echo "bro: ${d##*/}: $hook hook timed out after ${HYPRBRO_HOOK_TIMEOUT:-120}s" >&2
-            else echo "bro: ${d##*/}: $hook hook failed (exit $rc)" >&2; fi
-            fails=$((fails + 1))
-        fi
+        _bro_run_one "$d" "$hook" "$@" || fails=$((fails + 1))
     done < <(bro_hook_targets "$hook")
     [ -n "${HYPRBRO_BATCH:-}" ] || bro_reload_commit
     [ "$fails" -gt 124 ] && fails=124
+    return "$fails"
+}
+
+_bro_run_one() {
+    local d="$1" hook="$2" rc=0
+    shift 2
+    HYPRBRO_COMPONENT="${d##*/}" HYPRBRO_COMPONENT_DIR="$d" HYPRBRO_BATCH=1 \
+        bro_timeout "${HYPRBRO_HOOK_TIMEOUT:-120}" "$d/hooks/$hook" "$@" || rc=$?
+    if [ "$rc" -eq 124 ]; then echo "bro: ${d##*/}: $hook hook timed out after ${HYPRBRO_HOOK_TIMEOUT:-120}s" >&2
+    elif [ "$rc" -ne 0 ]; then echo "bro: ${d##*/}: $hook hook failed (exit $rc)" >&2; fi
+    return "$rc"
+}
+
+# bro_run_ride FILE: every deck hook for LongBoard's full ride, desktop first. The painters run side by side. As
+# soon as everything a person sees change is on disk, it changes at one moment: windows and pointer here
+# (bro_ride_commit), bar and wallpaper by LongBoard's end of the ride (longboard/lib/longboard/moment.py, which
+# lists the words the two say on HYPRBRO_RIDE_LINE). Fit says on HYPRBRO_RIDE_CUE when it is that far. What changes
+# inside programs comes right after: the rest of Fit, Fluid, Lingo, Rain and Welcome. The rest (entrance artwork, spare
+# cursor levels, open helper windows) follows in bro_finish_ride: detached and at low priority in a session, before
+# returning anywhere else. Each hook writes only its own files. Two orders matter: Kickflip reads the wallpaper
+# list LongBoard writes, and Send's window overrides must exist before the moment.
+_BRO_RIDE_LATER=" longboard fit dropin arcade boombox bouncer roam zone "
+bro_run_ride() {
+    local d c id lock fails=0 unpainted=() paint=() painters=() after=() kickflip="" ordered=""
+    local line="${HYPRBRO_RIDE_LINE:-}" lead="" word="" pointer="" fit="" sig="" cue said
+    unset HYPRBRO_RIDE_LINE
+    bro_env_sane || return 125
+    if [ -n "${HYPRBRO_BATCH:-}" ]; then bro_run_hook deck "$1"; return $?; fi
+    while IFS= read -r d; do
+        c=${d##*/}
+        case "$c" in
+            kickflip) kickflip=$d ;;
+            fit) fit=$d ;;
+            longboard|topshelf|drip|pacer|send|dropin) paint+=("$d") ;;
+            fluid|lingo|rain|welcome) after+=("$d") ;;
+            *) case "$_BRO_RIDE_LATER" in *" $c "*) ;; *) ordered=1 ;; esac ;;   # unknown dependencies
+        esac
+    done < <(bro_hook_targets deck)
+    mkdir -p -- "$HYPRBRO_STATE"
+    # Rides started together paint one after the other. The newest id tells an older ride's leftovers to stop.
+    exec {lock}>"$HYPRBRO_STATE/ride.lock"
+    flock -w 60 "$lock" || true
+    id="$$.$EPOCHREALTIME"
+    printf 'paint %s\n' "$id" >"$HYPRBRO_STATE/ride.unfinished"
+    case "$line" in '' | *[!0-9]*) exec {line}</dev/null ;; *) lead=1 ;; esac
+    if [ -n "$ordered" ]; then
+        exec {line}>&-
+        flock -w 120 "$HYPRBRO_STATE/ride-finish.lock" true || true
+        bro_run_hook deck "$1" {lock}>&- || fails=$?
+        rm -f -- "$HYPRBRO_STATE/ride.unfinished"
+        exec {lock}>&-
+        return "$fails"
+    fi
+    if [ -n "$lead" ]; then
+        _bro_ride_say "$line" turn
+        IFS= read -r -t 10 -u "$line" word || true
+        [ "$word" = lead ] || lead=""
+    fi
+    if [ -z "$fit" ]; then exec {said}</dev/null; else
+        exec {word}<> <(:)   # a pipe. Nobody but Fit writes to it, and nothing the painters leave running may read it.
+        exec {said}<"/dev/fd/$word" {cue}>"/dev/fd/$word" {word}>&-
+        HYPRBRO_RIDE_CUE="$cue" _bro_run_one "$fit" deck "$1" --selected {lock}>&- {line}>&- {said}<&- &
+        fit=$!
+        exec {cue}>&-
+    fi
+    for d in "${paint[@]}"; do
+        c=${d##*/}
+        case "$c" in
+            longboard)
+                if [ -n "$lead" ]; then
+                    _bro_run_one "$d" deck "$1" --files {lock}>&- {line}>&- {said}<&- &
+                else
+                    {
+                        rc=0
+                        _bro_run_one "$d" deck "$1" --paint || rc=1
+                        [ -z "$kickflip" ] || _bro_run_one "$kickflip" deck "$1" || rc=$((rc + 1))
+                        exit "$rc"
+                    } {lock}>&- {line}>&- {said}<&- &
+                    kickflip=""
+                fi ;;
+            dropin) _bro_run_one "$d" deck "$1" --fragment {lock}>&- {line}>&- {said}<&- & ;;
+            *) _bro_run_one "$d" deck "$1" {lock}>&- {line}>&- {said}<&- & ;;
+        esac
+        painters+=("$!:$c")
+    done
+    [ -z "$lead" ] || IFS= read -r -t 30 -u "$line" word || true   # "listed"
+    if [ -n "$kickflip" ]; then
+        _bro_run_one "$kickflip" deck "$1" {lock}>&- {line}>&- {said}<&- &
+        painters+=("$!:kickflip")
+    fi
+    if bro_live_ok; then sig=$(bro_hypr_sig 2>/dev/null) || true; fi   # now, because it takes a moment to find out
+    _bro_ride_wait "${painters[@]}"
+    if [ -n "$fit" ]; then
+        while IFS= read -r -u "$said" word; do
+            case "$word" in ready) break ;; "pointer "*) pointer=${word#pointer } ;; esac
+        done
+    fi
+    painters=(${fit:+"$fit:fit"})
+    exec {said}<&-      # Fit goes on when nobody listens any more
+    # Halfpipe: in one frame, without a reload; a reload everywhere else
+    HYPRBRO_HYPR_SIG="${sig:-${HYPRBRO_HYPR_SIG:-}}" bro_ride_commit "$pointer" ${lead:+"$line"}
+    exec {line}>&-
+    for d in "${after[@]}"; do
+        _bro_run_one "$d" deck "$1" {lock}>&- &
+        painters+=("$!:${d##*/}")
+    done
+    _bro_ride_wait "${painters[@]}"
+    bro_ride_commit                      # nothing, unless one of these wrote a fragment too
+    printf '%s\n' "$id" >"$HYPRBRO_STATE/ride.unfinished"
+    exec {lock}>&-
+    if bro_live_ok && [ "${HYPRBRO_STAGED_UPDATE:-0}" != 1 ] && [ "${HYPRBRO_RIDE_SYNC:-0}" != 1 ]; then
+        # The idle class as well, since process managers such as ananicy raise nice values again.
+        # shellcheck disable=SC2016 # expands in the detached shell
+        setsid -f chrt --idle 0 ionice -c 3 nice -n 19 bash -c '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_finish_ride "$@"' \
+            bro "$1" "$id" "${unpainted[@]}" </dev/null >"$HYPRBRO_STATE/ride-finish.log" 2>&1
+    else
+        d=0
+        bro_finish_ride "$1" "$id" "${unpainted[@]}" || d=$?
+        fails=$((fails + d))
+    fi
+    [ "$fails" -gt 124 ] && fails=124
+    return "$fails"
+}
+
+# _bro_ride_say FD WORD [TEXT]: to LongBoard's end of the ride, which may be gone (a pipe signal ends this shell).
+_bro_ride_say() { ({ printf '%s\n' "$2"; [ $# -lt 3 ] || printf '%s\0' "$3"; } >&"$1") 2>/dev/null || true; }
+# _bro_ride_wait PID:COMPONENT...: wait for these painters; what failed goes into the ride's fails and unpainted
+_bro_ride_wait() {
+    local one rc
+    for one; do
+        rc=0
+        wait "${one%:*}" || rc=$?
+        [ "$rc" = 0 ] && continue
+        [ "${one#*:}" = longboard ] || rc=1
+        fails=$((fails + rc))
+        unpainted+=("${one#*:}")
+    done
+}
+
+# bro_finish_ride FILE ID [FAILED...]: the part of ride ID nobody is waiting to see. One runs at a time. A newer
+# ride takes over between hooks, since its own finish covers all of them. ride.unfinished stays until this is done,
+# so the next sign-in completes a ride that a restart cut short: these leftovers, or all of it while it says "paint".
+bro_finish_ride() {
+    local d c lock paint_lock id="$2" file="$1" note="$HYPRBRO_STATE/ride.unfinished" fails=0 args
+    shift 2
+    exec {lock}>"$HYPRBRO_STATE/ride-finish.lock"
+    flock "$lock"
+    while IFS= read -r d; do
+        c=${d##*/}
+        case "$_BRO_RIDE_LATER" in *" $c "*) ;; *) continue ;; esac
+        case " $* " in *" $c "*) continue ;; esac
+        [ "$(cat "$note" 2>/dev/null)" = "$id" ] || { exec {lock}>&-; return "$fails"; }
+        args=()
+        case "$c" in longboard | fit | dropin) args=(--finish) ;; esac
+        _bro_run_one "$d" deck "$file" "${args[@]}" {lock}>&- || fails=$((fails + 1))
+    done < <(bro_hook_targets deck)
+    exec {paint_lock}>"$HYPRBRO_STATE/ride.lock"
+    flock -w 60 "$paint_lock" || true
+    # this runs when the machine is idle and holds up the next ride meanwhile: no program that is not needed
+    d=""; { read -r d <"$note"; } 2>/dev/null || true
+    if [ "$fails" = 0 ] && [ "$d" = "$id" ]; then rm -f -- "$note"; fi
+    exec {paint_lock}>&- {lock}>&-
     return "$fails"
 }
 
@@ -322,14 +501,14 @@ _bro_stamp() {
 # Rewritten whenever core's helpers change a fragment, at every batch end and at install/uninstall.
 _bro_fragment_index() {
     local d="$HYPRBRO_HYPR/hyprbro" f="$HYPRBRO_STATE/fragments.list"
-    mkdir -p "$HYPRBRO_STATE" 2>/dev/null || return 0
+    [ -d "$HYPRBRO_STATE" ] || mkdir -p "$HYPRBRO_STATE" 2>/dev/null || return 0
     local x n
     {
         for x in "$d"/[0-9]*-*.lua; do
             n="${x##*/}"
             if [[ -f "$x" && "$n" =~ ^[0-9]+-[A-Za-z0-9_.-]+\.lua$ ]]; then echo "$n"; fi
         done
-    } >"$f.tmp" 2>/dev/null && mv -f "$f.tmp" "$f"
+    } >"$f.tmp.$BASHPID" 2>/dev/null && mv -f "$f.tmp.$BASHPID" "$f"   # a ride's hooks write side by side
     return 0
 }
 bro_reload_request() {
@@ -361,6 +540,58 @@ bro_reload_commit() { # end of a batch: one reload if anything asked for it, els
         if [ -n "$f" ] && [ -f "$f" ]; then _bro_eval "$f"; fi
     done <<<"$queued"
     return 0
+}
+# bro_ride_commit ["THEME SIZE"] [FD]: the moment of a ride. On Halfpipe the fragments the ride wrote and the pointer
+# are taken up in one frame with no reload: core/lib/deck-switch.lua says how, and when the compositor declines.
+# With FD, LongBoard's end of the ride asks the compositor, has it wait for the shell's next picture and then tells
+# the shell, so all of it reaches the screen together. Stock Hyprland, a compositor that declines, or no session to
+# talk to: bro_reload_commit, as before.
+bro_ride_commit() {
+    local p="$HYPRBRO_STATE/reload.pending" ev="$HYPRBRO_STATE/reload.evals" lua="$HYPRBRO_ROOT/core/lib/deck-switch.lua"
+    local sig="${HYPRBRO_HYPR_SIG:-}" exe="${HYPRBRO_HYPRCTL:-hyprctl}" reply="" who f text="" plain=""
+    if { [ -e "$p" ] || [ -e "$ev" ] || [ -n "${1:-}" ]; } && [ -s "$lua" ] && bro_live_ok && ! bro_bailed; then
+        [ -n "$sig" ] || sig=$(bro_hypr_sig 2>/dev/null) || true
+        # every queued file must be a fragment: those are the files the switch looks at
+        [ ! -r "$ev" ] || while IFS= read -r f; do
+            case "$f" in "" | "$HYPRBRO_HYPR/hyprbro/"*) ;; *) plain=1 ;; esac
+        done <"$ev"
+        if [ -n "$sig" ] && [ -z "$plain" ] && [ -e "${HYPRBRO_HALFPIPE_DIR:-/usr/lib/bros-halfpipe}/${sig%%_*}/manifest" ] && command -v "$exe" >/dev/null 2>&1; then
+            _bro_fragment_index
+            text="local ride = {"
+            if [[ ${1:-} =~ ^([A-Za-z0-9_.-]+)\ ([0-9]+)$ ]]; then
+                text+=" cursor = { theme = \"${BASH_REMATCH[1]}\", size = ${BASH_REMATCH[2]} }"
+            fi
+            text+=" }"$'\n'"$(<"$lua")"
+        fi
+    fi
+    if [ -n "${2:-}" ]; then
+        _bro_ride_say "$2" "go $sig" "$text"
+        IFS= read -r -t 10 -u "$2" reply || true
+    elif [ -n "$text" ]; then
+        # (inside do ... end: hyprctl reads an argument that begins with "--" as one of its own flags)
+        reply=$(bro_timeout 5 "$exe" -i "$sig" eval "do local shell = {}"$'\n'"$text"$'\n'"end" 2>/dev/null) || true
+    fi
+    if [ -n "$text" ]; then
+        if [ "$reply" = ok ]; then
+            who=$(awk 'NF && !seen[$0]++' "$p" 2>/dev/null | xargs)
+            rm -f "$p" "$ev"
+            _bro_reload_log "switch <- ${who:-queued fragments}"
+            return 0
+        fi
+        _bro_reload_log "no switch (${reply:0:200})"
+    fi
+    if [ -n "${1:-}" ] && [ -n "$sig" ] && bro_live_ok && command -v "$exe" >/dev/null 2>&1; then
+        _bro_ride_pointer "$exe" "$sig" "${1% *}" "${1##* }" &
+    fi
+    bro_reload_commit
+}
+_bro_ride_pointer() { # HYPRCTL SIG THEME SIZE, beside the reload, which can leave a request unanswered
+    local _
+    for _ in 1 2 3; do
+        [ "$(bro_timeout 5 "$1" -i "$2" setcursor "$3" "$4" 2>/dev/null)" != ok ] || return 0
+        sleep .12
+    done
+    bro_warn "Hyprland could not switch to the pointer $3 @ $4"
 }
 # $HYPRBRO_STATE/reload.log: one line per batch end / standalone reload (what it cost, who asked) — for the
 # perf thread and `bro hooks log`. Trimmed to the last 100 lines past 16 KiB.
@@ -550,7 +781,7 @@ bro_write() {
 # ("<sha256>\t<kind>\t<absolute path>", kind = file | dir | fragment | link | restore). Update then never clobbers your
 # edits, and `bro uninstall` removes exactly what was put there (edited files are kept and reported).
 _bro_manifest() { echo "$HYPRBRO_STATE/manifest/${HYPRBRO_COMPONENT:-core}.tsv"; }
-_bro_sha() { sha256sum <"$1" 2>/dev/null | cut -c1-64; }
+_bro_sha() { local sum; sum=$(sha256sum <"$1" 2>/dev/null) || true; echo "${sum%% *}"; }
 _bro_manifest_get() { # PATH -> recorded sha (empty if none)
     local m
     m=$(_bro_manifest)
@@ -558,6 +789,9 @@ _bro_manifest_get() { # PATH -> recorded sha (empty if none)
     [ -f "$m" ] || return 0
     awk -F'\t' -v p="$1" '$3 == p { s = $1 } END { if (s) print s }' "$m"
 }
+# During an update, tell the updater about a file that was already in place, identical and unrecorded:
+# the release before left it there, so going back to that release must not take it away.
+_bro_found() { [ -z "${BROS_UPDATE_FOUND:-}" ] || printf '%s\n' "$1" >>"$BROS_UPDATE_FOUND"; }
 _bro_manifest_set() { # SHA KIND PATH
     local m tmp
     m=$(_bro_manifest)
@@ -566,7 +800,7 @@ _bro_manifest_set() { # SHA KIND PATH
         $3 == p { count++; matches = ($1 == sha && $2 == kind) }
         END {exit !(count == 1 && matches)}
     ' "$m"; then return 0; fi
-    mkdir -p -- "$(dirname -- "$m")"
+    [ -d "${m%/*}" ] || mkdir -p -- "${m%/*}"
     tmp="$m.tmp.$$"
     { [ -f "$m" ] && awk -F'\t' -v p="$3" '$3 != p' "$m"; printf '%s\t%s\t%s\n' "$1" "$2" "$3"; } >"$tmp" && mv -f -- "$tmp" "$m"
 }
@@ -605,6 +839,7 @@ bro_put() {
         old=$(_bro_manifest_get "$dst")
         if [ "$cur" = "$new" ] && [ ! -L "$dst" ]; then
             chmod "$mode" -- "$dst"
+            [ -n "$old" ] || _bro_found "$dst"
             _bro_manifest_set "$new" file "$dst"
             return 0
         fi
@@ -651,7 +886,11 @@ bro_put_link() {
         target="$_bro_output_root/${target#"${HYPRBRO_ROOT%/}/"}"
     fi
     _bro_mkdirs "$(dirname -- "$lnk")"
-    if [ -L "$lnk" ] && [ "$(readlink -- "$lnk")" = "$target" ]; then _bro_manifest_set "$target" link "$lnk"; return 0; fi
+    if [ -L "$lnk" ] && [ "$(readlink -- "$lnk")" = "$target" ]; then
+        [ -n "$(_bro_manifest_get "$lnk")" ] || _bro_found "$lnk"
+        _bro_manifest_set "$target" link "$lnk"
+        return 0
+    fi
     if [ -e "$lnk" ] || [ -L "$lnk" ]; then _bro_backup_for_restore "$lnk" && rm -f -- "$lnk"; fi
     ln -s -- "$target" "$lnk" && _bro_manifest_set "$target" link "$lnk"
 }
@@ -736,10 +975,43 @@ bro_rig() {
 # bro_deck JQ_FILTER [DEFAULT]: same for the resolved deck.
 bro_deck() {
     local v=""
-    if [ -f "$HYPRBRO_DECK" ] && command -v jq >/dev/null 2>&1; then
+    if [ "${_BRO_DECK_READ:-none}" = "$HYPRBRO_DECK" ] && [[ $1 =~ ^(\.[A-Za-z_][A-Za-z0-9_]*)+$ ]] && [ "${_BRO_DECK[$1]-}" != "[]" ]; then
+        v=${_BRO_DECK[$1]-}
+    elif [ -f "$HYPRBRO_DECK" ] && command -v jq >/dev/null 2>&1; then
         v=$(jq -r "($1) | if . == null then empty else . end" "$HYPRBRO_DECK" 2>/dev/null)  # (not //: it drops false)
     fi
     [ -n "$v" ] && echo "$v" || echo "${2:-}"
+}
+
+# bro_deck_into VARIABLE JQ_FILTER [DEFAULT]: bro_deck's answer in a variable, without a second shell for a plain key
+# after bro_deck_read.
+bro_deck_into() {
+    if [ "${_BRO_DECK_READ:-none}" = "$HYPRBRO_DECK" ] && [ -n "${_BRO_DECK[$2]-}" ] && [ "${_BRO_DECK[$2]}" != "[]" ]; then
+        printf -v "$1" %s "${_BRO_DECK[$2]}"
+    else
+        printf -v "$1" %s "$(bro_deck "${@:2}")"
+    fi
+}
+
+# bro_deck_read: read the whole deck once, so bro_deck answers plain keys (.a.b) without starting jq for each.
+# For hooks that ask for many. Call it from the hook's own shell, not inside $( ).
+declare -gA _BRO_DECK=()
+bro_deck_read() {
+    local row
+    _BRO_DECK=() _BRO_DECK_READ=""
+    [ -f "$HYPRBRO_DECK" ] && command -v jq >/dev/null 2>&1 || return 0
+    while IFS= read -r -d '' row; do _BRO_DECK["${row%%=*}"]=${row#*=}; done < <(jq --raw-output0 '
+        paths as $p | select($p | all(type == "string" and test("^[A-Za-z_][A-Za-z0-9_]*$"))) | getpath($p)
+        | select(. != null) | (if type == "object" or type == "array" then "[]" else tostring end) as $v
+        | "." + ($p | join(".")) + "=" + $v' "$HYPRBRO_DECK" 2>/dev/null)
+    [ "${#_BRO_DECK[@]}" = 0 ] || _BRO_DECK_READ=$HYPRBRO_DECK
+}
+
+# bro_py FILE ARGS...: `python3 -I FILE ARGS...`, but taking the compiled copy a release carries. Python compiles
+# the file it is started on every time, which for a large one costs more than the work.
+bro_py() {
+    python3 -I -B -c 'import sys; from importlib.machinery import SourceFileLoader as F; del sys.argv[0]
+__file__ = sys.argv[0]; exec(F("__main__", __file__).get_code("__main__"))' "$@"
 }
 
 # ---------------------------------------------------------------------------------------- hyprland

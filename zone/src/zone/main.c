@@ -28,7 +28,7 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "saver") || !strcmp(cmd, "preview")) return zone_saver_main(argc, argv);
     if (!strcmp(cmd, "watch")) return zone_watch_main(argc, argv);
     if (!strcmp(cmd, "status") || !strcmp(cmd, "now") || !strcmp(cmd, "inhibit") || !strcmp(cmd, "reload") ||
-        !strcmp(cmd, "dismiss"))
+        !strcmp(cmd, "dismiss") || !strcmp(cmd, "power-key"))
         return zone_ctl_main(argc, argv);
     if (!strcmp(cmd, "--version") || !strcmp(cmd, "version")) {
         printf("hyprbro-zone %s\n", ZONE_VERSION);

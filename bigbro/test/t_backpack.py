@@ -69,6 +69,18 @@ class TestPack(BackupCase):
                 self.assertTrue(any(p.name == "HEAD" and p.read_text() == "local work" for p in restored))
         self.assertEqual(self.changed.read_text(), "Even newer")
 
+    def test_a_file_the_drive_cannot_take_does_not_stop_the_rest(self):
+        (self.school / "game.mkv").write_bytes(b"x" * 5000)
+        locked = self.school / "locked"
+        locked.write_text("not yours")
+        locked.chmod(0)
+        with patch.object(usb, "incompatible", lambda _name, size, _fs: "size" if size == 5000 else ""):
+            plan = b.review(self.pack, self.group)
+            self.assertLessEqual({"School/game.mkv", "School/locked"}, set(plan.skipped))
+            saved = b.save(plan, self.group, True, 10000000)[0]
+        self.assertIn("School/Essay", saved.files)
+        self.assertNotIn("School/game.mkv", saved.files)
+
     def test_history_budget_and_size_only(self):
         first = self.backup(False)
         self.assertFalse(first.checked)

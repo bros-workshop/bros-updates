@@ -3,6 +3,7 @@ import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.pat
 from dataclasses import replace
 from io import BytesIO
 from math import ceil
+import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -38,6 +39,163 @@ def setup(name, folder, reduced=False):
 
 
 class Motions(unittest.TestCase):
+    def test_split_windows_with_shelf(self):
+        # Window rectangles come from JSON as lists. Layer rectangles are tuples.
+        mon = dict(width=1280, height=720, scale=1, x=0, y=0)
+        shelf = {"2": [dict(x=0, y=0, w=1280, h=35, namespace="qoopa-bar")]}
+        windows = [dict(id=i, box=[x, 45, 625, 665], fullscreen=False) for i, x in [(1, 10), (2, 645)]]
+        points, _, _ = terrain.contacts(mon, shelf, dict(windows=windows, focus=1), actor.bounds(72), edges_only=True)
+        self.assertEqual({p.window for p in points}, {1, 2})
+        self.assertEqual(points[0].window, 1)
+        self.assertEqual({p.y for p in points}, {45})
+        # He sits clear of the clock, volume and power, even when the quiet
+        # stretch is on the window without focus.
+        self.assertEqual((points[0].x, points[0].facing), (384, 1))
+        snap = dict(windows=windows, focus=2)
+        canvas = actor.bounds(72)
+        points, shell, bounds = terrain.contacts(mon, shelf, snap, canvas, edges_only=True)
+        self.assertEqual((points[0].window, points[0].x), (1, 384))
+        desk = terrain.World(mon, points, shell, bounds, snap, canvas, None)
+        across = next(p for p in points if p.window == 2)
+        self.assertEqual(desk.shelf_seat(across), points[0])
+        start, end = desk.shelf_trick(points[0], 300, 72)
+        self.assertEqual(abs(end.x-start.x), 300)
+        self.assertEqual(desk.shelf_seat(end), points[0])
+
+    def test_only_top_shelf_can_share_a_window_edge(self):
+        mon = dict(id=1, width=1280, height=720, scale=1, x=-1280, y=720)
+        bar = dict(x=-1280, y=720, w=1280, h=54, namespace="noctalia-bar-default")
+        canvas = actor.bounds(72)
+
+        def world(y, *panels, edges=True):
+            snap = dict(windows=[dict(id=1, box=[-1270, y, 1260, 1430-y], fullscreen=False)], focus=1)
+            layers = {"2": [bar], "3": list(panels)}
+            return terrain.World(mon, *terrain.contacts(mon, layers, snap, canvas, edges_only=edges),
+                                 snap, canvas, None)
+
+        desk = world(784)
+        quiet, left, right = desk.rails
+        self.assertEqual(quiet.x, -896)
+        self.assertEqual(right.y, 784)
+        self.assertTrue(desk.supports(right))
+        self.assertFalse(desk.route_ok("board", right, replace(right, x=left.x), 72))
+        lower_right = desk.inside_rim(right)
+        lower_left = replace(lower_right, x=left.x)
+        self.assertTrue(desk.route_ok("board", lower_right, lower_left, 72))
+        self.assertEqual(desk.refresh(lower_right, desk), lower_right)
+        self.assertEqual(desk.shelf_seat(lower_left), quiet)
+        menu = dict(x=-700, y=730, w=120, h=40, namespace="noctalia-panel")
+        blocked = world(784, menu)
+        self.assertFalse(blocked.shelf_path(lower_right, quiet))
+        self.assertFalse(world(784, dict(menu, y=820)).route_ok("board", lower_right, lower_left, 72))
+        self.assertIsNone(world(784, dict(menu, x=-120)).refresh(right, desk))
+        lower = world(910).refresh(right, desk)
+        self.assertEqual(lower.y, 910)
+        self.assertIsNone(lower.shelf)
+        self.assertEqual(world(784, edges=False).rails[0].plane, "overlay")
+
+    def test_shelf_keeps_full_head_and_rim_through_sitting_and_standing(self):
+        from figure import head_top
+        renderer = Renderer()
+        renderer.handle, renderer.gl = True, Mock()
+        for height in (64, 72, 80):
+            for head in MATERIALS:
+                for t in (0, .4, .9, 1.25, 1.84):
+                    drop = moves.seat_offset(height)*t/1.84
+                    actor.render({}, height, moves.pose("seat"), renderer=renderer, look=("house", head, False),
+                                 sample=("sit", t, drop), headroom=45+drop)
+                    _, joints, view, *_ = renderer.gl.figure_draw.call_args.args
+                    self.assertAlmostEqual(joints[3], height/96)
+                    self.assertAlmostEqual(view[1], max(46, head_top(joints, height/96)+1), places=4)
+                    if head == "golden-era" and height == 72 and t == 1.84:
+                        self.assertAlmostEqual(view[1]-46, 14, delta=1)
+
+    def test_tiled_window_reactions_and_requested_hobbies(self):
+        from bruddy_settings import DEFAULTS
+        mon = dict(id=1, name="private", width=1366, height=768, scale=1, x=0, y=0,
+                   focused=True, activeWorkspace={"id": 1})
+        shelf = {"2": [dict(x=0, y=0, w=1366, h=61, namespace="noctalia-bar-default")]}
+        cfg = DEFAULTS | dict(interactivity="edges", head="match", talk="off")
+        s = desktop.Session(Mock(), Path(self.enterContext(TemporaryDirectory())))
+        self.addCleanup(s.renderer.close)
+        clock = self.enterContext(patch.object(desktop.time, "monotonic", return_value=10))
+        surface = self.enterContext(patch.object(desktop.subprocess, "Popen"))
+        def frame(t, width=1346, burn=0):
+            clock.return_value = t
+            windows = [dict(id=7, box=(10, 45, width, 713), fullscreen=False)] if width else []
+            snap = dict(windows=windows, focus=7 if windows else 0, burn=burn)
+            contacts = terrain.contacts(mon, shelf, snap, actor.bounds(72), edges_only=True)
+            floor = None if windows else desktop.choose([mon], [], {}, 0, 72)
+            s.follow(mon, *contacts, snap, {"name":"hackerman"}, cfg, "full-send", floor)
+            s.tick()
+        for start, burn in ((10, 7), (40, 0)):
+            frame(start, 0)
+            frame(start+.1)
+            self.assertEqual(s.animation.name, "tuck")
+            frame(start+.22, 1336)
+            frame(start+.32)
+            self.assertEqual(s.animation.began, start+.1)
+            frame(start+.55)
+            self.assertEqual(s.last_picture[1], s.animation.end.point)
+            frame(start+1.1)
+            frame(start+2.5)
+            self.assertEqual(s.contact.window, 7)
+            self.assertTrue(s.seated)
+            seat = s.contact
+            self.assertEqual(seat.point, (1366*.3, 45))
+            self.assertEqual(surface.call_args.args[0][-1], "overlay")
+            name, _, margin = s.requested.split()
+            self.assertEqual(int(margin), 0)
+            self.assertTrue(s.renderer.handle)
+            offset, size = s.tiles.live[name]
+            alpha = os.pread(s.tiles.fd, size, offset)[s.tiles.header.size+3::4]
+            width = s.world.canvas[0]
+            self.assertTrue(any(alpha[:35*width]))  # Head in front of Top Shelf.
+            self.assertTrue(any(alpha[64*width:]))  # Full-size feet below the real edge.
+            self.assertFalse(s.request_move("unknown", start+2.6))
+            self.assertTrue(s.request_move("hacky sack", start+3))
+            self.assertTrue(s.animation.shelf_hop)
+            frame(start+3.8)
+            self.assertGreater(s.last_picture[1][1], seat.y)
+            frame(start+4.12)
+            frame(start+5)
+            self.assertEqual(s.animation.name, "sack")
+            self.assertEqual(s.contact.y, 160)
+            self.assertTrue(s.request_move("longboard", start+9))
+            frame(start+9.1)
+            self.assertEqual(s.animation.name, "board")
+            x = s.last_picture[1][0]
+            frame(start+12)
+            self.assertGreater(abs(s.last_picture[1][0]-x), 90)
+            self.assertEqual(s.last_picture[1][1], 160)
+            frame(start+16.2)
+            self.assertTrue(s.animation.shelf_hop)
+            frame(start+16.8)
+            self.assertTrue(seat.x < s.last_picture[1][0] < s.animation.start.x)
+            frame(start+18)
+            self.assertEqual(s.contact, seat)
+            self.assertTrue(s.seated)
+            self.assertTrue(s.request_move("nod", start+18))
+            frame(start+18.2)
+            self.assertEqual(s.animation.name, "nod")
+            frame(start+19)
+            frame(start+20, 0, burn)
+            self.assertEqual(s.animation.name, "plunge")
+            y = s.last_picture[1][1]
+            # Coyote time: one beat in midair, then the drop.
+            frame(start+20.22, 0)
+            self.assertEqual(s.last_picture[1][1], y)
+            frame(start+20.45, 0)
+            self.assertEqual(s.last_picture[1][1], y)
+            frame(start+20.75, 0)
+            self.assertGreater(s.last_picture[1][1], y+15)
+            frame(start+21.8, 0)
+            self.assertEqual(s.contact.window, 0)
+            self.assertIsNone(s.animation)
+            self.assertEqual(s.action, "sit")
+            s.clips.schedule(s, start+22)
+            self.assertIsNotNone(s.clips.next_shoe)
+
     def test_unpack_waits_for_empty_hands_and_never_catches_up(self):
         from figure import camp, furnish
         stay, routine = furnish.Stay(), camp.Routine()

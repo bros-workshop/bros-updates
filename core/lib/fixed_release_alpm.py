@@ -84,6 +84,7 @@ SIGNATURES = {
     "strerror": (S, I),
     "option_set_logcb": (I, P, LogCallback, P),
     "option_add_cachedir": (I, P, S),
+    "option_add_noupgrade": (I, P, S),
     "option_add_architecture": (I, P, S),
     "option_set_questioncb": (I, P, QuestionCallback, P),
     "option_set_checkspace": (I, P, I),
@@ -99,6 +100,10 @@ SIGNATURES = {
     "pkg_get_version": (S, P),
     "pkg_get_arch": (S, P),
     "pkg_get_db": (P, P),
+    "pkg_get_reason": (I, P),
+    "pkg_get_installdate": (C.c_int64, P),
+    "pkg_get_depends": (Link, P),
+    "pkg_get_optdepends": (Link, P),
     "pkg_get_provides": (Link, P),
     "pkg_get_replaces": (Link, P),
     "find_satisfier": (P, Link, S),
@@ -140,7 +145,18 @@ SHELL_TREES = (
 )
 
 
+# Identical in the sealed SDDM 0.21.0-6 archive and Front Door. The
+# replacement must never install a different PAM policy or root script.
+GREETER_DEFAULTS = {
+    "etc/pam.d/sddm": "d7394292a65ae463926c2c3d2cb4e67bbfeb20995450c8e4c92fe5a28e7c4254",
+    "etc/pam.d/sddm-autologin": "1a84cf752782b03b53f66188013bf7e4af4f5e6feb7266bfe58c3faaa20777b4",
+    "etc/pam.d/sddm-greeter": "3406bce46be8450e28ddbccfbcd0e1f8fa585d57da8833ff7294cf3aee84bb46",
+    "usr/share/sddm/scripts/Xsetup": "497170ab2048d0ba0949a3086e45b1a9dfd9eb5744a9cb6c06b1747212385cc2",
+    "usr/share/sddm/scripts/Xstop": "1b3e15216082763fa6d388248c78d864d8a3bcf4c3fb21b1feb9e9c31a30fac0",
+}
+
 PACKAGE_SYSTEM_PATHS = {
+    **{name: (*GREETER_DEFAULTS, "usr/lib/systemd/system/sddm.service") for name in roles.names("greeter")},
     **{name: ("usr/lib/systemd/user/hyprland-session.target",) for name in roles.names("compositor")},
     "flatpak": (
         "etc/profile.d/flatpak-bindir.sh", "etc/profile.d/flatpak.csh", "etc/profile.d/flatpak.sh",
@@ -171,11 +187,25 @@ PACKAGE_SYSTEM_PATHS = {
 }
 # These paths occur in the retained factory archives. Neither exception
 # authorizes unpacking a package into /etc during an update.
+HEADER_TREE = "usr/lib/modules/7.3.5-2-cachyos/"
 RETIREMENT_SYSTEM_PATHS = {
+    "libvlc": ("usr/share/libalpm/hooks/update-vlc-plugin-cache.hook",),
+    "plocate": (
+        "etc/updatedb.conf", "usr/lib/systemd/system/plocate-updatedb.service",
+        "usr/lib/systemd/system/plocate-updatedb.timer",
+        "usr/lib/systemd/system/timers.target.wants/plocate-updatedb.timer",
+        "var/lib/plocate/CACHEDIR.TAG",
+    ),
+    "scx-tools": ("usr/lib/systemd/system/scx_loader.service",),
+    "cachyos-rate-mirrors": (
+        "usr/lib/systemd/system/cachyos-rate-mirrors.service",
+        "usr/lib/systemd/system/cachyos-rate-mirrors.timer",
+        "usr/share/libalpm/hooks/cachyos-rate-mirrors.hook",
+    ),
     "cachyos-hello": ("etc/skel/.config/autostart/cachyos-hello.desktop",),
     "paru": ("etc/paru.conf",),
 }
-RETIREMENT_BACKUPS = {"paru": "etc/paru.conf"}
+RETIREMENT_BACKUPS = {"paru": "etc/paru.conf", "plocate": "etc/updatedb.conf"}
 
 
 # Exact outgoing records of hardware/print/stock.json. The digest includes
@@ -269,6 +299,7 @@ class Transaction:
         self.frozen_repos = frozen_repos
         self.replacement_offered = False
         self.incoming_names = frozenset()
+        self.halfpipe_swap = False
         self.eligible_extras = frozenset()
         self.blocked_conflicts = set()
         library = C.CDLL("/usr/lib/libalpm.so.16")
@@ -342,6 +373,8 @@ class Transaction:
             blocker = self.pkg_get_name(conflict.second)
             request.answer = (
                 (incoming == b"bros-qoopa" and blocker == b"noctalia")
+                or (self.halfpipe_swap and incoming == b"bros-halfpipe" and blocker == b"hyprland"
+                    and self.pkg_get_db(conflict.second) == self.get_localdb(self.handle))
                 or (incoming in self.incoming_names and blocker in self.eligible_extras
                     and self.pkg_get_db(conflict.second) == self.get_localdb(self.handle))
             )
@@ -360,6 +393,38 @@ class Transaction:
 
     def installed(self):
         return self.read_local(self.handle)
+
+    def removable_stock(self, candidates, stamps, base):
+        """Under the transaction lock, retain the dependency closure of every survivor.
+
+        Count all providers of a capability, even if another could satisfy
+        the version constraint. Also honor optional dependencies of extras.
+        libalpm still prepares and verifies the exact resulting transaction.
+        """
+        local = self.get_localdb(self.handle)
+        packages = {self.pkg_get_name(p).decode(): p for p in linked(self.db_get_pkgcache(local))}
+        removable = set()
+        providers = {}
+        for name in candidates:
+            pkg = packages[name]
+            if (self.pkg_get_installdate(pkg), self.pkg_get_reason(pkg)) != stamps[name]:
+                continue
+            removable.add(name)
+            for key in [name.encode(), *(d.name for d in declarations(self.pkg_get_provides(pkg)))]:
+                providers.setdefault(key, set()).add(name)
+        pending = list(packages.keys() - removable)
+        while pending and removable:
+            name = pending.pop()
+            pkg = packages[name]
+            dependencies = [self.pkg_get_depends(pkg)]
+            if name not in base:
+                dependencies.append(self.pkg_get_optdepends(pkg))
+            for entries in dependencies:
+                for dependency in declarations(entries):
+                    for target in providers.get(dependency.name, set()) & removable:
+                        removable.remove(target)
+                        pending.append(target)
+        return removable
 
     def compatible_replacements(self, locked):
         """Match missing locked names using the installed libalpm package records."""
@@ -452,10 +517,24 @@ class Transaction:
         script = self.pkg_has_scriptlet(package)
         printing = not incoming and print_replacement(self.row(package), replacements, paths, script)
         expected = PRINT_BACKUPS.get(name, ()) if printing else ((backup,) if backup else ())
-        if (script and not printing) or sorted(entry.name for entry in backups) != sorted(p.encode() for p in expected):
+        greeter = ((incoming and name == "bros-sign-in")
+                   or (not incoming and name == "sddm" and "bros-sign-in" in replacements)
+                   or (not incoming and name == "bros-sign-in" and b"bros-sign-in" in self.incoming_names))
+        if greeter:
+            expected = GREETER_DEFAULTS
+        # The mirror package only enables/disables its timer. Scriptlets
+        # are disabled here and BrOS already disables the timer on install.
+        mirror = retiring and not incoming and name == "cachyos-rate-mirrors"
+        # This archive records a null backup for a path it never ships.
+        if (retiring and not incoming and name == "scx-scheds" and len(backups) == 1
+                and backups[0].name == b"etc/default/scx" and backups[0].hash in (None, b"(null)")
+                and "etc/default/scx" not in paths):
+            backups = []
+        if (script and not printing and not mirror) or sorted(entry.name for entry in backups) != sorted(p.encode() for p in expected):
             raise ValueError(f"{name} carries an unsupported package script or configuration backup.")
         for entry in backups:
-            if entry.name.decode() not in paths or not re.fullmatch(rb"[0-9a-f]{32}", entry.hash or b""):
+            if entry.name.decode() not in paths or not (incoming and greeter and entry.hash is None
+                                                        or re.fullmatch(rb"[0-9a-f]{32}", entry.hash or b"")):
                 raise ValueError(f"{name} has invalid package configuration backup metadata.")
         links = {path for path, member in zip(paths, members) if incoming and stat.S_ISLNK(member.mode)}
         library_paths = ("usr/lib/", "usr/lib32/") if allow_lib32 else ("usr/lib/",)
@@ -470,6 +549,8 @@ class Transaction:
                     allowed_target = PACKAGE_LINKS.get((name, path))
                     target_ok = (target == allowed_target if allowed_target is not None else
                                  path.startswith("usr/") and target.startswith(("usr/bin/", "usr/share/", *library_paths)))
+                    if name == "linux-cachyos-headers" and path == "usr/src/linux-cachyos":
+                        target_ok = target == HEADER_TREE + "build"
                     if not member.issym() or not target_ok:
                         raise ValueError(f"Package symbolic link is outside the authorized footprint: {path}")
                     checked_links.add(path)
@@ -491,6 +572,13 @@ class Transaction:
                     and not path.startswith(("usr/lib/modules/", "usr/lib/firmware/", "usr/lib/systemd/",
                                              "usr/lib/initcpio/", "usr/share/secureboot/", "usr/share/libalpm/")))
                 system_paths = PACKAGE_SYSTEM_PATHS.get(name, ())
+                if name == "linux-cachyos-headers" and (retiring or incoming):
+                    # Only the locked build tree, vDSO debug files and source link.
+                    # Never authorize a module, kernel image or depmod index.
+                    system_paths += (HEADER_TREE + "build/", HEADER_TREE + "vdso/vdso32.so",
+                                     HEADER_TREE + "vdso/vdso64.so", "usr/src/linux-cachyos")
+                    allowed |= path.startswith(HEADER_TREE + "build/") and ".ko" not in path.split("/")[-1]
+
                 if printing:
                     system_paths += PRINT_SYSTEM_PATHS.get(name, ())
                 if retiring and not incoming:
@@ -516,7 +604,20 @@ class Transaction:
                 if (not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != self.root.stat().st_uid
                         or metadata.st_mode & 0o022):
                     raise ValueError(f"Unsafe package parent directory: {current}")
-        if not self.db_only:
+        if greeter and incoming and not self.db_only:
+            # A cross-name removal otherwise moves edited files to .pacsave
+            # and activates the stock policy. NoUpgrade keeps the live inode
+            # in place throughout. Journal the temporary .pacnew for a cut.
+            for path in GREETER_DEFAULTS:
+                live = self.root / path
+                info = live.lstat()
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid != self.root.stat().st_uid
+                        or info.st_mode & 0o022 or os.path.lexists(str(live) + ".pacnew")):
+                    raise ValueError(f"Unsafe sign-in configuration or unresolved .pacnew: {live}")
+                self.checked(self.option_add_noupgrade, path.encode())
+                self.greeter_files[path] = info
+                paths.append(path + ".pacnew")
+        if not self.db_only and not greeter:
             for entry in backups:
                 self.plan_pacsaves(entry)
         if printing and name == "cups":
@@ -533,7 +634,11 @@ class Transaction:
         self.incoming_paths = []
         self.outgoing_paths = []
         self.retirement_pacsaves = {}
+        self.greeter_files = {}
         self.incoming_names = {name.encode() for name in names}
+        # All callers have already checked the signed plan. Only consent to
+        # this conflict if both sides occur in that same batch.
+        self.halfpipe_swap = b"bros-halfpipe" in self.incoming_names and "hyprland" in removals
         self.eligible_extras = {name.encode() for name in eligible_extras}
         self.blocked_conflicts.clear()
         local = self.get_localdb(self.handle)
@@ -616,6 +721,14 @@ class Transaction:
         self.checked(self.trans_commit, C.byref(Link()))
         if self.db_only:
             return
+        for path, original in self.greeter_files.items():
+            if not os.path.samestat(original, (self.root / path).lstat()):
+                raise ValueError(f"Sign-in configuration changed during the swap: {path}")
+            new = self.root / (path + ".pacnew")
+            with new.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != GREETER_DEFAULTS[path]:
+                    raise ValueError(f"Unexpected sign-in default: {path}")
+            new.unlink()
         # Stock CUPS lists empty placeholders as backups. libalpm moved live
         # queues aside. Leave the protected pacsaves intact for Undo.
         for path in PRINT_STATE:

@@ -1,13 +1,29 @@
 {
-  "longboard": {"group":"Look","role":"theme","subtitle":"Theme","icon":"palette","aliases":["LongBoard","Decks","Themes","whole look"],"settingAliases":{"noctalia.nightlight":["night light"]},
+  "longboard": {"group":"Look","role":"theme","subtitle":"Theme","toggles":"On this Deck","icon":"palette","aliases":["LongBoard","Decks","Themes","whole look"],"settingAliases":{"noctalia.nightlight":["night light"]},
     "earlierHelp": {
       "noctalia.nightlight": "Keep the current setting or force it while riding this deck."
     }
   },
-  "wallpapers": {"group":"Look","role":"wallpaper","subtitle":"Background","icon":"wallpaper","aliases":["Wallpapers","LongBoard"]},
+  "wallpapers": {"group":"Look","role":"wallpaper","subtitle":"Background","icon":"wallpaper","aliases":["Wallpapers","LongBoard"],
+    "earlierHelp": {
+      "noctalia.set_wallpaper": "When this is off, riding a Deck keeps the wallpaper you have.",
+      "noctalia.wallpaper_fill": "Choose how Noctalia fits the picture to the output.",
+      "noctalia.wallpaper_transition": "Choose the effects Noctalia can use. Per-workspace panels use a fade."
+    }
+  },
   "windows": {"group":"Look","role":"window_style","subtitle":"Window style","icon":"windows","aliases":["Windows","LongBoard","glass","gaps"]},
-  "appearance": {"group":"Look","role":"appearance","subtitle":"Text and icons","icon":"brush","aliases":["Fonts and icons"]},
-  "fit": {"group":"Look","role":"appearance","subtitle":"Cursor","icon":"cursor","aliases":["pointer"],"settingAliases":{"look":["each deck’s own","each deck's own"]},
+  "appearance": {"group":"Look","role":"appearance","subtitle":"Text and icons","toggles":"DisplayLink cursor","icon":"brush","aliases":["Fonts and icons"],
+    "earlierHelp": {
+      "fit.font_ui": "Compare the typefaces at the current point size.",
+      "fit.font_ui_size": "Updates the samples in the font picker.",
+      "fit.font_mono": "Compare the typefaces at the current point size.",
+      "fit.font_mono_size": "Updates the samples in the font picker.",
+      "fit.icons": "The same eight apps and folder in each theme.",
+      "fit.icon_style": "Applies when using the HyprBro icon theme.",
+      "fit.folder_glass": "Applies to folders in the HyprBro icon theme."
+    }
+  },
+  "fit": {"group":"Look","role":"appearance","subtitle":"Cursor","toggles":"Mouse buttons","icon":"cursor","aliases":["pointer"],"settingAliases":{"look":["each deck’s own","each deck's own"]},
     "earlierHelp": {
       "look": "shows at once in every app and is remembered for every deck (until you pick Each deck's own)"
     }
@@ -19,7 +35,7 @@
   },
   "mouse": {"group":"Motion","role":"cursor_effects","subtitle":"Pointer","icon":"mouse","aliases":["pointer trails","Mouse effects"],"settingAliases":{"adhd.preset":["Afterglow"]},
     "earlierHelp": {
-      "effect": "a sliced sunset sits behind your pointer like a presenter's highlight; move and it stretches into level bars of sunset that slide home when you stop, and it sets before it goes idle",
+      "effect": "applies live see deck looks page out of path quiet drizzle milky radiates wake fire warm blaze wraps arrow streams off ash sets purpose around cyan magenta in rising digital haze breaks bursts lose hold for moment smear turning border 0 w a sliced sunset sits behind your pointer like a presenter's highlight; move and it stretches into level bars of sunset that slide home when you stop, and it sets before it goes idle",
       "adhd.preset": "a starting point: sets the sliders below in one go the BrOS pick: a big sunset that stretches into level steps, a chrome glint, a gentle screen slip a calm highlight: the sun barely stretches, no screen slip, no glint four long level slabs joined by lines of light instead of the stepped ribbon, with fine scanlines in the top half everything up: a bigger sun, a long stretch, bold steps, more slip",
       "adhd.sun_size": "how wide the resting sun is behind your pointer",
       "adhd.halo": "the warm light around the resting sun",
@@ -43,9 +59,20 @@
       "adhd.palette": "the sun's colors the Vaporwave sun: yellow at the top through orange and pink to violet the rainbow of the deck you ride"
     }
   },
-  "drip": {"group":"Motion","role":"window_effects","subtitle":"Window motion","icon":"flame","aliases":["Window effects","Opening","Closing","Effects"]},
-  "kickflip": {"group":"Motion","role":"workspace_cube","subtitle":"Workspaces","icon":"cube","aliases":["workspace switching","Cube"]},
-  "zone": {"group":"Motion","role":"screen_saver","subtitle":"Screensaver and sleep","icon":"moon","aliases":["screen saver","Screensaver"]},
+  "drip": {"group":"Motion","role":"window_effects","subtitle":"Window motion","toggles":"Which windows","icon":"flame","aliases":["Window effects","Opening","Closing","Effects"]},
+  "kickflip": {"group":"Motion","role":"workspace_cube","subtitle":"Workspaces","toggles":"Touchpad swipe","icon":"cube","aliases":["workspace switching","Cube"]},
+  "zone": {"group":"Motion","role":"screen_saver","subtitle":"Screensaver","icon":"moon","aliases":["screen saver","Screensaver"],
+    "earlierHelp": {
+      "ac.idle": "Seconds without input before the saver starts. At 0, this idle trigger is off.",
+      "ac.saver": "seconds of saver before the lock (0 = straight to the lock)",
+      "ac.screen_off": "Seconds without input while locked before the screens go dark. At 0, this timer is off.",
+      "ac.suspend": "seconds without input before lock and sleep (0 = never)",
+      "battery.idle": "Seconds without input before the saver starts. At 0, this idle trigger is off.",
+      "battery.saver": "seconds of saver before the lock (0 = straight to the lock)",
+      "battery.screen_off": "Seconds without input while locked before the screens go dark. At 0, this timer is off.",
+      "battery.suspend": "seconds without input before lock and sleep (0 = never)"
+    }
+  },
   "topshelf": {"group":"Shell","role":"desktop_bar","subtitle":"The bar","icon":"layout-navbar","aliases":["panel","status bar","Bar"],"settingAliases":{"meter_layout":["meter","meters","bar meters"],"meters":["reorder meters"],"meter_color_overrides":["individual meter colors"]},
     "earlierHelp": {
       "rack_split": "In Cockpit with Labels right, split the meters into two fixed groups. This adds one bar repaint per tick. Costs one more bar repaint per tick.",
@@ -62,7 +89,7 @@
   "bouncer": {"group":"Shell","role":"lock_screen","subtitle":"Lock screen","icon":"lock","aliases":["unlock text","lock screen look"],"settingAliases":{"slide_text":["unlock text","swipe text","unlock message","slider label"],"outputs":["monitor","per screen"]}},
   "password": {"group":"System","role":"lock_screen","subtitle":"Passwords","icon":"key","aliases":["lock screen","sign in","automatic login","swipe","lockout","restart"],"settingAliases":{"password.lock":["swipe unlock"],"password.login":["sign in","login"]}},
   "power": {"group":"Shell","role":"power_menu","subtitle":"Shutdown","icon":"power","aliases":["Power menu"]},
-  "boot": {"group":"Shell","role":"startup","subtitle":"Startup","icon":"rocket","aliases":["Boot"],"settingAliases":{"dropin.handover":["keep splash frame","retain","finish splash"]},
+  "boot": {"group":"Shell","role":"startup","subtitle":"Startup","toggles":"Startup timing","icon":"rocket","aliases":["Boot"],"settingAliases":{"dropin.handover":["keep splash frame","retain","finish splash"]},
     "earlierHelp": {
       "dropin.entrance": "Pick how BrOS reveals the desktop after sign-in.",
       "dropin.handover": "Keep the final splash frame visible until sign-in starts."
@@ -70,15 +97,15 @@
   },
   "boombox": {"group":"Sound","role":"sounds","subtitle":"Sounds","icon":"wave-sine"},
   "lingo": {"group":"System","role":"terminal","subtitle":"Terminal","icon":"terminal"},
-  "saving": {"group":"System","role":"power_saving","subtitle":"Power saving","icon":"bolt"},
-  "arcade": {"group":"System","role":"game_settings","subtitle":"Games","icon":"device-gamepad-2",
+  "saving": {"group":"System","role":"power_saving","subtitle":"Energy","icon":"bolt"},
+  "arcade": {"group":"System","role":"game_settings","subtitle":"Games","toggles":"Game sound","icon":"device-gamepad-2",
     "earlierHelp": {
       "arcade.sound": "Play sound effects during games.",
       "arcade.volume": "Set the sound effect level from 1 (quietest) to 5 (loudest)."
     }
   },
   "apps": {"group":"System","role":"applications","subtitle":"App manager","icon":"apps"},
-  "bigbro": {"group":"System","role":"investigator","subtitle":"Voice and tools","icon":"diamond","aliases":["voice assistant","microphone"]},
+  "bigbro": {"group":"System","role":"investigator","subtitle":"Voice and tools","toggles":"Assistant","icon":"diamond","aliases":["voice assistant","microphone"]},
   "bruddy": {"group":"System","role":"desktop_pet","subtitle":"Desktop pet","icon":"sparkles","aliases":["bro pet","pet","his","him"],"settingAliases":{"enabled":["clear edge"],"height":["bro size"],"interactivity":["activity","window edges"]},
     "earlierHelp": {
       "enabled": "He appears where there is a clear edge.",
@@ -92,16 +119,20 @@
     }
   },
   "lift": {"group":"System","role":"performance","subtitle":"Performance","icon":"gauge"},
-  "notices": {"group":"System","role":"notifications","subtitle":"System alerts","icon":"bell","aliases":["notifications"]},
+  "notices": {"group":"System","role":"notifications","subtitle":"System alerts","toggles":"Quiet time","icon":"bell","aliases":["notifications"]},
   "report": {"group":"System","role":"help","subtitle":"Support","icon":"antenna"},
   "roam": {"group":"System","role":"network_roaming","subtitle":"Wi-Fi roaming","icon":"wifi"},
   "updates": {"group":"System","role":"system","subtitle":"Updates","icon":"refresh"},
   "walkthrough": {"group":"System","role":"tutorial","subtitle":"Tutorial","icon":"school","settingAliases":{"all":["the whole thing"]}},
   "welcome": {"group":"System","role":"first_run","subtitle":"First setup","icon":"route"},
+  "studio": {"group":"System","role":"customization","subtitle":"Live changes","icon":"hanger","aliases":["try on","live changes"]},
   "workspaces": {"group":"System","role":"workspaces","subtitle":"Desktop count","icon":"layers-subtract"},
   "windows-files": {"group":"System","role":"file_access","subtitle":"Drive access","icon":"folder"},
+  "motion": {"group":"System","role":"calm","subtitle":"Calmer screen","icon":"wave-sine","aliases":["reduce motion","less animation","animations"]},
+  "popups": {"group":"Shell","role":"popups","subtitle":"Where they show","icon":"message","aliases":["OSD","toasts"]},
   "toggles": {"group":"System","role":"system_controls","subtitle":"System settings","icon":"tune"},
   "hardware": {"group":"System","role":"devices","subtitle":"Devices","icon":"monitor"},
-  "backpack": {"group":"System","role":"backup","subtitle":"Backup","icon":"folder"},
-  "privacy": {"group":"System","role":"privacy","subtitle":"Data sharing","icon":"shield","aliases":["Permissions","Network privacy"]}
+  "backpack": {"group":"System","role":"backup","subtitle":"Your files","icon":"folder","aliases":["Backup"]},
+  "clock": {"group":"System","role":"clock","subtitle":"Date and time","icon":"clock","aliases":["time","date","time zone","timezone"]},
+  "privacy": {"group":"System","role":"privacy","subtitle":"Your data","icon":"shield","aliases":["Permissions","Network privacy","Data sharing","Sharing","Clipboard history","Forget the clipboard","Copy and paste"]}
 }

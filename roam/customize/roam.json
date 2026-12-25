@@ -1,6 +1,7 @@
 {
   "contract": 1,
   "id": "roam",
+  "window": "toggles",
   "title": "Wi-Fi roaming",
   "icon": "wifi",
   "order": 84,

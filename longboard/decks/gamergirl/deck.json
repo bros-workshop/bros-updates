@@ -72,7 +72,13 @@
     "battery_colors": "deck",
     "accent_style": "rainbow",
     "spark_style": "rainbow",
-    "meter_color_overrides": {"temp": "deck", "gputemp": "deck", "watts": "deck"}
+    "meter_color_overrides": {"temp": "deck", "gputemp": "deck", "watts": "deck"},
+    "meter_layout": "four-questions",
+    "battery_skin": "hearts",
+    "placement": "floating",
+    "side_margin": 12,
+    "trim": "neon",
+    "pill_finish": "prism"
   },
   "less_motion": {
     "animations": {"preset": "calm"},

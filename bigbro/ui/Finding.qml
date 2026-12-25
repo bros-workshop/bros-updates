@@ -228,6 +228,7 @@ Item {
                 text: finding.card.prompt || ""
                 color: Theme.bright
                 font.weight: Font.DemiBold
+                wrapMode: Text.Wrap
                 height: 38
                 verticalAlignment: Text.AlignBottom
             }

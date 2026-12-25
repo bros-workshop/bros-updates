@@ -418,7 +418,7 @@ function M.pill(o, kids)
   if not ui.glassRow or not noctalia.getConfig("glass_pills") then return M.frame(o, kids) end
   return ui.glassRow({ width = o.w, height = o.h, radius = o.h / 2, gap = o.gap or 0,
     paddingH = (o.padH or 0) + o.cut, align = o.align, justify = o.justify,
-    fill = "#111329dc", border = o.tint, borderWidth = 1 }, kids)
+    fill = core.glassFill(), border = o.tint, borderWidth = 1 }, kids)
 end
 
 -- frame(o, kids): the house shape around a column (or row, o.row = true) of kids.
@@ -550,14 +550,14 @@ function M.caption(text, maxW)
 end
 
 -- an emissive LED: lit = horizontal scanlines (strips of full color over a dimmer base), unlit = flat and dim
-local function led(w, h, color, lit, muted, onClick, tip)
+local function led(w, h, color, lit, muted)
   if lit and not muted then
     local strips, n = {}, math.max(2, math.floor((h + 1) / 3))
     for i = 1, n do strips[i] = ui.box({ flexGrow = 1, fill = color, softness = 1.2 }) end
-    return ui.column({ width = w, height = h, gap = 1, fill = core.alpha(color, 0.55), radius = 1, onClick = onClick,
-      tooltip = tip, align = "stretch" }, strips)
+    return ui.column({ width = w, height = h, gap = 1, fill = core.alpha(color, 0.55), radius = 1,
+      align = "stretch" }, strips)
   end
-  return ui.box({ width = w, height = h, radius = 1, onClick = onClick, tooltip = tip,
+  return ui.box({ width = w, height = h, radius = 1,
     fill = if muted then core.alpha(color, if lit then 0.30 else 0.10) else core.alpha(color, 0.13) })
 end
 
@@ -571,8 +571,9 @@ function M.ledSlider(value, n, onSet, opts)
   reg(opts.label, function(v) if v then onSet(math.clamp(v, 0, 1)) end end)
   local kids = {}
   for i = 1, n do
-    kids[i] = led(w, h, cols[i], i <= lit, opts.muted, function() onSet(i / n) end,
-      string.format("%d%%", math.round(100 * i / n)))
+    -- the segment's click target runs to the next one: a click between two LEDs counts too
+    kids[i] = ui.row({ width = w + gap, height = h, onClick = function() onSet(i / n) end,
+      tooltip = string.format("%d%%", math.round(100 * i / n)) }, { led(w, h, cols[i], i <= lit, opts.muted) })
   end
   if lit > 0 and not opts.muted then
     -- the gem: a 9 px square at 45 deg, painted over the boundary of the last lit LED (paint-only offset, so the
@@ -583,7 +584,7 @@ function M.ledSlider(value, n, onSet, opts)
     kids[n + 1] = ui.box({ width = g, height = g, rotation = 45, fill = cols[lit], border = "#ffffffd0", borderWidth = 1.2,
       softness = 1.5, translateX = x - laidOut })
   end
-  return ui.row({ gap = gap, align = "center" }, kids)
+  return ui.row({ gap = 0, align = "center" }, kids)
 end
 
 function M.signal(level)          -- 0..4 Wi-Fi bars, emissive when lit

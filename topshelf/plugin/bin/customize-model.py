@@ -7,7 +7,7 @@ decodes only small, ready summaries:
 
   index    --assets DIR --installed DIR             the page list (ids, titles, icons, section titles, file + mtime)
   section  --file F --section N --state DIR         one section with every option's value resolved (machine / deck /
-                                                    default) + the page's store, try argv and machine-set keys
+                                                    default) + the page's store and try argv
   choices  --file F --section N --key K             an option's `choices_from`: runs its argv, maps the items
   picks                                             Welcome’s recommendations
   apps     [--fake]                                 running apps' classes (per-app rule editors)
@@ -93,13 +93,13 @@ def cmd_index():
                 mtime = os.stat(path).st_mtime_ns
             except (OSError, ValueError):
                 continue
-            if not valid(p):
+            if not valid(p) or not p["sections"]:  # a page that only shows other pages' settings: they are on their own pages here
                 continue
             if is_installed and p["id"] == "topshelf":
                 continue          # Top Shelf's own page always comes with the plugin
             pages[p["id"]] = {
                 "id": p["id"], "title": str(p.get("title") or p["id"]), "icon": p.get("icon") or "settings",
-                "subtitle": p.get("subtitle"), "order": p.get("order", 50) if isinstance(p.get("order", 50), (int, float)) else 50,
+                "subtitle": p.get("subtitle"), "window": p.get("window") or "studio", "order": p.get("order", 50) if isinstance(p.get("order", 50), (int, float)) else 50,
                 "fallback": (not is_installed) and p["id"] != "topshelf", "file": path, "mtime": str(mtime),
                 "sections": [str(s.get("title") or "") for s in p["sections"] if isinstance(s, dict)],
                 "tiles": any(tile_like(o) for s in p["sections"] if isinstance(s, dict)
@@ -186,6 +186,15 @@ def cmd_section():
     except (OSError, ValueError, AttributeError):
         pass
 
+    def saved(o):
+        """The file this option is saved in: its own `local`, or the page's."""
+        if not (own := expand(o.get("local"))):
+            return local
+        try:
+            return load(own)
+        except (OSError, ValueError):
+            return {}
+
     def resolve(o):
         o = dict(o)
         if o.get("map_target") == "output":
@@ -216,7 +225,7 @@ def cmd_section():
                 marked = os.path.isfile(os.path.join(state, flag["file"]))
                 o["_lv"], o["_hl"] = flag.get("value") if marked else o.get("default"), True
             else:
-                v, has = get_path(local, o.get("read_key", o["key"]))
+                v, has = get_path(saved(o), o.get("read_key", o["key"]))
                 if has:
                     o["_lv"], o["_hl"] = v, True
                 v, has = get_path(deck, o.get("read_key", o["key"]))
@@ -226,20 +235,13 @@ def cmd_section():
 
     sec = secs[n - 1]
     opts = [resolve(o) for o in sec.get("options") or [] if isinstance(o, dict) and isinstance(o.get("key"), str)]
-    # the keys this machine overrides on the whole page ("machine defaults" unsets them)
-    machine = []
-    for s in secs:
-        for o in s.get("options") or []:
-            if (isinstance(o, dict) and isinstance(o.get("key"), str) and o.get("type") not in ("readonly", "action")
-                    and get_path(local, o.get("read_key", o["key"]))[1]):
-                machine.append({"key": o["key"], "set": o.get("set")})
     after_try = p.get("after_try")
     preview_active = command_json(after_try["status"]) if isinstance(after_try, dict) and "status" in after_try else None
     out({"id": p["id"], "title": p.get("title") or p["id"], "file": path, "mtime": str(mtime), "n": n,
          "count": len(secs), "store": store, "try": p.get("try"), "try_peek_ms": p.get("try_peek_ms"),
          "after_try": after_try, "preview_active": preview_active, "drop": p.get("drop"),
          "live_preview": p.get("live_preview"), "less_motion": calm,
-         "section": {"title": sec.get("title") or "", "options": opts, "collapsed": sec.get("collapsed") is True}, "machine": machine, "reset": p.get("reset")})
+         "section": {"title": sec.get("title") or "", "options": opts, "collapsed": sec.get("collapsed") is True}})
 
 
 def bro_argv(argv):

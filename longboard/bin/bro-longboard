@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # bro longboard (alias: bro deck): theme presets. Logic lives in ../lib/longboard (python3, stdlib only).
 #   --home DIR   run against a throwaway HOME (sandbox: never touches the live session)
+# bro-help: pick, ride, tweak and share decks (= bro deck)
 set -euo pipefail
 self="$(readlink -f "${BASH_SOURCE[0]}")"
 export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"

@@ -199,9 +199,14 @@ def extract(package, root, dirs):
                     os.chmod(target, member.mode & 0o777 | 0o600)
                     dirs[name] = member.mode & 0o7777
                 entries.append(name)
+        # tarfile stops at the end marker. Drain block padding before closing
+        # the pipe so a healthy decoder cannot receive SIGPIPE on its last write.
+        while process.stdout.read(65536):
+            pass
     finally:
         process.stdout.close()
-        need(process.wait() == 0, f"{package.name}: zstd failed.")
+        status = process.wait()
+    need(status == 0, f"{package.name}: zstd failed.")
     return entries
 
 

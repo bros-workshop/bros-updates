@@ -309,7 +309,6 @@ Item {
                 }
                 Tag {
                     id:big;x:map.inset;y:scene.ledge-height;route:"bigbro"
-                    text:["Big Bro",current].filter(Boolean).join(narrow?" · ":"  ·  ")
                 }
                 Target {
                     id:pet;route:"bruddy"

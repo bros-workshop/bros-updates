@@ -88,7 +88,7 @@ Start small. If the cause is unclear, open `changes.recent` and let them pick th
 | A page torn off the Pad | `bro restore last page` |
 | Everything, since an update | `bro undo the update` |
 
-The last one is the big one. It returns BrOS to the version before and asks first. Use it when the trouble clearly started with an update, after the smaller ways.
+The last one is the big one. It returns BrOS to the version before, asks first and says how long it takes. Use it when the trouble clearly started with an update, after the smaller ways.
 
 Be straight about what can't come back: unsaved work in an app that was closed, and files already emptied from the Trash. A deleted file is usually still in the Trash, so look there before the bad news.
 

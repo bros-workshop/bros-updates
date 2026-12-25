@@ -3,7 +3,7 @@ from functools import cache
 from pathlib import Path
 
 from fit.toolkit import fitapply
-from longboard import cli, deck, env, optin, parked
+from longboard import deck, env, optin, parked
 from studio import model as studio
 
 from controls import ROOT, INHERIT, Control, Observed, Inactive, Unavailable, document, field, index, run_owner
@@ -100,12 +100,8 @@ class DeckPicker(LongBoard):
         return deck.load_json(path).get("blurb", "")
 
     def preview(self, value):
-        # Prefer Studio's resolved picture. Some older preview cards still
-        # have a retired Deck name printed across the wallpaper.
         sample = studio.deck_sample(value)
-        picture = Path(sample.get("picture") or "")
-        if not (picture.is_file() and picture.resolve().is_relative_to(ROOT)):
-            picture = cli._preview_image(value)
+        picture = deck.picture(deck.find(value, include_user=False)[0], value)
         if picture and picture.resolve().is_relative_to(ROOT):
             return dict(image=picture.resolve().as_uri(), swatches=sample.get("colors", [])[:7])
         return {}

@@ -1,5 +1,6 @@
 #include "access.hpp"
 
+#ifndef HALFPIPE_CALL_POINTS
 #include <cstring>
 
 // everything of ours is hidden: hot-reloaded builds never bind to each other's symbols
@@ -155,3 +156,4 @@ namespace kickflip::access {
 }
 
 #pragma GCC visibility pop
+#endif

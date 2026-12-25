@@ -116,6 +116,21 @@ class ArcadeTest(unittest.TestCase):
         self.bro("arcade", "--restore-sound", "111", "-0-")
         verify(False, False, True, 5)
 
+    def test_a_second_start_brings_the_open_arcade_forward(self):
+        binary = self.home / ".local/lib/hyprbro/arcade/hyprbro-arcade"
+        binary.parent.mkdir(parents=True)
+        tools = self.home / "tools"
+        tools.mkdir()
+        # hyprctl answers "ok" only to a dispatch the desktop understands
+        for path, body in ((binary, "echo second window"), (tools / "pgrep", "exit 0"),
+                           (tools / "hyprctl", """case "$2" in 'hl.dsp.focus({ window = '*) echo ok ;; *) echo error; exit 1 ;; esac""")):
+            path.write_text(f"#!/bin/sh\n{body}\n")
+            path.chmod(0o755)
+        env = self.env | {"PATH": f"{tools}:{self.env['PATH']}", "HYPRBRO_NO_LIVE": "0",
+                          "WAYLAND_DISPLAY": "a-stand-in"}
+        result = subprocess.run([ROOT / "arcade/bin/bro-arcade"], env=env, text=True, capture_output=True, timeout=5)
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
+
     def test_defaults_values_and_owner_commands(self):
         defaults = dict(line.split() for line in self.bro("arcade", "get").splitlines())
         self.assertEqual(set(defaults), {o["key"].removeprefix("arcade.") for o in OPTIONS})

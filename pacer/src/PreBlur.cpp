@@ -37,6 +37,7 @@
 //      false; the base's function is identical-code-folded with other `return true` members, so
 //      it cannot be hooked itself).
 //   7. IHyprRenderer::preBlurForCurrentMonitor: for that element, blur and write only D + R.
+// While these come often, Backdrop.cpp keeps the picture below the windows, and D + R is all the monitor needs.
 // Anything unusual (geometry/layer change, other blur invalidation, blurFB reallocated, pending
 // damage over partial_preblur_max_pct of the monitor, transformed/mirrored/zoomed monitor,
 // isolated scene renders, a frame that didn't run the pre-blur, config reload, monitor change)
@@ -59,6 +60,7 @@
 #include <hyprland/src/state/MonitorState.hpp>
 #include <hyprland/src/config/ConfigValue.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <unordered_map>
@@ -109,6 +111,7 @@ namespace {
         CRegion       pending;         // union of D since the last pre-blur (monitor px)
         bool          armed   = false; // this frame: flag set by us in preRender
         bool          queued  = false; // this frame: our element was queued
+        bool          tight   = false; // only D + R was damaged: the pre-blur must read the kept backdrop
         // blurFB identity when `ours` started (a reallocation sets the flag too, this is belt and braces)
         void*         fbTex   = nullptr;
         Vector2D      fbSize;
@@ -116,12 +119,17 @@ namespace {
         // before the frame (runtime config) means the damage already added is too small
         double        radius  = -1;
         double        extra   = -1;
+        bool          unread  = false; // the blurFB is stale: skipped while the glass blurs live and never reads it
     };
     std::unordered_map<Monitor::CMonitor*, SMonState> g_mons;
+
+    // Layers whose one subsurface is reported through PreBlur::changed (the mouse effect, by hypr-outline).
+    std::vector<PHLLSREF> g_reported;
 
     struct SStats {
         uint64_t commits = 0, eligible = 0, partialCommits = 0, emptyCommits = 0, fallbackCommits = 0;
         uint64_t foreignDirty = 0, tooLarge = 0, staleArm = 0, suppressedFull = 0, partialBlurs = 0, fullBlurs = 0, unusedArms = 0, failed = 0;
+        uint64_t unreadBlurs = 0, reported = 0, above = 0, aboveCallback = 0;
         double   blurPx = 0, damagePx = 0;
         std::string lastFallback;
         std::unordered_map<std::string, uint64_t> skipped; // commits left to stock, by reason
@@ -176,7 +184,7 @@ namespace {
                 const auto LS = L->m_layerSurface.lock();
                 if (LS && LS->m_surface) {
                     for (const auto& sub : LS->m_surface->m_subsurfaces) {
-                        if (sub)
+                        if (sub && (LS->m_surface->m_subsurfaces.size() > 1 || std::ranges::none_of(g_reported, [&](const auto& r) { return r.get() == L.get(); })))
                             return "background/bottom layer has subsurfaces";
                     }
                 }
@@ -187,6 +195,12 @@ namespace {
 
     bool enabled() {
         return g_active && g_config.partialPreblur && g_config.partialPreblur->value();
+    }
+
+    // Live glass (acrylic) blurs what is behind each window itself and never samples the blurFB. Hyprland still
+    // blurs the whole wallpaper for it whenever a tiled window is see-through, so that work is left out.
+    bool nobodyReadsPreBlur() {
+        return BlurCache::on() && g_pHyprRenderer->blurProviderRequiresLiveBlur();
     }
 
     double area(const CRegion& r) {
@@ -234,6 +248,7 @@ namespace {
         if (why && s.ours)
             g_stats.lastFallback = why;
         s.ours  = false;
+        s.tight = false;
         s.armed = false;
         s.queued = false;
         s.pending.clear();
@@ -262,6 +277,57 @@ namespace {
         return s;
     }
 
+    bool animating(Desktop::View::CLayerSurface* ls) {
+        return ls->positionAnimation()->isBeingAnimated() || ls->sizeAnimation()->isBeingAnimated() || ls->alpha().isBeingAnimated();
+    }
+
+    // damageBox/damageSurface reach every monitor
+    bool insideMonitor(Desktop::View::CLayerSurface* ls, const PHLMONITOR& mon) {
+        const CBox MONLOGICAL = mon->logicalBox();
+        const CBox G          = ls->m_geometry;
+        return G.x >= MONLOGICAL.x && G.y >= MONLOGICAL.y && G.x + G.width <= MONLOGICAL.x + MONLOGICAL.width && G.y + G.height <= MONLOGICAL.y + MONLOGICAL.height;
+    }
+
+    // more than a new buffer in this commit, or nullptr
+    const char* moreThanBuffer(const SP<CLayerShellResource>& ls) {
+        if (ls->m_current.committed != 0)
+            return "layer-shell state changed";
+        const auto& CUR = ls->m_surface->m_current;
+        // (wl_surface.attach always sets the offset bit, so the offset is checked by value)
+        if (CUR.updated.bits.transform || CUR.updated.bits.scale || CUR.updated.bits.viewport)
+            return "surface transform/scale/viewport changed";
+        if (CUR.offset.x != 0 || CUR.offset.y != 0)
+            return "surface offset";
+        return nullptr;
+    }
+
+    // The commit asked for a frame callback and changed nothing else, so nothing on screen can look different.
+    // The shell sends these to keep an animation's clock running through frames that move less than a pixel.
+    bool onlyFrameCallback(const SP<CLayerShellResource>& ls) {
+        auto rest = ls->m_surface->m_current.updated;
+        if (!rest.bits.frame)
+            return false;
+        rest.bits.frame = false;
+        return rest.all == 0;
+    }
+
+    // what the layer and its monitor must be like for a partial pre-blur
+    const char* unsuitable(Desktop::View::CLayerSurface* ls, const PHLMONITOR& mon) {
+        if (!mon || !plainMonitor(mon.get()))
+            return "monitor transformed/mirrored/zoomed";
+        if (!blurWanted())
+            return "blur off";
+        if (ls->shouldBlur())
+            return "layer is blurred itself";
+        if (const char* WHY = monitorLayersUnsafe(mon.get(), ls))
+            return WHY;
+        if (animating(ls) || ls->alpha().getTotal() != 1.F)
+            return "layer animating or translucent";
+        if (!insideMonitor(ls, mon))
+            return "layer not inside its monitor";
+        return nullptr;
+    }
+
     // pre-conditions for taking over one layer commit; any doubt -> stock
     const char* ineligible(Desktop::View::CLayerSurface* ls, const PHLMONITOR& mon) {
         if (!ls->mapped())
@@ -271,37 +337,93 @@ namespace {
         const auto LS = ls->m_layerSurface.lock();
         if (!LS || !LS->m_surface)
             return "no layer resource";
-        if (LS->m_current.committed != 0)
-            return "layer-shell state changed";
-        const auto& CUR = LS->m_surface->m_current;
-        // (wl_surface.attach always sets the offset bit, so the offset is checked by value)
-        if (CUR.updated.bits.transform || CUR.updated.bits.scale || CUR.updated.bits.viewport)
-            return "surface transform/scale/viewport changed";
-        if (CUR.offset.x != 0 || CUR.offset.y != 0)
-            return "surface offset";
-        if (!mon || !plainMonitor(mon.get()))
-            return "monitor transformed/mirrored/zoomed";
-        if (!blurWanted())
-            return "blur off";
-        if (ls->shouldBlur())
-            return "layer is blurred itself";
-        if (const char* WHY = monitorLayersUnsafe(mon.get(), ls))
+        if (const char* WHY = moreThanBuffer(LS))
             return WHY;
-        if (ls->positionAnimation()->isBeingAnimated() || ls->sizeAnimation()->isBeingAnimated() || ls->alpha().isBeingAnimated() || ls->alpha().getTotal() != 1.F)
-            return "layer animating or translucent";
-        // the layer must lie on its own monitor (damageBox/damageSurface reach every monitor)
-        const CBox MONLOGICAL = mon->logicalBox();
-        const CBox G          = ls->m_geometry;
-        if (G.x < MONLOGICAL.x || G.y < MONLOGICAL.y || G.x + G.width > MONLOGICAL.x + MONLOGICAL.width || G.y + G.height > MONLOGICAL.y + MONLOGICAL.height)
-            return "layer not inside its monitor";
-        return nullptr;
+        return unsuitable(ls, mon);
     }
 
     bool sameBox(const CBox& a, const CBox& b) {
         return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
     }
 
+    // D plus everything that must be redrawn to blur it again. tight: the blur reads the kept backdrop, not the screen
+    CRegion around(const PHLMONITOR& mon, const CRegion& d, bool tight) {
+        CRegion out = d.copy();
+        if (nobodyReadsPreBlur()) // the render pass widens this around every glass that blurs live
+            return out;
+        if (tight) {
+            g_pHyprRenderer->expandBlurDamage(out, 1.F);
+            return out.expand(DAMAGE_MARGIN + extraMargin()).intersect(monitorBox(mon.get()));
+        }
+        g_pHyprRenderer->expandBlurDamage(out, 2.F);
+        return out.expand(DAMAGE_MARGIN + 2 * extraMargin()).intersect(monitorBox(mon.get()));
+    }
+
+    bool tooLarge(const SMonState& s, const PHLMONITOR& mon, const CRegion& d) {
+        const double MONPX = mon->m_transformedSize.x * mon->m_transformedSize.y;
+        const int    PCT   = g_config.partialPreblurMaxPct ? sc<int>(g_config.partialPreblurMaxPct->value()) : 90;
+        const bool   LARGE = area(around(mon, s.pending.copy().add(d), BlurCache::hooked())) > MONPX * PCT / 100.0;
+        g_stats.tooLarge += LARGE;
+        return LARGE;
+    }
+
+    // D changed below the windows: owed to the blurFB from now on
+    void note(SMonState& s, const PHLMONITOR& mon, const CRegion& d, void* tex, const Vector2D& fbSize) {
+        if (!s.ours) {
+            s.ours   = true;
+            s.fbTex  = tex;
+            s.fbSize = fbSize;
+            s.radius = blurRadius();
+            s.extra  = extraMargin();
+        }
+        const bool TIGHT = Backdrop::ready(mon.get());
+        s.tight          = s.tight || TIGHT;
+        s.pending.add(d);
+        mon->addDamage(around(mon, d, TIGHT));
+    }
+
     // ---- hooks ----
+
+    // Bars, panels and a pet above the windows: no pre-blur depends on them, but Hyprland still redraws the whole
+    // layer for every commit. Let only the damage the client reported through (hook 3 sees it), or the whole box
+    // as before when anything but the buffer changed.
+    void commitAbove(Desktop::View::CLayerSurface* ls, const PHLMONITOR& mon) {
+        const auto ORIGINAL = rc<FOnCommit>(h.onCommit->m_original);
+        const auto LS       = ls->m_layerSurface.lock();
+        if (!ls->mapped() || !LS || !LS->m_surface || moreThanBuffer(LS) || !LS->m_surface->m_subsurfaces.empty() || !mon || !plainMonitor(mon.get()) ||
+            animating(ls) || !insideMonitor(ls, mon)) {
+            ORIGINAL(ls);
+            return;
+        }
+        const CBox     OLDGEOM  = ls->m_geometry;
+        const uint32_t OLDLAYER = ls->m_layer;
+        const bool     CALLBACK = onlyFrameCallback(LS);
+        g_scope                 = {.active = true, .box = OLDGEOM, .filtered = false, .mon = mon.get(), .recorded = {}};
+        try {
+            ORIGINAL(ls);
+        } catch (...) {
+            g_scope = {};
+            throw;
+        }
+        const bool FILTERED = g_scope.filtered;
+        CRegion    changed  = std::move(g_scope.recorded);
+        g_scope             = {};
+        const bool MOVED    = !ls->mapped() || ls->m_layer != OLDLAYER || !sameBox(ls->m_geometry, OLDGEOM) || ls->m_monitor.get() != mon.get();
+        // Hyprland has already scheduled the frame that answers the callback. A frame without damage sends frame
+        // events only to layers that take input and are not hidden, with no solitary client; any other gets the box.
+        const bool ANSWERED = ls->acceptsInput() && ls->alphaNonZero() && !mon->m_solitaryClient;
+        if (FILTERED && CALLBACK && changed.empty() && !MOVED && ANSWERED)
+            g_stats.aboveCallback++;
+        else if (FILTERED && (changed.empty() || MOVED))
+            g_pHyprRenderer->damageBox(OLDGEOM);
+        else if (FILTERED) {
+            // an enlarged buffer is smoothed: its pixels show up to one buffer pixel outside the reported box
+            const auto&  CUR   = LS->m_surface->m_current;
+            const double PIXEL = CUR.bufferSize.x > 0 && CUR.bufferSize.y > 0 ? std::max(CUR.size.x / CUR.bufferSize.x, CUR.size.y / CUR.bufferSize.y) * mon->m_scale : mon->m_scale;
+            mon->addDamage(changed.expand(std::ceil(std::max(PIXEL, 1.0)) + 1).intersect(monitorBox(mon.get())));
+            g_stats.above++;
+        }
+    }
 
     void hkOnCommit(Desktop::View::CLayerSurface* ls) {
         const auto ORIGINAL = rc<FOnCommit>(h.onCommit->m_original);
@@ -310,8 +432,13 @@ namespace {
             return;
         }
 
-        g_stats.commits++;
         const PHLMONITOR MON = ls->m_monitor.lock();
+        if (ls->m_layer == ZWLR_LAYER_SHELL_V1_LAYER_TOP || ls->m_layer == ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY || !blurWanted()) {
+            commitAbove(ls, MON);
+            return;
+        }
+
+        g_stats.commits++;
         if (const char* WHY = ineligible(ls, MON)) {
             g_stats.skipped[WHY]++;
             ORIGINAL(ls);
@@ -374,17 +501,8 @@ namespace {
         else if (s.ours && !marginsUnchanged(s))
             why = "blur radius/margin changed";
 
-        if (!why && !D.empty()) {
-            CRegion total = s.pending.copy().add(D);
-            g_pHyprRenderer->expandBlurDamage(total, 2.F);
-            total.expand(DAMAGE_MARGIN + 2 * extraMargin()).intersect(monitorBox(MON.get()));
-            const double MONPX = MON->m_transformedSize.x * MON->m_transformedSize.y;
-            const int    PCT   = g_config.partialPreblurMaxPct ? sc<int>(g_config.partialPreblurMaxPct->value()) : 90;
-            if (area(total) > MONPX * PCT / 100.0) {
-                g_stats.tooLarge++;
-                why = "damage too large";
-            }
-        }
+        if (!why && !D.empty() && tooLarge(s, MON, D))
+            why = "damage too large";
 
         if (why) {
             // stock behavior: the whole layer box, the flag stays dirty (set by the original)
@@ -406,20 +524,8 @@ namespace {
             return;
         }
 
-        if (!s.ours) {
-            s.ours   = true;
-            s.fbTex  = tex;
-            s.fbSize = fbSize;
-            s.radius = blurRadius();
-            s.extra  = extraMargin();
-        }
-        s.pending.add(D);
         MON->m_blurFBDirty = false; // hidden until preRender (see the header)
-
-        CRegion dmg = D.copy();
-        g_pHyprRenderer->expandBlurDamage(dmg, 2.F);
-        dmg.expand(DAMAGE_MARGIN + 2 * extraMargin()).intersect(monitorBox(MON.get()));
-        MON->addDamage(dmg);
+        note(s, MON, D, tex, fbSize);
         g_stats.partialCommits++;
     }
 
@@ -439,9 +545,13 @@ namespace {
         rc<FAddDamage>(h.addDamage->m_original)(self, rg);
     }
 
-    void hkPreRender(void* self, PHLMONITOR mon) {
+    void preRender(void* self, PHLMONITOR mon) {
         const auto ORIGINAL = rc<FPreRender>(h.preRender->m_original);
         SMonState* s        = mon ? find(mon.get()) : nullptr;
+        if (s && s->unread && !nobodyReadsPreBlur()) { // the glass reads the blurFB again: rebuild it whole
+            s->unread          = false;
+            mon->m_blurFBDirty = true;
+        }
         if (!s || !s->ours) {
             ORIGINAL(self, mon);
             return;
@@ -475,6 +585,8 @@ namespace {
         const char* unsafe = monitorLayersUnsafe(mon.get(), nullptr);
         if (!unsafe && !marginsUnchanged(*s))
             unsafe = "blur radius/margin changed";
+        if (!unsafe && s->tight && !Backdrop::ready(mon.get()))
+            unsafe = "kept backdrop lost";
         if (unsafe) { // review fixes #1/#2/#5, checked again right before arming
             g_stats.skipped[std::string{"prerender: "} + unsafe]++;
             drop(*s, true, unsafe);
@@ -493,6 +605,12 @@ namespace {
             throw;
         }
         g_suppressDamageMonitor = nullptr;
+    }
+
+    void hkPreRender(void* self, PHLMONITOR mon) {
+        preRender(self, mon);
+        if (mon)
+            BlurCache::frameStarts(mon.get());
     }
 
     void hkDamageMonitor(Render::IHyprRenderer* self, PHLMONITOR mon) {
@@ -523,12 +641,24 @@ namespace {
                 drop(*s, true, "covered monitor");
             MON->m_blurFBDirty = true;
             Covered::noteSkippedBlur();
+            Backdrop::forget(MON.get());
+            return false;
+        }
+        if (MON && nobodyReadsPreBlur()) {
+            auto& state = get(MON);
+            drop(state, false, nullptr);
+            state.unread       = true;
+            MON->m_blurFBDirty = false;
+            g_stats.unreadBlurs++;
+            Backdrop::forget(MON.get());
             return false;
         }
         if (!s || !s->ours || !s->armed || s->queued) // a second pre-blur in one frame: Hyprland's (full) one
             return QUEUED;
 
-        Render::IHyprRenderer::addPassElement(ctx, makeUnique<CPartialPreBlurElement>());
+        auto element = makeUnique<CPartialPreBlurElement>();
+        Backdrop::queued(MON, element.get(), s->pending);
+        Render::IHyprRenderer::addPassElement(ctx, std::move(element));
         s->queued = true;
         return false;
     }
@@ -542,6 +672,7 @@ namespace {
             ORIGINAL(self, ctx, fakeDamage);
             if (MON && normalMonitorRender(ctx)) {
                 g_stats.fullBlurs++;
+                Backdrop::forget(MON.get());
                 if (s && !MON->m_blurFBDirty)
                     drop(*s, false, nullptr); // a full pre-blur covers everything pending
             }
@@ -552,11 +683,12 @@ namespace {
         CRegion      out = s->pending.copy();
         g_pHyprRenderer->expandBlurDamage(out, 1.F);
         out.expand(OUT_MARGIN + E).intersect(monitorBox(MON.get()));
-        if (out.empty() || !marginsUnchanged(*s)) {
+        const auto SOURCE = Backdrop::source(MON.get());
+        if (out.empty() || !marginsUnchanged(*s) || (s->tight && !SOURCE)) {
             // review fix #4: this frame's damage is partial, so a full blur here would update the
             // blurFB everywhere while only part of the screen is repainted. Leave the blurFB alone,
             // hand back to stock (flag dirty) and make sure a next frame runs the full path.
-            drop(*s, true, out.empty() ? "empty blur region" : "blur radius/margin changed");
+            drop(*s, true, out.empty() ? "empty blur region" : s->tight && !SOURCE ? "kept backdrop not usable" : "blur radius/margin changed");
             MON->m_blurFBDirty = true;
             MON->scheduleFrame();
             return;
@@ -569,7 +701,11 @@ namespace {
         ctx.m_data.damage        = out;
         g_blurRegion             = &BLURREGION;
         try {
-            ORIGINAL(self, ctx, out);
+            if (SOURCE) {
+                const auto BOUND = g_pHyprRenderer->bindTempFB(ctx, SOURCE);
+                ORIGINAL(self, ctx, out);
+            } else
+                ORIGINAL(self, ctx, out);
         } catch (...) {
             g_blurRegion      = nullptr;
             ctx.m_data.damage = SAVED;
@@ -595,7 +731,7 @@ namespace {
     SP<Render::IFramebuffer> hkBlurMain(Render::IHyprRenderer* self, Render::CRenderContext& ctx, float strength, const CRegion& damage, const Render::SBlurContext& context) {
         const auto ORIGINAL = rc<FBlurMain>(h.blurMain->m_original);
         if (!g_blurRegion)
-            return ORIGINAL(self, ctx, strength, damage, context);
+            return BlurCache::blur(ctx, damage, [&](const CRegion& region) { return ORIGINAL(self, ctx, strength, region, context); });
         const CRegion* REGION = g_blurRegion;
         g_blurRegion          = nullptr;
         return ORIGINAL(self, ctx, strength, *REGION, context);
@@ -647,9 +783,10 @@ bool PreBlur::init(std::string& err) {
 }
 
 void PreBlur::shutdown() {
+    Backdrop::shutdown();
     // first hand every monitor back to Hyprland's full path (the blurFB may be stale in pending + R)
     for (auto& [ptr, s] : g_mons) {
-        if (s.ours) {
+        if (s.ours || s.unread) {
             if (const auto M = s.mon.lock()) {
                 M->m_blurFBDirty = true;
                 M->scheduleFrame();
@@ -657,6 +794,7 @@ void PreBlur::shutdown() {
         }
     }
     g_mons.clear();
+    g_reported.clear();
     g_scope                 = {};
     g_suppressDamageMonitor = nullptr;
     g_blurRegion            = nullptr;
@@ -669,7 +807,45 @@ void PreBlur::shutdown() {
     }
 }
 
+bool PreBlur::hooked() {
+    return h.blurMain != nullptr;
+}
+
+bool PreBlur::changed(const void* layer, const CRegion& region) {
+    std::erase_if(g_reported, [](const auto& r) { return r.expired(); });
+    PHLLS ls;
+    for (const auto& m : State::monitorState()->monitors()) {
+        for (const auto LEVEL : {ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND, ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM}) {
+            for (const auto& ref : m->m_layerSurfaceLayers[LEVEL]) {
+                if (ref.get() == layer)
+                    ls = ref.lock();
+            }
+        }
+    }
+    const auto MON = ls ? ls->m_monitor.lock() : nullptr;
+    if (!MON || !enabled() || g_scope.active || !ls->mapped())
+        return false;
+    if (std::ranges::none_of(g_reported, [&](const auto& r) { return r.get() == ls.get(); }))
+        g_reported.emplace_back(ls);
+
+    auto&         s = get(MON);
+    void*         tex = nullptr;
+    Vector2D      fbSize;
+    const CRegion D = region.copy().intersect(monitorBox(MON.get()));
+    if (D.empty() || s.armed || MON->m_blurFBDirty || unsuitable(ls.get(), MON) || !fbIdentity(MON.get(), tex, fbSize) || fbSize != MON->m_transformedSize ||
+        (s.ours && (tex != s.fbTex || fbSize != s.fbSize || !marginsUnchanged(s))) || tooLarge(s, MON, D))
+        return false;
+    note(s, MON, D, tex, fbSize);
+    g_stats.reported++;
+    return true;
+}
+
+void PreBlur::forgetReported() {
+    g_reported.clear();
+}
+
 void PreBlur::reset() {
+    Backdrop::shutdown();
     for (auto& [ptr, s] : g_mons)
         drop(s, true, "reset");
     std::erase_if(g_mons, [](const auto& kv) { return kv.second.mon.expired(); });
@@ -691,6 +867,7 @@ void PreBlur::refreshAll() {
             continue;
         if (SMonState* s = find(m.get()))
             drop(*s, true, "refresh");
+        Backdrop::forget(m.get());
         m->m_blurFBDirty = true;
         g_pHyprRenderer->damageMonitor(m);
     }
@@ -708,12 +885,12 @@ std::string PreBlur::status(bool json) {
         skipped += std::format("{}{}\"{}\":{}", json ? "" : "", skipped.empty() ? "" : ",", why, n);
     if (json)
         return std::format(
-            R"({{"hooked":{},"enabled":{},"commits":{},"eligible":{},"partial_commits":{},"empty_commits":{},"fallback_commits":{},"too_large":{},"foreign_dirty":{},"stale_arm":{},"suppressed_full_damage":{},"partial_blurs":{},"full_blurs":{},"unused_arms":{},"failed":{},"partial_blur_mpx":{:.1f},"pending_monitors":{},"last_fallback":"{}","skipped":{{{}}}}})",
+            R"({{"hooked":{},"enabled":{},"commits":{},"eligible":{},"partial_commits":{},"empty_commits":{},"fallback_commits":{},"too_large":{},"foreign_dirty":{},"stale_arm":{},"suppressed_full_damage":{},"reported":{},"partial_blurs":{},"full_blurs":{},"unread_blurs_skipped":{},"unused_arms":{},"failed":{},"partial_blur_mpx":{:.1f},"pending_monitors":{},"last_fallback":"{}","skipped":{{{}}}}})",
             HOOKED, ON, st.commits, st.eligible, st.partialCommits, st.emptyCommits, st.fallbackCommits, st.tooLarge, st.foreignDirty, st.staleArm, st.suppressedFull,
-            st.partialBlurs, st.fullBlurs, st.unusedArms, st.failed, st.blurPx / 1e6, ours, st.lastFallback, skipped);
+            st.reported, st.partialBlurs, st.fullBlurs, st.unreadBlurs, st.unusedArms, st.failed, st.blurPx / 1e6, ours, st.lastFallback, skipped);
     return std::format("partial pre-blur: {} (layer commits {}, eligible {}, partial {}, empty {}, fallback {} [too large {}], foreign dirty {}, stale {}, "
-                       "pre-blurs partial {} / full {}, unused arms {}, failed {}, last fallback: {}; skipped: {})\n",
+                       "reported {}, pre-blurs partial {} / full {} / left out for live glass {}, unused arms {}, failed {}, last fallback: {}; skipped: {}; layers above the windows redrawn only where they changed {}, callback-only commits left undrawn {})\n",
                        HOOKED ? (ON ? "on" : "off") : "unavailable", st.commits, st.eligible, st.partialCommits, st.emptyCommits, st.fallbackCommits, st.tooLarge,
-                       st.foreignDirty, st.staleArm, st.partialBlurs, st.fullBlurs, st.unusedArms, st.failed, st.lastFallback.empty() ? "-" : st.lastFallback,
-                       skipped.empty() ? "-" : skipped);
+                       st.foreignDirty, st.staleArm, st.reported, st.partialBlurs, st.fullBlurs, st.unreadBlurs, st.unusedArms, st.failed, st.lastFallback.empty() ? "-" : st.lastFallback,
+                       skipped.empty() ? "-" : skipped, st.above, st.aboveCallback);
 }

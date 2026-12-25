@@ -1,0 +1,152 @@
+{
+ "bar": {
+  "width": 448,
+  "height": 548,
+  "plates": [
+   [
+    "own_r",
+    "own_g",
+    "own_b"
+   ],
+   [
+    "wall",
+    "secondary",
+    "surface"
+   ],
+   [
+    "on_surface",
+    "surface_container",
+    "on_surface_variant"
+   ],
+   [
+    "outline_variant",
+    "accent",
+    "accent2"
+   ],
+   [
+    "good",
+    "warn",
+    "bad"
+   ],
+   [
+    "rainbow0",
+    "rainbow1",
+    "rainbow2"
+   ],
+   [
+    "rainbow3",
+    "rainbow4",
+    "rainbow5"
+   ],
+   [
+    "rainbow6",
+    "glass"
+   ]
+  ],
+  "parts": {
+   "left": [
+    0,
+    0,
+    345,
+    36
+   ],
+   "tools": [
+    0,
+    36,
+    422,
+    36
+   ],
+   "right": [
+    0,
+    72,
+    293,
+    36
+   ],
+   "shelf": [
+    0,
+    108,
+    448,
+    440
+   ],
+   "fill": [
+    440,
+    0,
+    1,
+    36
+   ]
+  }
+ },
+ "apps": {
+  "width": 593,
+  "height": 492,
+  "plates": [
+   [
+    "bg",
+    "surface",
+    "fg"
+   ],
+   [
+    "muted",
+    "accent",
+    "accent2"
+   ]
+  ],
+  "parts": {
+   "top": [
+    0,
+    0,
+    593,
+    140
+   ],
+   "list": [
+    0,
+    140,
+    593,
+    352
+   ]
+  }
+ },
+ "notices": {
+  "width": 514,
+  "height": 422,
+  "plates": [
+   [
+    "own_r",
+    "own_g",
+    "own_b"
+   ],
+   [
+    "wall",
+    "surface",
+    "fg"
+   ],
+   [
+    "muted",
+    "good",
+    "warn"
+   ],
+   [
+    "bad",
+    "rainbow0",
+    "rainbow1"
+   ],
+   [
+    "rainbow2",
+    "rainbow3",
+    "rainbow4"
+   ],
+   [
+    "rainbow5",
+    "rainbow6"
+   ]
+  ],
+  "parts": {
+   "cards": [
+    0,
+    0,
+    514,
+    422
+   ]
+  }
+ }
+}

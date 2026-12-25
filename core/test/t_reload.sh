@@ -70,6 +70,72 @@ check "reload.log: standalone write logged" grep -q 'reload <- alpha (standalone
 : >"$cnt.stop"
 wait "$cpid" 2>/dev/null
 
+# --- a full Deck ride (bro_run_ride): paint first, leftovers later, newest ride wins
+rm -f "$st"/installed/{alpha,bravo,charlie}
+for c in longboard kickflip dropin zone; do
+    t_fake_component "$c" 20
+    : >"$st/installed/$c"
+done
+printf '#!/usr/bin/env bash\nsleep .3\ncat "$1" >"$HYPRBRO_STATE/walls"\n' >"$R/longboard/hooks/deck"
+printf '#!/usr/bin/env bash\ncat "$HYPRBRO_STATE/walls" >"$HYPRBRO_STATE/cube"\n' >"$R/kickflip/hooks/deck"
+printf '#!/usr/bin/env bash\n[ "$2" = --fragment ] && exit 0\nsleep 1\ncat "$1" >>"$HYPRBRO_STATE/art"\nchrt -p $$ >"$HYPRBRO_STATE/art.class"\n' >"$R/dropin/hooks/deck"
+printf '#!/usr/bin/env bash\ncat "$1" >>"$HYPRBRO_STATE/helper"\n' >"$R/zone/hooks/deck"
+chmod +x "$R"/{longboard,kickflip,dropin,zone}/hooks/deck
+ride() { echo "$1" >"$W/deck"; HYPRBRO_ROOT="$R" bash -c '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_run_ride "$1"' bro "$W/deck"; }
+ride one
+check "without a session a ride finishes before it returns" test "$(cat "$st/cube" "$st/art" "$st/helper" | tr '\n' ' ')" = "one one one " -a ! -e "$st/ride.unfinished"
+export HYPRBRO_HYPR_SIG=fakesig HYPRBRO_HYPRCTL="$hc"
+unset HYPRBRO_NO_LIVE
+ride two
+check "a ride returns once painted, with the cube on the new wallpapers" test "$(cat "$st/cube")" = two -a "$(wc -l <"$st/helper")" = 1 -a -s "$st/ride.unfinished"
+ride three
+for _ in $(seq 1 80); do [ -e "$st/ride.unfinished" ] || break; sleep .1; done
+check "riding again hands the leftovers to the newest ride" test "$(tail -n1 "$st/art")" = three -a "$(tail -n1 "$st/helper")" = three -a "$(wc -l <"$st/helper")" = 2 -a ! -e "$st/ride.unfinished"
+check "…while the processor is idle" grep -q SCHED_IDLE "$st/art.class"
+echo four >"$W/deck"
+setsid env HYPRBRO_ROOT="$R" bash -c '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_run_ride "$1"' bro "$W/deck" 2>/dev/null &
+sleep .15
+kill -KILL -- "-$!"
+wait "$!" 2>/dev/null
+cut=$(cat "$st/walls")
+HYPRBRO_ROOT="$R" HYPRBRO_DECK="$W/deck" bash "$R/core/libexec/bro-session" start >"$W/session.out" 2>&1
+check "a ride cut while it painted is painted at the next sign-in" test "$cut $(cat "$st/walls") $(tail -n1 "$st/art")" = "three four four" -a ! -e "$st/ride.unfinished"
+
+# --- on Halfpipe a ride's new values are handed over in one frame (core/lib/deck-switch.lua), with no reload;
+#     when the compositor declines, and on any other compositor, the ride reloads as before
+hp="$W/halfpipe"
+mkdir -p "$hp/fakesig"
+: >"$hp/fakesig/manifest"
+printf '#!/usr/bin/env bash\n. "$HYPRBRO_ROOT/core/lib/hooks.sh"\necho "-- $(cat "$1")" | bro_fragment 20 longboard\n' >"$R/longboard/hooks/deck"
+t_fake_component fit 20
+: >"$st/installed/fit"
+# shellcheck disable=SC2016 # for the hook
+printf '#!/usr/bin/env bash\n[ -z "${HYPRBRO_RIDE_CUE:-}" ] || printf "pointer Neon 48\\nready\\n" >&"$HYPRBRO_RIDE_CUE"\n' >"$R/fit/hooks/deck"
+chmod +x "$R/fit/hooks/deck"
+printf '#!/bin/sh\necho "error: deck: not this time"\n' >"$hc.no"
+chmod +x "$hc.no"
+stamp() { cat "$st/reload/stamp"; }
+rested() { for _ in $(seq 1 80); do [ -e "$st/ride.unfinished" ] || break; sleep .1; done; }
+: >"$hc.log"
+s0=$(stamp)
+HYPRBRO_HALFPIPE_DIR="$hp" ride four
+rested
+check "Halfpipe took the ride: no reload, nothing left pending" test "$(stamp)" = "$s0" -a ! -e "$st/reload.pending"
+check "…it was sent the switch, once" test "$(grep -c 'rewritten = true' "$hc.log")" = 1
+check "…with the pointer Fit named, and nothing else for it" bash -c "grep -q 'cursor = { theme = \"Neon\", size = 48 }' '$hc.log' && ! grep -q setcursor '$hc.log'"
+check "…and reload.log says so" grep -q 'switch <- longboard$' "$st/reload.log"
+s0=$(stamp)
+HYPRBRO_HALFPIPE_DIR="$hp" HYPRBRO_HYPRCTL="$hc.no" ride five
+rested
+check "Halfpipe declined: the ride reloads as before" test "$(stamp)" != "$s0" -a ! -e "$st/reload.pending"
+s0=$(stamp)
+ride six
+rested
+check "another compositor: the ride reloads, and is never sent the switch" test "$(stamp)" != "$s0" -a "$(grep -c 'rewritten = true' "$hc.log")" = 1
+check "…and gets the pointer by itself, once" test "$(grep -c 'setcursor Neon 48' "$hc.log")" = 1
+export HYPRBRO_NO_LIVE=1
+unset HYPRBRO_HYPR_SIG HYPRBRO_HYPRCTL
+
 # --- the fragment index (the loader reads it instead of spawning ls) stays true to the dir
 idx() { HYPRBRO_ROOT="$R" bash -c '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; '"$1"; }
 fd="$HOME/.config/hypr/hyprbro"

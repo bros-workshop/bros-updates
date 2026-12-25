@@ -14,6 +14,28 @@
 struct Rect {
     int x, y, w, h;
 };
+// The compositor draws its scene once for every damage box, so a commit names a
+// few larger boxes. Boxes join when that adds no area, then nearest first.
+inline void joinRects(std::vector<Rect> &q, size_t most = 12) {
+    auto both = [](const Rect &a, const Rect &b) {
+        int x = std::min(a.x, b.x), y = std::min(a.y, b.y);
+        return Rect{x, y, std::max(a.x + a.w, b.x + b.w) - x, std::max(a.y + a.h, b.y + b.h) - y};
+    };
+    auto area = [](const Rect &r) { return long(r.w) * r.h; };
+    while (q.size() > 1) {
+        size_t first = 0, second = 1;
+        long best = area(both(q[0], q[1])) - area(q[0]) - area(q[1]);
+        for (size_t i = 0; i < q.size(); ++i)
+            for (size_t j = i + 1; j < q.size(); ++j)
+                if (long g = area(both(q[i], q[j])) - area(q[i]) - area(q[j]); g < best)
+                    best = g, first = i, second = j;
+        if (q.size() <= most && best > 0)
+            break;
+        q[first] = both(q[first], q[second]);
+        q[second] = q.back();
+        q.pop_back();
+    }
+}
 struct Column {
     int x, offset, depth, size, head, length, phase, period, first, count;
     std::vector<int> glyph;

@@ -87,7 +87,7 @@ upgrade boombox/hooks/install
 ln -sfn 1 "$lib/release/current"
 upgrade env HYPRBRO_STAGED_UPDATE=1 boombox/hooks/install
 [ "$(grep -c 'try-restart.*hyprbro-fx-boombox' "$home/systemctl.log")" = 3 ]
-grep -q '^ExecStartPost=.* @await-ready$' "$home/config/systemd/user/hyprbro-fx-boombox.service"
+grep -q '^Type=notify$' "$home/config/systemd/user/hyprbro-fx-boombox.service"
 ! grep -Eq -- '--user (start|restart) ' "$home/systemctl.log"
 mkdir -p "$home/state/hyprbro/installed"
 touch "$home/state/hyprbro/installed/boombox"

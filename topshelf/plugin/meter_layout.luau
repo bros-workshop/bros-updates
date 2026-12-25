@@ -25,7 +25,7 @@ function M.slot(w, align, kid, h, tip)
 end
 function M.text(text, w, align, size, color, bold, tip)
   return M.slot(w, align or "end", ui.label({ text = text or "—", color = color or "on_surface",
-    shadow = true, fontSize = size or 9, fontWeight = if bold then "bold" else "medium" }), 13, tip)
+    shadow = not core.darkText(), fontSize = size or 9, fontWeight = if bold then "bold" else "medium" }), 13, tip)
 end
 function M.name(text, w, align)
   return M.text(text, w, align or "start", 7.5, M.label, true)
@@ -34,7 +34,7 @@ function M.pill(w, tint, content, tip)
   local glass = if noctalia.getConfig("glass_pills") then ui.glassRow else nil
   local draw = glass or ui.row
   return draw({ width = w, height = 28, radius = 10, gap = 0, align = "center", justify = "center",
-    fill = core.alpha(core.mix("#111329", tint, .1), .89), border = tint, borderWidth = 1, tooltip = tip }, { content })
+    fill = core.glassFill(tint), border = tint, borderWidth = 1, tooltip = tip }, { content })
 end
 function M.alert(text, color, size)
   return ui.row({ height = size + 1, paddingH = 2, fill = color, radius = 2, align = "center", justify = "center" }, {

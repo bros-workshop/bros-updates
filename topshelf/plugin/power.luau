@@ -18,7 +18,7 @@ local function render()
   if bailed then
     glyphColor, fill, border = pal.bad, core.alpha(pal.bad, 0.12), core.alpha(pal.bad, 0.7)
   elseif send == "full-send" then
-    glyphColor, fill, border = core.mix(pal.accent2, "#ffffff", 0.25), core.alpha(pal.accent2, 0.22), core.alpha(pal.accent2, 0.85)
+    glyphColor, fill, border = if core.darkText() then pal.accent2 else core.mix(pal.accent2, "#ffffff", 0.25), core.alpha(pal.accent2, 0.22), core.alpha(pal.accent2, 0.85)
   elseif send == "chill" then
     glyphColor = "on_surface_variant/0.55"
   else -- locked-in
@@ -28,7 +28,7 @@ local function render()
   local node
   if ui.glassRow and noctalia.getConfig("glass_pills") then
     local tint = if bailed then pal.bad elseif send == "locked-in" then pal.warn else pal.accent2
-    node = ui.glassRow({ width = 24, height = 24, radius = 12, fill = "#111329dc", border = tint,
+    node = ui.glassRow({ width = 24, height = 24, radius = 12, fill = core.glassFill(), border = tint,
       borderWidth = 1, align = "center", justify = "center" }, { glyph })
   elseif send == "full-send" and not bailed then
     -- neon halo without overlap tricks: a faint outer disc around a bright-edged ring
@@ -81,6 +81,11 @@ end
 
 noctalia.state.watch("send", function(v) send = core.normLevel(v); render() end)
 noctalia.state.watch("bailed", function(v) bailed = v == true; render() end)
+function onConfigChanged() noctalia.setUpdateInterval(450) end
+function update()
+  noctalia.setUpdateInterval(core.lookWait())
+  render()
+end
 render()
 
 function onMiddleClick() noctalia.togglePanel("hyprbro/topshelf:customize") end

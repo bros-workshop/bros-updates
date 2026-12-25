@@ -78,7 +78,9 @@ class Awake(SessionCase):
                               ("Keep the screen on for 20 minutes", 1200),
                               ("Bro stay awake for an hour", 3600),
                               ("Please keep the computer awake for 1.5 hours", 5400),
-                              ("Stay awake for one minute", 60), ("Stay awake for 24h", 86400)):
+                              ("Stay awake for one minute", 60), ("Stay awake for 24h", 86400),
+                              ("Don’t sleep for an hour", 3600),
+                              ("Do not let the screen turn off for 20 minutes", 1200)):
             done = self.ask(text)
             self.assertEqual(done.get("ability"), "awake.hold", done)
             self.assertEqual(self.timer["user_s"], seconds, text)

@@ -45,9 +45,11 @@ PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
+# Stays open while Hey Bro is on: it holds the microphone gate, and a start would miss the phrase.
 Environment="HYPRBRO_ROOT=${root//%/%%}"
-ExecCondition=/usr/bin/python3 -ISB "${root//%/%%}/bigbro/voice_setting.py" --wake-enabled
-ExecStart=/usr/bin/python3 -IB "${root//%/%%}/bigbro/handsfree.py"
+ExecCondition=/usr/bin/grep -Eqs "\"hey_bro\": *true" "${HYPRBRO_CONFIG//%/%%}/bigbro.json"
+ExecCondition=/usr/bin/python3 -ISB "${root//%/%%}/core/lib/run.py" "${root//%/%%}/bigbro/voice_setting.py" --wake-enabled
+ExecStart=/usr/bin/python3 -IB "${root//%/%%}/core/lib/run.py" "${root//%/%%}/bigbro/handsfree.py"
 Restart=on-failure
 RestartSec=5
 LimitCORE=0
@@ -55,14 +57,15 @@ UNIT
 bro_put_link "../bros-hey-bro.service" "$units/graphical-session.target.wants/bros-hey-bro.service"
 bro_put_text "$units/bros-t3-aloud.service" <<UNIT
 [Unit]
-Description=Read incoming T3 replies with Jean
+Description=Big Bro reads new T3 messages aloud
 PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
+# Stays open while reading aloud is on, to speak a message as it arrives.
 Environment="HYPRBRO_ROOT=${root//%/%%}"
-ExecCondition=/usr/bin/python3 -ISB "${root//%/%%}/bigbro/voice_setting.py" --aloud-enabled
-ExecStart=/usr/bin/python3 -IB "${root//%/%%}/bigbro/incoming.py"
+ExecCondition=/usr/bin/grep -Eqs "\"t3_aloud\": *true" "${HYPRBRO_CONFIG//%/%%}/bigbro.json"
+ExecStart=/usr/bin/python3 -IB "${root//%/%%}/core/lib/run.py" "${root//%/%%}/bigbro/incoming.py"
 Restart=on-failure
 RestartSec=5
 LimitCORE=0
@@ -105,7 +108,7 @@ fi
 if ! bro_dry_run; then
     src=$HYPRBRO_ROOT/bigbro/crystal
     dst=$HYPRBRO_LIB/bigbro
-    digest=$(cd "$src" && sha256sum build Crystal.cpp Crystal.h worker.cpp interior.frag | sha256sum)
+    digest=$(cd "$src" && sha256sum ../../core/lib/gl_program.h ../../core/lib/offscreen_egl.h build Crystal.cpp Crystal.h worker.cpp interior.frag | sha256sum)
     if [[ ! -x $dst/crystal || $(cat "$dst/crystal.source" 2>/dev/null || :) != "$digest" ]]; then
         if dir=$(bro_build_dir bigbro); then
             if { [[ -n ${BROS_DESKTOP_CACHE:-} && -x $BROS_DESKTOP_CACHE/bigbro/crystal ]] &&
@@ -114,7 +117,7 @@ if ! bro_dry_run; then
                 bro_put "$dir/crystal" "$dst/crystal" 0755
                 if cmp -s "$dir/crystal" "$dst/crystal"; then
                     printf '%s\n' "$digest" | bro_put_text "$dst/crystal.source"
-                    # Compile the new shaders offscreen into Mesa's cache.
+                    # Warm the linked programs and driver cache offscreen.
                     # EOF after the alpha check leaves the first daily wake intact.
                     timeout -k 1 4 env -u DISPLAY -u WAYLAND_DISPLAY "$dst/crystal" \
                         </dev/null >/dev/null 2>&1 || :

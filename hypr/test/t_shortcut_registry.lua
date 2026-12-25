@@ -111,6 +111,12 @@ do
     eq("a remapped overlay has no shifted fallback", live_on(hl, shifted), 0)
     S.reset("shortcuts.overlay")
     eq("reset brings back Shift", live_on(hl, shifted), 1)
+    for _, keys in ipairs({ "SUPER + equal", "SUPER + SHIFT + equal" }) do
+        eq("the + key of a US keyboard zooms in with " .. keys, live_on(hl, keys), 1)
+        S.set("zoom.in", "ALT + Z")
+        eq("a remapped zoom leaves " .. keys, live_on(hl, keys), 0)
+        S.reset("zoom.in")
+    end
 end
 
 local function has_error(S, needle)

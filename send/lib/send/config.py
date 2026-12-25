@@ -23,7 +23,6 @@
 import copy
 import json
 import re
-import tomllib
 from pathlib import Path
 
 from . import env
@@ -106,8 +105,12 @@ def load_with_overrides(strict: bool = False) -> tuple[dict, list[str], dict]:
     if p:
         try:
             raw = p.read_bytes()
-            user = tomllib.loads(raw.decode()) if p.suffix == ".toml" else json.loads(raw)
-        except (tomllib.TOMLDecodeError, json.JSONDecodeError, UnicodeDecodeError, OSError) as e:
+            if p.suffix == ".toml":
+                import tomllib
+                user = tomllib.loads(raw.decode())
+            else:
+                user = json.loads(raw)
+        except (ValueError, OSError) as e:
             problems.append(f"{p}: {e} (using defaults)")
             user = {}
     cfg = _merge(DEFAULTS, user if isinstance(user, dict) else {})

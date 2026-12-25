@@ -16,10 +16,10 @@
 #   make shots                 refresh drip/shots/ (contact sheets of every effect)
 BUILD ?= build
 CXX      ?= g++
-CXXFLAGS ?= -O2 -g
+CXXFLAGS ?= -O2
 CXXFLAGS += -Wall -Wextra -std=c++23 -fPIC
 EFFECT_SRC := effect/BurnEffect.cpp effect/Effects.cpp effect/Kinds.cpp effect/passes/surface.cpp effect/passes/flames.cpp effect/passes/particles.cpp $(BUILD)/shaders.gen.cpp
-EFFECT_HDR := effect/BurnEffect.hpp effect/Effects.hpp effect/Pass.hpp effect/PebbleMesh.hpp effect/ShatterMesh.hpp effect/SmokeTheme.hpp
+EFFECT_HDR := ../core/lib/gl_program.h effect/BurnEffect.hpp effect/Effects.hpp effect/Pass.hpp effect/PebbleMesh.hpp effect/ShatterMesh.hpp effect/SmokeTheme.hpp
 PREFIX   ?=
 PLUGIN_VARS := BUILD=$(BUILD) SHADERS_GEN=$(BUILD)/shaders.gen.cpp
 KEEP     ?= 4
@@ -37,12 +37,12 @@ $(BUILD)/shaders.gen.cpp: FORCE
 	@mkdir -p $(BUILD)
 	python3 tools/embed_shaders.py effect/glsl $@
 
-$(BUILD)/harness: harness/harness.cpp plugin/rules.cpp plugin/rules.hpp $(EFFECT_SRC) $(EFFECT_HDR)
+$(BUILD)/harness: harness/harness.cpp ../core/lib/offscreen_egl.h ../kickflip/plugin/shaders.hpp ../kickflip/plugin/scanlines.glsl plugin/rules.cpp plugin/rules.hpp $(EFFECT_SRC) $(EFFECT_HDR)
 	$(CXX) $(CXXFLAGS) -o $@ harness/harness.cpp plugin/rules.cpp $(EFFECT_SRC) $(shell pkg-config --cflags --libs egl glesv2)
 
 harness: $(BUILD)/harness
 
-$(BUILD)/test-fire-context: tools/test_fire_context.cpp effect/FireContext.hpp $(EFFECT_SRC) $(EFFECT_HDR)
+$(BUILD)/test-fire-context: tools/test_fire_context.cpp ../core/lib/gl_shared_context.hpp $(EFFECT_SRC) $(EFFECT_HDR)
 	$(CXX) $(CXXFLAGS) -o $@ tools/test_fire_context.cpp $(EFFECT_SRC) $(shell pkg-config --cflags --libs egl glesv2 gbm)
 
 test-fire-context: $(BUILD)/test-fire-context

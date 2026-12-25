@@ -287,6 +287,14 @@ t_daemon() {
     mkdir -p "$W/sysfs/ADP0" "$W/sysfs/BAT0"
     echo Mains >"$W/sysfs/ADP0/type"; echo Battery >"$W/sysfs/BAT0/type"; set_ac 0
     rm -f "$HOME/.local/state/hyprbro/send.pin"
+    # a battery that reads wrong for a moment at login must not cost two level switches
+    echo full-send >"$HOME/.local/state/hyprbro/send"
+    start_daemon
+    set_ac 1; sleep 1.2
+    check "login: a false first reading switches nothing" bash -c "! grep -q 'level ' '$W/sendd.log'"
+    kill -TERM "$DPID" 2>/dev/null; wait "$DPID" 2>/dev/null
+    exec 7>&-
+    set_ac 0
     start_daemon
     check "daemon started and follows fake Hyprland" grep -q "following Hyprland" "$W/sendd.log"
     check "start on battery -> chill" wait_level chill 3

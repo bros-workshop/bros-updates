@@ -6,7 +6,7 @@
 [bar.default]
 start = [ "launcher", "ts_chip", "ts_spaces" ]
 center = [ "active_window" ]
-end = [ "ts_media", "tray", "ts_network", "ts_bluetooth", "ts_volcap", "ts_io_c", "ts_cell", "ts_update", "clock", "ts_power" ]
+end = [ "ts_media", "tray", "ts_network", "ts_bluetooth", "ts_heybro", "ts_volcap", "ts_io_c", "ts_cell", "ts_update", "clock", "ts_power" ]
 position = "top"
 thickness = 36
 margin_edge = 0
@@ -46,6 +46,9 @@ style = "gems"
 
 [widget.ts_update]
 type = "hyprbro/topshelf:update"
+
+[widget.ts_heybro]
+type = "hyprbro/topshelf:heybro"
 
 [widget.ts_chip]
 type = "hyprbro/topshelf:chip"

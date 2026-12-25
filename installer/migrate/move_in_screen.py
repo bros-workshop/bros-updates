@@ -6,6 +6,7 @@ import errno
 import os
 from pathlib import Path
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -19,11 +20,12 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import move_in as m
 import move_in_steam as steam
-from move_in_setup import (Blocked, Rates, Remaining, WindowsDrive, amount, blocked_step, choices, duration,
-                           measure, prepared, preview, required_space, UNAVAILABLE)
+from move_in_setup import (Blocked, NoPassword, Rates, Remaining, WindowsDrive, amount, blocked_step, choices,
+                           duration, measure, prepared, preview, required_space, still_here, UNAVAILABLE)
 
 CSS = b"""
-window { background-color: #0d141e; color: #edf5f8; font: 15px Inter, sans-serif; }
+window, dialog { background-color: #0d141e; color: #edf5f8; font: 15px Inter, sans-serif; }
+headerbar { background: #16252e; border: none; }
 #page { padding: 16px 32px; background-image: linear-gradient(128deg,#162f39,#10202a 52%,#131928); }
 #page.compact { padding: 12px 32px; }
 #muted { color: #b7cbd7; font-size: 14px; }
@@ -193,9 +195,23 @@ class Choices(Gtk.Grid):
         self.range.set_text(f"{self.first + 1}–{end} of {count}")
 
 
+def onedrive(drives):
+    """True when Windows keeps folders in OneDrive, where Move In's own check refuses to read."""
+    with ExitStack() as stack:
+        root, _ = drives.roots(stack)
+        for name in os.listdir(root):
+            if name.startswith("OneDrive") and not stat.S_ISREG(os.stat(name, dir_fd=root, follow_symlinks=False).st_mode):
+                try:
+                    with ExitStack() as sub:
+                        m.descend(sub, root, (name,), flags=drives.flags)
+                except (OSError, ValueError):
+                    return True
+    return False
+
+
 class Review(Gtk.Box):
     def __init__(self, drives, folders, rates, free, check, add, accept, close, inventory=((), ()),
-                 *, windows_limit=None, staging=None, recheck=None):
+                 *, windows_limit=None, staging=None, recheck=None, cloud=False):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=7)
         self.set_name("page")
         if inventory[0] or inventory[1]:
@@ -221,6 +237,9 @@ class Review(Gtk.Box):
         self.personal = vertical(7)
         self.personal.add(row(self.folder_total, self.grid.nav, button("+  Add a folder", "add", add)))
         self.personal.add(self.grid)
+        if cloud:
+            self.personal.add(label("Windows keeps some of your folders in OneDrive. Move In doesn’t copy those. "
+                                    "Get them at onedrive.com.", "skip"))
         self.content.add(self.personal)
         self.grid.set_vexpand(True)
         self.grid.set_row_homogeneous(True)
@@ -603,16 +622,16 @@ class Window(Gtk.Window):
         self.pref = m.copy_checks.explicit()
         folders = [m.scan(self.drives, name) for name in m.DEFAULTS]
         games, notes = steam.scan(self.drives)
-        return folders, measure(self.drives, folders + games), (games, notes)
+        return folders, measure(self.drives, folders + games), (games, notes), onedrive(self.drives)
 
     def ready(self, result):
         if result is None:
             self.begin()
             return
-        folders, rates, inventory = result
+        folders, rates, inventory, cloud = result
         self.review = Review(self.drives, folders, rates, m.io.free(self.drives.home),
                              self.pref is not False, self.choose, self.begin, self.destroy, inventory,
-                             recheck=self.recheck)
+                             recheck=self.recheck, cloud=cloud)
         if inventory[0] or inventory[1]:
             self.resize(920, 844)
         self.page(self.review)
@@ -814,7 +833,7 @@ class Window(Gtk.Window):
             # Keep the page steady while space is unchanged. This poll can
             # only request a full recheck, never authorize a copy.
             def changed():
-                if self.get_child() != page:
+                if self.get_child() != page or not self.quiet:
                     return False
                 try:
                     if m.io.free(self.drives.home) == space.free:
@@ -824,6 +843,11 @@ class Window(Gtk.Window):
                 self.retry()
                 return False
             GLib.timeout_add_seconds(5, changed)
+
+    @property
+    def quiet(self):
+        """A check nobody clicked for must never bring up the password window."""
+        return self.held is None or self.held.running
 
     def retry(self):
         self.busy("Checking the drives…")
@@ -839,7 +863,7 @@ class Window(Gtk.Window):
                 self.message.set_text(str(error) if isinstance(error, Blocked) else self.step)
             else:
                 self.message.set_text(str(error) + (" BrOS is out of room." if error.full else "")
-                                      + " Restart into Windows once. BrOS will continue when you return.")
+                                      + " Restart into Windows once. Move In will offer to continue when you return.")
             if isinstance(error, Blocked) and not error.restart:
                 self.busy("Move In")
                 self.message.set_text(str(error))
@@ -864,6 +888,8 @@ class Window(Gtk.Window):
         elif str(error) in (UNAVAILABLE, m.DISCONNECTED, m.CHANGED):
             reason = str(error)
             retry = pending and str(error) != m.CHANGED
+        elif isinstance(error, NoPassword):
+            reason = str(error)
         else:
             reason = "BrOS couldn’t confirm both drives and the saved move. Completed files are in BrOS."
             retry = pending and isinstance(error, OSError) and error.errno in (errno.ENODEV, errno.ENOENT)
@@ -872,11 +898,11 @@ class Window(Gtk.Window):
         if pending:
             self.actions.add(button("Stop move", "cancel", self.cancel))
         self.actions.add(button("Close", "cancel", self.destroy))
-        self.actions.add(button("Check again", "go", self.retry))
+        self.actions.add(button("Try again" if isinstance(error, NoPassword) else "Check again", "go", self.retry))
         self.actions.show_all()
-        if retry:
+        if retry and self.quiet:
             page = self.get_child()
-            GLib.timeout_add_seconds(5, lambda: self.retry() if self.get_child() == page else False)
+            GLib.timeout_add_seconds(5, lambda: self.retry() if self.get_child() == page and self.quiet else False)
 
     def windows(self):
         self.actions.set_sensitive(False)
@@ -958,6 +984,44 @@ def whose(options):
         dialog.destroy()
 
 
+def question(text, detail, *buttons):
+    """A few words and their buttons, the main one last. Returns its number, or None when closed."""
+    styles()
+    dialog = Gtk.Dialog(title="Move In")
+    for number, name in enumerate(buttons):
+        dialog.add_button(name, number)
+    dialog.set_default_response(number)
+    dialog.get_widget_for_response(number).set_name("go")
+    box = dialog.get_content_area()
+    box.set_spacing(10)
+    box.set_border_width(20)
+    box.add(label(text, "title"))
+    if detail:
+        box.add(label(detail, "muted"))
+    dialog.show_all()
+    try:
+        answer = dialog.run()
+        return answer if answer >= 0 else None
+    finally:
+        dialog.destroy()
+
+
+def resume(saved):
+    """At sign-in: offer an unfinished move. The password window follows a click, never the sign-in itself."""
+    if not still_here(saved):
+        return False
+    answer = question("Your move from Windows isn’t finished.",
+                      "Continue asks for your password to open the Windows drive.", "Stop move", "Later", "Continue")
+    if answer == 0:
+        try:
+            m.cancel_pending(Path.home())
+        except (OSError, ValueError):
+            question("BrOS couldn’t close the saved move.", None, "Close")
+        else:
+            question("Move stopped.", "Files already moved are in BrOS. The rest stay in Windows.", "Done")
+    return answer == 2
+
+
 def windows_source(drive, profile, held):
     def source():
         held.hold(drive, profile)
@@ -974,15 +1038,24 @@ def main(asked):
         held = WindowsDrive()
         if not held.available():
             return explain(error) if asked else None
-        try:
-            drives, steps = held.scan()
-        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as failure:
-            return explain(failure) if asked else None
-        options = choices(drives, saved_plan())
+        saved = saved_plan()
+        if not asked and (saved is None or not resume(saved)):
+            return None
+        while True:
+            try:
+                drives, steps = held.scan()
+                break
+            except NoPassword as closed:
+                if question(str(closed), None, "Close", "Try again") != 1:
+                    return None
+            except (OSError, ValueError, KeyError) as failure:
+                return explain(failure)
+        options = choices(drives, saved)
         if not options:
             step = blocked_step(drives, steps)
             if step is None:
-                return explain(ValueError(UNAVAILABLE)) if asked else None
+                held.close()
+                return explain(ValueError(UNAVAILABLE))
 
             def first():
                 raise step
@@ -992,7 +1065,7 @@ def main(asked):
         styles()
         pick = options[0] if len(options) == 1 else whose(options)
         if pick is None:
-            return None
+            return held.close()
         Window(windows_source(*pick, held), held, "Getting your Windows drive ready…")
         return Gtk.main()
     styles()

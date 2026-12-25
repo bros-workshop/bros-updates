@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">
+  <title>Clipboard</title>
+  <defs><linearGradient id="glass" x2="1" y2="1"><stop stop-color="#111e38"/><stop offset="1" stop-color="#080d1c"/></linearGradient></defs>
+  <path d="M0 0H800V450H0Z" fill="url(#glass)"/>
+  <path d="M0 70H54L68 56H750L766 40H800M0 411H34L53 392H747L766 373H800" fill="none" stroke="#293c59"/>
+  <g font-family="DejaVu Sans,sans-serif">
+    <text x="400" y="114" fill="#eaf5ff" text-anchor="middle" font-size="32" font-weight="700">Clipboard</text>
+    <path d="M60 170V158l20-20H720l20 20V300l-20 20H80l-20-20Z" fill="#76ffc0" fill-opacity=".065" stroke="#76ffc0" stroke-opacity=".48"/>
+    <g transform="translate(400 200)" fill="none" stroke="#76ffc0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M-9-28h-13v56h44v-56H9"/><path d="M-9-34H9v12H-9z"/></g>
+    <text x="400" y="282" fill="#eaf5ff" text-anchor="middle" font-size="34" font-weight="700">Starts empty after a restart</text>
+    <text x="400" y="385" fill="#b7cbe0" text-anchor="middle" font-size="23" font-weight="500">On</text>
+  </g>
+</svg>

@@ -11,7 +11,8 @@ from recovery import Settings
 
 async def test(root):
     fixture = {"general.border_size": 4, "decoration.rounding": 10}
-    errors = "[]"
+    calm = '[\n\t""\n]\n'  # what hyprctl answers when all is well
+    errors = calm
     writes = []
     async def cmd(*args, **kwargs):
         if args[-1] == "descriptions":
@@ -30,7 +31,7 @@ async def test(root):
     saved = s.path.read_bytes()
     errors = '["bad setting"]'
     fixture["general.border_size"] = 7
-    assert not await s.update("[]") and not writes  # racing reload
+    assert not await s.update(calm) and not writes  # racing reload
     assert await s.update(errors)
     assert writes == ['hl.config({["general.border_size"]=4})']
     fixture["general.border_size"] = 11

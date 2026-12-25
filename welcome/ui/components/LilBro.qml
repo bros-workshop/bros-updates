@@ -45,9 +45,11 @@ Item {
         Shape {
             id: ring
             anchors.fill: parent
+            rotation: -ringTurn.angle    // turns the finished picture: the glow is drawn once
             preferredRendererType: Shape.CurveRenderer
             antialiasing: true
             layer.enabled: true
+            layer.smooth: true
             layer.effect: MultiEffect { shadowEnabled: true; shadowColor: Theme.accent; shadowBlur: 0.7; shadowOpacity: 0.85
                                         shadowHorizontalOffset: 0; shadowVerticalOffset: 0; blurMax: 18; autoPaddingEnabled: true }
             ShapePath {
@@ -55,7 +57,7 @@ Item {
                 fillColor: Theme.alpha(Theme.bg, 0.92)
                 capStyle: ShapePath.RoundCap
                 strokeGradient: ConicalGradient {
-                    centerX: lb.size / 2; centerY: lb.size / 2; angle: 90 + ringTurn.angle
+                    centerX: lb.size / 2; centerY: lb.size / 2; angle: 90
                     GradientStop { position: 0.00; color: Theme.rb(0) }
                     GradientStop { position: 0.17; color: Theme.rb(1) }
                     GradientStop { position: 0.33; color: Theme.rb(2) }
@@ -76,8 +78,9 @@ Item {
     }
     Behavior on lean { SpringAnimation { spring: 2.5; damping: 0.3 } }
 
-    // idle: a slow turn of the ring's light and a blink every few seconds (20 fps worth of change, off when calm)
-    NumberAnimation { target: ringTurn; property: "angle"; from: 0; to: 360; duration: 9000; loops: Animation.Infinite; running: !Theme.calm && lb.visible }
+    // idle: a slow turn of the ring's light, 2 degrees at a time (under a pixel, so 20 steps a second look smooth),
+    // and a blink every few seconds. Off when calm.
+    Timer { interval: 50; repeat: true; running: !Theme.calm && lb.visible; onTriggered: ringTurn.angle = (ringTurn.angle + 2) % 360 }
     Timer { interval: 4200; repeat: true; running: lb.visible; onTriggered: blinkAnim.restart() }
     SequentialAnimation {
         id: blinkAnim

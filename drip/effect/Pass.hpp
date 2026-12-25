@@ -4,6 +4,7 @@
 #pragma once
 
 #include "BurnEffect.hpp"
+#include <atomic>
 #include <string>
 
 namespace burn {
@@ -16,6 +17,12 @@ const char* shaderSource(const char* name);
 // Returns 0 and fills err on failure.
 // `defines` is inserted right after the #version line (e.g. "#define DRIP_FIRE 1\n").
 GLuint buildProgram(const char* vertName, const char* fragName, std::string& err, const std::string& defines = "");
+
+// Build a program ahead of time on another context of the same share group. The next buildProgram() with the
+// same arguments takes it. A program that fails here is built, and its error reported, by that call.
+void stockProgram(const char* vertName, const char* fragName);
+inline std::atomic<size_t> stockNext = 0;  // the next program of EffectLibrary::prebuild() nobody has started on
+void dropStock();  // delete what nobody took
 
 // Upload the uniforms declared in common.glsl (uProjection, uTexUV, uBox, uFbSize, uProgress,
 // uTime, uSeed, uAlpha, uScale, uWindow=unit 0) and bind the window texture to unit 0.

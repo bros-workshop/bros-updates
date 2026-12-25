@@ -2,17 +2,23 @@
  "_comment": "ADHD on the Mouse effects page (fluid/customize/mouse.json): add `effect_choice` to the Effect section's choices (before Nothing) and `sections` after the other effects. Generated from fluid/effects/adhd.toml by fluid/tools/adhd-previews.py snippet.",
  "effect_choice": {
   "value": "adhd",
-  "label": "ADHD",
+  "label": "ADHD sunset",
   "help": "A sliced sunset stretches with your pointer. Its bars fold home when you stop, then the sun rises and sets.",
   "preview": {
    "image": "{root}/fluid/previews/mouse-adhd.jpg",
    "loop": "{root}/fluid/previews/mouse-adhd.gif"
-  }
+  },
+  "mark": "sunset",
+  "color": "#ffd166"
  },
  "sections": [
   {
    "title": "ADHD",
    "subtitle": "used when ADHD follows the mouse",
+   "for": {
+    "key": "effect",
+    "value": "adhd"
+   },
    "options": [
     {
      "key": "adhd.preset",
@@ -86,6 +92,11 @@
   {
    "title": "ADHD: sun",
    "subtitle": "used when ADHD follows the mouse",
+   "for": {
+    "key": "effect",
+    "value": "adhd"
+   },
+   "part": "Sun",
    "options": [
     {
      "key": "adhd.sun_size",
@@ -252,6 +263,11 @@
   {
    "title": "ADHD: stretch",
    "subtitle": "used when ADHD follows the mouse",
+   "for": {
+    "key": "effect",
+    "value": "adhd"
+   },
+   "part": "Stretch",
    "options": [
     {
      "key": "adhd.style",
@@ -428,6 +444,11 @@
   {
    "title": "ADHD: top half",
    "subtitle": "used when ADHD follows the mouse",
+   "for": {
+    "key": "effect",
+    "value": "adhd"
+   },
+   "part": "Top half",
    "options": [
     {
      "key": "adhd.cap",
@@ -521,6 +542,11 @@
   {
    "title": "ADHD: screen",
    "subtitle": "used when ADHD follows the mouse",
+   "for": {
+    "key": "effect",
+    "value": "adhd"
+   },
+   "part": "Screen",
    "options": [
     {
      "key": "adhd.shift",
@@ -572,6 +598,11 @@
   {
    "title": "ADHD: timing",
    "subtitle": "used when ADHD follows the mouse",
+   "for": {
+    "key": "effect",
+    "value": "adhd"
+   },
+   "part": "Timing",
    "options": [
     {
      "key": "adhd.fold_back",
@@ -713,6 +744,11 @@
   {
    "title": "ADHD: colors",
    "subtitle": "used when ADHD follows the mouse",
+   "for": {
+    "key": "effect",
+    "value": "adhd"
+   },
+   "part": "Colors",
    "options": [
     {
      "key": "adhd.palette",

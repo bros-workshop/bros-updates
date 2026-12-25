@@ -1,5 +1,10 @@
 {
   "settings.clock_pixels.label": "Clock size",
+  "settings.clock_style.label": "Clock style",
+  "settings.clock_style.one": "One line",
+  "settings.clock_style.two": "Two lines",
+  "settings.clock_words.label": "Clock text",
+  "settings.clock_mark.label": "Height of the two lines",
   "settings.clock_twelve.label": "Use a 12-hour clock",
   "settings.clock_date.label": "Include the date",
   "settings.headline.label": "Large meter values",

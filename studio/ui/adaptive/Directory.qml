@@ -8,7 +8,7 @@ Item {
     required property var host
     required property var landing
     property bool beside:false
-    readonly property var entries:Home.entries(host.studio.pages,host.desktopSettings,host.product)
+    readonly property var entries:Home.entries(host.studio.pages)
     readonly property int columns:width>=780?3:2
     readonly property var rows:Home.columns(entries,columns)
     readonly property int longest:Math.max(...rows.map(list=>list.length))
@@ -52,7 +52,7 @@ Item {
     Label {
         anchors.right:parent.right;height:title.height;width:parent.width*.43
         color:"#9abbd0";horizontalAlignment:Text.AlignRight;font.pixelSize:12
-        text:directory.scrolling?(view.atYEnd?"Back to the top   ↑":"Scroll for more   ↓"):"↗   Opens another window"
+        text:directory.scrolling?(view.atYEnd?"Back to the top   ↑":"Scroll for more   ↓"):""
     }
     Flickable {
         id:view;y:title.height;width:parent.width;height:parent.height-y;clip:true
@@ -80,7 +80,7 @@ Item {
                         readonly property bool bar:row.id==="topshelf"
                         readonly property string saved:directory.landing.summary(row.id)
                         objectName:"destination-"+(row.id||row.header)
-                        Accessible.name:heading?row.header:[row.title,saved,row.away?"New window":""].filter(Boolean).join(", ")
+                        Accessible.name:heading?row.header:[row.title,saved].filter(Boolean).join(", ")
                         enabled:!heading;hoverEnabled:!heading;activeFocusOnTab:!heading
                         y:index*height;width:band.width;height:directory.step;padding:0
                         onHoveredChanged:directory.pointed=hovered?row.id:""
@@ -89,7 +89,7 @@ Item {
                         }
                         Keys.onReturnPressed:click()
                         Keys.onEnterPressed:click()
-                        onClicked:row.link?directory.host.launch(row.link.args):directory.host.openPage(row.id)
+                        onClicked:directory.host.openPage(row.id)
                         background:Rectangle {
                             color:entry.lit?"#263f54":entry.bar?"#24ffc460":"transparent"
                             border.width:entry.activeFocus?2:0;border.color:"#b2fcff"
@@ -104,7 +104,7 @@ Item {
                                 font.pixelSize:entry.heading?11:entry.height>=35?15:14;font.weight:Font.DemiBold
                                 font.letterSpacing:entry.heading?1.4:0
                                 color:entry.heading?"#69e3d9":entry.bar?"#ffe6b1":"#eef7ff"
-                                text:entry.heading?entry.row.header.toUpperCase():(entry.row.title||"")+(entry.row.away?" ↗":"")
+                                text:entry.heading?entry.row.header.toUpperCase():entry.row.title||""
                             }
                             Rectangle {
                                 id:badge;x:name.x+name.width+6;anchors.verticalCenter:parent.verticalCenter

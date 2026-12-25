@@ -186,6 +186,9 @@ mv -f "$HOOK.new" "$HOOK"
 echo "core: pacman hook $HOOK -> $LIBD/pacman-hook.sh (rebuilds as $HYPRBRO_USER)"
 if [ "${HYPRBRO_DRY_RUN:-0}" != 1 ]; then
     movein_drive
+    # The first start after installing mounts over this empty sudo file (bros-first-boot.service). Nothing reads it later.
+    first=/etc/sudoers.d/99-bros-bootstrap
+    if [ -f "$first" ] && [ ! -s "$first" ] && [ -e /var/lib/bros-install/desktop-ready ]; then rm -f -- "$first"; fi
 fi
 
 if [ "${HYPRBRO_DRY_RUN:-0}" != 1 ] && [ -x /usr/bin/cupsd ] && [ -x /usr/bin/ipp-usb ]; then

@@ -176,10 +176,11 @@ def cut(tag, head, notes_file):
     if earlier and release_version(tag) <= max(map(release_version, earlier)):
         raise UpdateError("Bump VERSION above the latest local release tag and commit it first.")
     if earlier:
-        from ship_release import check_root_hook_generation
+        from ship_release import check_delivery, check_root_hook_generation
         prior = max(earlier, key=release_version)
         parent = git("rev-parse", "--verify", f"refs/tags/{prior}^{{commit}}").stdout.strip()
         check_root_hook_generation(parent, head)
+        check_delivery(head, tag, parent, prior)
     base = git("describe", "--first-parent", "--abbrev=0", "--match", "v[0-9]*", head, check=False).stdout.strip()
     log_range = f"{base}..{head}" if base else head
     entries = git("log", "--format=- %s", "--no-merges", log_range).stdout

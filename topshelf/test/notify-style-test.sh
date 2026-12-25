@@ -142,6 +142,10 @@ CAPS="$SB/caps-yes" shelf set notify_style prism_deck >/dev/null 2>&1
 check "with the marker the layer carries bros_tint deck" 'grep -q "^bros_tint = \"deck\"" "$T"'
 shelf unset notify_style >/dev/null 2>&1
 check "unset: default prism, no bros keys without the capability" '! grep -q notify_style "$CFG" && ! grep -q "^bros_" "$T"'
+shelf set notify_style island >/dev/null 2>&1; shelf unset notify_style >/dev/null 2>&1
+check "Reset takes notifications out of the island again" '! grep -q notify_style "$CFG" && ! grep -q topshelf_island "$T"'
+shelf set island_events '["volume","notifications"]' >/dev/null 2>&1; shelf unset island_events >/dev/null 2>&1
+check "Undo of the notifications chip does too" '! grep -q notify_style "$CFG" && ! grep -q topshelf_island "$T"'
 
 echo "bro shelf set/get/unset Prism controls"
 out=$(shelf set prism_speed 75 2>&1); rc=$?
@@ -247,7 +251,7 @@ assert n[\"body\"]==\"Glass forms, then the words. This one leaves no history.\"
 assert n[\"actions\"]==[\"ok\",\"Nice\"] and n[\"hints\"]=={\"transient\": True} and n[\"replaces_id\"]==0, n
 " "$NLOG"'
     out=$(FAKE_DND=on onbus "$SB/try.sh" try notification 2>&1); rc=$?
-    check "Do Not Disturb on: says so, sends nothing" '[ $rc -ne 0 ] && [[ "$out" == *"Do Not Disturb is on"* ]] && [ ! -s "$NLOG" ]'
+    check "Do Not Disturb on: says so, sends nothing" '[ $rc -ne 0 ] && [[ "$out" == *"Do Not Disturb is on"*"bro resume my notifications"* && "$out" != *octalia* ]] && [ ! -s "$NLOG" ]'
     : >"$LOG"
     out=$(onbus "$SB/try.sh" try notification --or-demo 2>&1)
     check "--or-demo without the Prism toast: the island demo card, no Notify" '[ ! -s "$NLOG" ] && grep -q "msg plugin hyprbro/topshelf:pulse all demo notify" "$LOG"'

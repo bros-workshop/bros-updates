@@ -12,7 +12,7 @@ Flickable {
     readonly property bool privacy:controls.page.id==="privacy"
     readonly property bool loading:!!controls.page.facts_pending
     readonly property string problem:controls.page.fact_error||""
-    readonly property var rows:privacy?controls.page.main_controls.map(k=>fields[k]):[]
+    readonly property var rows:privacy?controls.page.main_controls.map(k=>fields[k]).filter(o=>o.shell_key):[]
     readonly property var allowed:rows.filter(o=>controls.known(o)&&!["off","none"].includes(o.current))
     readonly property bool condensed:compact&&allowed.length>1
     readonly property var stopped:rows.filter(o=>controls.known(o)&&["off","none"].includes(o.current))

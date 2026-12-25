@@ -1,11 +1,11 @@
 #!/usr/bin/bash
 # topshelf hooks/install-root [--dry-run|--uninstall]: root-side parts, run with no argument by `bro install` and every update.
-#   Bluetooth: lets the active local session turn on bluetooth.service without a password (one fixed action).
 #   Controller layout: the hid-layout loader (the committed prebuilt; nothing is compiled here), its udev rule, the HID-BPF
 #   programs, and the controller-layout helper with its polkit action and rule (saved layouts live in
 #   /var/lib/bros-controller-layouts and are kept on uninstall: they are the owner's settings).
-#   Bluetooth service: enable and start once. Keep a machine receipt across Undo, which restores both the
-#   generation marker and systemd links. Uninstall leaves Bluetooth and both records alone.
+#   Bluetooth service: enable and start once. After that turning it back on takes a password.
+#   Keep a machine receipt across Undo, which restores both the generation marker and systemd links.
+#   Uninstall leaves Bluetooth and both records alone.
 set -euo pipefail
 lib=/usr/lib/hyprbro
 # Keep the rule with the system files restored by Update and Undo, alongside the RAPL rule.
@@ -14,16 +14,15 @@ polkit=/usr/share/polkit-1
 programs=$lib/hid-bpf
 # source (under topshelf/) | destination | mode ; the udev rule goes last so it never points at a missing loader
 items=(
-    "root/bluetooth-service|$lib/bluetooth-service|755"
-    "root/org.hyprbro.bluetooth.service.policy|$polkit/actions/org.hyprbro.bluetooth.service.policy|644"
-    "root/49-hyprbro-bluetooth.rules|$polkit/rules.d/49-hyprbro-bluetooth.rules|644"
     "controller/controller-layout|$lib/controller-layout|755"
     "controller/org.hyprbro.controller.layout.policy|$polkit/actions/org.hyprbro.controller.layout.policy|644"
     "controller/49-hyprbro-controller.rules|$polkit/rules.d/49-hyprbro-controller.rules|644"
     "controller/prebuilt/hid-layout|$lib/hid-layout|755"
 )
+# 12.4 and earlier turned bluetooth.service on without a password through these. Gone since 12.5.
+retired=("$polkit/rules.d/49-hyprbro-bluetooth.rules" "$polkit/actions/org.hyprbro.bluetooth.service.policy" "$lib/bluetooth-service")
 case "${1:-}" in
-    --dry-run) echo "Would install $lib/bluetooth-service, $lib/controller-layout, $lib/hid-layout, the HID-BPF programs in $programs/, the udev rule $udev, and polkit actions and rules for both under $polkit. Originals go to /var/lib/hyprbro/backup/topshelf-bluetooth. Once only (recorded in /var/lib/bros-bluetooth-enabled-once) it also enables and starts bluetooth.service; if you turn it off later, BrOS leaves it off."; exit ;;
+    --dry-run) echo "Would install $lib/controller-layout, $lib/hid-layout, the HID-BPF programs in $programs/, the udev rule $udev, and its polkit action and rule under $polkit, and take out 12.4's Bluetooth helper with its action and rule. Originals go to /var/lib/hyprbro/backup/topshelf-bluetooth. Once only (recorded in /var/lib/bros-bluetooth-enabled-once) it also enables and starts bluetooth.service; if you turn it off later, BrOS leaves it off."; exit ;;
     ''|--uninstall) ;;
     *) exit 2 ;;
 esac
@@ -67,6 +66,9 @@ restore() {
     fi
 }
 trap 'if [[ -n ${tmp:-} ]]; then rm -f -- "$tmp"; fi' EXIT
+for path in "${retired[@]}"; do
+    rm -f -- "$path" "$backup/${path##*/}.original" "$backup/${path##*/}.absent"
+done
 if [[ ${1:-} == --uninstall ]]; then
     [[ -d $backup ]] || exit 0
     for (( n = ${#items[@]} - 1; n >= 0; n-- )); do   # reverse order: the udev rule goes first

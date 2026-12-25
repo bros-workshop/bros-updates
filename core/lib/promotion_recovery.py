@@ -17,18 +17,20 @@ from fixed_release_trust import OID, TAG, git, require
 
 
 STATE = Path("/var/lib/bros-fixed-release")
+UNITS = Path("/etc/systemd/system")
 UNIT = "bros-promotion-recovery.service"
 LEGACY_UNIT = "bros-fixed-release-legacy-recovery.service"
 LOGIN_ROOT = Path("/run/bros-promotion-login")
 LOGIN_SERVICE = "bros-promotion-login.service"
 LOGIN_TIMER = "bros-promotion-login.timer"
 LOGIN_SCRIPT = "bros-promotion-login.py"
+JOURNAL_STOPPED = "d93fb3c9c24d451a97cea615ce59c00b"
 ENV = {"PATH": "/usr/bin", "HOME": "/", "LC_ALL": "C.UTF-8", "GIT_CONFIG_GLOBAL": "/dev/null",
        "GIT_CONFIG_NOSYSTEM": "1", "GIT_NO_REPLACE_OBJECTS": "1", "GIT_NO_LAZY_FETCH": "1"}
 BOOT = f"""[Unit]
 Description=Recover an interrupted BrOS update
 After=local-fs.target
-Before={LEGACY_UNIT} display-manager.service
+Before={LEGACY_UNIT} plymouth-quit.service display-manager.service
 ConditionPathExists={STATE}/promotion.json
 
 [Service]
@@ -41,14 +43,18 @@ ExecStopPost=-/usr/bin/python3 -IB {STATE}/promotion-runtime/core/lib/promotion_
 [Install]
 WantedBy=multi-user.target display-manager.service
 """
+# PCs that finished the move from a 12.0-era release still have its boot service. It has work only while the move's
+# stage is there, and none while a promotion is recorded.
 LEGACY_CONDITION = f"""[Unit]
 ConditionPathExists=!{STATE}/promotion.json
+ConditionPathExists={STATE}/legacy-stage
 """
 LOGIN_SERVICE_TEXT = f"""[Unit]
 Description=Finish BrOS update recovery in the desktop session
 After=graphical-session.target
 PartOf=graphical-session.target
 ConditionPathExists=|{LOGIN_ROOT}/%U/request.json
+ConditionPathExists=|{LOGIN_ROOT}/%U/halfpipe
 ConditionPathExists=|{LOGIN_ROOT}/boot-failed
 ConditionPathExists=|%h/.local/state/hyprbro/updates/undo-source.json
 
@@ -99,7 +105,7 @@ def install_boot_runtime(work, commit, state):
         else:
             staged.rename(target)
             sync_dir(state)
-    units = owned_tree(Path("/etc/systemd/system"))
+    units = owned_tree(UNITS)
     user_units = public_directory(Path("/etc/systemd/user"))
     atomic(user_units / LOGIN_SCRIPT, (target / "core/lib/promotion_login.py").read_bytes(), 0o644)
     atomic(user_units / LOGIN_SERVICE, LOGIN_SERVICE_TEXT.encode(), 0o644)
@@ -245,6 +251,10 @@ def validate_request(state, marker):
         prior = read(path)
         if prior == marker:
             return account
+        if marker["undo"] and prior.get("session_trial") and prior == marker | {
+                "undo": False, "session_trial": prior["session_trial"]}:
+            # A manual undo of this exact trial supersedes the first-login check.
+            return account
         accepted = {prior["predecessor"]: prior["system_before"]}
         if not prior["undo"]:
             accepted[prior["commit"]] = prior["commit"]
@@ -268,6 +278,13 @@ def arm(state, marker):
     staged = Path(account.pw_dir) / ".local/lib/hyprbro/release" / marker["commit"]
     # The published predecessor's archive command has no persistence barrier.
     account_command(account, "/usr/bin/sync", "-f", "--", staged, timeout=120)
+    if "session_trial" in marker:
+        desktop, _, _ = desktop_state(account)
+        require(request_matches(desktop, marker), "The Halfpipe checkpoint changed.")
+        # Keep the original account-side invocation private. It is consumed
+        # only by the unprivileged update helper, never by a root command.
+        marker["session_trial"]["resume"] = {key: desktop["pending"][key]
+            for key in ("branch", "components", "release_previous", "undo_registry") if key in desktop["pending"]}
     record(state / "promotion.json", marker)
 
 
@@ -297,11 +314,11 @@ def complete(state, *, undo_uid=None):
                 require(settled and desktop.get("undone") == marker["predecessor"]
                         and desktop.get("snapshots", {}).get("fixed_release") == marker["snapshot"],
                         "The desktop does not match the system undo.")
-            if settled:
+            if settled and "session_trial" not in marker:
                 clear(state)
 
 
-def desktop_recovery(state, account, stage, operation, *arguments, proof=None):
+def desktop_recovery(state, account, stage, operation, *arguments, proof=None, resume=None):
     # Boot may prepare recovery or repair a pointer. Only the login service
     # can run the user's installer or refresh a desktop session.
     with tempfile.TemporaryDirectory(prefix="bros-promotion-", dir="/run") as temporary:
@@ -314,7 +331,8 @@ def desktop_recovery(state, account, stage, operation, *arguments, proof=None):
             arguments = (*arguments, str(path))
         runtime.chmod(0o755)
         account_command(account, "/usr/bin/python3", "-IB", runtime / "lib/update.py",
-                        operation, *arguments, timeout=60, root=stage)
+                        operation, *arguments, timeout=60, root=stage,
+                        input=json.dumps(resume).encode() if resume is not None else None)
 
 
 def public_directory(path):
@@ -342,7 +360,8 @@ def publish_login(state, marker, *, ready):
                 exchange_runtime(runtime, owned_tree(lib))
             else:
                 runtime.rename(lib)
-    atomic(directory / "request.json", json.dumps(marker | {"ready": ready}).encode(), 0o644)
+    request = {k: v for k, v in marker.items() if k != "session_trial"}
+    atomic(directory / "request.json", json.dumps(request | {"ready": ready}).encode(), 0o644)
 
 
 def boot_failed():
@@ -355,6 +374,74 @@ def boot_failed():
         failure.unlink(missing_ok=True)
     elif result not in (None, "success"):
         atomic(public_directory(LOGIN_ROOT) / "boot-failed", b"BrOS recovery did not finish.\n", 0o644)
+        start_missed()
+
+
+def start_missed():
+    """Power lost between taking the old sign-in package out and putting the new one in leaves no sign-in service when
+    this start is planned, so nobody asks for one. Its files are back now: read the units and plan the start again.
+    What runs or waits already is left alone, and the new jobs wait for this service."""
+    for command in (["daemon-reload"], ["--no-block", "start", "default.target"]):
+        try:
+            subprocess.run(["/usr/bin/systemctl", *command], env=ENV, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
+def startup_screen():
+    """The startup screen stays until this service ends. Say what the wait is for."""
+    try:
+        subprocess.run(["/usr/bin/plymouth", "display-message",
+                        "--text=Bringing back the BrOS you had. This takes about a minute."],
+                       env=ENV, stderr=subprocess.DEVNULL, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def never_signed_in(boot, account):
+    """That start ended in order, and its journal holds nothing of this account: nobody tried the desktop."""
+    def entry(match):
+        return subprocess.run(["/usr/bin/journalctl", f"--boot={boot.replace('-', '')}", "--quiet", "--lines=1",
+                               "--output=cat", match], env=ENV, capture_output=True, timeout=5).stdout
+
+    try:
+        return bool(entry(f"MESSAGE_ID={JOURNAL_STOPPED}")) and not entry(f"_UID={account.pw_uid}")
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def session_trial(state, account, marker):
+    """Give the updated compositor one boot to reach a real graphical login."""
+    from fixed_release_apply import atomic, record
+
+    trial = marker["session_trial"]
+    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    if trial.get("boot") not in (None, boot) and "untried" not in trial and never_signed_in(trial["boot"], account):
+        # Shut down at the sign-in screen. That says nothing about the compositor, so it gets one more start.
+        trial["untried"] = trial.pop("boot")
+    if "boot" not in trial:
+        trial["boot"] = boot
+        record(state / "promotion.json", marker)
+        # The previous release installed this update, and with it its own unit.
+        atomic(UNITS / UNIT, BOOT.encode(), 0o644)
+    challenge = f"{trial['fork']} {trial['boot']}".encode()
+    if trial["boot"] == boot:
+        directory = public_directory(public_directory(LOGIN_ROOT) / str(marker["uid"]))
+        atomic(directory / "halfpipe", challenge, 0o644)
+        return
+    receipt = Path(account.pw_dir) / ".local/state/hyprbro/updates/halfpipe-ready"
+    try:
+        answer = account_command(account, "/usr/bin/head", "-c", "128", "--", receipt,
+                                 capture_output=True, timeout=5).stdout
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        answer = b""
+    if answer == challenge:
+        clear(state)
+        return
+    stage = Path(account.pw_dir) / ".local/lib/hyprbro/release" / marker["commit"]
+    desktop_recovery(state, account, stage, "retry-halfpipe-desktop", marker["snapshot"],
+                     marker["predecessor"], marker["commit"], marker["tag"], resume=trial["resume"])
+    return desktop_state(account)
 
 
 def recover_boot(state=STATE):
@@ -367,6 +454,11 @@ def recover_boot(state=STATE):
     account = pwd.getpwuid(marker["uid"])
     desktop, active, head = desktop_state(account)
     journal = read(state / "journal.json")
+    if marker.get("session_trial") and coherent(desktop, active, head, journal, marker):
+        retry = session_trial(state, account, marker)
+        if retry is None:
+            return
+        desktop, active, head = retry
     if (coherent(desktop, active, head, journal, marker)
             or coherent(desktop, active, head, journal, marker | {"undo": True})
             or restored_then_undone(state, desktop, active, head, journal, marker)):
@@ -385,8 +477,12 @@ def recover_boot(state=STATE):
         desktop_recovery(state, account, stage, "repair-promotion-pointer", proof=marker)
         repaired, active, head = desktop_state(account)
         require(coherent(repaired, active, head, journal, marker), "BrOS could not confirm the repaired release switch.")
-        clear(state)
+        if marker.get("session_trial"):
+            session_trial(state, account, marker)
+        else:
+            clear(state)
         return
+    startup_screen()
     publish_login(state, marker, ready=False)
     require(request_matches(desktop, marker), "The interrupted BrOS desktop update does not match its checkpoint.")
     if installed_commit(journal) == trial:
@@ -405,6 +501,7 @@ def recover_boot(state=STATE):
     else:
         require(installed_commit(journal) == marker["system_before"] and journal["phase"] in {"active", "restored"},
                 "The interrupted system update does not match its checkpoint.")
+    start_missed()
     # The account can restore its release pointer and checkout before login.
     # Component hooks run only after the graphical session is ready.
     desktop_recovery(state, account, stage, "prepare-promotion-desktop", marker["snapshot"],

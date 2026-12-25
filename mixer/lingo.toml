@@ -208,7 +208,7 @@ run = "mixer level {app}"
 theme = "the machine"
 
 [[phrase]]
-say = ["make {text} the default output", "use {text} for everything"]
+say = ["make {text} the default output", "use {text} for all sound"]
 run = "mixer default output {text}"
 theme = "the machine"
 summary = "everything that follows the default plays here"
@@ -234,17 +234,29 @@ run = "mixer overrides"
 theme = "the machine"
 
 [[phrase]]
-say = ["set the volume to {number}"]
+say = ["set the volume to {number}", "set the volume to {number} percent", "volume (to) {number}", "volume (to) {number} percent", "turn the volume up|down to {number}", "turn the volume up|down to {number} percent"]
 run = "mixer volume default {number}"
 theme = "the machine"
 summary = "the master volume of the default output"
 
 [[phrase]]
-say = ["mute the sound"]
+say = ["turn the volume|sound up", "turn up the volume|sound", "raise the volume|sound", "volume up", "turn it up", "louder"]
+run = "mixer volume default up"
+theme = "the machine"
+summary = "everything 10 points louder"
+
+[[phrase]]
+say = ["turn the volume|sound down", "turn down the volume|sound", "lower the volume|sound", "volume down", "turn it down", "quieter"]
+run = "mixer volume default down"
+theme = "the machine"
+summary = "everything 10 points quieter"
+
+[[phrase]]
+say = ["mute the sound|volume", "mute everything", "mute"]
 run = "mixer mute default on"
 theme = "the machine"
 
 [[phrase]]
-say = ["unmute the sound"]
+say = ["unmute the sound|volume", "unmute everything", "unmute"]
 run = "mixer mute default off"
 theme = "the machine"

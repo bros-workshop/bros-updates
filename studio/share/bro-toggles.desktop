@@ -2,8 +2,8 @@
 Type=Application
 Name=Toggles
 GenericName=System Settings
-Comment=Connect devices and manage sound, privacy and updates
-Keywords=Wi-Fi;Bluetooth;Audio;Volume;Caps Lock;Shortcuts;Hardware;
+Comment=Connect devices and manage sound, energy, privacy and updates
+Keywords=Wi-Fi;Bluetooth;Audio;Volume;Sounds;Caps Lock;Shortcuts;Hardware;Updates;Privacy;Passwords;Energy;Clock;
 Icon=preferences-system
 Exec=bro toggles
 Terminal=false

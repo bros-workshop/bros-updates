@@ -13,7 +13,7 @@
 #   cli      bro plasma looks/get/set: values, validation, idempotence, your config untouched, classic removes the look
 #   live     SIGHUP to a build that reloads, try-restart for one that can't, nothing for one that predates looks
 #   hooks    deck re-colors a deck-following look, uninstall removes config.look, shellcheck
-#   presets  reset the named mouse presets without touching other effects, glass or Deck pairing
+#   presets  trying settings on and what ends it; reset the named mouse presets without touching other effects, glass or Deck pairing
 #   effects  the mouse-effect slot + Hackerman: manifest == C params, renders, settling, chill/covered, GPU budget,
 #            config chain, bro mouse (deck pairing vs your pick, settings, validation), live preview, hooks, Studio page
 set -u
@@ -403,6 +403,7 @@ if want presets; then
     suite presets
     if python3 -IB "$here/test_mouse_preview.py"; then ok; else no "mouse preview settings"; fi
     if python3 -IB "$here/test_effect_store.py"; then ok; else no "mouse recovery and undo"; fi
+    if python3 -IB "$here/test_tryon.py"; then ok; else no "trying settings on"; fi
     h=$(home_new presets)
     preset_mouse() { J "$h" python3 -I "$fluid/lib/mouse.py" "$@"; }
     preset_mouse set glass held >/dev/null
@@ -479,8 +480,16 @@ im=Image.open(sys.argv[1]).convert("RGBA"); print(sum(1 for p in im.getdata() if
         cov=$(E hackerman "$W/fx" --path loop --frames 300 --every 100000 --covered | grep -o ' drawn=[0-9]*' | cut -d= -f2)
         check "chill draws fewer frames ($chill < $full)" test "${chill:-999}" -lt "${full:-0}"
         check "covered draws fewer frames ($cov < $full)" test "${cov:-999}" -lt "${full:-0}"
-        cost=$(E hackerman "$W/fx" --path sweep --frames 300 --every 100000 --cost --repeat 3 | grep -o 'gpu_ms_p95=[0-9.]*' | cut -d= -f2)
-        check "GPU p95 per frame at 1920x1080 within 2.5 ms (${cost} ms, warm)" awk -v c="$cost" 'BEGIN{exit !(c>0 && c<2.5)}'
+        # A frame's time means something only on a real graphics card. The test sandbox has none.
+        if [ -e /dev/dri ]; then
+            repeat=9
+            budget() { check "$@"; }
+        else
+            repeat=1
+            budget() { echo "  skip $1: needs a graphics card"; }
+        fi
+        cost=$(E hackerman "$W/fx" --path sweep --frames 300 --every 100000 --cost --repeat "$repeat" | grep -o 'gpu_ms_p95=[0-9.]*' | cut -d= -f2)
+        budget "GPU p95 per frame at 1920x1080 within 2.5 ms (${cost} ms, warm)" awk -v c="$cost" 'BEGIN{exit !(c>0 && c<2.5)}'
         a=$(E hackerman "$W/fx" --path sweep --frames 41 --from 40 --every 1000 --rgba --set hackerman.palette=amber >/dev/null 2>&1; sha256sum <"$W/fx/f0040.rgba")
         b=$(E hackerman "$W/fx" --path sweep --frames 41 --from 40 --every 1000 --rgba --set hackerman.palette=classic >/dev/null 2>&1; sha256sum <"$W/fx/f0040.rgba")
         check "palettes change the image" test "$a" != "$b"

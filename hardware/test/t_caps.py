@@ -266,6 +266,9 @@ class Caps(unittest.TestCase):
         self.assertEqual(self.inspect()["writes"], 1)
         subprocess.run([*argv, "--sync"], env=env, check=True, timeout=3)
         self.assertEqual(self.inspect()["writes"], 1)
+        self.send("ride")
+        self.assertEqual(self.inspect()["options"], "compose:ralt,caps:escape")
+        self.assertEqual(json.loads(self.send("load")), [command])
 
 
 if __name__ == "__main__":

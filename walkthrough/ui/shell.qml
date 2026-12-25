@@ -106,6 +106,8 @@ ShellRoot {
             enabled: root.touring && !!root.beat.hold
             onActiveChanged: Bridge.send({ ev: "held", on: active })
         }
+        // A lesson runs for minutes without a key, so the screensaver and the lock wait. Paused, they may come.
+        IdleInhibitor { window: win; enabled: !root.paused }
         Component.onCompleted: readyTimer.start()
         Timer { id: readyTimer; interval: 60; onTriggered: Bridge.send({ ev: "ready", w: scene.width, h: scene.height }) }
 

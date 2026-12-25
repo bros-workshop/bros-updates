@@ -252,6 +252,7 @@ DRIP_NS_BEGIN
         const auto CHOICE = chooseClose(window);
         if (CHOICE.kind == drip::Kind::NONE)
             return no(CHOICE.why);
+        fx::lib(); // before the effect's clock starts
         if (CHOICE.shatterReducedMotion && (!fx::lib() || !fx::lib()->ready(CHOICE.kind, true)))
             return no("Shatter crossfade is unavailable");
 

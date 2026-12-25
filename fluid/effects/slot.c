@@ -201,12 +201,35 @@ __attribute__((unused)) static bool fx_data_path(const char *file, char *out, si
     return access(out, R_OK) == 0;
 }
 
+// Linked programs stay for the daemon's life: an effect is created again on every wake, and compiling its shaders
+// each time cost up to 36 ms before the first frame. The key is the address of the two sources. Set every uniform
+// that can differ between two lives of the effect before each use, and never delete a kept program.
+#define FX_KEPT_MAX 64
+static struct { const char *vs, *fs; GLuint program; } fx_kept[FX_KEPT_MAX];
+static GLuint fx_program_kept(const char *vs_src, const char *fs_src) {
+    for (int i = 0; i < FX_KEPT_MAX && fx_kept[i].program; i++)
+        if (fx_kept[i].vs == vs_src && fx_kept[i].fs == fs_src) return fx_kept[i].program;
+    return 0;
+}
+static GLuint fx_program_keep(const char *vs_src, const char *fs_src, GLuint p) {
+    for (int i = 0; i < FX_KEPT_MAX; i++)
+        if (!fx_kept[i].program) {
+            fx_kept[i].vs = vs_src;
+            fx_kept[i].fs = fs_src;
+            fx_kept[i].program = p;
+            break;
+        }
+    return p;
+}
+
 // Compile a program for an effect (exits with the GL log on a shader error, like the plasma's own).
 __attribute__((unused)) static GLuint fx_program(const char *vs_src, const char *fs_src) {
+    GLuint p = fx_program_kept(vs_src, fs_src);
+    if (p) return p;
     GLuint vs = compile(GL_VERTEX_SHADER, vs_src);
-    GLuint p = link_program(vs, fs_src);
+    p = link_program(vs, fs_src);
     glDeleteShader(vs);
-    return p;
+    return fx_program_keep(vs_src, fs_src, p);
 }
 
 __attribute__((unused)) static void fx_hex(unsigned rgb, float out[3]) {
@@ -459,6 +482,7 @@ static GLuint fx_strip_fbo = 0;     // where fx_step stacks the strips: the wind
 // draw_front() renders into a texture first, so effects keep their own coordinates, then it is copied up.
 // `front_layer = off` in the config (or CF_NO_FRONT=1) turns it off.
 #define FX_FRONT_MAX 8
+#define FX_AGES 4  // buffers EGL can rotate through
 struct fx_front {
     const struct output *o;
     void *window;      // the EGL window the size was set on (a recreated surface starts single-height again)
@@ -468,6 +492,12 @@ struct fx_front {
     int w, h;
     bool extra_known;
     struct fx_footprint front, pass;
+    // Filling whole strips with "nothing" costs more than most effects, so a buffer that comes back is only cleaned
+    // where it was used. used[k] = {front, pass} boxes (GL rows, x0 y0 x1 y1) of the frame k frames ago, 0 = being drawn.
+    int age;           // EGL's age of the buffer being drawn: how many frames ago it was presented (0 = unknown)
+    int nused;         // presented frames in used[]
+    long frame_no;     // the output's frame count when used[] was last written
+    int used[FX_AGES + 1][2][4];
 };
 static struct fx_front fx_fronts[FX_FRONT_MAX];
 static struct fx_front *fx_front_now = NULL;  // set by fx_render_output for the fx_step it calls
@@ -546,6 +576,55 @@ static void fx_fill_input(struct fx_input *in, const struct output *o, double t,
     in->last_window = pulse[2];
 }
 
+// Empty one box of the bound framebuffer: transparent, or "no offset; no split, mode 0, no op" for the pass strips.
+static void fx_clear_box(int x, int y, int w, int h, bool pass) {
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(x, y, w, h);
+    if (pass) glClearColor(128 / 255.0f, 128 / 255.0f, 0, 1);
+    else glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDisable(GL_SCISSOR_TEST);
+}
+
+// The box around a footprint, in GL rows from the bottom. False: nothing of it is on the screen.
+static bool fx_footprint_bounds(const struct output *o, const struct fx_footprint *p, int box[4]) {
+    if (p->full) return true;
+    int x0 = o->bw, y0 = o->bh, x1 = 0, y1 = 0;
+    for (int i = 0; i < p->nrects; i++) {
+        const int *q = p->rects[i];
+        if (q[0] < x0) x0 = q[0];
+        if (q[1] < y0) y0 = q[1];
+        if (q[0] + q[2] > x1) x1 = q[0] + q[2];
+        if (q[1] + q[3] > y1) y1 = q[1] + q[3];
+    }
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > o->bw) x1 = o->bw;
+    if (y1 > o->bh) y1 = o->bh;
+    if (x0 >= x1 || y0 >= y1) return false;
+    box[0] = x0;
+    box[1] = o->bh - y1;
+    box[2] = x1;
+    box[3] = o->bh - y0;
+    return true;
+}
+
+// Empty an extra strip of the window: all of it, or only where the buffer's last frame used it.
+static void fx_clean_strip(const struct output *o, const struct fx_front *f, int strip, int age) {
+    const int base = strip * o->bh, part = strip == 1 ? 0 : 1;
+    if (!age) {
+        if (strip >= 2) fx_clear_box(0, base, o->bw, o->bh, true);  // strip 1 is transparent already
+        return;
+    }
+    for (int k = 0; k <= age; k += age) {  // 0: a frame that was drawn here and never presented
+        const int *q = f->used[k][part];
+        if (q[0] >= q[2]) continue;
+        const int x0 = q[0] > 2 ? q[0] - 2 : 0, y0 = q[1] > 2 ? q[1] - 2 : 0;
+        const int x1 = q[2] + 2 < o->bw ? q[2] + 2 : o->bw, y1 = q[3] + 2 < o->bh ? q[3] + 2 : o->bh;
+        fx_clear_box(x0, base + y0, x1 - x0, y1 - y0, strip >= 2);
+    }
+}
+
 // One frame of the current effect into the bound framebuffer (shared by the daemon and tools/fxbook): advance,
 // and draw unless the effect says nothing changed. Consumes the pending pointer motion like the plasma does.
 // Returns false when the effect could not start.
@@ -579,12 +658,20 @@ static bool fx_step(struct output *o, double t, struct fx_result *r) {
         glViewport(0, 0, o->bw, o->bh);
         glDisable(GL_SCISSOR_TEST);
         glDisable(GL_BLEND);
-        glClearColor(0, 0, 0, 0);
-        glClear(GL_COLOR_BUFFER_BIT);
+        struct fx_front *f = fx_front_now;
+        const bool extra = f && f->on >= 2 && E->extra_footprint;
+        const int age = extra && f->age > 0 && f->age <= f->nused ? f->age : 0;
+        if (age) fx_clear_box(0, 0, o->bw, o->bh, false);
+        else {
+            glClearColor(0, 0, 0, 0);
+            glClear(GL_COLOR_BUFFER_BIT);
+        }
         if (fx_front_pass && E->draw_front) E->draw_front(o->fx_state, &in);
         else if (!fx_front_pass) E->draw(o->fx_state, &in);
         if (!fx_front_pass && E->frame_damage) E->frame_damage(o->fx_state, &in, r);
-        struct fx_front *f = fx_front_now;
+        // Where the strips are not empty. An effect that knows needs its texture cleared and copied only there.
+        if (extra && !E->direct_strips)
+            r->extra_known = E->extra_footprint(o->fx_state, &in, &r->front, &r->pass);
         for (int strip = 1; f && strip < f->on; strip++) {
             void (*part)(void *, const struct fx_input *) = strip == 1 ? E->draw_front : strip == 2 ? E->draw_distort : E->draw_glitch;
             if (E->direct_strips) {
@@ -593,35 +680,36 @@ static bool fx_step(struct output *o, double t, struct fx_result *r) {
                 in.viewport_y = strip * o->bh;
                 glViewport(0, in.viewport_y, o->bw, o->bh);
                 glDisable(GL_BLEND);
-                if (strip >= 2) {
-                    glEnable(GL_SCISSOR_TEST);
-                    glScissor(0, in.viewport_y, o->bw, o->bh);
-                    glClearColor(128 / 255.0f, 128 / 255.0f, 0, 1);
-                    glClear(GL_COLOR_BUFFER_BIT);
-                    glDisable(GL_SCISSOR_TEST);
-                }
+                fx_clean_strip(o, f, strip, age);
                 if (part) part(o->fx_state, &in);
                 in.viewport_y = 0;
                 glViewport(0, 0, o->bw, o->bh);
                 continue;
             }
+            int box[4] = {0, 0, o->bw, o->bh};  // x0, y0, x1, y1 from the bottom
+            if (r->extra_known) {
+                fx_clean_strip(o, f, strip, age);
+                if (!fx_footprint_bounds(o, strip == 1 ? &r->front : &r->pass, box)) continue;
+            }
             fx_front_target(f, o->bw, o->bh);
             glBindFramebuffer(GL_FRAMEBUFFER, f->fbo);
             glViewport(0, 0, o->bw, o->bh);
-            glDisable(GL_SCISSOR_TEST);
             glDisable(GL_BLEND);
-            if (strip == 1) glClearColor(0, 0, 0, 0);
-            else glClearColor(128 / 255.0f, 128 / 255.0f, 0, 1);  // no offset; no split, mode 0, no op
-            glClear(GL_COLOR_BUFFER_BIT);
+            fx_clear_box(box[0], box[1], box[2] - box[0], box[3] - box[1], strip >= 2);
             if (part) part(o->fx_state, &in);
             glDisable(GL_SCISSOR_TEST);
             glBindFramebuffer(GL_READ_FRAMEBUFFER, f->fbo);
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fx_strip_fbo);
-            glBlitFramebuffer(0, 0, o->bw, o->bh, 0, strip * o->bh, o->bw, (strip + 1) * o->bh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            glBlitFramebuffer(box[0], box[1], box[2], box[3], box[0], strip * o->bh + box[1], box[2], strip * o->bh + box[3],
+                              GL_COLOR_BUFFER_BIT, GL_NEAREST);
             glBindFramebuffer(GL_FRAMEBUFFER, fx_strip_fbo);
         }
-        if (f && f->on >= 2 && E->extra_footprint)
-            r->extra_known = E->extra_footprint(o->fx_state, &in, &r->front, &r->pass);
+        if (extra && E->direct_strips) r->extra_known = E->extra_footprint(o->fx_state, &in, &r->front, &r->pass);
+        for (int part = 0; f && part < 2; part++) {
+            int box[4] = {0, 0, o->bw, o->bh};
+            if (r->extra_known && !fx_footprint_bounds(o, part ? &r->pass : &r->front, box)) box[2] = 0;
+            memcpy(f->used[0][part], box, sizeof box);
+        }
     }
     fx_pass_write();
     o->fx_t = t;
@@ -657,6 +745,63 @@ static void fx_swap_part(const struct output *o, EGLint *rects, int *n, const st
         fx_swap_rect(o, rects, n, part->rects[i], strip);
 }
 
+// Every damage rectangle costs the compositor a clipped redraw of the whole scene under it, and many small ones
+// cost far more than a few boxes around them. Join the pair that grows least until `max` boxes are left.
+static inline long fx_join_growth(const EGLint *a, const EGLint *b) {
+    const long x0 = a[0] < b[0] ? a[0] : b[0], x1 = a[0] + a[2] > b[0] + b[2] ? a[0] + a[2] : b[0] + b[2];
+    const long y0 = a[1] < b[1] ? a[1] : b[1], y1 = a[1] + a[3] > b[1] + b[3] ? a[1] + a[3] : b[1] + b[3];
+    return (x1 - x0) * (y1 - y0) - (long)a[2] * a[3] - (long)b[2] * b[3];
+}
+
+static int fx_join_rects(EGLint *q, int n, int max) {
+    enum { CAP = DAMAGE_MAX_RECTS > 2 * FX_MAX_RECTS ? DAMAGE_MAX_RECTS : 2 * FX_MAX_RECTS };
+    int mate[CAP];   // the later box each one grows least with
+    long grow[CAP];
+    if (n > CAP) return n;
+    for (int i = 0; i < n; i++) mate[i] = -1;
+    while (n > 1) {
+        int a = -1;
+        for (int i = 0; i < n - 1; i++) {
+            if (mate[i] < 0) {
+                for (int j = i + 1; j < n; j++) {
+                    const long g = fx_join_growth(q + 4 * i, q + 4 * j);
+                    if (mate[i] < 0 || g < grow[i]) { mate[i] = j; grow[i] = g; }
+                }
+            }
+            if (a < 0 || grow[i] < grow[a]) a = i;
+        }
+        if (n <= max && grow[a] > 0) break;
+        const int b = mate[a];
+        EGLint *r = q + 4 * a, *s = q + 4 * b;
+        const EGLint x1 = r[0] + r[2] > s[0] + s[2] ? r[0] + r[2] : s[0] + s[2];
+        const EGLint y1 = r[1] + r[3] > s[1] + s[3] ? r[1] + r[3] : s[1] + s[3];
+        if (s[0] < r[0]) r[0] = s[0];
+        if (s[1] < r[1]) r[1] = s[1];
+        r[2] = x1 - r[0];
+        r[3] = y1 - r[1];
+        n--;
+        if (b != n) memcpy(s, q + 4 * n, 4 * sizeof *q);
+        mate[a] = mate[b] = -1;
+        for (int i = 0; i < n; i++) {
+            if (mate[i] == a || mate[i] == b || mate[i] == n) mate[i] = -1;
+            for (int k = 0; k < 2 && mate[i] >= 0; k++) {  // a grew and b holds another box: either may be nearer now
+                const int c = k ? b : a;
+                if (c <= i || c >= n) continue;
+                const long g = fx_join_growth(q + 4 * i, q + 4 * c);
+                if (g < grow[i]) { mate[i] = c; grow[i] = g; }
+            }
+        }
+    }
+    return n;
+}
+
+// The frame being drawn is the last one now.
+static void fx_front_presented(struct fx_front *f) {
+    memmove(f->used[1], f->used[0], FX_AGES * sizeof f->used[0]);
+    memset(f->used[0], 0, sizeof f->used[0]);
+    if (f->nused < FX_AGES) f->nused++;
+}
+
 static void fx_present(struct output *o, struct fx_front *f, const struct fx_result *r, bool force_full) {
     bool ok = false;
     if (!force_full && !r->full && cfg.damage && swap_with_damage && !dbg_full_damage) {
@@ -664,6 +809,7 @@ static void fx_present(struct output *o, struct fx_front *f, const struct fx_res
         int n = 0;
         for (int i = 0; i < r->nrects && i < FX_MAX_RECTS; i++)
             fx_swap_rect(o, rects, &n, r->rects + 4 * i, 0);
+        n = fx_join_rects(rects, n, FX_JOIN);
         if (f && f->on >= 2 && f->extra_known && r->extra_known) {
             const int visible = n;
             for (int strip = 1; strip < f->on; strip++) {
@@ -687,6 +833,8 @@ static void fx_present(struct output *o, struct fx_front *f, const struct fx_res
     }
     if (!ok) ok = eglSwapBuffers(egl_display, o->egl_surface);
     if (f) {
+        if (ok) fx_front_presented(f);
+        else f->nused = 0;
         f->extra_known = ok && r->extra_known;
         if (f->extra_known) {
             f->front = r->front;
@@ -750,6 +898,17 @@ static void fx_render_output(struct output *o, double t) {
             resized = true;
         }
     }
+    if (f) {
+        static int known = -1;  // EGL tells how old a buffer's content is
+        if (known < 0) {
+            const char *ext = eglQueryString(egl_display, EGL_EXTENSIONS);
+            known = ext && strstr(ext, "EGL_EXT_buffer_age");
+        }
+        EGLint age = 0;
+        if (resized || f->frame_no != o->frame_no) f->nused = 0;
+        if (f->on >= 2 && f->nused && known) eglQuerySurface(egl_display, o->egl_surface, EGL_BUFFER_AGE_EXT, &age);
+        f->age = age;
+    }
     struct fx_result r;
     fx_front_now = f;
     bool started = fx_step(o, t, &r);
@@ -780,6 +939,7 @@ static void fx_render_output(struct output *o, double t) {
         o->frame_pending = true;
         fx_present(o, f, &r, resized || o->frame_no == 0);
         o->frame_no++;
+        if (f) f->frame_no = o->frame_no;
         bench_frames++;
     }
     int top = top_fps(o);

@@ -12,6 +12,8 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -147,8 +149,22 @@ class Drives(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True), self.assertRaises(SystemExit):
             drive.owner()
         with redirect_stderr(io.StringIO()):
-            self.assertEqual(drive.main(["hold", "x", "../etc"]), 2)
+            self.assertEqual(drive.main(["hold", "x", "Sam"]), 2)
             self.assertEqual(drive.main(["mount", "/dev/sda1"]), 2)
+
+    def test_one_run_answers_every_line(self):
+        with patch.object(drive, "owner", return_value=(1000, 1000)), patch.object(drive, "scan", return_value=[]), \
+                patch.object(drive, "hold") as hold, patch.object(drive, "say") as say:
+            drive.serve(io.StringIO("scan\nhold 5c1d Sam Smith\nhold 5c1d ../etc\nhold 5c1d ..\nhold 5c1d\nmount\n"))
+        self.assertEqual([call.kwargs for call in say.call_args_list],
+                         [{"drives": [], "steps": drive.STEPS}] + [{"state": "missing"}] * 4)
+        self.assertEqual(hold.call_args_list[0].args, ("5c1d", "Sam Smith"))
+        self.assertEqual(hold.call_count, 1)
+
+    def test_every_open_asks_for_a_password(self):
+        text = (Path(drive.__file__).parent / "dev.hyprbro.movein.drive.policy").read_text()
+        for who in ("any", "inactive", "active"):
+            self.assertIn(f"<allow_{who}>auth_admin</allow_{who}>", text)
 
 
 class CheckFlag(unittest.TestCase):
@@ -203,20 +219,71 @@ class Adapter(unittest.TestCase):
         with self.assertRaises(ValueError):
             setup.real(root, good, os.getuid())  # not mounted
 
-    def test_client_reads_the_helper_reply(self):
+    def client(self, temp, body):
+        """A WindowsDrive whose pkexec is a shell script. Every start leaves a line in the log."""
+        temp = Path(temp)
+        (temp / "pkexec").write_text(f'#!/bin/sh\necho "$*" >> {temp}/starts\n{body}\n')
+        (temp / "pkexec").chmod(0o755)
+        context = patch.dict(os.environ, PATH=f"{temp}:{os.environ['PATH']}")
+        context.start()
+        self.addCleanup(context.stop)
+        return setup.WindowsDrive(temp / "helper"), lambda: (temp / "starts").read_text().splitlines()
+
+    ANSWERS = '''while read verb what; do case "$verb $what" in
+        scan*) echo '{"drives": [], "steps": {}}';;
+        close*) echo '{"closed": true}';;
+        "hold locked"*) echo '{"state": "bitlocker", "step": "Turn it off"}';;
+        "hold gone"*) echo '{"state": "missing"}';;
+        "hold broken"*) exit 1;;
+        *) echo '{"state": "ready", "step": null}';;
+        esac; done'''
+
+    def test_one_password_for_the_whole_move(self):
         with tempfile.TemporaryDirectory() as temp:
-            fake = Path(temp) / "helper"
-            fake.write_text("#!/bin/sh\nread line\necho \"$line\" > \"$(dirname \"$0\")/said\"\n")
-            fake.chmod(0o755)
-            held = setup.WindowsDrive(fake)
-            reply = json.dumps({"state": "bitlocker", "step": "Turn it off"})
-            with patch.object(setup.subprocess, "Popen") as popen:
-                popen.return_value.stdout.readline.return_value = reply + "\n"
-                popen.return_value.poll.return_value = 0
-                with self.assertRaises(setup.Blocked) as caught:
-                    held.hold({"partuuid": "a"}, "Sam")
-                self.assertEqual(str(caught.exception), "Turn it off")
-                self.assertEqual(popen.call_args[0][0][:2], ["pkexec", str(fake)])
+            held, starts = self.client(temp, self.ANSWERS)
+            self.assertFalse(held.running)
+            self.assertEqual(held.scan(), ([], {}))
+            for _ in range(3):
+                self.assertEqual(held.hold({"partuuid": "a"}, "Sam Smith")["state"], "ready")
+            with self.assertRaises(setup.Blocked) as caught:
+                held.hold({"partuuid": "locked"}, "Sam")
+            self.assertEqual(str(caught.exception), "Turn it off")
+            with self.assertRaisesRegex(ValueError, setup.UNAVAILABLE):
+                held.hold({"partuuid": "gone"}, "Sam")
+            self.assertTrue(held.running)
+            self.assertEqual(starts(), [f"--disable-internal-agent {temp}/helper open"])
+            with self.assertRaisesRegex(ValueError, setup.UNAVAILABLE):
+                held.hold({"partuuid": "broken"}, "Sam")
+            self.assertFalse(held.running)  # The next question would need the password again.
+            held.close()
+
+    def test_a_closed_password_window(self):
+        for code in (126, 127):
+            with tempfile.TemporaryDirectory() as temp:
+                held, starts = self.client(temp, f"exit {code}")
+                with self.assertRaisesRegex(setup.NoPassword, setup.PASSWORD):
+                    held.scan()
+                self.assertFalse(held.running)
+        with tempfile.TemporaryDirectory() as temp:  # Move In closed while the password window is up.
+            held, starts = self.client(temp, "exec sleep 60")
+            failed = []
+            asking = threading.Thread(target=lambda: failed.append(self.assertRaises(setup.NoPassword, held.scan)))
+            asking.start()
+            while not Path(temp, "starts").exists():
+                time.sleep(.01)
+            began = time.monotonic()
+            held.close()
+            asking.join(10)
+            self.assertEqual(len(failed), 1)
+            self.assertLess(time.monotonic() - began, 5)
+
+    def test_a_saved_move_looks_for_its_partition(self):
+        part = next((p for p in Path("/sys/class/block").iterdir() if (p / "partition").is_file()), None)
+        if part is None:
+            self.skipTest("no partition here")
+        start, size = (int((part / name).read_text()) for name in ("start", "size"))
+        self.assertTrue(setup.still_here({"source": [["00AA", start, size * 512, "ntfs3", 5]]}))
+        self.assertFalse(setup.still_here({"source": [["00AA", start, size * 512 + 512, "ntfs3", 5]]}))
 
 
 if __name__ == "__main__":

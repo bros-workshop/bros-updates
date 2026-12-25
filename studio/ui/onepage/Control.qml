@@ -230,7 +230,7 @@ Item {
                 Component.onCompleted:value=shown
                 onMoved:{
                     if(pressed)control.panel.sliding=control.ref
-                    control.panel.hold(control.ref,Math.round(value*1000)/1000)
+                    control.panel.drag(control.ref,Math.round(value*1000)/1000)
                     if(!pressed)commit.restart()
                 }
                 onPressedChanged:if(!pressed){commit.stop();finish()}

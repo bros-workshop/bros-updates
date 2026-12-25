@@ -111,8 +111,10 @@ class Levels(unittest.TestCase):
 
     def test_mic_mute_is_immediate_but_listeners_are_named_before_unmute(self):
         before = levels()
-        card = self.ask("Mute my mic")
-        self.assertEqual(levels(), {**before, "USB Mic": (before["USB Mic"][0], True)}, card)
+        for text in ("Mute my mic", "Turn off my mic", "turn the microphone off"):
+            card = self.ask(text)
+            self.assertEqual(levels(), {**before, "USB Mic": (before["USB Mic"][0], True)}, card)
+            mixer.op_mute("USB Mic", "off") if text != "turn the microphone off" else None
         review = self.click(card, w.PUT_BACK)
         self.assertIn("Discord", review["written"])
         self.assertTrue(levels()["USB Mic"][1])

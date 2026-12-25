@@ -7,3 +7,23 @@ reason = "This is the group name for the individual bar settings on the Top Shel
 key = "topshelf"
 surface = "preview"
 reason = "The individual bar controls own the relevant previews."
+
+[[exemption]]
+key = "topshelf.clock_date"
+surface = "customize"
+reason = "What the clock says is one setting in Toggles, on the Clock page (clock.bar). A Deck may still use this key."
+
+[[exemption]]
+key = "topshelf.clock_date"
+surface = "preview"
+reason = "What the clock says is one setting in Toggles, on the Clock page (clock.bar). A Deck may still use this key."
+
+[[exemption]]
+key = "topshelf.clock_format"
+surface = "customize"
+reason = "What the clock says is one setting in Toggles, on the Clock page (clock.bar). A Deck may still use this key."
+
+[[exemption]]
+key = "topshelf.clock_format"
+surface = "preview"
+reason = "What the clock says is one setting in Toggles, on the Clock page (clock.bar). A Deck may still use this key."

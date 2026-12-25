@@ -554,7 +554,7 @@ static void console_progress(cairo_t* cr, double x, double y, double w, double s
 static void console_footer(cairo_t* cr, double x, double y, double w, double s) {
     if (status_is("busy")) {
         console_row(cr, x, y, w, s, "ENTER", "Continue with approximate results");
-        console_row(cr, x, y + 24 * s, w, s, "ESC", "Pause Lift. Resume from Studio when you're ready.");
+        console_row(cr, x, y + 24 * s, w, s, "ESC", "Pause Lift. Resume from Toggles when you're ready.");
     } else if (status_is("paused")) {
         console_row(cr, x, y, w, s, "ENTER", "Resume Lift");
         console_row(cr, x, y + 24 * s, w, s, "ESC", "Return to your desktop");
@@ -800,6 +800,9 @@ static int run_overlay(uint32_t idle_ms) {
         say("error compositor lacks layer control or shared memory");
         return 1;
     }
+    // Listen before the first roundtrip: the seat names its keyboard once, and Enter and Esc need it.
+    if (seat)
+        wl_seat_add_listener(seat, &console_seat, NULL);
     if (idle_ms > 0 && !idle_watch_start(idle_ms) && abort_on_input)
         return 1;
     wl_display_roundtrip(dpy);
@@ -815,8 +818,6 @@ static int run_overlay(uint32_t idle_ms) {
     zwlr_layer_surface_v1_set_size(ov_ls, 0, 0);
     zwlr_layer_surface_v1_set_exclusive_zone(ov_ls, -1);
     ov_interaction(false);
-    if (seat)
-        wl_seat_add_listener(seat, &console_seat, NULL);
     if (idle_inhibit && idle_notifier_version >= 2)
         ov_inhibitor = zwp_idle_inhibit_manager_v1_create_inhibitor(idle_inhibit, ov_surf);
     wl_surface_commit(ov_surf);

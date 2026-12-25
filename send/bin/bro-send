@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # bro send: power levels. Logic in ../lib/send (python3 stdlib).  --home DIR = sandbox HOME.
+# bro-help: power levels: full-send, chill, locked-in
 set -euo pipefail
 self="$(readlink -f "${BASH_SOURCE[0]}")"
 export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"

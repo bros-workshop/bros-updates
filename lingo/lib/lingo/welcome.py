@@ -974,7 +974,9 @@ def _tip_sentence(rng, cheap=False) -> str:
         from . import catalog, grammar
         phs = [ph for ph in grammar.phrases(catalog.load()) if ph.theme not in ("help", "system") and ph.run != "peace windows"
                and "{" not in ph.patterns[0].text]
-        out = sorted({"bro " + grammar.surface(ph.patterns[0]) for ph in phs})
+        # "set the glitch's glitch the cursor too to on" works, but the written sentences teach better
+        out = sorted({"bro " + s for s in (grammar.surface(ph.patterns[0]) for ph in phs)
+                      if not (s.startswith("set the ") and "'s " in s)})
         if env.env_sane()[0]:
             env.atomic_write(_tips_file(), "\n".join(out) + "\n")
         return rng.choice(out)
@@ -1219,6 +1221,25 @@ def _tty_size():
         return None
 
 
+def drawn(text):
+    """(blank rows above, the art's lines) of a welcome, without the tip and without pictures."""
+    m = HEAD_RE.match(text)
+    if not m:
+        return 0, []
+    body = text[m.end():]
+    return (len(body) - len(body.lstrip("\n")),
+            [GFX_RE.sub("", x) for x in body.lstrip("\n").rstrip("\n").split("\n")[:-1]])
+
+
+def lit_row(pad: int, lines, y: int, bright: bool) -> str:
+    """Row `y` of the art put where it is, in the light or out of it; the cursor stays."""
+    return "\0337\033[%d;1H%s\033[0m\0338" % (pad + y + 1, _brighten(lines[y], 0.55) if bright else lines[y])
+
+
+def inked(line: str) -> bool:
+    return bool(re.sub(r"\033\[[0-9;]*m", "", line).strip())  # blank rows (glass, a picture) stay as they are
+
+
 def sweep(path, ms: int = 360, size=None, mtime=None) -> int:
     """full-send, after the prompt: one band of light runs down the art already on screen (each row is drawn
     brighter, then put back). Absolute rows, so it only runs while the screen provably shows this drawing: the
@@ -1235,12 +1256,9 @@ def sweep(path, ms: int = 360, size=None, mtime=None) -> int:
     if mtime is not None and int(st.st_mtime) != int(mtime):
         trace("sweep", skipped="redrawn-since")
         return 1
-    m = HEAD_RE.match(text)
-    if not m:
+    if not HEAD_RE.match(text):
         return 1
-    body = text[m.end():]
-    pad = len(body) - len(body.lstrip("\n"))
-    lines = [GFX_RE.sub("", x) for x in body.lstrip("\n").rstrip("\n").split("\n")[:-1]]  # the art, not the tip
+    pad, lines = drawn(text)
     if not lines:
         return 0
     out = sys.stdout
@@ -1250,7 +1268,7 @@ def sweep(path, ms: int = 360, size=None, mtime=None) -> int:
         return size is None or _tty_size() == tuple(size)
 
     def put(y, bright):
-        out.write("\0337\033[%d;1H%s\033[0m\0338" % (pad + y + 1, _brighten(lines[y], 0.55) if bright else lines[y]))
+        out.write(lit_row(pad, lines, y, bright))
         out.flush()
 
     stopped = [False]
@@ -1267,7 +1285,7 @@ def sweep(path, ms: int = 360, size=None, mtime=None) -> int:
     for y in range(len(lines)):
         if stopped[0] or not same():
             break
-        lit = bool(re.sub(r"\033\[[0-9;]*m", "", lines[y]).strip())  # blank rows (glass, a picture) stay as they are
+        lit = inked(lines[y])
         if lit:
             put(y, True)
         if cur[0] is not None:

@@ -111,9 +111,9 @@ stop_inhibitor
 bed_stop
 
 # ----------------------------------------------------------------------------------------------- 2. negative control
-# a sandbox copy of hyprbro.lua without dont_inhibit on either bind
+# a sandbox copy of hyprbro.lua without dont_inhibit on any bind: Bail, Unbail and the stopped lock screen's
 n=$(grep -c ', dont_inhibit = true' "$BED_HYPR/hyprbro.lua")
-[ "$n" = 2 ] && ok "d: hyprbro.lua has exactly two ', dont_inhibit = true' to strip" || no "d: expected 2 ', dont_inhibit = true' in hyprbro.lua, found $n"
+[ "$n" = 3 ] && ok "d: hyprbro.lua has exactly three ', dont_inhibit = true' to strip" || no "d: expected 3 ', dont_inhibit = true' in hyprbro.lua, found $n"
 sed -i 's/, dont_inhibit = true//' "$BED_HYPR/hyprbro.lua"
 check_not "d: the stripped copy has no dont_inhibit left on a bind" grep -q "dont_inhibit = true" "$BED_HYPR/hyprbro.lua"
 

@@ -117,6 +117,7 @@ with tempfile.TemporaryDirectory(prefix="fixed-update-") as temporary:
         stack.enter_context(patch.object(update.snapshots, "finish"))
         refresh = stack.enter_context(patch.object(update, "refresh", side_effect=OSError("desktop retry")))
         update.save(record, completed)
+        lines = [update.going_back(old), "Putting the previous system back…"]
         refuse_restore = True
         try:
             with redirect_stdout(StringIO()) as output:
@@ -125,7 +126,7 @@ with tempfile.TemporaryDirectory(prefix="fixed-update-") as temporary:
             assert str(error) == refusal
         else:
             raise AssertionError("Expected root package recovery refusal")
-        assert output.getvalue() == "Rolling back to your previous BrOS release…\n"
+        assert output.getvalue().splitlines() == lines
         assert events == ["discover", "prerequisites", "restore"]
         assert managed.read_bytes() == b"new desktop"
         events.clear()
@@ -138,7 +139,7 @@ with tempfile.TemporaryDirectory(prefix="fixed-update-") as temporary:
             assert str(error) == "desktop retry"
         else:
             raise AssertionError("Expected the desktop refresh to fail")
-        assert output.getvalue() == "Rolling back to your previous BrOS release…\n"
+        assert output.getvalue().splitlines() == lines
         assert update.read(record, {})["pending"]["fixed_undo"]
         assert events == ["discover", "prerequisites", "restore", "prerequisites", "flip", "desktop"]
         refresh.side_effect = None
@@ -156,7 +157,7 @@ with tempfile.TemporaryDirectory(prefix="fixed-update-") as temporary:
                 assert str(error).startswith("The release is installed.")
             else:
                 raise AssertionError("Expected the remaining service failure after undo")
-        assert output.getvalue().splitlines() == ["Rolling back to your previous BrOS release…"]
+        assert output.getvalue().splitlines() == lines
         saved = update.read(record, {})
         assert saved["current"] == old and saved["snapshots"]["fixed_release"] == "42"
         assert "pending" not in saved and "previous" not in saved

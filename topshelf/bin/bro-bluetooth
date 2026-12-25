@@ -3,7 +3,7 @@
 #   bro bluetooth                    the radio and your devices, in plain sentences
 #   bro show bluetooth controls       open the panel without scanning for devices
 #   bro bluetooth on | off           turn the radio on or off
-#   bro bluetooth service on         first time: turn on Bluetooth's background service
+#   bro bluetooth service on         turn Bluetooth's background service back on (takes your password)
 #   bro bluetooth scan [SECONDS]     look for nearby devices (scan stop ends it early)
 #   bro bluetooth connect NAME       a remembered device, by everyday name ("my headphones")
 #   bro bluetooth disconnect NAME    let go of a connected device

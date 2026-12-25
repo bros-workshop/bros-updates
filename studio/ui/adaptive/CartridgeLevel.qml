@@ -18,7 +18,7 @@ Slider {
     readonly property var ramp:editor.app.palette?.rainbow||[]
     Accessible.role:Accessible.Slider
     Accessible.name:editor.opt.label||"Cartridge volume"
-    Accessible.description:editor.cartridgeStatus+" Choose a level from 0 to 5, then select Keep."
+    Accessible.description:editor.cartridgeStatus+" Choose a level from 0 to 5, then select Save."
     Accessible.onIncreaseAction:if(enabled)editor.step(1)
     Accessible.onDecreaseAction:if(enabled)editor.step(-1)
     onMoved:editor.change(Math.round(value))

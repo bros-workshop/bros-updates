@@ -1,6 +1,6 @@
 # BrOS support tickets
 
-Say `bro report a problem`, choose **Report a problem** from **SUPER+X**, or open **Bro Signal → Support tickets** in Studio.
+Say `bro report a problem`, choose **Report a problem** from **SUPER+X**, or open **Bro Signal → Support tickets** in Toggles.
 Describe what happened. Screenshots and diagnostics are optional, and the
 review step shows what the ticket will contain before you save it.
 

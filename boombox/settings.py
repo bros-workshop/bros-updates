@@ -121,10 +121,9 @@ def load(path=CONFIG_FILE, *, unknown=None):
         raise ValueError("pack must be a string")
     if not isinstance(data["last_pack"], str) or not NAME.fullmatch(data["last_pack"]):
         raise ValueError("last_pack must be a pack name")
-    if data["pack"] != "off":
-        directory = pack_directory(data["pack"])
-        if not (directory / "pack.toml").is_file():
-            raise ValueError(f"unknown pack: {data['pack']}")
+    if data["pack"] != "off" and not (pack_directory(data["pack"]) / "pack.toml").is_file():
+        extra.append(f"pack {data['pack']} (its folder is gone, so glass plays)")
+        data["pack"] = "glass"
     if type(data["volume"]) is not int or not 0 <= data["volume"] <= 100:
         raise ValueError("volume must be an integer from 0 to 100")
     if isinstance(data["bruddy-level"], str):

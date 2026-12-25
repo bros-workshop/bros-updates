@@ -296,6 +296,7 @@ DRIP_NS_BEGIN
         const auto& TL = w->effects().transformers();
         if (!TL)
             return;
+        fx::lib(); // before the effect's clock starts
 
         // Replace Hyprland's windowsIn popin: the effect is the entrance, and it needs a stable target rect
         // (stars land on the final geometry; a 70% -> 100% spring under it would double-animate). The fade is

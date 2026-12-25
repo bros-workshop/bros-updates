@@ -6,22 +6,32 @@ import secrets
 import subprocess
 
 from lingo import setting_catalog as index, settings
-from controls import ROOT, OWNERS, EXCLUSIONS, INHERIT, Control, Observed, Inactive, Unavailable, lookup, notice_model, notices
+from controls import ROOT, OWNERS, EXCLUSIONS, INHERIT, Control, Observed, Inactive, Unavailable, lookup, notice_model, notices, places
 from readings import clock
 import copy_checks
 from browse import Browse, category, items_for
 import words as w
 
-# A link opens only a built-in Studio page identified here, and only after an
+# A link opens only a built-in settings page identified here, and only after an
 # explicit click on its button. No path or command comes from the text field.
 PAGES = dict(OWNERS, password="password", boot="boot", updates="updates", privacy="privacy", signal="report",
              deck="longboard", cursor="fit", windows="windows", fx="drip", mouse="mouse", power="saving",
              sound="boombox", wallpaper="wallpapers", style="appearance", terminal="lingo", saver="zone",
              lock="bouncer", workspaces="workspaces", arcade="arcade", cube="kickflip", welcome="welcome",
              plasma="fluid", tutorial="walkthrough", roam="roam", **{"desktop-pet": "bruddy"})
+# The setting a handoff is about, when its page has some in Studio and some in Toggles.
+SPOTS = {"buttons": ("fit", "buttons"), "session": ("topshelf", "peace"), "warmth": ("longboard", "noctalia.nightlight")}
 ERRORS = (OSError, ValueError, subprocess.TimeoutExpired)
 DIRECTIONS = ("longer", "shorter", "larger", "smaller")
 TEXT_STEP = r"make (?:my |the )?(?:interface )?text (?:bigger|larger|smaller)"
+
+
+def window(page, key=""):
+    """What the window a page opens in is called."""
+    try:
+        return "Toggles" if places().place(page, key)[0] == "toggles" else "Studio"
+    except ValueError:
+        return "Studio"
 
 
 @dataclass(frozen=True)
@@ -110,6 +120,9 @@ def natural(text):
         if re.search(r"\b(hide|remove|visible|indicator|show|bring back|put back)\b", text) and not re.search(
                 r"\b(charge|time|drain|health|left|capacity|percentage|level|remaining|life)\b", text):
             return "bar", "show-battery", "get" if read else "set", not bool(re.search(r"\b(hide|remove)\b", text))
+    if re.search(r"\b(?:claude|codex|ai) usage\b|\busage (?:meter|widget)\b", text) and (
+            re.search(r"\b(hide|remove|show|bring back|put back|turn on|turn off|visible)\b", text)):
+        return "bar", "show-usage", "get" if read else "set", not bool(re.search(r"\b(hide|remove|off)\b", text))
     if re.search(r"\b(meters?|sparklines?|top shelf|app icons?|power button|island|along the bar)\b", text) or (
             "icon" in text and "app" in text and "color" in text):
         disabled = bool(re.search(r"\b(off|hide|disable|remove|no|without|stop|turn off)\b", text))
@@ -249,9 +262,10 @@ class Preferences:
         return dict(title=w.SETTINGS, choices=choices)
 
     def handoff(self, area, reason="unsupported", failure=None):
-        page = PAGES.get("deck" if reason == "ride" else area, "")
+        page, key = SPOTS.get(reason) or (PAGES.get("deck" if reason == "ride" else area, ""), "")
         label, explanation = w.SETTING_HANDOFF.get(reason, w.SETTING_HANDOFF["unsupported"])
-        button = self.item(w.SETTING_OPEN.format(page=label), ("studio", page), "apps")
+        label, explanation = (text.format(window=window(page, key)) for text in (label, explanation))
+        button = self.item(w.SETTING_OPEN.format(page=label), ("studio", page, key), "apps")
         return dict(title=failure or label, body=explanation, choices=[button])
 
     def choose(self, key, *, click=False):
@@ -267,7 +281,7 @@ class Preferences:
                                  stderr=subprocess.DEVNULL, start_new_session=True)
                 if action == "apps":
                     return dict(title="I asked Apps to open.", handoff=True)
-                return dict(title=w.SETTING_OPENED.format(page=args[0] or w.PREFERENCES), handoff=True)
+                return dict(title=w.SETTING_OPENED.format(window=window(*args), page=args[0] or w.PREFERENCES), handoff=True)
             except OSError:
                 return dict(title=w.SETTING_FAILED, phase="failed")
         if action == "undo":

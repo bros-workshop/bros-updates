@@ -213,7 +213,7 @@ def main():
             if "preview" in option:
                 assert (plugin / option["preview"]["image"]).is_file(), key
             continue
-        if key == "show_battery":
+        if key in ("show_battery", "show_usage"):
             frames = []
             for tile in option["choices"]:
                 with Image.open(plugin / tile["preview"]["image"]) as image:

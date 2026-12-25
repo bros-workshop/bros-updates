@@ -6,7 +6,7 @@ import sys
 
 # This marker ties staged binaries to their native inputs even in a Git-free release.
 root = pathlib.Path(__file__).resolve().parents[1]
-inputs = [root / path for path in ("Makefile", "plugin/plugin.mk", "tools/embed_shaders.py")]
+inputs = [root / path for path in ("Makefile", "../core/lib/gl_program.h", "../core/lib/gl_shared_context.hpp", "plugin/plugin.mk", "tools/embed_shaders.py")]
 for folder, patterns in {
     "plugin": ("*.cpp", "*.hpp"),
     "effect": ("*.cpp", "*.hpp"),

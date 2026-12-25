@@ -92,6 +92,11 @@ noctalia.state.watch("rec", function(v) rec = v == true; render() end)
 noctalia.state.watch("bailed", function(v) bailed = v == true; render() end)
 noctalia.state.watch("timer", function(v) timer = v; render() end)
 
+function onConfigChanged() noctalia.setUpdateInterval(450) end
+function update()
+  noctalia.setUpdateInterval(core.lookWait())
+  render()
+end
 render()
 
 function onClick() noctalia.togglePanel("hyprbro/topshelf:shelf") end

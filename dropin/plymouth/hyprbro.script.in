@@ -679,7 +679,8 @@ fun verbose_init() {
     px = Math.Int(Math.Max(10, S * 0.021 * fac));
     global.vb_font = cfg.mono + " " + px + "px";
     global.vb_small = cfg.mono + " " + Math.Int(Math.Max(9, S * 0.0165)) + "px";
-    title = cfg.mono + " " + Math.Int(Math.Max(18, S * 0.052)) + "px";
+    # its own name: `title` is the line over the passphrase, and a function writes to the script's own variables
+    brand_font = cfg.mono + " " + Math.Int(Math.Max(18, S * 0.052)) + "px";
     sample = vb_text("Ag", "fg", vb_font);
     global.vb_lh = Math.Max(Math.Int(S * 0.0345 * fac), sample.GetHeight() + 3);
     global.vb_top = panel_y + Math.Max(14, Math.Int(S * 0.033));
@@ -714,7 +715,7 @@ fun verbose_init() {
     vb_gauges(sidebar, panel_y, side_w, foot - panel_y);
     halo = load("console_aura.png");
     vb_chrome(halo, x + S * 0.063 - halo.GetWidth() / 2, y + S * 0.028 - halo.GetHeight() / 2);
-    vb_chrome(vb_text("BrOS", "unit", title), x, y);
+    vb_chrome(vb_text("BrOS", "unit", brand_font), x, y);
     vb_chrome(vb_text(cfg.deck_label + "  /  starting up", "muted", vb_small), x, y + S * 0.069);
     global.vb_meta_text = Sprite();
     vb_meta_text.SetX(x); vb_meta_text.SetY(Math.Int(y + S * 0.099)); vb_meta_text.SetZ(12);
@@ -1272,8 +1273,8 @@ if (mode == "shutdown" || mode == "reboot") {
     if (mode == "shutdown") show_message(cfg.txt_shutdown); else show_message(cfg.txt_reboot);
 } else if (mode != "boot" && mode != "unknown") {
     ring_dim.SetOpacity(1);
-    if (mode == "firmware-upgrade") n = cfg.txt_firmware; else n = cfg.txt_updates;
-    upd_note_img = text(n, Math.Max(10, 0.0135 * S), cfg.fg_r, cfg.fg_g, cfg.fg_b, 0.85);
+    if (mode == "firmware-upgrade") upd_words = cfg.txt_firmware; else upd_words = cfg.txt_updates;
+    upd_note_img = text(upd_words, Math.Max(10, 0.0135 * S), cfg.fg_r, cfg.fg_g, cfg.fg_b, 0.85);
     upd_note.SetImage(upd_note_img);
     put(upd_note, CX, CY + R + 0.09 * S);
     upd_note.SetOpacity(1);

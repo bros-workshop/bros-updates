@@ -98,12 +98,18 @@ known_argv() {
 if [ "$sub" != help ] && find_sub "$sub"; then
     # moves run hooks / write files: refuse a half-sandboxed environment (bail/unbail check it themselves)
     bro_env_sane || exit 78
+    # The desktop's own calls (`bro session @shell`) are never sentences or typing mistakes.
+    if [[ ${1-} == @* ]]; then exec "$cmd" "$@"; fi
     # An area's "options" or "settings" is an exploratory phrase when the move
     # has no native command of that name (for example, "bro lock settings").
     if [[ $# -eq 1 && ( $1 == options || $1 == settings ) && -x "$say" ]]; then
         known_argv "$sub" "$1" && exec "$cmd" "$1"
         exec "$say" "$spoken_sub" "$1"
     fi
+    # These owners read "--help" as a setting (icons rebuilt every icon). The card is their help.
+    case "$sub $*" in "bar --help" | "shelf --help" | "fx --help" | "drip --help" | "cursor --help" | "icons --help" | "kickflip --help")
+        exec "$R/bin/bro" help "$spoken_sub" ;;
+    esac
     case "$sub" in set|get|list|try|reset) exec "$cmd" "$@" ;; esac
     # The privacy handler also explains retired switches absent from the catalog.
     case "$sub ${1-}" in "privacy get"|"privacy set"|"privacy sources") exec "$cmd" "$@" ;; esac
@@ -156,6 +162,7 @@ if [ "$sub" = help ]; then
     for f in "$HYPRBRO_ROOT/core/libexec"/bro-* "$HYPRBRO_ROOT"/*/bin/bro-*; do
         [ -x "$f" ] || continue
         name="${f##*/bro-}"
+        case "$name" in *.py | sendd) continue ;; esac  # run by services and the installer, never typed
         desc=$(sed -n "s/^# bro-help-$name: //p" "$f" 2>/dev/null | head -n1)
         [ -n "$desc" ] || desc=$(sed -n 's/^# bro-help: //p' "$f" 2>/dev/null | head -n1)
         # A multi-word display name can differ from a script's stable filename.

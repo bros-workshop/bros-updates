@@ -18,33 +18,32 @@ TestCase {
         page("future","New page",["choice"])
     ]
     function test_installedRoutes() {
-        for(const desktop of [true,false]){
-            const entries=Home.entries(pages,desktop,"Studio")
-            compare(!!entries["@Launcher"],desktop)
-            compare(!!entries["@Popups"],desktop)
-            compare(!!entries["@Notifications"],desktop)
-            compare(entries["@Devices"].link.args,["hardware"])
-            compare(entries.topshelf.brand,"Top Shelf")
-            compare(entries.bigbro.title,"Big Bro · Voice and tools")
-            compare(entries.bruddy.title,"Little Bro · Desktop pet")
-            for(const count of [2,3]){
-                const columns=Home.columns(entries,count)
-                const destinations=[].concat(...columns).filter(r=>r.id).map(r=>r.id)
-                compare(destinations.sort(),Object.keys(entries).sort())
-                verify(destinations.includes("future"))
-            }
+        const entries=Home.entries(pages)
+        compare(Object.keys(entries).sort(),pages.map(p=>p.id).sort())
+        compare(entries.topshelf.brand,"Top Shelf")
+        compare(entries.bigbro.title,"Big Bro · Voice and tools")
+        compare(entries.bruddy.title,"Little Bro · Desktop pet")
+        for(const count of [2,3]){
+            const columns=Home.columns(entries,count)
+            const destinations=[].concat(...columns).filter(r=>r.id).map(r=>r.id)
+            compare(destinations.sort(),Object.keys(entries).sort())
+            verify(destinations.includes("future"))
         }
     }
     function test_directAndPlainNames() {
+        // Big Bro and Backpack are in Toggles. A search here finds them there.
+        const away=["bigbro","backpack"], here=pages.filter(p=>!away.includes(p.id)), there=pages.filter(p=>away.includes(p.id))
         for(const [query,id] of [
                 ["top shelf","topshelf"],["the bar","topshelf"],["meters","topshelf.meter_layout"],
                 ["big bro","bigbro"],["Big Bro voice","bigbro.bigbro.voice"],["voice","bigbro.bigbro.voice"],
                 ["Hey Bro","bigbro.bigbro.hey_bro"],["backup","backpack"],["little bro","bruddy"]]){
-            compare(Routes.index(pages,query,"",true)[0]?.id,id,query)
+            compare(Routes.index(here,query,"",there,true)[0]?.id,id,query)
         }
-        compare(Routes.index(pages,"top shelf","",true)[0].setting.key,"meter_layout")
-        compare(Routes.index(pages,"app launcher","",true)[0].link.args,["studio","launcher"])
-        compare(Routes.index(pages,"notification rules","",true)[0].link.args,["studio","notifications"])
+        compare(Routes.index(here,"top shelf","",there,true)[0].setting.key,"meter_layout")
+        for(const [query,area] of [["app launcher","launcher"],["notification rules","notifications"]]) {
+            compare(Routes.index(here,query,"",there,true)[0].link.args,["toggles",area])
+            verify(!Routes.index(here,query,"",there,false).some(r=>r.link?.args[1]===area))
+        }
     }
     Component {
         id:pet
@@ -52,11 +51,9 @@ TestCase {
     }
     function test_savedCharacters(){
         for(const on of [true,false]){
-            const fields={"bigbro.bigbro.hey_bro":{current:on},
-                          "bruddy.enabled":{current:on?"on":"off",choices:[{value:"on",label:"On"},{value:"off",label:"Off"}]},
+            const fields={"bruddy.enabled":{current:on?"on":"off",choices:[{value:"on",label:"On"},{value:"off",label:"Off"}]},
                           "bruddy.head":{current:"match"},"bruddy.body":{current:"skater"},
                           "bruddy.more_skater":{current:true}}
-            compare(Home.summary("bigbro",fields,{}),on?"Hey Bro on":"Hey Bro off")
             const figure=createTemporaryObject(pet,this,{fields})
             compare(figure.material,1)
             compare(figure.status,Image.Ready)

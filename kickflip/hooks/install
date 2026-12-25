@@ -29,34 +29,40 @@ if [ "${1:-}" = --uninstall ]; then
     exit 0
 fi
 
-lua_str() { printf '[==[%s]==]' "$1"; }  # Lua long-bracket literal: no escaping, never closes early
 num_or() { case "$1" in '' | *[!0-9.]* | *.*.*) echo "$2" ;; *) echo "$1" ;; esac; }
-# deck_bool PATH DEFAULT: true/false from the deck. (bro_deck uses jq's `//`, which treats false as missing.)
+# deck_bool VARIABLE KEY DEFAULT: true/false from the deck
 deck_bool() {
-    local v=""
-    if [ -f "$HYPRBRO_DECK" ] && command -v jq >/dev/null 2>&1; then
-        v=$(jq -r --argjson p "$1" 'getpath($p) | if type == "boolean" then tostring else empty end' "$HYPRBRO_DECK" 2>/dev/null || true)
-    fi
-    case "$v" in true | false) echo "$v" ;; *) echo "$2" ;; esac
+    local v
+    bro_deck_into v "$2"
+    case "$v" in true | false) ;; *) v=$3 ;; esac
+    printf -v "$1" %s "$v"
+}
+# deck_num VARIABLE KEY DEFAULT: a number from the deck
+deck_num() {
+    local v
+    bro_deck_into v "$2" "$3"
+    case "$v" in '' | *[!0-9.]* | *.*.*) v=$3 ;; esac
+    printf -v "$1" %s "$v"
 }
 
 write_fragment() {
     # contract: never point a fragment at a build that doesn't exist (no build -> no fragment)
-    if [ ! -f "$lib/current" ] || [ ! -f "$lib/$(head -n1 "$lib/current")" ]; then
+    if ! bro_halfpipe_module kickflip && { [ ! -f "$lib/current" ] || [ ! -f "$lib/$(head -n1 "$lib/current")" ]; }; then
         bro_warn "kickflip: no build in $lib yet, fragment not written (run: bro install --only kickflip)"
         return 0
     fi
     local enabled backdrop bar palette accent accent2 bg level faces reflection tier zoom glow spin wrap prism flick flick_mode flick_preset holo rays wallpapers fill fit wait walls settle why profile deckname edge_flip edge_flip_delay
-    enabled=$(deck_bool '["kickflip","enabled"]' true)
-    backdrop=$(bro_deck '.kickflip.backdrop' starfield)
+    bro_deck_read
+    deck_bool enabled .kickflip.enabled true
+    bro_deck_into backdrop .kickflip.backdrop starfield
     case "$backdrop" in
         starfield | aurora | grid | wallpaper | solid | embers | rain) ;;
         plain) backdrop=solid ;;
         *) bro_warn "kickflip: deck kickflip.backdrop = '$backdrop' is not one of starfield/aurora/grid/embers/rain/wallpaper/solid, using starfield"; backdrop=starfield ;;
     esac
-    wrap=$(deck_bool '["kickflip","wrap"]' false)
-    prism=$(deck_bool '["kickflip","prism"]' false)
-    flick=$(bro_deck '.kickflip.flick' one)
+    deck_bool wrap .kickflip.wrap false
+    deck_bool prism .kickflip.prism false
+    bro_deck_into flick .kickflip.flick one
     flick_mode=one
     flick_preset=calmer
     case "$flick" in
@@ -65,11 +71,11 @@ write_fragment() {
         current | calmer | calmest) flick_mode=momentum; flick_preset=$flick ;;
         *) flick=one ;;
     esac
-    edge_flip=$(deck_bool '["kickflip","edge_flip"]' true)
-    edge_flip_delay=$(bro_deck '.kickflip.edge_flip_delay' 450)
+    deck_bool edge_flip .kickflip.edge_flip true
+    bro_deck_into edge_flip_delay .kickflip.edge_flip_delay 450
     [[ $edge_flip_delay =~ ^[1-9][0-9]{2,3}$ ]] && (( edge_flip_delay >= 150 && edge_flip_delay <= 1500 )) || edge_flip_delay=450
-    walls=$(deck_bool '["kickflip","walls"]' true)
-    settle=$(bro_deck '.kickflip.settle' tight)
+    deck_bool walls .kickflip.walls true
+    bro_deck_into settle .kickflip.settle tight
     case "$settle" in tight | soft | pop) ;; *) settle=tight ;; esac
     # per-face wallpapers (longboard round 2): $HYPRBRO_STATE/wallpapers.json, written on every deck ride, is the
     # contract - its `cycle` (4K originals) or `display` copies (output-sized, same order: faster to decode), the
@@ -79,14 +85,17 @@ write_fragment() {
     local wpj="$HYPRBRO_STATE/wallpapers.json"
     if command -v jq >/dev/null 2>&1; then
         if [ -f "$wpj" ]; then
-            wallpapers=$(jq -r '
-                if (.mode // "single") == "single" or ((.cycle // []) | length) < 2 then "" else
+            # (second line: how long to wait before handing off; the at-rest crossfade starts ~50-90 ms after the switch)
+            { IFS= read -r wallpapers; IFS= read -r wait; } < <(jq -r '
+                (if (.mode // "single") == "single" or ((.cycle // []) | length) < 2 then "" else
                     (.cycle) as $c | (.display // []) as $d
                     | [range(0; $c | length) | (if ($d[.] // "") != "" then $d[.] else $c[.] end)] as $p
                     | if (.rule // "cycle") == "first"
                       then ([range(0; $p | length) | "\(. + 1)=\($p[.])"] + [$p[0]]) | join(";")
                       else $p | join(";") end
-                end' "$wpj" 2>/dev/null || true)
+                end),
+                (((.transition_ms // 300) | tonumber) as $t | (($t + 150) / 1000) | if . < 0.2 then 0.2 elif . > 1.5 then 1.5 else . end)
+                ' "$wpj" 2>/dev/null) || true
             # display copies are a cache: if one is gone, use the originals
             if [ -n "$wallpapers" ]; then
                 local missing=0 IFS=';' item path
@@ -98,45 +107,43 @@ write_fragment() {
                     wallpapers=$(jq -r 'if (.rule // "cycle") == "first" then ([range(0; .cycle | length) as $i | "\($i + 1)=\(.cycle[$i])"] + [.cycle[0]]) | join(";") else .cycle | join(";") end' "$wpj" 2>/dev/null || true)
                 fi
             fi
-            # wait for the at-rest crossfade (starts ~50-90 ms after the switch) before handing off
-            wait=$(jq -r '((.transition_ms // 300) | tonumber) as $t | (($t + 150) / 1000) | if . < 0.2 then 0.2 elif . > 1.5 then 1.5 else . end' "$wpj" 2>/dev/null || echo 0.4)
         elif [ -f "$HYPRBRO_DECK" ]; then
             # (an array is the pre-contract form; indexing it with .active would be a jq error)
             wallpapers=$(jq -r '((.wallpapers | if type == "object" then .active elif type == "array" then . else null end) // []) | map(select(type == "string" and length > 0)) | if length > 1 then join(";") else "" end' "$HYPRBRO_DECK" 2>/dev/null || true)
         fi
     fi
     wait=$(num_or "$wait" 0.4)
-    fill=$(bro_deck '.noctalia.wallpaper_fill' crop)
+    bro_deck_into fill .noctalia.wallpaper_fill crop
     case "$fill" in fit) fit=contain ;; stretch) fit=stretch ;; *) fit=cover ;; esac
-    bar=$(bro_deck '.kickflip.bar' fixed)
+    bro_deck_into bar .kickflip.bar fixed
     case "$bar" in fixed | ride) ;; *) bar=fixed ;; esac
-    zoom=$(num_or "$(bro_deck '.kickflip.zoom' 1.0)" 1.0)
-    glow=$(num_or "$(bro_deck '.kickflip.edge_glow' 1.0)" 1.0)
-    spin=$(num_or "$(bro_deck '.kickflip.spin_speed' 1.0)" 1.0)
+    deck_num zoom .kickflip.zoom 1.0
+    deck_num glow .kickflip.edge_glow 1.0
+    deck_num spin .kickflip.spin_speed 1.0
     palette=""
     if [ -f "$HYPRBRO_DECK" ] && command -v jq >/dev/null 2>&1; then
         palette=$(jq -r '(.palette.rainbow // []) | map(select(type == "string")) | .[0:8] | join(" ")' "$HYPRBRO_DECK" 2>/dev/null || true)
     fi
     [ -n "$palette" ] || palette="#ff4545 #ff922b #ffdf44 #45da72 #38d9de #5185ff #b669ff"
-    accent=$(bro_deck '.palette.accent' '#38d9de')
-    accent2=$(bro_deck '.palette.accent2' '#b669ff')
-    bg=$(bro_deck '.palette.bg' '#0b0d12')
+    bro_deck_into accent .palette.accent '#38d9de'
+    bro_deck_into accent2 .palette.accent2 '#b669ff'
+    bro_deck_into bg .palette.bg '#0b0d12'
 
     level="${HYPRBRO_SEND_NOW:-}"   # set by hooks/send (the level being applied right now)
     [ -n "$level" ] || level=$(cat "$HYPRBRO_STATE/send" 2>/dev/null || echo "$HYPRBRO_SEND")
     faces=live
     # the look at full strength: deck keys (defaults = the approved look); chill and a potato rig scale it down
-    reflection=$(num_or "$(bro_deck '.kickflip.reflection' 1.0)" 1.0)
-    holo=$(num_or "$(bro_deck '.kickflip.holo' 0.7)" 0.7)
-    rays=$(num_or "$(bro_deck '.kickflip.rays' 0.7)" 0.7)
+    deck_num reflection .kickflip.reflection 1.0
+    deck_num holo .kickflip.holo 0.7
+    deck_num rays .kickflip.rays 0.7
     local rays_ambient rays_mix fov shine hold_fingers swipe_distance
-    rays_ambient=$(num_or "$(bro_deck '.kickflip.rays_ambient' 1.0)" 1.0)
-    rays_mix=$(num_or "$(bro_deck '.kickflip.rays_mix' 0.6)" 0.6)
-    fov=$(num_or "$(bro_deck '.kickflip.fov' 40)" 40)
-    shine=$(num_or "$(bro_deck '.kickflip.shine' 1.0)" 1.0)
-    hold_fingers=$(bro_deck '.kickflip.hold_fingers' 4)
+    deck_num rays_ambient .kickflip.rays_ambient 1.0
+    deck_num rays_mix .kickflip.rays_mix 0.6
+    deck_num fov .kickflip.fov 40
+    deck_num shine .kickflip.shine 1.0
+    bro_deck_into hold_fingers .kickflip.hold_fingers 4
     case "$hold_fingers" in 0 | 1 | 2 | 3 | 4 | 5) ;; *) hold_fingers=4 ;; esac
-    swipe_distance=$(num_or "$(bro_deck '.kickflip.swipe_distance' 0)" 0)
+    deck_num swipe_distance .kickflip.swipe_distance 0
     tier=$(bro_rig '.tier' solid)
     local weak=0
     case "$level" in
@@ -150,12 +157,13 @@ write_fragment() {
     if [ -f "$HYPRBRO_STATE/send.json" ] && command -v jq >/dev/null 2>&1; then
         why=$(jq -r '(.reasons // []) | map(tostring) | join(", ")' "$HYPRBRO_STATE/send.json" 2>/dev/null || true)
     fi
-    deckname=$(bro_deck '.name' default)
+    bro_deck_into deckname .name default
     profile="Send ${level:-full-send}${why:+ ($why)}: faces $faces, reflection $reflection, holo $holo, rays $rays"
     [ "$level" = locked-in ] && profile="Send locked-in${why:+ ($why)}: the cube is off (walls stays on)"
     [ "$tier" = potato ] && profile="$profile; rig potato: snapshot faces, no reflection, half holo, no rays"
     profile="$profile | deck $deckname: backdrop $backdrop, bar $bar, wrap $wrap, flick $flick, settle $settle, walls $walls"
 
+    # ([==[ ]==] is a Lua string without escapes)
     bro_fragment 50 kickflip <<EOF
 -- kickflip (HyprBro component; generated by kickflip/hooks/install — don't edit, it is rewritten on deck/send changes).
 -- Outside 3D cube for horizontal workspace switches: 3/4-finger drags turn it 1:1, keyboard switches spin it.
@@ -170,13 +178,13 @@ if HyprBro and HyprBro.load_plugin then HyprBro.load_plugin("kickflip") end
 if hl.get_config("plugin.kickflip.enabled") ~= nil then
     local kf = {
         enabled = $enabled,
-        faces = $(lua_str "$faces"),
-        backdrop = $(lua_str "$backdrop"),
-        bar = $(lua_str "$bar"),
-        palette = $(lua_str "$palette"),
-        accent = $(lua_str "$accent"),
-        accent2 = $(lua_str "$accent2"),
-        bg = $(lua_str "$bg"),
+        faces = [==[$faces]==],
+        backdrop = [==[$backdrop]==],
+        bar = [==[$bar]==],
+        palette = [==[$palette]==],
+        accent = [==[$accent]==],
+        accent2 = [==[$accent2]==],
+        bg = [==[$bg]==],
         reflection = $reflection,
         zoom = $zoom,
         edge_glow = $glow,
@@ -189,8 +197,8 @@ if hl.get_config("plugin.kickflip.enabled") ~= nil then
         prism = $prism,
         edge_flip = $edge_flip,
         edge_flip_delay = $edge_flip_delay,
-        flick_mode = $(lua_str "$flick_mode"),
-        flick_preset = $(lua_str "$flick_preset"),
+        flick_mode = [==[$flick_mode]==],
+        flick_preset = [==[$flick_preset]==],
         holo = $holo,
         rays = $rays,
         rays_ambient = $rays_ambient,
@@ -199,12 +207,12 @@ if hl.get_config("plugin.kickflip.enabled") ~= nil then
         shine = $shine,
         hold_fingers = $hold_fingers,
         swipe_distance = $swipe_distance,
-        wallpapers = $(lua_str "$wallpapers"),
-        wallpaper_fit = $(lua_str "$fit"),
+        wallpapers = [==[$wallpapers]==],
+        wallpaper_fit = [==[$fit]==],
         wallpaper_wait = $wait,
         walls = $walls,
-        settle = $(lua_str "$settle"),
-        profile = $(lua_str "$profile"),
+        settle = [==[$settle]==],
+        profile = [==[$profile]==],
     }
     for k, v in pairs(r2) do
         if hl.get_config("plugin.kickflip." .. k) ~= nil then kf[k] = v end
@@ -220,7 +228,9 @@ if [ "${1:-}" = --fragment ]; then write_fragment; exit 0; fi
 # --- build (skipped when a build for the installed Hyprland, made from these very sources, is installed)
 need_build=1
 src=$(make -s -C "$here" source-hash 2>/dev/null || true)
-if [ -f "$lib/current" ] && [ -f "$lib/builds" ]; then
+if bro_halfpipe_module kickflip; then
+    need_build=0
+elif [ -f "$lib/current" ] && [ -f "$lib/builds" ]; then
     commit=$(Hyprland --version-json 2>/dev/null | jq -r '.commit // empty' 2>/dev/null || true)
     cur=$(head -n1 "$lib/current")
     if [ -n "$commit" ] && [ -f "$lib/$cur" ] && awk -F'\t' -v f="$cur" -v c="$commit" '$1 == f && $2 == c { found = 1 } END { exit !found }' "$lib/builds"; then

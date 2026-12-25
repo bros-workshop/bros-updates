@@ -56,23 +56,40 @@ def check_pet_reader(bro, home):
 
     pet = home / ".config/hyprbro/bruddy.json"
     pet.parent.mkdir(parents=True, exist_ok=True)
+    # The pet saves a switch as on or off and a slider as a number.
+    spoken = {"true": "on", "false": "off"}
+
+    def listed(row):
+        """What Bro's list says this setting is now."""
+        lines = bro("list", "little", "bro", row["key"]).splitlines()
+        if not row["values"]:
+            return lines[0].rsplit("  ·  ", 1)[1].removesuffix(" now")
+        value = next(line for line in lines if line.endswith("  ·  current"))
+        value = value.split(". ", 1)[1].removesuffix("  ·  current")
+        return spoken.get(value, value)
+
     saved = {}
     for row in rows:
         key = row["actions"]["get"][-1]
         original = bro("desktop-pet", "get", key).strip()
-        saved[key] = next(v for v in row["values"] if v != original)
+        offered = [spoken.get(v, v) for v in row["values"]] or [row["minimum"], row["maximum"]]
+        saved[key] = next(v for v in offered if str(v) != original)
     pet.write_text(json.dumps(saved))
-    overview = bro("list", "little", "bro")
+    overview = {}
+    for line in bro("list", "little", "bro").splitlines()[1:]:
+        name, now, _ = line.split(". ", 1)[1].split("  ·  ")
+        overview[name.replace("-", "_").replace(" ", "_")] = now
     for row in rows:
         key = row["actions"]["get"][-1]
-        current = bro("desktop-pet", "get", key).strip()
-        assert current == saved[key]
-        assert f"{key.replace('_', ' ')}  ·  {current} now" in overview, key
-        assert current + "  ·  current" in bro("list", "little", "bro", row["key"]), key
+        assert bro("desktop-pet", "get", key).strip() == str(saved[key]), key
+        assert listed(row) == str(saved[key]), key
+        now = overview[key].removesuffix(" now")
+        assert spoken.get(now, now) == str(saved[key]), key
     pet.write_text(json.dumps({"height": "500", "screen_awareness": False, "games": ["show"]}))
-    for key in ("height", "screen_awareness", "games"):
-        raw = bro("desktop-pet", "get", key).strip()
-        assert raw + "  ·  current" in bro("list", "little", "bro", key.replace("_", "-")), key
+    for row in rows:
+        key = row["actions"]["get"][-1]
+        if key in ("height", "screen_awareness", "games"):
+            assert listed(row) == bro("desktop-pet", "get", key).strip(), key
 
 
 def main():

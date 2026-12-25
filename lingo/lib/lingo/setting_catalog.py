@@ -222,6 +222,9 @@ def compile_index(cat):
             row["provider"] = provider
         if legacy:
             row["legacy"] = legacy
+        if full_key == "wallpaper.crossfade":
+            # "set wallpaper full" says nothing about a fade.
+            row["explicit_key"] = True
         if full_key.startswith("_resolved.looks."):
             # A preset name such as "off" is also a value of individual switches.
             row["explicit_key"] = True
@@ -404,7 +407,7 @@ def compile_index(cat):
             raw = pet_defaults[tail]
             schema = {**schema, "default": (raw == "on" if tail == "screen_awareness" else raw)}
             current = {"kind": "json", "path": "$HYPRBRO_CONFIG/bruddy.json",
-                       "key": tail, "transform": "pet-choice"}
+                       "key": tail}
         if name == "fx" and tail in fx_info.get("DEFAULTS", {}):
             default = fx_info["DEFAULTS"][tail]
             if type(default) in (bool, float, int, str):
@@ -436,6 +439,8 @@ def compile_index(cat):
             if tail in cube_info.get("CHOICES", {}) | cube_info.get("BOOLEANS", {}) | cube_info.get("NUMBERS", {}):
                 actions = {verb: _action("kickflip", action, tail) for action, verb in ALIAS_VERBS.items()}
                 current = {"kind": "json", "path": "$HYPRBRO_DECK", "key": full_key}
+        if full_key == "clock.bar":
+            actions["reset"] = ["clock", "set", "bar", "deck"]
         if full_key == "welcome.guide":
             value_aliases.update(dict.fromkeys((*env.products.spellings(env.products.TUTORIAL_GUIDE), "on", "yes"), "lilbro"))
             value_aliases.update(dict.fromkeys(("off", "no"), "plain"))
@@ -496,10 +501,10 @@ def compile_index(cat):
                       "default": zone_defaults[profile_name][timing]}
             current = {"kind": "layers", "sources": [["toml", "$HYPRBRO_CONFIG/zone.toml", tail]]}
             actions["reset"] = ["zone", "set", tail, str(schema["default"])]
-        if name == "saver" and tail in ("chill", "power_key"):
+        if name == "saver" and tail in ("chill", "power_key", "tap_to_sleep", "caffeine_at_sign_in"):
             current = {"kind": "layers", "sources": [["toml", "$HYPRBRO_CONFIG/zone.toml", "zone." + tail]]}
             schema = {**schema, "default": zone_defaults["zone"][tail]}
-            actions.update(get=cmd, set=[*cmd, PLACEHOLDER], reset=[*cmd, schema["default"]])
+            actions.update(get=cmd, set=[*cmd, PLACEHOLDER], reset=[*cmd, {True: "on", False: "off"}.get(schema["default"], schema["default"])])
         if name == "wallpaper" and tail == "image":
             actions = {"set": ["wallpaper", "set", PLACEHOLDER], "get": ["wallpaper", "status"],
                        "try": ["wallpaper", "try", PLACEHOLDER]}
@@ -517,6 +522,11 @@ def compile_index(cat):
             actions["reset"] = ["wallpaper", "follow-deck", "default"]
             opts = ["on", "off"]
             schema = {**schema, "default": True}
+            current = {"kind": "layers", "sources": [["json", "$HYPRBRO_CONFIG/wallpapers.json", tail]]}
+        if name == "wallpaper" and tail == "crossfade":
+            actions.update(get=cmd, set=[*cmd, PLACEHOLDER], reset=[*cmd, "default"])
+            opts = ["full", "quick"]
+            schema = {**schema, "default": "full"}
             current = {"kind": "layers", "sources": [["json", "$HYPRBRO_CONFIG/wallpapers.json", tail]]}
         if name == "wallpaper" and tail == "folders":
             actions.update(set=["wallpaper", "add", PLACEHOLDER], get=["wallpaper", "folders"])
@@ -878,12 +888,16 @@ def _read_current_values(area_data, *, deck=None, documents=None):
         for kind, path, source_key in sources:
             value = read(kind, path, source_key)
             if value is not _MISSING:
-                if current.get("transform") == "pet-choice":
-                    # Like bruddy_settings.settings(), ignore invalid stored choices.
-                    if value not in row["values"]:
+                if path == "$HYPRBRO_CONFIG/bruddy.json" and "type" in row:
+                    # Like bruddy_settings.settings(), ignore invalid stored choices. Studio's rows
+                    # name only the source: its pages hold the choices.
+                    if "minimum" in row:
+                        value = int(value) if isinstance(value, str) and value.isdigit() else value
+                        allowed = range(row["minimum"], row["maximum"] + 1)
+                    else:
+                        allowed = ("on", "off") if row["type"] == "boolean" else row["values"]
+                    if value not in allowed:
                         continue
-                    if source_key == "screen_awareness":
-                        value = value == "on"
                 # Drop In stores the boot loader's automatic timeout and resolution as null.
                 if value is None and row.get("full_key") in ("dropin.limine.timeout", "dropin.limine.resolution"):
                     value = row["default"]

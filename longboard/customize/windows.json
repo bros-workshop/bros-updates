@@ -30,13 +30,36 @@
     "{key}",
     "{json}"
   ],
+  "try_on": ["python3", "-I", "{root}/longboard/customize/try-on.py", "windows"],
+  "stage": {
+    "lines": [
+      "_resolved.looks.glass",
+      "_resolved.looks.borders",
+      "_resolved.looks.glow",
+      "_resolved.looks.shape",
+      "animations.preset",
+      "_resolved.looks.wobble"
+    ]
+  },
+  "pinned": [
+    "_resolved.looks.glass",
+    "_resolved.looks.borders",
+    "_resolved.looks.glow",
+    "_resolved.looks.shape",
+    "animations.preset",
+    "_resolved.looks.wobble"
+  ],
+  "others": "Everything else",
   "sections": [
     {
       "title": "Shape",
+      "with": "_resolved.looks.shape",
+      "plays": "swoop",
       "options": [
         {
           "key": "_resolved.looks.shape",
-          "label": "Presets",
+          "label": "Shape",
+          "help": "Corners, gaps and border width in one pick.",
           "type": "choice",
           "layout": "tiles",
           "set": [
@@ -56,28 +79,52 @@
           "choices": [
             {
               "value": "sharp",
+              "mark": "corner",
+              "color": "#9fb8ff",
               "label": "Sharp",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/shape-sharp.webp"
-              }
+                "image": "{root}/longboard/customize/previews/windows/shape-sharp.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/shape-sharp-reel.jpg"
+              },
+              "help": "Square corners and narrow gaps."
             },
             {
               "value": "soft",
+              "mark": "edge",
+              "color": "#7ed9ff",
               "label": "Soft",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/shape-soft.webp"
+                "image": "{root}/longboard/customize/previews/windows/shape-soft.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/shape-soft-reel.jpg"
               },
-              "pick": true
+              "pick": true,
+              "help": "Rounded corners and a little air."
             },
             {
               "value": "pill",
+              "mark": "pill",
+              "color": "#ffb0c8",
               "label": "Pill",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/shape-pill.webp"
+                "image": "{root}/longboard/customize/previews/windows/shape-pill.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/shape-pill-reel.jpg"
+              },
+              "help": "As round as they go, with room around them."
+            },
+            {
+              "value": "flush",
+              "label": "Edge to edge",
+              "mark": "expand",
+              "color": "#ffd27a",
+              "help": "No gaps, no corners. All of the screen is windows.",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/shape-flush.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/shape-flush-reel.jpg"
               }
             }
           ],
-          "try": false
+          "try": false,
+          "unmatched": "Yours"
         },
         {
           "key": "window.rounding",
@@ -129,6 +176,8 @@
         },
         {
           "key": "window.border",
+          "with": "_resolved.looks.borders",
+          "plays": "",
           "label": "Border width",
           "help": "Set the thickness of the window outline.",
           "try": false,
@@ -163,18 +212,121 @@
     },
     {
       "title": "Borders",
+      "with": "_resolved.looks.borders",
       "options": [
+        {
+          "key": "_resolved.looks.borders",
+          "label": "Borders",
+          "help": "The colors that turn around the window in use.",
+          "type": "choice",
+          "layout": "tiles",
+          "set": ["bro", "window", "look", "borders", "{value}"],
+          "unset": ["bro", "window", "look", "borders", "default"],
+          "try": ["bro", "window", "spin", "motion", "current"],
+          "choices": [
+            {
+              "value": "deck",
+              "label": "Deck colors",
+              "mark": "palette",
+              "color": "#7eeee6",
+              "help": "The colors this Deck comes with.",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/borders-deck.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/borders-deck-reel.jpg"
+              }
+            },
+            {
+              "value": "rainbow",
+              "label": "Rainbow",
+              "mark": "spark",
+              "color": "#ffdf44",
+              "help": "Seven colors, all the way around.",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/borders-rainbow.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/borders-rainbow-reel.jpg"
+              }
+            },
+            {
+              "value": "hellfire",
+              "label": "Hellfire",
+              "mark": "flame",
+              "color": "#ff6a3d",
+              "help": "Embers with a white-hot core.",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/borders-hellfire.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/borders-hellfire-reel.jpg"
+              }
+            },
+            {
+              "value": "dryice",
+              "label": "Dry Ice",
+              "mark": "snowflake",
+              "color": "#8fe3ff",
+              "help": "Frost into deep blue.",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/borders-dryice.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/borders-dryice-reel.jpg"
+              }
+            },
+            {
+              "value": "hackerman",
+              "label": "Hackerman",
+              "mark": "matrix",
+              "color": "#45e06f",
+              "help": "Terminal green that fades and comes back.",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/borders-hackerman.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/borders-hackerman-reel.jpg"
+              }
+            },
+            {
+              "value": "sunset",
+              "label": "ADHD sunset",
+              "mark": "sunset",
+              "color": "#ffb36b",
+              "help": "Orange, pink and violet over teal.",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/borders-sunset.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/borders-sunset-reel.jpg"
+              }
+            },
+            {
+              "value": "sakura",
+              "label": "Sakura",
+              "mark": "blossom",
+              "color": "#ff9fcb",
+              "help": "Petal pink with a bright edge.",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/borders-sakura.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/borders-sakura-reel.jpg"
+              }
+            },
+            {
+              "value": "chrome",
+              "label": "Chrome",
+              "mark": "mirror",
+              "color": "#d3dde6",
+              "help": "Polished metal that catches the light.",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/borders-chrome.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/borders-chrome-reel.jpg"
+              }
+            }
+          ],
+          "unmatched": "Yours"
+        },
         {
           "key": "window.border_colors",
           "label": "Border colors",
-          "help": "Enter comma-separated colors or leave blank for the deck rainbow.",
+          "help": "The colors that turn around the window in use.",
           "try": false,
           "default": null,
           "preview": {
             "image": "{root}/longboard/customize/previews/windows/borders.webp"
           },
           "type": "text",
-          "placeholder": "#38d9de, #b669ff"
+          "placeholder": "#38d9de, #b669ff",
+          "blank": "Deck colors"
         },
         {
           "key": "window.border_angle",
@@ -194,8 +346,8 @@
         },
         {
           "key": "window.border_period",
-          "label": "Time for one rainbow turn",
-          "help": "Set to zero to keep the colors still.",
+          "label": "Time for one turn",
+          "help": "0 keeps the colors still.",
           "try": false,
           "default": 8.0,
           "preview": {
@@ -211,6 +363,7 @@
         {
           "key": "window.border_inactive",
           "label": "Other windows’ borders",
+          "short_label": "Other windows",
           "help": "Set the outline color of windows in the background.",
           "try": false,
           "default": "#798bb2",
@@ -222,8 +375,8 @@
         },
         {
           "key": "window.border_fps",
-          "label": "Rainbow smoothness",
-          "help": "Set how often the rotating colors are redrawn.",
+          "label": "Smoothness",
+          "help": "How often the turning colors are drawn.",
           "try": false,
           "default": 15,
           "preview": {
@@ -240,10 +393,12 @@
     },
     {
       "title": "Glow",
+      "with": "_resolved.looks.glow",
       "options": [
         {
           "key": "_resolved.looks.glow",
-          "label": "Presets",
+          "label": "Glow",
+          "help": "The light around the window in use.",
           "type": "choice",
           "layout": "tiles",
           "set": [
@@ -263,28 +418,52 @@
           "choices": [
             {
               "value": "off",
+              "mark": "dark",
+              "color": "#a9b8c4",
               "label": "Off",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/glow-off.webp"
+                "image": "{root}/longboard/customize/previews/windows/glow-off.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/glow-off-reel.jpg"
+              },
+              "help": "Just the border line."
+            },
+            {
+              "value": "edge",
+              "label": "Edge",
+              "mark": "edge",
+              "color": "#8fd0ff",
+              "help": "A thin line of light along the inside of the border.",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/windows/glow-edge.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/glow-edge-reel.jpg"
               }
             },
             {
               "value": "halo",
+              "mark": "rings",
+              "color": "#7eeee6",
               "label": "Halo",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/glow-halo.webp"
+                "image": "{root}/longboard/customize/previews/windows/glow-halo.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/glow-halo-reel.jpg"
               },
-              "pick": true
+              "pick": true,
+              "help": "A soft light around the inside of the border."
             },
             {
               "value": "neon",
+              "mark": "bolt",
+              "color": "#ff7ae0",
               "label": "Neon",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/glow-neon.webp"
-              }
+                "image": "{root}/longboard/customize/previews/windows/glow-neon.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/glow-neon-reel.jpg"
+              },
+              "help": "The whole window lights up from its edges."
             }
           ],
-          "try": false
+          "try": false,
+          "unmatched": "Yours"
         },
         {
           "key": "window.glow",
@@ -313,6 +492,7 @@
         },
         {
           "key": "window.glow_range",
+          "for": {"key": "window.glow", "value": true},
           "label": "Glow spread",
           "help": "Set how far the light reaches into the window.",
           "try": false,
@@ -329,6 +509,7 @@
         },
         {
           "key": "window.glow_power",
+          "for": {"key": "window.glow", "value": true},
           "label": "Glow fade",
           "help": "Higher values keep the light closer to the edge.",
           "try": false,
@@ -344,19 +525,23 @@
         },
         {
           "key": "window.glow_colors",
+          "for": {"key": "window.glow", "value": true},
           "label": "Glow colors",
-          "help": "Enter comma-separated colors or leave blank to match the border.",
+          "help": "The colors of the light around the window in use.",
           "try": false,
           "default": null,
           "preview": {
             "image": "{root}/longboard/customize/previews/windows/glow-halo.webp"
           },
           "type": "text",
-          "placeholder": "#38d9de, #b669ff"
+          "placeholder": "#38d9de, #b669ff",
+          "blank": "Match the border"
         },
         {
           "key": "window.glow_inactive",
+          "for": {"key": "window.glow", "value": true},
           "label": "Other windows’ glow",
+          "short_label": "Other windows",
           "help": "Set the glow color of windows in the background.",
           "try": false,
           "default": "#00000000",
@@ -398,6 +583,7 @@
         },
         {
           "key": "window.shadow_range",
+          "for": {"key": "window.shadow", "value": true},
           "label": "Shadow spread",
           "help": "Set how far the shadow reaches.",
           "try": false,
@@ -414,6 +600,7 @@
         },
         {
           "key": "window.shadow_power",
+          "for": {"key": "window.shadow", "value": true},
           "label": "Shadow fade",
           "help": "Higher values keep the shadow closer to the edge.",
           "try": false,
@@ -429,6 +616,7 @@
         },
         {
           "key": "window.shadow_color",
+          "for": {"key": "window.shadow", "value": true},
           "label": "Shadow color",
           "help": "Set the color and transparency of the shadow.",
           "try": false,
@@ -443,10 +631,13 @@
     },
     {
       "title": "Glass",
+      "with": "_resolved.looks.glass",
+      "behind": "{root}/longboard/decks/golden-era/wallpaper-2.jpg",
       "options": [
         {
           "key": "_resolved.looks.glass",
-          "label": "Presets",
+          "label": "Glass",
+          "help": "How much of what is behind a window shows through.",
           "type": "choice",
           "layout": "tiles",
           "set": [
@@ -466,35 +657,52 @@
           "choices": [
             {
               "value": "clear",
+              "mark": "clear",
+              "color": "#8ee6ff",
               "label": "Clear",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/glass-clear.webp"
-              }
+                "image": "{root}/longboard/customize/previews/windows/glass-clear.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/glass-clear-reel.jpg"
+              },
+              "help": "Barely there. The wallpaper stays sharp behind the window."
             },
             {
               "value": "frosted",
+              "mark": "snowflake",
+              "color": "#b9d8ff",
               "label": "Frosted",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/glass-frosted.webp"
-              }
+                "image": "{root}/longboard/customize/previews/windows/glass-frosted.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/glass-frosted-reel.jpg"
+              },
+              "help": "Soft like bathroom glass. Shapes melt into color."
             },
             {
               "value": "smoked",
+              "mark": "smoke",
+              "color": "#c3b4e8",
               "label": "Smoked",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/glass-smoked.webp"
+                "image": "{root}/longboard/customize/previews/windows/glass-smoked.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/glass-smoked-reel.jpg"
               },
-              "pick": true
+              "pick": true,
+              "help": "Darker frost. Text stands out and the colors still come through."
             },
             {
               "value": "solid",
+              "mark": "solid",
+              "color": "#a9b8c4",
               "label": "Solid",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/glass-solid.webp"
-              }
+                "image": "{root}/longboard/customize/previews/windows/glass-solid.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/glass-solid-reel.jpg"
+              },
+              "help": "Nothing shows through."
             }
           ],
-          "try": false
+          "try": false,
+          "unmatched": "Yours"
         },
         {
           "key": "window.opacity_active",
@@ -509,11 +717,13 @@
           "type": "slider",
           "min": 0.1,
           "max": 1,
-          "step": 0.01
+          "step": 0.01,
+          "show": "%"
         },
         {
           "key": "window.opacity_inactive",
           "label": "See-through for other windows",
+          "short_label": "Other windows",
           "help": "Lower values show more behind background windows.",
           "try": false,
           "default": 0.5,
@@ -524,7 +734,8 @@
           "type": "slider",
           "min": 0.1,
           "max": 1,
-          "step": 0.01
+          "step": 0.01,
+          "show": "%"
         },
         {
           "key": "window.blur",
@@ -553,6 +764,7 @@
         },
         {
           "key": "window.blur_size",
+          "for": {"key": "window.blur", "value": true},
           "label": "Frost spread",
           "help": "Set how far the blur spreads.",
           "try": false,
@@ -569,6 +781,7 @@
         },
         {
           "key": "window.blur_passes",
+          "for": {"key": "window.blur", "value": true},
           "label": "Frost layers",
           "help": "Add layers of blur to soften the glass.",
           "try": false,
@@ -584,6 +797,7 @@
         },
         {
           "key": "window.blur_vibrancy",
+          "for": {"key": "window.blur", "value": true},
           "label": "Color through glass",
           "help": "Bring out the colors behind the glass.",
           "try": false,
@@ -595,10 +809,12 @@
           "type": "slider",
           "min": 0,
           "max": 1,
-          "step": 0.01
+          "step": 0.01,
+          "show": "%"
         },
         {
           "key": "window.blur_noise",
+          "for": {"key": "window.blur", "value": true},
           "label": "Grain",
           "help": "Add texture to frosted glass.",
           "try": false,
@@ -610,12 +826,16 @@
           "type": "slider",
           "min": 0,
           "max": 1,
-          "step": 0.01
+          "step": 0.01,
+          "show": "%"
         }
       ]
     },
     {
       "title": "Glass · Fine tuning",
+      "part": "Fine tuning",
+      "with": "_resolved.looks.glass",
+      "behind": "{root}/longboard/decks/golden-era/wallpaper-2.jpg",
       "options": [
         {
           "key": "window.opacity_fullscreen",
@@ -630,10 +850,12 @@
           "type": "slider",
           "min": 0.1,
           "max": 1,
-          "step": 0.01
+          "step": 0.01,
+          "show": "%"
         },
         {
           "key": "window.blur_variant",
+          "for": {"key": "window.blur", "value": true},
           "label": "Frost style",
           "help": "Change how the glass bends light.",
           "try": false,
@@ -727,6 +949,7 @@
         },
         {
           "key": "window.blur_contrast",
+          "for": {"key": "window.blur", "value": true},
           "label": "Glass contrast",
           "help": "Change the difference between light and dark behind glass.",
           "try": false,
@@ -738,10 +961,12 @@
           "type": "slider",
           "min": 0,
           "max": 2,
-          "step": 0.01
+          "step": 0.01,
+          "show": "%"
         },
         {
           "key": "window.blur_brightness",
+          "for": {"key": "window.blur", "value": true},
           "label": "Glass brightness",
           "help": "Brighten or darken what shows through glass.",
           "try": false,
@@ -753,10 +978,12 @@
           "type": "slider",
           "min": 0,
           "max": 2,
-          "step": 0.01
+          "step": 0.01,
+          "show": "%"
         },
         {
           "key": "window.blur_special",
+          "for": {"key": "window.blur", "value": true},
           "label": "Frost behind scratchpad",
           "help": "Blur the desktop when the scratchpad is open.",
           "try": false,
@@ -782,6 +1009,7 @@
         },
         {
           "key": "window.blur_popups",
+          "for": {"key": "window.blur", "value": true},
           "label": "Frost behind pop-ups",
           "help": "Blur what shows through app menus and pop-ups.",
           "try": false,
@@ -807,6 +1035,7 @@
         },
         {
           "key": "window.blur_tuning",
+          "for": {"key": "window.blur", "value": true},
           "label": "Custom frost values",
           "help": "Enter advanced values for a frost style as JSON.",
           "try": false,
@@ -821,10 +1050,13 @@
     },
     {
       "title": "Wobble",
+      "with": "_resolved.looks.wobble",
+      "plays": "swoop",
       "options": [
         {
           "key": "_resolved.looks.wobble",
-          "label": "Presets",
+          "label": "Wobble",
+          "help": "How a window swings when it moves.",
           "type": "choice",
           "layout": "tiles",
           "set": [
@@ -844,27 +1076,46 @@
           "choices": [
             {
               "value": "off",
+              "mark": "still",
+              "color": "#a9b8c4",
               "label": "Off",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/wobble-off.webp"
-              }
+                "image": "{root}/longboard/customize/previews/windows/wobble-off.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/wobble-off-reel.jpg",
+                "fps": 24,
+                "rest": 2
+              },
+              "help": "Windows move as stiff as a board."
             },
             {
               "value": "subtle",
+              "mark": "wave",
+              "color": "#7eeee6",
               "label": "Subtle",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/wobble-subtle.webp"
+                "image": "{root}/longboard/customize/previews/windows/wobble-subtle.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/wobble-subtle-reel.jpg",
+                "fps": 24,
+                "rest": 1
               },
-              "pick": true
+              "pick": true,
+              "help": "A small bend when a window stops."
             },
             {
               "value": "jelly",
+              "mark": "jelly",
+              "color": "#d59bff",
               "label": "Jelly",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/wobble-jelly.webp"
-              }
+                "image": "{root}/longboard/customize/previews/windows/wobble-jelly.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/wobble-jelly-reel.jpg",
+                "fps": 24,
+                "rest": 1
+              },
+              "help": "Windows bend, stretch and swing back."
             }
-          ]
+          ],
+          "unmatched": "Yours"
         },
         {
           "key": "window.wobble",
@@ -893,6 +1144,7 @@
         },
         {
           "key": "window.wobble_intensity",
+          "for": {"key": "window.wobble", "value": true},
           "label": "Amount of wobble",
           "help": "Set how far windows bend.",
           "try": false,
@@ -904,12 +1156,17 @@
           "type": "slider",
           "min": 0,
           "max": 2,
-          "step": 0.01
+          "step": 0.01,
+          "show": "%"
         }
       ]
     },
     {
       "title": "Wobble · Fine tuning",
+      "part": "Fine tuning",
+      "with": "_resolved.looks.wobble",
+      "plays": "swoop",
+      "for": {"key": "window.wobble", "value": true},
       "options": [
         {
           "key": "window.wobble_stiffness",
@@ -945,10 +1202,13 @@
     },
     {
       "title": "Motion",
+      "with": "animations.preset",
+      "plays": "open",
       "options": [
         {
           "key": "animations.preset",
           "label": "Animation style",
+          "short_label": "Motion",
           "help": "Choose how windows move, open, and close.",
           "default": "golden",
           "welcome_pick": "motion.preset",
@@ -957,38 +1217,68 @@
           "choices": [
             {
               "value": "golden",
+              "mark": "star",
+              "color": "#ffd27a",
               "label": "Golden",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/motion-golden.webp"
-              }
+                "image": "{root}/longboard/customize/previews/windows/motion-golden.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/motion-golden-reel.jpg",
+                "fps": 24,
+                "rest": 4
+              },
+              "help": "A quick spring with a little life in it."
             },
             {
               "value": "silk",
+              "mark": "feather",
+              "color": "#c9b6ff",
               "label": "Silk",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/motion-silk.webp"
-              }
+                "image": "{root}/longboard/customize/previews/windows/motion-silk.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/motion-silk-reel.jpg",
+                "fps": 24,
+                "rest": 4
+              },
+              "help": "Slow and smooth, no bounce."
             },
             {
               "value": "snappy",
+              "mark": "flash",
+              "color": "#ffe066",
               "label": "Snappy",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/motion-snappy.webp"
-              }
+                "image": "{root}/longboard/customize/previews/windows/motion-snappy.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/motion-snappy-reel.jpg",
+                "fps": 24,
+                "rest": 2
+              },
+              "help": "Fast. Windows are there before you look."
             },
             {
               "value": "slam",
+              "mark": "hammer",
+              "color": "#ff9470",
               "label": "Slam",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/motion-slam.webp"
-              }
+                "image": "{root}/longboard/customize/previews/windows/motion-slam.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/motion-slam-reel.jpg",
+                "fps": 24,
+                "rest": 2
+              },
+              "help": "Windows hit their spot and rebound."
             },
             {
               "value": "calm",
+              "mark": "leaf",
+              "color": "#8fe0a8",
               "label": "Calm",
               "preview": {
-                "image": "{root}/longboard/customize/previews/windows/motion-calm.webp"
-              }
+                "image": "{root}/longboard/customize/previews/windows/motion-calm.jpg",
+                "reel": "{root}/longboard/customize/previews/windows/motion-calm-reel.jpg",
+                "fps": 24,
+                "rest": 2
+              },
+              "help": "Short and flat. Nothing swings."
             }
           ]
         },
@@ -1036,6 +1326,7 @@
         },
         {
           "key": "window.motion_blur_samples",
+          "for": {"key": "window.motion_blur", "value": true},
           "label": "Motion blur detail",
           "help": "Add more steps to smooth the blur.",
           "try": false,
@@ -1081,6 +1372,7 @@
         },
         {
           "key": "window.dim_strength",
+          "for": {"key": "window.dim_inactive", "value": true},
           "label": "How much to dim",
           "help": "Set how dark the other windows become.",
           "try": false,
@@ -1092,7 +1384,8 @@
           "type": "slider",
           "min": 0,
           "max": 1,
-          "step": 0.01
+          "step": 0.01,
+          "show": "%"
         },
         {
           "key": "window.dim_special",
@@ -1107,7 +1400,8 @@
           "type": "slider",
           "min": 0,
           "max": 1,
-          "step": 0.01
+          "step": 0.01,
+          "show": "%"
         }
       ]
     },

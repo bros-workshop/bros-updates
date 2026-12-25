@@ -8,6 +8,7 @@ FocusScope {
     id: page
     required property string section
     signal backRequested()
+    signal navigateRequested(string page, string key)
     property var saved: ({})
     property bool busy: false
     property string warning: ""
@@ -140,37 +141,17 @@ FocusScope {
         onClicked:page.set(field,!checked)
     }
     component Line: Rectangle {Layout.fillWidth:true;implicitHeight:1;color:"#364861"}
-    component Placement: ColumnLayout {
-        id:loc
-        required property string field
-        property color tint:page.mint
-        readonly property var positions:["top_left","top_center","top_right","bottom_left","bottom_center","bottom_right"]
-        Layout.fillWidth:true;spacing:8
-        Rectangle {
-            Layout.fillWidth:true;implicitHeight:148;radius:10;color:"#081525";border.color:"#47627c"
-            GridLayout {
-                anchors.fill:parent;anchors.margins:10;columns:3;rowSpacing:26
-                Repeater {
-                    model:loc.positions
-                    ControlButton {
-                        required property string modelData
-                        required property int index
-                        Layout.fillWidth:true;Layout.preferredWidth:1
-                        checked:page.saved[loc.field]===modelData;accent:loc.tint;emphasized:checked
-                        text:["Top left","Top center","Top right","Bottom left","Bottom center","Bottom right"][index]
-                        onClicked:page.set(loc.field,modelData)
-                    }
-                }
-            }
-        }
-    }
-
     ColumnLayout {
         anchors.fill:parent;anchors.margins:page.slim?16:28;spacing:15
         RowLayout {
             Layout.fillWidth:true;spacing:10
             ControlButton {text:"‹  Toggles";onClicked:page.backRequested()}
             Item {Layout.fillWidth:true}
+            ControlButton {
+                visible:page.section!=="notifications"
+                text:(page.section==="osd"?"Where they show":"List or grid")+"  ›";accent:"#e5adff"
+                onClicked:page.navigateRequested("@studio","popups")
+            }
             ControlButton {text:"Undo";enabled:page.ready && !!page.saved.undo && !page.draft;onClicked:page.send({key:"undo"})}
             ControlButton {text:"Reload settings";enabled:!page.busy;onClicked:page.send()}
         }
@@ -355,9 +336,7 @@ FocusScope {
                         contentItem:ColumnLayout {
                             spacing:15
                             Heading {text:"Notification popups"}
-                            Copy {text:"Choose a spot on the screen for app messages."}
-                            Placement {field:"position"}
-                            Copy {text:"Show on";font.bold:true;color:"#f2f6ff"}
+                            Copy {text:"Choose the screens that show app messages."}
                             Flow {
                                 Layout.fillWidth:true;Layout.preferredHeight:childrenRect.height;spacing:6
                                 Repeater {
@@ -382,11 +361,6 @@ FocusScope {
                             Setting {field:"indicators";text:"Show desktop indicators";detail:"Choose which changes trigger a popup.";tint:page.sky}
                             Setting {field:"volume";Layout.leftMargin:18;text:"Show when volume changes";enabled:!!page.saved.indicators;tint:page.sky}
                             Setting {field:"brightness";Layout.leftMargin:18;text:"Show when brightness changes";enabled:!!page.saved.indicators;tint:page.sky}
-                            Placement {
-                                field:"indicatorPosition";tint:page.sky
-                                enabled:!!page.saved.indicators && !!(page.saved.volume || page.saved.brightness || page.saved.otherIndicators)
-                                opacity:enabled?1:0.5
-                            }
                         }
                     }
                 }
@@ -421,8 +395,6 @@ FocusScope {
                         ColumnLayout {
                             Layout.preferredWidth:490;Layout.fillWidth:true;spacing:13
                             Heading {text:"App launcher"}
-                            Setting {field:"grid";text:"Show apps in a grid";detail:"Turn off for a list.";tint:page.peach}
-                            Line {}
                             Setting {field:"track";text:"Remember apps I open";detail:"Keep a local count of launches.";tint:page.peach}
                             Setting {field:"sort";text:"Show frequent apps first";enabled:!!page.saved.track;tint:page.peach}
                         }

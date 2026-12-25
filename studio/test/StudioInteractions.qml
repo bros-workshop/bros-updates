@@ -6,7 +6,7 @@ import Quickshell.Io
 Item {
     id: fixture
     required property var studio
-    required property var studioWindow
+    property var studioWindow
     required property var rail
     required property var rows
     required property var grid
@@ -104,7 +104,7 @@ Item {
                     spin:!!studio.spin, history:studio.history, operations:fixture.operations, errors:studio.errors}))
                 return
             }
-            let undo = fixture.button(stage, "Go back")
+            let undo = fixture.button(stage, "Undo")
             const count = fixture.operations.length
             switch (fixture.step) {
             case 0:
@@ -122,21 +122,21 @@ Item {
                     })
                 }
                 if (!fixture.captureSaved) return
-                if (fixture.click(fixture.button(stage, "Keep it"))) fixture.advance()
+                if (fixture.click(fixture.button(stage, "Save"))) fixture.advance()
                 break
             case 2:
-                if (count > 1) return fixture.fail("Keep called the owner more than once")
+                if (count > 1) return fixture.fail("Save called the owner more than once")
                 if (studio.option.current !== "b" || count !== 1 || !undo) return
-                if (fixture.operations[0].join("/") !== "set/look/b") return fixture.fail("incorrect Keep argv")
+                if (fixture.operations[0].join("/") !== "set/look/b") return fixture.fail("incorrect Save argv")
                 if (fixture.click(undo)) fixture.advance()
                 break
             case 3:
                 if (studio.option.current !== "a" || count !== 2 || undo) return
-                if (fixture.operations[1].join("/") !== "unset/look") return fixture.fail("incorrect Go back argv")
+                if (fixture.operations[1].join("/") !== "unset/look") return fixture.fail("incorrect Undo argv")
                 if (fixture.click(grid.itemAtIndex(1))) fixture.advance()
                 break
             case 4:
-                if (studio.choice.value === "b" && fixture.click(fixture.button(stage, "Keep it"))) fixture.advance()
+                if (studio.choice.value === "b" && fixture.click(fixture.button(stage, "Save"))) fixture.advance()
                 break
             case 5:
                 if (studio.option.current !== "b" || count !== 3 || !undo) return
@@ -149,8 +149,8 @@ Item {
                 break
             case 7:
                 if (studio.page.id !== "fixture-a") return
-                if (undo) return fixture.fail("previous page kept its Go back button")
-                if (fixture.click(fixture.button(stage, "Take it for a spin"))) fixture.advance()
+                if (undo) return fixture.fail("previous page kept its Undo button")
+                if (fixture.click(fixture.button(stage, "Try it"))) fixture.advance()
                 break
             case 8:
                 if (!studio.spin || count !== 4) return
@@ -227,7 +227,7 @@ Item {
                     events.keyClick(Qt.Key_Return, Qt.NoModifier, -1)
                 }
                 if (!find(stage, x => x instanceof TextField && x.text === studio.rootPath + "/images/Chosen image.jpg")) return
-                if (click(button(stage, "Keep it"))) advance()
+                if (click(button(stage, "Save"))) advance()
                 break
             case 23:
                 if (studio.option.current !== studio.rootPath + "/images/Chosen image.jpg") return
@@ -313,7 +313,7 @@ Item {
                 break
             case 36:
                 if (studio.choice.value !== "tile-12") return
-                if (click(button(stage, "Keep it"))) advance()
+                if (click(button(stage, "Save"))) advance()
                 break
             case 37:
                 if (studio.option.current !== "tile-12" || ticks < 4) return

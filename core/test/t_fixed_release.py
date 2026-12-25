@@ -498,6 +498,97 @@ expect_failure(lambda: restore_shell(mode_root, mode_root / "unused",
 assert unrelated_file.read_bytes() == b"keep unrelated contents"
 
 
+def exercise_batched_restore():
+    """One wait for the disk before the files change places and one after. A cut anywhere is finished by a retry."""
+    import fixed_release_recovery as recovery
+
+    base = BASE / "batched-restore"
+    before, root = base / "before", base / "root"
+    (before / "usr/lib/old").mkdir(parents=True)
+    names = [f"usr/lib/part-{number}" for number in range(20)] + ["usr/lib/old/tool", "usr/lib/old/link", "usr/lib/helper"]
+    for number, name in enumerate(names):
+        if name.endswith("link"):
+            (before / name).symlink_to("tool")
+            continue
+        (before / name).write_text(f"before {number}")
+        os.utime(before / name, ns=(10**18 + number, 10**18 + number))
+    (before / "usr/lib/old/tool").chmod(0o755)
+    (before / "usr/lib/helper").chmod(0o4755)
+    os.setxattr(before / "usr/lib/helper", "user.fixture", b"kept")
+    (before / "usr/lib/old").chmod(0o750)
+    names += ["usr/lib/new/", "usr/lib/new/tool", "usr/lib/old/"]
+    names.sort()
+    expected = recovery.shell_evidence(before, names)
+
+    def newer():
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.copytree(before, root, symlinks=True)
+        for number in range(0, 20, 2):
+            (root / f"usr/lib/part-{number}").write_text("newer")
+        (root / "usr/lib/helper").unlink()
+        shutil.rmtree(root / "usr/lib/old")
+        (root / "usr/lib/new").mkdir()
+        (root / "usr/lib/new/tool").write_text("newer")
+        (root / "usr/lib/unrelated").write_text("someone else's")
+
+    def check_restored():
+        assert recovery.shell_evidence(root, names) == expected
+        for name in ("usr/lib/helper", "usr/lib/old/tool", "usr/lib/part-2"):
+            assert (root / name).stat().st_mtime_ns == (before / name).stat().st_mtime_ns
+        assert os.getxattr(root / "usr/lib/helper", "user.fixture") == b"kept"
+        assert (root / "usr/lib/unrelated").read_text() == "someone else's"
+        assert not (root / recovery.STAGED).exists()
+
+    newer()
+    waits = []
+    flush = recovery.flush_filesystems
+    with patch.object(recovery, "flush_filesystems", lambda paths: (waits.append(1), flush(paths))), \
+            patch.object(os, "fsync", side_effect=AssertionError("waited for one file")):
+        restore_shell(root, before, expected)
+        check_restored()
+        assert len(waits) == 2
+        restore_shell(root, before, expected)
+        assert len(waits) == 3  # Nothing to put back: only the empty staging step.
+
+    # Leave without any cleanup, the way a power cut does.
+    replace, stage = Path.replace, recovery.stage
+    for step in ("stage", "swap", "remove"):
+        for turn in (1, 7):
+            newer()
+            child = os.fork()
+            if not child:
+                left = [turn]
+
+                def cut(call):
+                    def counted(*args, **kwargs):
+                        left[0] -= 1
+                        if left[0] < 0:
+                            os._exit(7)
+                        return call(*args, **kwargs)
+                    return counted
+
+                if step == "stage":
+                    recovery.stage = cut(stage)
+                elif step == "swap":
+                    Path.replace = cut(replace)
+                else:
+                    Path.unlink = cut(Path.unlink)
+                    left[0] = 0
+                try:
+                    restore_shell(root, before, expected)
+                finally:
+                    os._exit(8)
+            assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 7, step
+            assert (root / recovery.STAGED).is_dir()
+            for number in range(20):
+                assert (root / f"usr/lib/part-{number}").read_text() in ("newer", f"before {number}")
+            restore_shell(root, before, expected)
+            check_restored()
+
+
+exercise_batched_restore()
+
+
 for name, interrupt_at in (("recovery-before", "prepared"), ("recovery-partial", "partial"),
                            ("recovery-after", "commit"), ("recovery-activation", "activation"),
                            ("split", None)):

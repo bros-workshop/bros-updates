@@ -1,46 +1,17 @@
 // gl.c - GLES3 helpers: programs, FBOs, the shared ring/keyframe GLSL, GPU timer queries, textures.
 // SPDX-License-Identifier: MIT
 #include "bro.h"
+#include "../../../core/lib/gl_program.h"
 
 #include <GLES2/gl2ext.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-GLuint bro_gl_shader(GLenum type, const char *src, const char *what) {
-    GLuint s = glCreateShader(type);
-    glShaderSource(s, 1, &src, NULL);
-    glCompileShader(s);
-    GLint ok = 0;
-    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        char log[4096];
-        glGetShaderInfoLog(s, sizeof log, NULL, log);
-        LOGE("shader %s (%s): %s", what, type == GL_VERTEX_SHADER ? "vs" : "fs", log);
-        glDeleteShader(s);
-        return 0;
-    }
-    return s;
-}
-
 GLuint bro_gl_program(const char *vs, const char *fs, const char *what) {
-    GLuint v = bro_gl_shader(GL_VERTEX_SHADER, vs, what), f = bro_gl_shader(GL_FRAGMENT_SHADER, fs, what);
-    if (!v || !f) return 0;
-    GLuint p = glCreateProgram();
-    glAttachShader(p, v);
-    glAttachShader(p, f);
-    glLinkProgram(p);
-    glDeleteShader(v);
-    glDeleteShader(f);
-    GLint ok = 0;
-    glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        char log[4096];
-        glGetProgramInfoLog(p, sizeof log, NULL, log);
-        LOGE("link %s: %s", what, log);
-        glDeleteProgram(p);
-        return 0;
-    }
+    char log[4096] = {0};
+    GLuint p = bros_link_program(vs, fs, NULL, log, sizeof log);
+    if (!p) LOGE("shader %s: %s", what, log);
     return p;
 }
 

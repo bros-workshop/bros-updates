@@ -35,10 +35,11 @@ Item {
     }
     function dispatch() {
         if (busy || !request || submitted === request) return;
-        const pending = request, epoch = generation, args = JSON.parse(pending);
+        const self = renderer, pending = request, epoch = generation, args = JSON.parse(pending);
         submitted = pending;
         busy = true;
         studio.run(["candidate", args[0], args[1], JSON.stringify(args[2])], r => {
+            if (!self) return;  // the page has moved on
             busy = false;
             if (epoch === generation && request) {
                 if (r.ok) {

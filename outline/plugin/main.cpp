@@ -680,6 +680,7 @@ namespace {
                         mon->addDamage(CBox{update.pending.getExtents().pos(), {1, 1}});
                     }
                 }
+                HyprlandAPI::invokeHyprctlCommand("pacerpreblur", "forget");
             });
             if (m_blurTimer && g_pEventLoopManager)
                 g_pEventLoopManager->removeTimer(m_blurTimer);
@@ -702,6 +703,7 @@ namespace {
 
         struct BlurUpdate {
             PHLMONITORREF monitor;
+            PHLLSREF layer;
             CRegion pending;
             std::vector<CBox> consumers;
             std::optional<Vector2D> pointer;
@@ -975,8 +977,21 @@ namespace {
             update.requested = true;
             update.idleFrozen = heldIdle;
             update.release = 0;
-            mon->m_blurFBDirty = true;
+            blurAgain(update.layer, mon, update.pending);
             return true;
+        }
+
+        // Pacer can make just the changed part of the cached blur again. Without Pacer, or when it says no,
+        // the whole output is blurred and redrawn.
+        static void blurAgain(const PHLLSREF& layer, const PHLMONITOR& mon, const CRegion& changed) {
+            if (mon->m_blurFBDirty)
+                return;
+            auto args = std::format("changed {:x}", reinterpret_cast<uintptr_t>(layer.get()));
+            (changed.copy().getRects().size() > 16 ? CRegion{changed.copy().getExtents()} : changed).forEachRect([&](const auto& r) {
+                args += std::format(" {} {} {} {}", r.x1, r.y1, r.x2 - r.x1, r.y2 - r.y1);
+            });
+            if (!layer || HyprlandAPI::invokeHyprctlCommand("pacerpreblur", args) != "ok\n")
+                mon->m_blurFBDirty = true;
         }
 
         void flushDueBlur() {
@@ -999,6 +1014,9 @@ namespace {
                 return;
             auto& update = m_blur[mon->m_id];
             update.monitor = mon;
+            update.layer = ls;
+            if (update.requested) // the rebuild asked for has not run yet: it has to cover this too
+                blurAgain(update.layer, mon, damage);
             if (update.pending.empty()) {
                 const auto& pass = passInfo();
                 if (pass.blurHold || pass.blurIdleFPS > 0)

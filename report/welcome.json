@@ -6,7 +6,7 @@
       "place": {"after": "power", "routes": ["full", "quick", "mike"]},
       "title": {"bro": "Bro Signal", "plain": "Bro Signal"},
       "sub": "Delivery is off by default. See what Bro Signal would share.",
-      "lilbro": "Preview it now. Change your choice anytime in Studio.",
+      "lilbro": "Preview it now. Change your choice anytime in Toggles.",
       "demo_note": "This preview stays on this device. Close it to return to the permission choice.",
       "options": [
         {
@@ -26,7 +26,7 @@
           "opt_in": true,
           "get": ["bro", "signal", "status", "--field=enabled"],
           "label": {"bro": "Report permission", "plain": "Report permission"},
-          "help": "You can connect delivery, share your username, or turn off reports in Studio.",
+          "help": "You can connect delivery, share your username, or turn off reports in Toggles.",
           "confirm": "Allow BrOS to send limited check-ins to this device’s private bros-workshop GitHub issues repository once you connect delivery?"
         }
       ]

@@ -5,6 +5,7 @@ PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
+# Stays open: games, the charger and workspaces change at any time, and a game may not wait for a start.
 Type=notify
 ExecStart=@ROOT@/send/bin/bro-sendd
 ExecReload=/bin/kill -HUP $MAINPID

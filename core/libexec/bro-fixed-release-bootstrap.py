@@ -36,7 +36,8 @@ FACTORY_BUNDLES = {
 OID = re.compile(r"[0-9a-f]{40}")
 VERSION = re.compile(r"v2026\.11\.[0-9]+")
 TAG = re.compile(r"v[0-9]+(?:\.[0-9]+){2}")
-BUNDLE_LIMIT = 256 * 1024**2
+BUNDLE_LIMIT = 4 * 1024**3 - 1
+SPACE_MARGIN = 256 * 1024**2
 QOOPA_LIMIT = 128 * 1024**2
 INSTALL = Path("/usr/lib/bros/fixed-release")
 STATE = Path("/var/lib/bros-fixed-release")
@@ -44,10 +45,12 @@ SNAPPER_PLUGINS = Path("/usr/lib/snapper/plugins")
 LIMINE_PLUGIN = "10-limine-snapper-sync"
 LIMINE_PLUGIN_SHA256 = "e7b138de7ae83c42e1f75ec59fa75eb0b536751bdc8bfbacb1ce0f0121e1540c"
 LEGACY_UNIT = "bros-fixed-release-legacy-recovery.service"
+# legacy-stage exists from the start of the move until legacy_action records it as complete.
 LEGACY_BOOT = b"""[Unit]
 Description=Recover an interrupted BrOS fixed-release migration
 After=local-fs.target
 Before=display-manager.service
+ConditionPathExists=/var/lib/bros-fixed-release/legacy-stage
 
 [Service]
 Type=oneshot
@@ -158,6 +161,10 @@ def bundle(repo, account, commit, tag, tag_object, destination):
                 while chunk := pack.stdout.read(min(remaining + 1, 1024**2)):
                     remaining -= len(chunk)
                     check(remaining >= 0, "Candidate Git bundle exceeds the size limit.")
+                    # The untrusted account supplies a stream with no reliable
+                    # length. Leave room for the private Git import as it grows.
+                    check(shutil.disk_usage(destination.parent).free >= stream.tell() + 2 * len(chunk) + SPACE_MARGIN,
+                          "There isn't enough space to prepare the update. Free up some space and try again.")
                     stream.write(chunk)
                 check(pack.wait(timeout=30) == 0, "Could not pack the legacy candidate.")
             finally:

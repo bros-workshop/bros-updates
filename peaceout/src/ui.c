@@ -94,6 +94,7 @@ struct ui {
     double last_input;
     double pop_t[8], leave_t[8], clk[8];        // per dial position: hover pop, leave, detent flash
     double tilt[8][2], tiltv[8][2], lean[8], leanv[8];
+    bool ptr_real;             // in Studio: a real pointer is on the picture, so the simulated one steps aside
     double demo_rps;           // PEACEOUT_DEMO_SWEEP (test mode / Lift / renders): a simulated pointer circling
     bool idle_slow;            // only the idle breathing is moving: 20 fps
     int nframes, nidle;        // menu frames drawn (and how many were idle-breathing frames)
@@ -1164,6 +1165,12 @@ static void on_ptr(struct bro_app *a, enum bro_ptr_ev ev, struct bro_out *o, dou
 
 static void on_key(struct bro_app *a, uint32_t sym, uint32_t cp, bool pressed, uint32_t mods, void *ud) {
     struct ui *u = ud;
+    if (pressed && u->state == ST_CLOSING && sym == XKB_KEY_Escape) {   // the menu still says "Esc stay"
+        LOGI("stay: Esc while the apps were closing");
+        peace_freeze(false);
+        start_exit(u);
+        return;
+    }
     if (!pressed || u->state != ST_MENU) return;
     u->dirty = true;
     u->key_mode = true;   // keys drive the same beam/rotation as the pointer
@@ -1212,6 +1219,13 @@ static void notify(const char *msg) {
     if (hypr_request(req, rep, sizeof rep) < 0) LOGW("%s", msg);
 }
 
+// logind turns down a blocked action outright, whoever asks. Name the app that blocks it.
+static void refused(const struct item *it) {
+    const char *msg = it->warn[0] ? it->warn : "Peace Out: the system refused - nothing happened";
+    LOGI("refused %s: %s", it->id, msg);
+    notify(msg);
+}
+
 // map the send-off overlays (first frame = the capture) and start the clock + the watchdog
 static void begin_sendoff(struct ui *u) {
     struct bro_app *a = &u->app;
@@ -1245,6 +1259,53 @@ static void begin_sendoff(struct ui *u) {
     u->send_t0 = -1;   // starts at the first presented frame
 }
 
+// Studio's page: the pick plays its send-off (the lock has none) and the menu comes back.
+static void show_again(struct ui *u) {
+    u->state = ST_MENU;
+    u->t0 = u->last_input = u->now;
+    u->hold = u->holdv = 0;
+    u->hold_ptr = u->countdown = u->ptr_down = false;
+    u->act = NULL;
+    u->dirty = true;
+}
+static void show_pick(struct ui *u) {
+    u->countdown = u->hold_ptr = false;
+    if (!u->act->destructive && u->act->act != A_SLEEP) {
+        start_exit(u);
+        return;
+    }
+    u->send_len = send_len(u);
+    u->send_t0 = -1;
+    u->state = ST_SENDOFF;
+}
+// The page's own pointer goes round the dial until a real one arrives.
+static void show_ptr(struct bro_app *a, enum bro_ptr_ev ev, struct bro_out *o, double x, double y, uint32_t b, bool pr, void *ud) {
+    struct ui *u = ud;
+    u->ptr_real = ev != BRO_PTR_LEAVE;
+    on_ptr(a, ev, o, x, y, b, pr, ud);
+}
+static void show_sweep(struct ui *u) {
+    struct bro_out *o = &u->app.outs[u->mo];
+    if (u->ptr_real || u->key_mode || u->state != ST_MENU || u->now - u->t0 < 0.8 || o->lw <= 0) return;
+    double turn = fmod((u->now - u->t0 - 0.8) / 9, 1) * 2 * M_PI, r = .295 * (o->lw < o->lh ? o->lw : o->lh);
+    on_ptr(&u->app, BRO_PTR_MOTION, o, o->lw * .5 + r * sin(turn), o->lh * .5 - r * cos(turn), 0, false, u);
+}
+// Hears what Studio shows. False once the page is gone.
+static bool show_follow(struct ui *u) {
+    char key[64], value[64];
+    int heard = bro_follow_read(key, sizeof key, value, sizeof value);
+    if (heard > 0) {
+        bool fancy = value[0] && !strcmp(key, "peaceout.hover") ? strcmp(value, "simple") != 0 : peace_hover_fancy();
+        if (fancy != u->fancy) {
+            u->fancy = fancy;
+            memset(u->lean, 0, sizeof u->lean);
+            memset(u->tilt, 0, sizeof u->tilt);
+            u->dirty = true;
+        }
+    }
+    return heard >= 0;
+}
+
 static void confirm(struct ui *u) {
     const struct item *it = u->I.n > 0 && u->sel >= 0 ? &u->I.it[u->I.order[u->sel]] : NULL;
     // A direct request already has a target. Never replace it with the
@@ -1252,7 +1313,11 @@ static void confirm(struct ui *u) {
     if (!u->o->only_action && (!u->act || u->act->destructive)) u->act = it;
     if (!u->act || u->act->disabled) return;
     u->countdown = u->hold_ptr = false;
-    LOGI("confirmed: %s", u->act->id);
+    LOGI("%s: %s", peace_show_only ? "shown" : "confirmed", u->act->id);
+    if (peace_show_only) {
+        show_pick(u);
+        return;
+    }
     if (u->act->act == A_SLEEP && !strcmp(u->act->can, "yes") && !u->act->warn[0]) {
         // sleep: the screens switch off with "sweet dreams, BrOS." (no apps closed), then Suspend; the overlay
         // stays black until the machine is asleep and steps aside on resume (the lock is up by then)
@@ -1264,6 +1329,7 @@ static void confirm(struct ui *u) {
         if (u->mo >= 0) destroy_out(u, u->mo);
         wl_display_flush(u->app.dpy);
         u->rc = peace_run_action(u->act, false) == 0 ? 0 : 1;
+        if (u->rc && u->act->act == A_SLEEP) refused(u->act);
         u->state = ST_DONE;
         return;
     }
@@ -1274,7 +1340,7 @@ static void confirm(struct ui *u) {
         if (u->mo >= 0) destroy_out(u, u->mo);
         wl_display_flush(u->app.dpy);
         u->rc = peace_run_action(u->act, u->forced) == 0 ? 0 : 1;
-        if (u->rc) notify("Peace Out: the system refused (an app is blocking it; see bro peace --help)");
+        if (u->rc) refused(u->act);
         u->state = ST_DONE;
         return;
     }
@@ -1310,6 +1376,17 @@ static void render_frame(struct ui *u, struct bro_out *o, int i, double dt) {
     }
     if (!had) LOGD("GL setup %.0f ms", (bro_now() - g0) * 1000);
     if (u->state == ST_SENDOFF) {
+        if (peace_show_only && u->send_t0 < 0) {   // no screen to capture: the menu's own last frame collapses
+            draw_menu(u, o->bw, o->bh, dt);
+            if (!u->cap_tex[i]) glGenTextures(1, &u->cap_tex[i]);
+            glBindTexture(GL_TEXTURE_2D, u->cap_tex[i]);
+            glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 0, 0, o->bw, o->bh, 0);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            u->cap_yflip[i] = true;
+        }
         if (!u->cap_tex[i] && o->cap.ready) {
             u->cap_tex[i] = bro_capture_texture(&o->cap, &u->cap_bgra[i], &u->cap_yflip[i]);
             bro_capture_free(&o->cap);
@@ -1420,9 +1497,9 @@ int peace_menu_main(struct peace_opts *opts) {
         int rc = direct_action(&u->I, opts->only_action);
         if (rc || opts->check_only) return rc;
     }
-    peace_lock_fd = instance_lock(opts);
-    if (peace_lock_fd == -1) return 0;
-    if (!opts->only_action) {   // the menu's pid, right away: a second launch can find and toggle it
+    if (!peace_show_only) peace_lock_fd = instance_lock(opts);
+    if (!peace_show_only && peace_lock_fd == -1) return 0;
+    if (!opts->only_action && !peace_show_only) {   // the menu's pid, right away: a second launch can find and toggle it
         char pid[32];
         snprintf(u->pidfile, sizeof u->pidfile, "%s/peace-menu.pid", bro_runtime_dir());
         int n = snprintf(pid, sizeof pid, "%d\n", (int)getpid());
@@ -1430,6 +1507,7 @@ int peace_menu_main(struct peace_opts *opts) {
     }
     bro_deck_load(&u->deck, NULL);
     u->level = bro_send_level("peaceout");
+    if (peace_show_only) u->level = BRO_FULL;
     u->plain = opts->plain || bro_bailed() || u->level == BRO_LOCKEDIN;   // locked-in: plain, no animation
     u->fps_cap = u->level == BRO_CHILL ? 30 : 60;
     char path[1100];
@@ -1462,10 +1540,11 @@ int peace_menu_main(struct peace_opts *opts) {
     signal(SIGPIPE, SIG_IGN);
     struct bro_app *a = &u->app;
     a->in.key = on_key;
-    a->in.pointer = on_ptr;
+    a->in.pointer = peace_show_only ? show_ptr : on_ptr;
     a->in.ud = u;
+    if (peace_show_only) bro_follow_start(a);
     double t_start = bro_now();
-    if (!bro_wl_connect(a, !opts->only_action) || !a->layer_shell) {
+    if (!bro_wl_connect(a, !opts->only_action) || (!a->layer_shell && !peace_show_only)) {
         LOGE("no wayland compositor with wlr-layer-shell");
         if (opts->only_action) {   // still do it: the animation is optional, the action is not
             struct item *it = items_find(&u->I, opts->only_action);
@@ -1495,6 +1574,11 @@ int peace_menu_main(struct peace_opts *opts) {
         for (int k = 0; k < u->I.n; k++)
             if (u->I.order[k] == (int)it->act) u->sel = k;
         confirm(u);
+    } else if (peace_show_only) {
+        for (int i = 1; i < a->nouts; i++) a->outs[i].closed = true;
+        u->mo = 0;
+        a->outs[0].rscale = 1;
+        if (!bro_toplevel_create(a, &a->outs[0], "Power menu", "hyprbro-peace-preview", 1280, 720)) return 1;
     } else {
         // the menu goes to the output the compositor considers active (output NULL)
         struct bro_out *o = &a->outs[a->nouts < BRO_MAX_OUT ? a->nouts : BRO_MAX_OUT - 1];
@@ -1539,6 +1623,11 @@ int peace_menu_main(struct peace_opts *opts) {
     u->dirty = true;
     while (u->state != ST_DONE && !g_quit) {
         u->now = bro_now();
+        if (peace_show_only) {
+            if (!show_follow(u)) break;
+            if (a->outs[0].frame_pending && u->now - last > .5) last = u->now;   // the page was at rest, and so was the menu
+            show_sweep(u);
+        }
         if (u->demo_rps != 0 && u->state == ST_MENU && u->now - u->t0 > 0.8) {   // a simulated pointer circling the dial
             u->ptr_in = true;
             u->key_mode = false;
@@ -1559,6 +1648,7 @@ int peace_menu_main(struct peace_opts *opts) {
         }
         double dt = u->now - last;
         last = u->now;
+        if (peace_show_only) dt = fmin(dt, 0.05);
         // hold / countdown progress
         if (u->state == ST_MENU) {
             if (u->hold_ptr) u->hold = fmin(1.0, u->hold + dt / u->o->hold_s);
@@ -1582,13 +1672,19 @@ int peace_menu_main(struct peace_opts *opts) {
                     u->forced = true;
                     u->state = ST_MENU;
                     u->hold = 0;
-                    if (u->mo < 0) {   // `do` mode: no menu to come back to
+                    if (u->mo < 0) {   // `do` mode: no menu to come back to, and asking again asks the app again
+                        snprintf(u->banner, sizeof u->banner, "%s still open (unsaved stuff?) - sort it and ask again. The power menu can force it.", who);
                         notify(u->banner);
                         u->rc = 2;
                         u->state = ST_DONE;
                     }
                 }
             }
+        } else if (peace_show_only && ((u->state == ST_EXIT && u->now - u->exit_t0 > 0.5) ||
+                                       (u->state == ST_SENDOFF && u->send_t0 > 0 && u->now - u->send_t0 > u->send_len + 1.6))) {
+            show_again(u);
+        } else if (peace_show_only) {
+            ;   // its send-off is only a picture: no action follows it
         } else if (u->state == ST_EXIT && u->now - u->exit_t0 > 0.15) {
             u->state = ST_DONE;
             break;
@@ -1621,7 +1717,7 @@ int peace_menu_main(struct peace_opts *opts) {
             struct bro_out *o = &a->outs[i];
             if (!o->surf || !o->configured || o->closed) continue;
             if (o->frame_pending) {
-                next = fmin(next, 0.05);
+                next = peace_show_only ? 60 : fmin(next, 0.05);
                 continue;
             }
             if (u->state == ST_SENDOFF) {
@@ -1639,7 +1735,14 @@ int peace_menu_main(struct peace_opts *opts) {
                     continue;
                 }
             }
+            if (peace_show_only && !u->bg_tex && !o->cap.ready && !o->cap.failed)
+                o->cap.failed = !bro_follow_desktop(&o->cap, u->deck.wallpaper, o->lw, o->lh);
             render_frame(u, o, i, dt);
+            if (peace_show_only && bro_gl_software()) {
+                LOGI("no graphics card here: the page keeps its pictures");
+                u->rc = 1;
+                u->state = ST_DONE;
+            }
             if (first_frame < 0) {
                 first_frame = bro_now();
                 LOGI("first frame %.0f ms after start", (first_frame - t_start) * 1000);

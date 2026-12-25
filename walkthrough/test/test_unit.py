@@ -181,6 +181,12 @@ class Text(unittest.TestCase):
         self.assertNotIn("\033[", s)
 
 
+class Screen(unittest.TestCase):
+    def test_the_screensaver_waits_while_a_lesson_plays(self):
+        scene = (Path(__file__).resolve().parents[1] / "ui/shell.qml").read_text()
+        self.assertIn("IdleInhibitor { window: win; enabled: !root.paused }", scene)
+
+
 class State(unittest.TestCase):
     def test_settings_roundtrip(self):
         self.assertEqual(state.settings(), {"pace": "normal", "turns": True, "voice": True})
@@ -249,6 +255,19 @@ class HouseTour(unittest.TestCase):
         state.mark_done("house")
         self.assertEqual((state.position()["chapter"], state.position()["beat"]), ("terminal", "pipe"))
         state.forget()
+
+    def test_welcome_opens_again_after_the_tour(self):
+        # "BrOS tour" on Welcome's first page once closed Welcome for good.
+        pid = env.hb_state() / "welcome/ui.pid"
+        pid.parent.mkdir(parents=True, exist_ok=True)
+        for running in (True, False):
+            pid.write_text(str(os.getpid()) if running else "")
+            with mock.patch.object(director.subprocess, "run") as quits, \
+                    mock.patch.object(director.subprocess, "Popen") as opens, mock.patch.object(director.Director, "start_ui"):
+                self.assertEqual(director.Director([], ui=False).run(), 0)
+            self.assertEqual([c.args[0][1:] for c in quits.call_args_list if "welcome" in c.args[0]],
+                             [["welcome", "quit"]] * running)
+            self.assertEqual([c.args[0][1:] for c in opens.call_args_list], [["welcome"]] * running)
 
     def test_text(self):
         s = text.render(["house"], width=90, color=False)

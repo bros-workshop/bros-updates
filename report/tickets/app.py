@@ -1,6 +1,7 @@
 """The local ticket workflow. The dialog can request actions; Python owns the transitions."""
 from contextlib import contextmanager
 import getpass
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -12,7 +13,7 @@ import pipeup
 from capture import screenshot, windows
 from delivery import DISCLOSURE, Deferred, deliver, enroll, queue, refresh, repository
 from diagnostics import collect
-from store import CATEGORIES, MAX_IMAGES, Store, json_bytes, snapshot, unpack
+from store import CATEGORIES, MAX_IMAGES, Store, atomic_write, json_bytes, snapshot, unpack
 from transport import network_is_safe
 from ticket_cli import parser
 
@@ -69,6 +70,13 @@ def folder(value):
 
 def compose(store, path, capture_dir, category):
     draft = {"description": "", "name": "", "category": category, "diagnostics": ""}
+    kept = store.root / "draft.json"  # the words of a report that was closed before it was saved
+    try:
+        draft |= {key: value for key, value in json.loads(kept.read_bytes()).items() if isinstance(value, str)}
+    except (OSError, ValueError, AttributeError):
+        pass
+    if category != "general" or draft["category"] not in CATEGORIES:
+        draft["category"] = category
     images = []
     notice = ""
     page = "compose"
@@ -83,6 +91,9 @@ def compose(store, path, capture_dir, category):
                               summary=(size_label(ticket, images)
                                        if ticket and page == "review" else ""))
         if reply is None:
+            if page == "review":  # Escape there means one step back, as on every other page. The words stay.
+                page = "compose"
+                continue
             return None
         if page == "compose":
             for key in ("description", "name", "category"):
@@ -92,6 +103,13 @@ def compose(store, path, capture_dir, category):
                 draft["category"] = "general"
         action = reply.get("action")
         notice = ""
+        if action == "cancel":
+            if draft["description"].strip():
+                with store.locked():
+                    atomic_write(kept, json_bytes({key: draft[key] for key in ("description", "name", "category")}))
+            else:
+                kept.unlink(missing_ok=True)
+            return None
         try:
             if action in {"region", "window"} and page == "compose" and len(images) < MAX_IMAGES:
                 address = ""
@@ -133,7 +151,9 @@ def compose(store, path, capture_dir, category):
             elif action == "back" and page == "review":
                 page = "compose"
             elif action == "save" and page == "review":
-                return store.save(ticket, images)["ticket"]["id"]
+                ticket_id = store.save(ticket, images)["ticket"]["id"]
+                kept.unlink(missing_ok=True)
+                return ticket_id
         except (OSError, ValueError) as error:
             notice = str(error)
 

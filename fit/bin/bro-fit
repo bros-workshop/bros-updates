@@ -8,12 +8,14 @@
 #   bro fit apply                             re-apply GTK/Qt/kitty/fonts/cursor for the current deck
 #   bro fit launchers [--dry] [--quiet]       point launchers with Icon=/absolute/path (T3 Code & co.) at their
 #                                             HyprBro tiles (the watcher unit runs this when an app rewrites one)
+#   bro fit ready                             draw what Decks you have not ridden still need (runs by itself)
 #   bro fit preview [DIR]                     contact sheets + icon poster into DIR (default ~/.cache/hyprbro/fit)
 #   bro fit preview lean|size VALUE --output PNG   render a candidate cursor without applying it
 #   bro fit fonts ui|mono                     browse every installed font in its own face
 #   bro fit spin [KEY JSON]                   preview Fit settings in isolated GTK and Qt apps
 #   bro fit status                            one line (same as the doctor hook)
 #   --home DIR (first arg)                    run against a throwaway HOME (never touches the live session)
+# bro-help: preview and set fonts, icons, app themes and cursors (= bro style)
 set -euo pipefail
 self="$(readlink -f "${BASH_SOURCE[0]}")"
 export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
@@ -53,6 +55,7 @@ preview)
     if [[ $# == 4 && "${3:-}" == --output && ( "$1" == lean || "$1" == size ) ]]; then
         exec python3 "$FIT_DIR/cursors/preview.py" "$@"
     fi
+    if [[ "${1:-}" == --follow ]]; then exec python3 "$FIT_DIR/customize/window.py"; fi   # Studio's page
     out="${1:-${XDG_CACHE_HOME:-$HOME/.cache}/hyprbro/fit}"
     mkdir -p "$out"
     read -r _t _s _a stance style < <(fit_cursor_target full-send)
@@ -67,8 +70,10 @@ launchers)
     for x in "$@"; do case "$x" in --quiet) quiet=1 ;; --dry) args+=(--dry) ;; *) bro_die "bro fit launchers: unknown option $x" ;; esac; done
     out=$(fit_py "$FIT_DIR/toolkit/fitapply.py" launchers "${args[@]}")
     [ "$quiet" = 1 ] || printf '%s\n' "$out"
+    if fit_cursor_managed; then fit_ready --check; fi   # a new app needs its tile for every Deck
     ;;
+ready) fit_guard_home; exec python3 -B "$HYPRBRO_ROOT/core/lib/run.py" "$FIT_DIR/lib/ready.py" ;;
 status) exec "$FIT_DIR/hooks/doctor" ;;
-help|-h|--help) sed -n '2,16p' "$self" | sed 's/^# \{0,1\}//' ;;
+help|-h|--help) sed -n '2,17p' "$self" | sed 's/^# \{0,1\}//' ;;
 *) bro_die "bro fit: no such move: $sub (try: bro fit help)" ;;
 esac

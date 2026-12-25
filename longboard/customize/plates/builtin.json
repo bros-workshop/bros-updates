@@ -1,0 +1,202 @@
+{
+ "Ayu": {
+  "dark": {
+   "secondary": "#aad94c",
+   "surface": "#0b0e14",
+   "on_surface": "#d1d1c7",
+   "surface_container": "#1e222a",
+   "on_surface_variant": "#8e959e",
+   "outline_variant": "#565b66",
+   "surface_container_high": "#272c36"
+  },
+  "light": {
+   "secondary": "#86b300",
+   "surface": "#f8f9fa",
+   "on_surface": "#42474c",
+   "surface_container": "#e4e6e9",
+   "on_surface_variant": "#6e757c",
+   "outline_variant": "#8a9199",
+   "surface_container_high": "#d9dce0"
+  }
+ },
+ "Catppuccin": {
+  "dark": {
+   "secondary": "#fab387",
+   "surface": "#1e1e2e",
+   "on_surface": "#cdd6f4",
+   "surface_container": "#313244",
+   "on_surface_variant": "#a3b4eb",
+   "outline_variant": "#4c4f69",
+   "surface_container_high": "#3a3b50"
+  },
+  "light": {
+   "secondary": "#fe640b",
+   "surface": "#eff1f5",
+   "on_surface": "#4c4f69",
+   "surface_container": "#ccd0da",
+   "on_surface_variant": "#6c6f85",
+   "outline_variant": "#a5adcb",
+   "surface_container_high": "#c0c5d1"
+  }
+ },
+ "Dracula": {
+  "dark": {
+   "secondary": "#ff79c6",
+   "surface": "#282a36",
+   "on_surface": "#f8f8f2",
+   "surface_container": "#44475a",
+   "on_surface_variant": "#d6d8e0",
+   "outline_variant": "#5a5e77",
+   "surface_container_high": "#4d5066"
+  },
+  "light": {
+   "secondary": "#ff1399",
+   "surface": "#f8f8f2",
+   "on_surface": "#282a36",
+   "surface_container": "#e6e6ea",
+   "on_surface_variant": "#44475a",
+   "outline_variant": "#cacad3",
+   "surface_container_high": "#dbdbe1"
+  }
+ },
+ "Eldritch": {
+  "dark": {
+   "secondary": "#04d1f9",
+   "surface": "#212337",
+   "on_surface": "#ebfafa",
+   "surface_container": "#292e42",
+   "on_surface_variant": "#abb4da",
+   "outline_variant": "#3b4261",
+   "surface_container_high": "#31374f"
+  },
+  "light": {
+   "secondary": "#0ad6ff",
+   "surface": "#f0f3f4",
+   "on_surface": "#1e2029",
+   "surface_container": "#d5d9db",
+   "on_surface_variant": "#1e2029",
+   "outline_variant": "#c9cbcd",
+   "surface_container_high": "#cacfd2"
+  }
+ },
+ "Gruvbox": {
+  "dark": {
+   "secondary": "#fabd2f",
+   "surface": "#282828",
+   "on_surface": "#fbf1c7",
+   "surface_container": "#3c3836",
+   "on_surface_variant": "#ebdbb2",
+   "outline_variant": "#57514e",
+   "surface_container_high": "#474240"
+  },
+  "light": {
+   "secondary": "#d79921",
+   "surface": "#fbf1c7",
+   "on_surface": "#3c3836",
+   "surface_container": "#ebdbb2",
+   "on_surface_variant": "#7c6f64",
+   "outline_variant": "#bdae93",
+   "surface_container_high": "#e7d3a2"
+  }
+ },
+ "Kanagawa": {
+  "dark": {
+   "secondary": "#c0a36e",
+   "surface": "#1f1f28",
+   "on_surface": "#c8c093",
+   "surface_container": "#2a2a37",
+   "on_surface_variant": "#717c7c",
+   "outline_variant": "#363646",
+   "surface_container_high": "#333343"
+  },
+  "light": {
+   "secondary": "#77713f",
+   "surface": "#f2ecbc",
+   "on_surface": "#545464",
+   "surface_container": "#e5ddb0",
+   "on_surface_variant": "#8a8980",
+   "outline_variant": "#cfc49c",
+   "surface_container_high": "#e0d6a1"
+  }
+ },
+ "Noctalia": {
+  "dark": {
+   "secondary": "#b3b8ed",
+   "surface": "#15162e",
+   "on_surface": "#ece9f4",
+   "surface_container": "#20213d",
+   "on_surface_variant": "#a5a7c6",
+   "outline_variant": "#3e4166",
+   "surface_container_high": "#27284a"
+  },
+  "light": {
+   "secondary": "#555e88",
+   "surface": "#dcddea",
+   "on_surface": "#292b45",
+   "surface_container": "#cfd2e4",
+   "on_surface_variant": "#414765",
+   "outline_variant": "#a4aac9",
+   "surface_container_high": "#c2c6dd"
+  }
+ },
+ "Nord": {
+  "dark": {
+   "secondary": "#88c0d0",
+   "surface": "#2e3440",
+   "on_surface": "#eceff4",
+   "surface_container": "#3b4252",
+   "on_surface_variant": "#d8dee9",
+   "outline_variant": "#505a70",
+   "surface_container_high": "#444c5e"
+  },
+  "light": {
+   "secondary": "#64adc2",
+   "surface": "#eceff4",
+   "on_surface": "#2e3440",
+   "surface_container": "#e5e9f0",
+   "on_surface_variant": "#4c566a",
+   "outline_variant": "#c5cedd",
+   "surface_container_high": "#d8dee9"
+  }
+ },
+ "Rosé Pine": {
+  "dark": {
+   "secondary": "#9ccfd8",
+   "surface": "#191724",
+   "on_surface": "#e0def4",
+   "surface_container": "#26233a",
+   "on_surface_variant": "#908caa",
+   "outline_variant": "#403d52",
+   "surface_container_high": "#2e2b47"
+  },
+  "light": {
+   "secondary": "#56949f",
+   "surface": "#fffaf3",
+   "on_surface": "#575279",
+   "surface_container": "#f2e9e1",
+   "on_surface_variant": "#797593",
+   "outline_variant": "#dfdad9",
+   "surface_container_high": "#ecdfd3"
+  }
+ },
+ "Tokyo-Night": {
+  "dark": {
+   "secondary": "#bb9af7",
+   "surface": "#1a1b26",
+   "on_surface": "#c0caf5",
+   "surface_container": "#24283b",
+   "on_surface_variant": "#9aa5ce",
+   "outline_variant": "#353d57",
+   "surface_container_high": "#2c3148"
+  },
+  "light": {
+   "secondary": "#9854f1",
+   "surface": "#e1e2e7",
+   "on_surface": "#3760bf",
+   "surface_container": "#d0d5e3",
+   "on_surface_variant": "#6172b0",
+   "outline_variant": "#b4b5b9",
+   "surface_container_high": "#c3cadb"
+  }
+ }
+}

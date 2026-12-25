@@ -13,7 +13,7 @@
       { "key": "name", "label": "Ride a deck", "help": "switches everything at once (the desktop is the preview)",
         "type": "choice", "layout": "tiles", "set": ["bro", "deck", "ride", "{value}"],
         "choices_from": { "argv": ["bro", "deck", "list", "--json"], "value": "name", "label": "title", "help": "blurb",
-                          "image": "{dir}/preview.webp", "current": "current", "opt_in": "opt_in" } }
+                          "image_field": "picture", "current": "current", "opt_in": "opt_in" } }
     ] },
     { "title": "Wallpapers", "options": [
       { "key": "wallpapers.mode", "label": "Across your desktops", "type": "choice", "default": "single", "choices": [

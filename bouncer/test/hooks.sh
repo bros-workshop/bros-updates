@@ -36,6 +36,8 @@ frag="$SB/.config/hypr/hyprbro/60-bouncer.lua"
 unit="$SB/.config/systemd/user/hyprbro-bouncer-watch.service"
 [ -x "$bin" ] && ok "binary installed" || bad "binary missing"
 grep -q -a BOUNCER-TEST-BUILD-DO-NOT-INSTALL "$bin" 2>/dev/null && bad "installed binary is a TEST build" || ok "installed binary has no test code"
+out=$(run "$bin" lock --no-such-option 2>&1)
+grep -q "unknown option" <<<"$out" && ! grep -q "supervisor exit" <<<"$out" && ok "bro lock answers without a log line" || bad "bro lock printed: $out"
 [ -f "$frag" ] && ok "fragment written" || bad "fragment missing"
 (luac5.5 -p "$frag" 2>/dev/null || luac -p "$frag") && ok "fragment compiles" || bad "fragment does not compile"
 grep -q "@BRO@\|@BOUNCER@" "$frag" && bad "fragment placeholders not replaced" || ok "fragment placeholders replaced"
@@ -65,8 +67,8 @@ out=$(lk set text.prompt "say the word"); [ "$out" = "bro deck set bouncer.text_
 out=$(lk unset crt); [ "$out" = "bro deck unset bouncer.crt --all" ] && ok "bro lock unset" || bad "bro lock unset: $out"
 out=$(lk set --preview background plasma); grep -q "bro deck set bouncer.background plasma --all" <<<"$out" && grep -q "would show the live preview" <<<"$out" &&
     ok "bro lock set --preview (HyprBro Customize): writes, then shows it live" || bad "set --preview: $out"
-python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["store"]["set"][:4]==["bro","lock","set","--preview"]' "$page" 2>/dev/null &&
-    ok "the customize page sets through bro lock set --preview" || bad "page store: $(grep -A2 '"set"' "$page" | head -3 | xargs)"
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["store"]["set"][:4]==["bro","lock","set","{key}"] and d["guest"]==["bro","lock","preview","--follow"]' "$page" 2>/dev/null &&
+    ok "the customize page saves through bro lock set and shows the lock screen in the page" || bad "page store: $(grep -A2 '"set"' "$page" | head -3 | xargs)"
 out=$(lk get crt); [ "$out" = "medium" ] && ok "bro lock get crt = medium (the default)" || bad "bro lock get: $out"
 out=$(lk crt up); grep -q "bro deck set bouncer.crt full --all" <<<"$out" && ok "bro lock crt up: medium -> full" || bad "bro lock crt up: $out"
 # Use the same public owner commands and persisted deck as Studio's Scene choice.

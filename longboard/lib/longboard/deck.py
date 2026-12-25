@@ -2,7 +2,6 @@
 from contextlib import contextmanager
 import copy
 import fcntl
-import hashlib
 import json
 import os
 import re
@@ -12,7 +11,8 @@ from pathlib import Path
 from . import colors, env, looks, optin, schema
 
 MAX_CHAIN = 8
-SYSTEM_FONTS = {"fit.font_ui", "fit.font_mono", "fit.font_ui_size", "fit.font_mono_size"}
+FONT_NAMES = {"fit.font_ui", "fit.font_mono"}
+SYSTEM_FONTS = FONT_NAMES | {"fit.font_ui_size", "fit.font_mono_size"}
 SYSTEM_APPEARANCE = {"fit.icons", "fit.gtk", "fit.icon_style", "fit.gtk_glass", "fit.folder_glass"}
 # the tag, plus its pre-round-2 British spelling, still read as a deprecated alias (built, not written out, so
 # the repo-wide American spelling check stays clean)
@@ -104,6 +104,26 @@ def find(name: str, include_user: bool = True) -> tuple[Path, Path, str]:
     if hit:
         return hit
     raise DeckError(f"no deck called {name!r} (try: bro deck list)")
+
+
+def ours(name: str) -> str | None:
+    """The title of the BrOS Deck with this name, or None."""
+    try:
+        return load_json(find(name, include_user=False)[0]).get("title") or name
+    except DeckError:
+        return None
+
+
+def picture(path: Path, name: str) -> Path | None:
+    """The picture that shows a Deck: the real desktop for ours, the card a person's or an imported Deck brings."""
+    folder = path.parent
+    return next((p for p in (folder / "desktop.jpg", folder / "preview.webp", folder / name / "preview.webp") if p.is_file()), None)
+
+
+def film(path: Path) -> Path | None:
+    """The same desktop in motion."""
+    found = path.with_name("desktop.mp4")
+    return found if found.is_file() else None
 
 
 def all_decks(include_user: bool = True) -> list[dict]:
@@ -240,6 +260,7 @@ def read_overrides() -> dict:
 def review_id() -> str:
     """The saved layers and the ride which were visible when a change was reviewed."""
     state = env.state_dir() / "longboard"
+    import hashlib
     digest = hashlib.sha256()
     for path in (env.overrides_file(), env.deck_file(), state / "current", state / "parked.json",
                  optin.state_file(), env.state_dir() / "bailed"):
@@ -448,7 +469,7 @@ def resolve(name: str, use_overrides: bool = True, *, overrides: dict | None = N
         "opt_in_left_out": left_out,
         "set_aside": set_aside,
         "less_motion": calm,
-        "looks": looks.selected(out["window"]),
+        "looks": looks.selected(out["window"], personal),
         "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
     }
     return out
@@ -518,7 +539,9 @@ def lint_resolved(deck: dict, raw_errors: list[str] | None = None) -> tuple[list
     if wp and not Path(wp).is_file():
         warnings.append(f"wallpaper {wp} does not exist (the deck rides without changing the wallpaper)")
     if NEUTRAL_TAGS & set(deck.get("tags") or []):
-        errors += neutral_problems(deck)
+        # The Deck's own files keep the promise of the tag. A person's saved colors and glass are theirs to choose.
+        saved = (deck.get("_resolved") or {}).get("overrides")
+        errors += neutral_problems(resolve(deck["name"], use_overrides=False) if saved else deck)
     return errors, warnings
 
 

@@ -32,5 +32,9 @@
   "system_controls": "Toggles",
   "devices": "Hardware",
   "backup": "Backpack",
-  "privacy": "Privacy"
+  "privacy": "Privacy",
+  "clock": "Clock",
+  "customization": "Studio",
+  "calm": "Less motion",
+  "popups": "Popups"
 }

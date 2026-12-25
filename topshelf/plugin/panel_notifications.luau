@@ -283,7 +283,7 @@ end
 local function settingsView(kids)
   local hours = st.history.retentionHours
   local storage = if st.history.storageReady then "Saved history is encrypted."
-    elseif st.history.storageNeedsRecovery then "Open Studio to recover encrypted storage."
+    elseif st.history.storageNeedsRecovery then "Open Toggles to recover encrypted storage."
     else "History is available for this session while encrypted storage is unavailable."
   kids[#kids + 1] = back()
   kids[#kids + 1] = H.card({
@@ -292,7 +292,7 @@ local function settingsView(kids)
     H.label(if hours > 0 then "Retention: " .. hours .. " hours" else "Retention: no time limit", 11, "on_surface", "medium"),
     H.label("Up to 100 notifications", 10, "on_surface_variant", "medium"),
     ui.row({ gap = 8 }, {
-      H.action("settings", "Open notification settings in Studio", function()
+      H.action("settings", "Open notification settings in Toggles", function()
         H.closeThen(function() panel.close(); sys.msg("settings-open", "notifications") end)
       end),
     }),

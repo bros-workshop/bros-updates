@@ -1,0 +1,44 @@
+# Based on Arch Linux libxcursor 1.2.3-1. ../README.md says what is different and how to build it.
+# Maintainer: Andreas Radke
+# Contributor: Jan de Groot
+# Contributor: Alexander Baldeck
+
+pkgname=bros-libxcursor
+pkgver=1.2.3
+pkgrel=1.1
+pkgdesc='X cursor management library that also reads Hyprcursor themes, for BrOS'
+arch=('x86_64')
+url='https://gitlab.freedesktop.org/xorg/lib/libxcursor'
+license=('HPND-sell-variant' 'MIT')
+depends=('libxfixes' 'libxrender' 'default-cursors' 'libx11' 'glibc' 'xorgproto' 'zlib')
+provides=("libxcursor=${pkgver}-${pkgrel}")
+conflicts=('libxcursor')
+replaces=('libxcursor')
+source=("libXcursor-${pkgver}.tar.xz" 'hyprcursor.patch' 'hyprcursor-file.c' 'hyprcursor-file.h')
+sha256sums=('fde9402dd4cfe79da71e2d96bb980afc5e6ff4f8a7d74c159e1966afb2b2c2c0'
+            '64eb651a6ce503db03b94175f4dcaefe0b2b9fb8d82bb7dd960fc203f010d3f6' 'a3d905775beeb0c46f068c82b828b36e7cdb1b31944c7f22060edd8cca18b29a' '931edb5ed8ad386b88a1dfc3795482477262a6791a5bf679eb3ebe1c2c3ad2c2')
+
+prepare() {
+  cd "libXcursor-${pkgver}"
+  cp ../hyprcursor-file.[ch] src/
+  patch -p1 -i ../hyprcursor.patch
+}
+
+build() {
+  CFLAGS+=" -march=x86-64 -mtune=generic"
+  cd "libXcursor-${pkgver}"
+  ./configure --prefix=/usr --sysconfdir=/etc --disable-static LIBS=-lz
+  make
+  local notes
+  notes=$(LC_ALL=C readelf -n src/.libs/libXcursor.so)
+  if grep -Eq 'x86 ISA needed:.*x86-64-v[234]' <<< "$notes"; then
+    printf '%s\n' 'libXcursor needs a newer processor than BrOS does. Use a generic Arch build environment.' >&2
+    return 1
+  fi
+}
+
+package() {
+  cd "libXcursor-${pkgver}"
+  make DESTDIR="${pkgdir}" install
+  install -Dm644 COPYING -t "${pkgdir}/usr/share/licenses/${pkgname}"
+}

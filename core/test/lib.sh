@@ -37,6 +37,7 @@ t_world() {
     unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS HYPRBRO_CONFIG HYPRBRO_STATE \
         HYPRBRO_LIB HYPRBRO_RIG HYPRBRO_DECK HYPRBRO_SEND HYPRBRO_HYPR HYPRBRO_ONLY HYPRBRO_DRY_RUN SSH_CONNECTION
     export HYPRBRO_NO_LIVE=1   # components' own guard: never touch the live session from a test
+    export HYPRBRO_HALFPIPE_DIR="$W/no-halfpipe"   # a test sees stock Hyprland, also on a PC that runs Halfpipe
     export CALLS="$W/calls.log"
     : >"$CALLS"
     local s

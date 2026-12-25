@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the HyprBro-Rainbow cursor theme (XCursor + hyprcursor) from shapes.py and the deck palette.
+"""Build the HyprBro-Rainbow cursor theme (Hyprcursor) from shapes.py and the deck palette.
 
   build.py --out ~/.local/share/icons/HyprBro-Rainbow --variant full
   build.py --sheet shots/cursors-sheet.png            (contact sheet only, nothing installed)
@@ -8,7 +8,7 @@ Variants: full (16 frames x 100 ms), chill (8 x 250 ms), still (1 frame). Everyt
 deck's palette.rainbow drives the gradient, palette.bg the outline, so a deck change recolours the set.
 """
 import argparse
-import hashlib
+import io
 import json
 import math
 import os
@@ -16,7 +16,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
 import cairo
 import numpy as np
@@ -25,15 +27,13 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
+import theme_cache  # noqa: E402
 import fitdeck  # noqa: E402
 import shapes as S  # noqa: E402
 
-from naming import (GENERATOR_VERSION, STANCES, VARIANTS, deck_border_fps, deck_cursor_opts,  # noqa: E402,F401
-                    hand_pointer, theme_name, timing)
-SIZES = [24, 32, 48, 64, 72, 96, 128]   # hyprcursor: 48 @1.5x = 72 and 48 @2x = 96, native, never resampled
-# XCursor files carry no compression and every frame of every size; apps that draw XCursor themselves (GTK3)
-# ask for size x ceil(scale), so 72/128 never get used there. Keeping them out halves the theme on disk.
-XCURSOR_SIZES = [24, 32, 48, 64, 96]
+import naming  # noqa: E402
+from naming import (GENERATOR_VERSION, STANCES, VARIANTS, Sizes, deck_border_fps,  # noqa: E402,F401
+                    deck_cursor_opts, hand_pointer, theme_name, timing)
 
 
 # ---------------------------------------------------------------------------------------- masks
@@ -54,8 +54,19 @@ def outline_px(size, style="soft"):
     return 1.15 + size * 0.021
 
 
+class Masks(tuple):
+    """(layers, outline, supersampling) of one shape at one size. steady() keeps what is the same in every frame
+    of its animation, so that is worked out for the first frame only."""
+
+    def steady(self, make):
+        kept = self.__dict__.setdefault("kept", {})
+        if make.__qualname__ not in kept:
+            kept[make.__qualname__] = make()
+        return kept[make.__qualname__]
+
+
 def shape_masks(shape, size, ss=None):
-    """-> (layers [(layer, coverage)], outline coverage, supersampling). Sharp shapes render at 2x and are
+    """-> Masks: layers [(layer, coverage)], outline coverage, supersampling. Sharp shapes render at 2x and are
     box-filtered down at the end so facet borders stay crisp but antialiased."""
     sharp = shape.style == "sharp"
     ss = ss or (2 if sharp else 1)
@@ -99,7 +110,7 @@ def shape_masks(shape, size, ss=None):
             cr.stroke_preserve()
             cr.fill()
     outline = _surf_to_np(surf, N)
-    return layers, outline, ss
+    return Masks((layers, outline, ss))
 
 
 def blur(a, sigma):
@@ -109,14 +120,16 @@ def blur(a, sigma):
     x = np.arange(-r, r + 1, dtype=np.float32)
     k = np.exp(-(x * x) / (2 * sigma * sigma))
     k /= k.sum()
-    pad = np.pad(a, ((r, r), (r, r)), mode="constant")
-    tmp = np.zeros_like(pad)
-    for i, w in enumerate(k):
-        tmp[:, r:-r] += w * pad[:, i:i + pad.shape[1] - 2 * r]
-    out = np.zeros_like(pad)
-    for i, w in enumerate(k):
-        out[r:-r, :] += w * tmp[i:i + pad.shape[0] - 2 * r, :]
-    return out[r:-r, r:-r]
+    h, w = a.shape
+    pad = np.pad(a, ((0, 0), (r, r)), mode="constant")
+    part = np.empty_like(a)
+    tmp = np.zeros((h + 2 * r, w), a.dtype)
+    for i, weight in enumerate(k):
+        tmp[r:-r] += np.multiply(weight, pad[:, i:i + w], out=part)
+    out = np.zeros_like(a)
+    for i, weight in enumerate(k):
+        out += np.multiply(weight, tmp[i:i + h], out=part)
+    return out
 
 
 # ---------------------------------------------------------------------------------------- color fields
@@ -131,7 +144,6 @@ class Palette:
         self.ink = np.array(fitdeck.mix(bg, (0.02, 0.02, 0.035), 0.55), dtype=np.float32)
         fg = fitdeck.rgb(pal["fg"])
         self.light = np.array(fitdeck.mix(fg, (1, 1, 1), 0.6), dtype=np.float32)
-        self.key = hashlib.sha1(json.dumps([self.stops, pal["bg"], pal["fg"]]).encode()).hexdigest()[:12]
         # sharp style: the same stops pushed to full saturation (neon), plus facet / edge variants
         self.neon = neon_lut(self.stops)
         self.neon_hi = lut_adjust(self.neon, 0.13, 1.0)
@@ -183,6 +195,18 @@ def lut_adjust(lut, dL, kC):
     lab[:, 0] = np.clip(lab[:, 0] + dL, 0, 1)
     lab[:, 1:] *= kC
     return np.clip(fitdeck.oklab_to_rgb(lab), 0, 1).astype(np.float32)
+
+
+def lay_over(out, rgb, alpha):
+    """Paint RGB at ALPHA over the premultiplied picture OUT, in place."""
+    a = alpha[..., None]
+    if a.dtype == out.dtype:
+        out *= 1 - a
+        out[..., :3] += rgb * a
+        out[..., 3:4] += a
+    else:       # a float64 mask: round once, at the end
+        out[..., :3] = rgb * a + out[..., :3] * (1 - a)
+        out[..., 3:4] = a + out[..., 3:4] * (1 - a)
 
 
 def coverage_centroid(cov):
@@ -301,54 +325,62 @@ def render_frame_sharp(shape, size, masks, pal, t):
     layers, outline, ss = masks
     n, N = size, size * ss
     s = N / S.U
-    ys, xs = np.mgrid[0:N, 0:N].astype(np.float32) + 0.5
-    rb_cov = np.zeros((N, N), np.float32)
-    for layer, cov in layers:
-        if layer.kind in ("rb", "spin"):
-            rb_cov = np.maximum(rb_cov, cov)
-    if shape.fill == "linear":
-        a = math.radians(shape.linear_angle)
-        hue = ((xs - N / 2) * math.cos(a) + (ys - N / 2) * math.sin(a)) / N * 0.85 - t
-    else:
-        cx, cy = (shape.spin[0] * s, shape.spin[1] * s) if shape.spin else coverage_centroid(rb_cov)
-        hue = np.arctan2(ys - cy, xs - cx) / (2 * math.pi) + shape.twist * np.hypot(xs - cx, ys - cy) / N * 2.0 - t
-    ix = pal.idx(hue)
-    base, hi, lo, edge = pal.neon[ix], pal.neon_hi[ix], pal.neon_lo[ix], pal.neon_edge[ix]
 
-    M = rb_cov > 0.5
-    bw = max(2, int(round(N * 0.042)))
-    B = M & ~_erode(M, bw)
-    g = blur(rb_cov, max(1.0, N * 0.012))
-    gy, gx = np.gradient(g)
-    mag = np.hypot(gx, gy) + 1e-6
-    d = (-gx / mag) * -0.5 + (-gy / mag) * -0.866          # outward normal . light (from top-left)
-    bevel = np.where((d > 0.3)[..., None], hi, np.where((d < -0.3)[..., None], lo, base * 0.82 + lo * 0.18))
-    if shape.ridge:
-        x0, y0, x1, y1 = (v * s for v in shape.ridge)
-        side = (x1 - x0) * (ys - y0) - (y1 - y0) * (xs - x0)
-        lit = side > 0 if (x1 - x0) * -0.866 - (y1 - y0) * -0.5 > 0 else side < 0
-        face = np.where(lit[..., None], base * 0.7 + hi * 0.3, base * 0.85 + lo * 0.15)
-    else:
-        face = base
-    body = np.where(B[..., None], bevel, face)
-    R = M & ~_erode(M, ss)
-    k = np.where(d > -0.2, 0.85, 0.35)[..., None] * R[..., None]
+    def sharp_geometry():
+        ys, xs = np.mgrid[0:N, 0:N].astype(np.float32) + 0.5
+        rb_cov = np.zeros((N, N), np.float32)
+        for layer, cov in layers:
+            if layer.kind in ("rb", "spin"):
+                rb_cov = np.maximum(rb_cov, cov)
+        if shape.fill == "linear":
+            a = math.radians(shape.linear_angle)
+            hue = ((xs - N / 2) * math.cos(a) + (ys - N / 2) * math.sin(a)) / N * 0.85
+        else:
+            cx, cy = (shape.spin[0] * s, shape.spin[1] * s) if shape.spin else coverage_centroid(rb_cov)
+            hue = np.arctan2(ys - cy, xs - cx) / (2 * math.pi) + shape.twist * np.hypot(xs - cx, ys - cy) / N * 2.0
+        M = rb_cov > 0.5
+        bw = max(2, int(round(N * 0.042)))
+        B = M & ~_erode(M, bw)
+        g = blur(rb_cov, max(1.0, N * 0.012))
+        gy, gx = np.gradient(g)
+        mag = np.hypot(gx, gy) + 1e-6
+        d = (-gx / mag) * -0.5 + (-gy / mag) * -0.866          # outward normal . light (from top-left)
+        lit = None
+        if shape.ridge:
+            x0, y0, x1, y1 = (v * s for v in shape.ridge)
+            side = (x1 - x0) * (ys - y0) - (y1 - y0) * (xs - x0)
+            lit = (side > 0 if (x1 - x0) * -0.866 - (y1 - y0) * -0.5 > 0 else side < 0)[..., None]
+        R = M & ~_erode(M, ss)
+        k = np.where(d > -0.2, 0.85, 0.35)[..., None] * R[..., None]
+        haze = np.clip(blur(outline, n * 0.065 * ss) * 0.30, 0, 1)
+        tight = np.clip(blur(outline, max(0.7, n * 0.02) * ss) * 1.05, 0, 1)
+        # the body is only ever seen where the shape is, so only that box of it is colored
+        rows, cols = np.where(rb_cov.any(axis=1))[0], np.where(rb_cov.any(axis=0))[0]
+        box = np.s_[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1] if len(rows) else np.s_[:0, :0]
+        parts = B[..., None], (d > 0.3)[..., None], (d < -0.3)[..., None], lit, k
+        return ys, xs, hue, haze, tight, box, *(p if p is None else p[box] for p in parts)
+
+    ys, xs, hue, haze, tight, box, B, bright, dim, lit, k = masks.steady(sharp_geometry)
+    ix = pal.idx(hue - t)
+    halo = pal.neon[ix]
+    ix = ix[box]
+    base, hi, lo, edge = halo[box], pal.neon_hi[ix], pal.neon_lo[ix], pal.neon_edge[ix]
+    bevel = np.where(bright, hi, np.where(dim, lo, base * 0.82 + lo * 0.18))
+    face = base if lit is None else np.where(lit, base * 0.7 + hi * 0.3, base * 0.85 + lo * 0.15)
+    body = np.where(B, bevel, face)
     body = body * (1 - k) + edge * k
 
     out = np.zeros((N, N, 4), np.float32)
 
     def over(rgb, alpha):
-        nonlocal out
-        a_ = alpha[..., None]
-        out[..., :3] = rgb * a_ + out[..., :3] * (1 - a_)
-        out[..., 3:4] = a_ + out[..., 3:4] * (1 - a_)
+        lay_over(out, rgb, alpha)
 
-    over(base, np.clip(blur(outline, n * 0.065 * ss) * 0.30, 0, 1))      # faint wide haze
-    over(base, np.clip(blur(outline, max(0.7, n * 0.02) * ss) * 1.05, 0, 1))  # tight neon glow
+    over(halo, haze)       # faint and wide
+    over(halo, tight)      # neon glow
     over(np.broadcast_to(pal.ink, (N, N, 3)), outline * 0.97)
     for layer, cov in layers:
         if layer.kind == "rb":
-            over(body, cov)
+            lay_over(out[box], body, cov[box])
         elif layer.kind == "spin":
             sx, sy, _sr = (v * s for v in shape.spinner)
             nseg = SPIN_SEGMENTS.get(shape.name, 10)
@@ -399,42 +431,88 @@ def hotspot_px(shape, size):
 
 
 # ---------------------------------------------------------------------------------------- workers
-def _render_shape_job(args):
-    name, sizes, variant, deck_path, workdir, lean, goofy, style, border_fps = args
-    deck = fitdeck.load(deck_path)
-    pal = Palette(deck)
-    shape = S.by_name(S.make_set(style, lean, goofy))[name]
-    if pal.solid:
-        variant = "still"
-    ph = phases(variant, border_fps)
+def as_sizes(sizes):
+    """A plain list means every frame of each size."""
+    return sizes if isinstance(sizes, Sizes) else Sizes(min(sizes), list(sizes), [])
+
+
+def rainbow_moments(solid, variant, border_fps=15):
+    """-> [(phase, delay)] of every shape of the rainbow."""
+    ph = phases("still" if solid else variant, border_fps)
     _frames, delay = timing(variant, border_fps)
-    out = []
-    d = os.path.join(workdir, name)
-    os.makedirs(d, exist_ok=True)
-    for size in sizes:
-        masks = shape_masks(shape, size)
+    return [(t, delay if len(ph) > 1 else 0) for t in ph]
+
+
+class Donor:
+    """Frames of one shape in a theme that is already on disk and shares this one's art (naming.art)."""
+
+    def __init__(self, folder, name, moments):
+        self.record = naming.read_record(folder)
+        self.phases = [t for t, _delay in moments(self.record["variant"])]
+        self.frames = zipfile.ZipFile(io.BytesIO(Path(folder, "hyprcursors", name + ".hlc").read_bytes()))
+
+    def frame(self, size, t):
+        """-> PNG bytes, None when this theme has no such frame."""
+        if t not in self.phases:
+            return None
+        i, r = self.phases.index(t), self.record
+        if size in r["moving"] or (size in r["first"] and i == 0):
+            return self.frames.read("s%d_f%02d.png" % (size, i))
+        return None
+
+
+def draw_shape(name, shape, sizes, workdir, moments, variant, donors, masks_for, frame_for):
+    """Write one shape's frames as PNG files -> (name, [(size, hotspot x, hotspot y, file, delay)]). A frame an
+    earlier theme already has is taken from there instead of being drawn."""
+    sizes = as_sizes(sizes)
+    os.makedirs(os.path.join(workdir, name), exist_ok=True)
+    given = []
+    for folder in donors:
+        try:
+            given.append(Donor(folder, name, moments))
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+            continue   # a ride moved it
+    out, moving = [], moments(variant)
+    for size in sorted({*sizes.moving, *sizes.first}):
+        masks = None
         hx, hy = hotspot_px(shape, size)
-        for i, t in enumerate(ph):
-            img = render_frame(shape, size, masks, pal, t)
+        for i, (t, delay) in enumerate(moving if size in sizes.moving else moving[:1]):
+            img = next((got for d in given if (got := d.frame(size, t)) is not None), None)
+            if img is None:
+                masks = masks or masks_for(size)
+                img = frame_for(size, masks, t, len(moving) > 1)
             fn = "s%d_f%02d.png" % (size, i)
-            Image.fromarray(img, "RGBA").save(os.path.join(d, fn), compress_level=1)
-            out.append((size, hx, hy, fn, delay if len(ph) > 1 else 0))
+            path = os.path.join(workdir, name, fn)
+            if isinstance(img, bytes):
+                Path(path).write_bytes(img)
+            else:
+                Image.fromarray(img, "RGBA").save(path)
+            out.append((size, hx, hy, fn, delay if size in sizes.moving else 0))
     return name, out
 
 
-def render_all(names, sizes, variant, deck_path, workdir, jobs=3, lean=S.DEFAULT_LEAN, goofy=False, style="sharp",
-               border_fps=15):
-    jobs_args = [(n, sizes, variant, deck_path, workdir, lean, goofy, style, border_fps) for n in names]
-    res = {}
+def _render_shape_job(args):
+    name, sizes, variant, deck_path, workdir, lean, goofy, style, border_fps, donors = args
+    pal = Palette(fitdeck.load(deck_path))
+    shape = S.by_name(S.make_set(style, lean, goofy))[name]
+    return draw_shape(name, shape, sizes, workdir, lambda v: rainbow_moments(pal.solid, v, border_fps), variant,
+                      donors, lambda size: shape_masks(shape, size),
+                      lambda size, masks, t, _moving: render_frame(shape, size, masks, pal, t))
+
+
+def run_jobs(job, jobs_args, jobs):
     if jobs <= 1:
-        for a in jobs_args:
-            n, o = _render_shape_job(a)
-            res[n] = o
-    else:
-        with ProcessPoolExecutor(max_workers=jobs) as ex:
-            for n, o in ex.map(_render_shape_job, jobs_args):
-                res[n] = o
-    return res
+        return dict(job(a) for a in jobs_args)
+    with ProcessPoolExecutor(max_workers=jobs) as ex:
+        return dict(ex.map(job, jobs_args))
+
+
+def donors_for(record, out_dir):
+    """Folders of themes with the same art, installed or parked. `default` differs between arrow and hand."""
+    icons = Path(out_dir).parent
+    parked = theme_cache.parked("cursors")
+    return [str(d) for d in [*icons.glob("HyprBro-*"), *parked]
+            if (r := naming.read_record(d)) and r["art"] == record["art"]]
 
 
 # ---------------------------------------------------------------------------------------- outputs
@@ -447,30 +525,6 @@ def use_open_hand(rendered, workdir, shapes):
     os.symlink("grab", os.path.join(workdir, "default"))
     rendered["default"] = [(size, *hotspot_px(default, size), fn, delay)
                            for size, _, _, fn, delay in rendered["grab"]]
-
-
-def write_xcursor(theme_dir, rendered, workdir, shapes):
-    cdir = os.path.join(theme_dir, "cursors")
-    os.makedirs(cdir, exist_ok=True)
-    for name, frames in rendered.items():
-        conf = os.path.join(workdir, name, "xcursor.conf")
-        with open(conf, "w") as f:
-            for size, hx, hy, fn, delay in frames:
-                if size not in XCURSOR_SIZES:
-                    continue
-                f.write("%d %d %d %s%s\n" % (size, hx, hy, fn, (" %d" % delay) if delay else ""))
-        subprocess.run(["xcursorgen", "-p", os.path.join(workdir, name), conf, os.path.join(cdir, name)],
-                       check=True)
-    for shape in shapes:
-        if shape.name not in rendered:
-            continue
-        for al in shape.aliases:
-            if al in rendered or al == shape.name:
-                continue
-            p = os.path.join(cdir, al)
-            if os.path.lexists(p):
-                os.remove(p)
-            os.symlink(shape.name, p)
 
 
 def write_hyprcursor(theme_dir, theme_name, rendered, workdir, description, shape_list):
@@ -495,7 +549,9 @@ def write_hyprcursor(theme_dir, theme_name, rendered, workdir, description, shap
         for al in shape.aliases:
             if al not in rendered:
                 lines.append("define_override = %s" % al)
-        for size, hx, hy, fn, delay in frames:
+        for size, hx, hy in sorted({f[:3] for f in frames}):   # for X11: x11.py and pointer-libs/ read these comments
+            lines.append("# xcursor %d %d %d" % (size, hx, hy))
+        for size, _hx, _hy, fn, delay in frames:
             shutil.copyfile(os.path.join(workdir, name, fn), os.path.join(sd, fn))
             lines.append("define_size = %d, %s%s" % (size, fn, (", %d" % delay) if delay else ""))
         with open(os.path.join(sd, "meta.hl"), "w") as f:
@@ -521,65 +577,59 @@ def write_hyprcursor(theme_dir, theme_name, rendered, workdir, description, shap
 
 def write_index(theme_dir, theme_name, comment):
     with open(os.path.join(theme_dir, "index.theme"), "w") as f:
-        f.write("[Icon Theme]\nName=%s\nComment=%s\nInherits=Adwaita\n" % (theme_name, comment))
+        f.write("[Icon Theme]\nName=%s\nComment=%s\nInherits=%s\n" % (theme_name, comment, naming.X11_THEME))
 
 
-def stamp_for(deck, variant, sizes, lean, goofy, style="sharp", border_fps=15):
-    pal = Palette(deck)
-    h = hashlib.sha1()
-    for p in (os.path.join(HERE, "shapes.py"), os.path.join(HERE, "shapes_sharp.py"), os.path.join(HERE, "naming.py"),
-              os.path.abspath(__file__), os.path.join(HERE, "..", "lib", "fitdeck.py")):
-        with open(p, "rb") as f:
-            h.update(f.read())
-    h.update(json.dumps([pal.key, variant, sizes, GENERATOR_VERSION, round(lean, 2), bool(goofy), style,
-                         timing(variant, border_fps), XCURSOR_SIZES, hand_pointer(deck)]).encode())
-    return h.hexdigest()[:16]
-
-
-def build_theme(out_dir, theme_name, variant, sizes, deck_path, jobs=3, force=False, keep_work=False,
-                lean=S.DEFAULT_LEAN, goofy=False, style="sharp"):
+def publish_theme(out_dir, theme_name, look, variant, sizes, deck_path, jobs, force, lean, goofy, style, job,
+                  about, description):
+    """Build one theme. Stamped: unchanged inputs = no-op (returns False)."""
     deck = fitdeck.load(deck_path)
-    border_fps = deck_border_fps(deck)
-    stamp = stamp_for(deck, variant, sizes, lean, goofy, style, border_fps)
+    sizes, border_fps = as_sizes(sizes), deck_border_fps(deck)
+    record = naming.record_for(deck, look, variant, sizes, lean, goofy, style, border_fps)
+    stamp = naming.stamp(record)
     sf = os.path.join(out_dir, ".hyprbro-fit-stamp")
     if not force and os.path.isfile(sf) and open(sf).read().strip() == stamp:
         return False
+    if not force and theme_cache.restore(out_dir, stamp, "cursors"):
+        return True
     tmp_root = os.environ.get("TMPDIR") or tempfile.gettempdir()
     os.makedirs(tmp_root, exist_ok=True)
     work = tempfile.mkdtemp(prefix="fit-cursors-", dir=tmp_root)
     try:
         shape_list = S.make_set(style, lean, goofy)
-        names = [s.name for s in shape_list if not (hand_pointer(deck) and s.name == "default")]
-        rendered = render_all(names, sizes, variant, deck_path, work, jobs, lean, goofy, style, border_fps)
+        donors = [] if force else donors_for(record, out_dir)
+        rendered = run_jobs(job, [(s.name, sizes, variant, deck_path, work, lean, goofy, look if look != "rainbow" else style,
+                                   border_fps, [d for d in donors if s.name != "default" or not naming.read_record(d).get("hand")])
+                                  for s in shape_list if not (hand_pointer(deck) and s.name == "default")], jobs)
         if hand_pointer(deck):
             use_open_hand(rendered, work, shape_list)
         stage = out_dir.rstrip("/") + ".hyprbro-new"
         if os.path.exists(stage):
             shutil.rmtree(stage)
         os.makedirs(stage)
-        desc = "HyprBro rainbow cursors (%s, %s, %s stance): procedural, deck-colored" % (
-            style, variant, "goofy" if goofy else "regular")
-        write_xcursor(stage, rendered, work, shape_list)
-        write_hyprcursor(stage, theme_name, rendered, work, desc, shape_list)
-        write_index(stage, theme_name, desc)
+        write_hyprcursor(stage, theme_name, rendered, work, description, shape_list)
+        write_index(stage, theme_name, description)
         with open(os.path.join(stage, ".hyprbro-fit-stamp"), "w") as f:
             f.write(stamp + "\n")
+        with open(os.path.join(stage, ".hyprbro-fit-theme"), "w") as f:
+            json.dump(dict(record, name=theme_name), f)
         with open(os.path.join(stage, "LICENSE"), "w") as f:
-            f.write("HyprBro-Rainbow cursors: generated by HyprBro Fit (fit/cursors/build.py), MIT license.\n"
-                    "Original artwork, no third-party images.\n")
+            f.write(about)
         # swap in atomically-ish: old -> .old, new -> out, drop old
-        old = out_dir.rstrip("/") + ".hyprbro-old"
-        if os.path.exists(old):
-            shutil.rmtree(old)
-        if os.path.exists(out_dir):
-            os.rename(out_dir, old)
-        os.rename(stage, out_dir)
-        if os.path.exists(old):
-            shutil.rmtree(old)
+        theme_cache.publish(out_dir, stage, "cursors")
         return True
     finally:
-        if not keep_work:
-            shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def build_theme(out_dir, theme_name, variant, sizes, deck_path, jobs=3, force=False,
+                lean=S.DEFAULT_LEAN, goofy=False, style="sharp"):
+    return publish_theme(
+        out_dir, theme_name, "rainbow", variant, sizes, deck_path, jobs, force, lean, goofy, style, _render_shape_job,
+        "HyprBro-Rainbow cursors: generated by HyprBro Fit (fit/cursors/build.py), MIT license.\n"
+        "Original artwork, no third-party images.\n",
+        "HyprBro rainbow cursors (%s, %s, %s stance): procedural, deck-colored" % (
+            style, variant, "goofy" if goofy else "regular"))
 
 
 # ---------------------------------------------------------------------------------------- contact sheets
@@ -802,7 +852,7 @@ def main():
     ap.add_argument("--out", help="theme directory to (re)build")
     ap.add_argument("--name", default=None, help="theme name (default: dir basename)")
     ap.add_argument("--variant", default="full", choices=sorted(VARIANTS))
-    ap.add_argument("--sizes", default=",".join(map(str, SIZES)))
+    ap.add_argument("--sizes", default=None, help="default: what this machine's screens need")
     ap.add_argument("--deck", default=os.environ.get("HYPRBRO_DECK"))
     ap.add_argument("--lean", type=float, default=None, help="arrow lean, degrees off vertical (deck cursor.lean)")
     ap.add_argument("--style", choices=["sharp", "soft"], default=None, help="house style (deck cursor.style)")
@@ -829,7 +879,7 @@ def main():
     if a.style:
         style = a.style
     goofy = stance == "goofy"
-    sizes = [int(x) for x in a.sizes.split(",") if x]
+    sizes = [int(x) for x in a.sizes.split(",") if x] if a.sizes else naming.sizes(deck)
     if a.lean_sheet:
         print(lean_sheet(a.lean_sheet, a.deck, style=style))
     if a.big_sheet:

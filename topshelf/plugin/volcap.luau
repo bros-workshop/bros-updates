@@ -6,7 +6,7 @@
 -- capsule repaints from the mixer's verified reply. A step up stops at 100 unless the output is already above it
 -- (mixer.py's next_level). The live level comes from Pulse's `pactl subscribe` stream (asked for through the plugin
 -- state "audio.volume.want", so it runs even when the island's volume card is off) plus one `wpctl get-volume` read at
--- load. Idle cost: nothing (no timer, no process of its own); one small repaint per volume change.
+-- load. Idle cost: nothing (no process of its own); one small repaint per volume change.
 local core = require("./lib/core.luau")
 local house = require("./lib/house.luau")
 local sys = require("./lib/sys.luau")
@@ -94,8 +94,8 @@ render = function()
     edge = if warn then pal.warn else "on_surface_variant/0.7", ew = 1 }, content))
   local tips = {
     { "Volume", (if v == nil then "unknown" else shown .. "%") .. (if muted then " (muted)" else "") },
-    { "Click", "Mixer: each app's volume" },
-    { "Chevron", "Details: every device, every move" },
+    { "Click", "Mixer" },
+    { "Chevron", "Details" },
     { "Right click", if muted then "unmute" else "mute" },
     { "Scroll", "louder or quieter" },
   }
@@ -111,6 +111,11 @@ noctalia.state.watch("audio.volume", function(t) if type(t) == "table" then set(
 local t0 = noctalia.state.get("audio.volume")
 if type(t0) == "table" then set(t0.v, t0.muted) end
 noctalia.state.set("audio.volume.want", true)
+function onConfigChanged() noctalia.setUpdateInterval(450) end
+function update()
+  noctalia.setUpdateInterval(core.lookWait())
+  render()
+end
 render()
 
 function onClick() openMixer(nil) end

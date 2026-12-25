@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# peaceout hooks/install-root [--uninstall] - soft restart, safe sleep and optionally the "Restart into Windows" helper + its polkit
+# peaceout hooks/install-root [--uninstall] - soft restart, safe sleep, sleep on battery and optionally the "Restart into Windows" helper + its polkit
 # action, installed only when the firmware has a "Windows Boot Manager" entry. (When the boot loader itself
 # lists a Windows entry, Peace Out uses logind instead and never calls the helper.) New files only.
 set -euo pipefail
 here="${HYPRBRO_ROOT:?}/peaceout/root"
+# The battery-sleep helper goes first: nothing below can stop halfway and leave it working.
+if [[ ${1:-} == --uninstall ]]; then "$here/battery-sleep/install" --uninstall; fi
 # Only inert files, under fixed-release Undo's protected roots. No rule
-# granting passwordless access. The Windows helper has a separate policy.
+# granting a person passwordless access. The Windows helper has a separate policy.
 dir=/usr/lib/hyprbro/soft-restart
 units=/etc/systemd/system
 files=(soft_restart.py bros-soft-guard.service)
@@ -29,6 +31,17 @@ done
 if [[ ${1:-} == --uninstall && -d $dir ]]; then
     rm -f -- "$dir/.bros"
     rmdir --ignore-fail-on-non-empty "$dir"
+fi
+# A Soft Reset must announce a dock or printer that stayed plugged in, or whatever it started stays off.
+dest=$units/systemd-udev-trigger.service.d/10-bros-soft-reset.conf
+[[ ! -L $dest && ( ! -e $dest || $(head -1 "$dest") == '# BrOS soft restart' ) ]] || exit 1
+if [[ ${1:-} == --uninstall ]]; then
+    rm -f -- "$dest"
+    rmdir --ignore-fail-on-non-empty "${dest%/*}" 2>/dev/null || true
+else
+    install -d -m755 "${dest%/*}"
+    install -m644 -o root -g root "$here/bros-soft-reset-devices.conf" "$dest.new"
+    mv -fT "$dest.new" "$dest"
 fi
 # Sleep must never strand the session half frozen.
 for kind in suspend hibernate hybrid-sleep suspend-then-hibernate; do
@@ -59,6 +72,7 @@ if [[ -d /run/systemd/system ]]; then
         systemctl reload systemd-logind
     fi
 fi
+if [[ ${1:-} != --uninstall ]]; then "$here/battery-sleep/install"; fi
 helper=/usr/local/lib/hyprbro/peaceout-bootnext
 policy=/usr/share/polkit-1/actions/dev.hyprbro.peaceout.bootnext.policy
 if [ "${1:-}" = --uninstall ]; then

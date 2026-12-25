@@ -63,7 +63,7 @@ class Sandbox:
         root.mkdir()
         for name in ("bin", "core", "lingo", "longboard"):
             (root / name).symlink_to(ROOT / name)
-        for name in ("bin/bro-dropin", "lib/settings.py", "lib/dropin_common.py",
+        for name in ("bin/bro-dropin", "lib/settings.py", "lib/dropin_common.py", "lib/ride.py",
                      "hooks/_common", "hooks/deck", "customize/boot.json"):
             target = root / "dropin" / name
             target.parent.mkdir(parents=True, exist_ok=True)

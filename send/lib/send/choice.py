@@ -3,11 +3,10 @@
 The ordinary pin stays put during a hold. The running daemon reports the
 choice it actually applied, after arming the deadline and running the hooks.
 """
-from dataclasses import dataclass
+from collections import namedtuple
 import fcntl
 import json
 import os
-import secrets
 import signal
 import time
 
@@ -25,12 +24,9 @@ class Unconfirmed(Exception):
         self.restored = restored
 
 
-@dataclass(frozen=True)
-class Choice:
-    pin: str | None
-    revision: str
-    held: str | None = None
-    until: int = 0
+class Choice(namedtuple("Choice", "pin revision held until", defaults=(None, 0))):
+    # A dataclass would keep inspect and its parsers in the daemon's memory all day.
+    __slots__ = ()
 
     def decide(self, cfg, inputs):
         result = levels.decide(cfg, inputs, self.held or self.pin)
@@ -92,7 +88,7 @@ def save(pin, *, held=None, until=0, expected=None):
             raise Changed
         # Save the session ticket first. A full runtime directory must never
         # leave a new permanent pin behind without a receipt.
-        ticket = secrets.token_hex(12)
+        ticket = os.urandom(12).hex()
         data = dict(ticket=ticket, base=_stamp(), level=held, until=until)
         previous = _read(path)
         env.atomic_write(path, json.dumps(data) + "\n", mode=0o600)

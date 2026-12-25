@@ -170,27 +170,52 @@ def mix(a, b, t):
     return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
 
 
+# One color at a time, in plain Python: the toolkit files need a few dozen, and starting numpy costs more than
+# everything else in them. Same numbers as the array versions above.
+def _lin(v):
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+
+def _unlin(v):
+    v = min(1.0, max(0.0, v))
+    return 12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055
+
+
+def oklab(c):
+    r, g, b = (_lin(v) for v in c)
+    l = math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    m = math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    s = math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+
+
+def from_oklab(lightness, a, b):
+    l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    s = (lightness - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    return (_unlin(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+            _unlin(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+            _unlin(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s))
+
+
 def luminance(c):
-    lin = _srgb_to_lin(c)
-    return float(0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2])
+    r, g, b = (_lin(float(v)) for v in c)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
 def lighten(c, amt):
-    lab = rgb_to_oklab(np.array(c))
-    lab[0] = min(1.0, lab[0] + amt)
-    return tuple(oklab_to_rgb(lab).tolist())
+    lightness, a, b = oklab(c)
+    return from_oklab(min(1.0, lightness + amt), a, b)
 
 
 def saturate(c, factor):
-    lab = rgb_to_oklab(np.array(c))
-    lab[1] *= factor
-    lab[2] *= factor
-    return tuple(oklab_to_rgb(lab).tolist())
+    lightness, a, b = oklab(c)
+    return from_oklab(lightness, a * factor, b * factor)
 
 
 def hue_rotate(c, deg):
-    lab = rgb_to_oklab(np.array(c))
-    a, b = lab[1], lab[2]
+    lightness, a, b = oklab(c)
     r = math.radians(deg)
-    lab[1], lab[2] = a * math.cos(r) - b * math.sin(r), a * math.sin(r) + b * math.cos(r)
-    return tuple(oklab_to_rgb(lab).tolist())
+    return from_oklab(lightness, a * math.cos(r) - b * math.sin(r), a * math.sin(r) + b * math.cos(r))

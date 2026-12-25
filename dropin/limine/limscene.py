@@ -21,28 +21,29 @@ import ringart as ra  # noqa: E402
 from dropin_common import cyclic_gradient, hex_rgb  # noqa: E402
 
 
-def _poly_mask(W, H, pts, ss=3, fill=True, width=1.0):
-    """Anti-aliased coverage (float HxW) of a polygon fill or outline (width in px)."""
+def _mask(W, H, pts, reach, draw, ss=3):
+    """Anti-aliased coverage (float HxW) of what `draw` puts within `reach` px of the points."""
     from PIL import Image, ImageDraw
-    im = Image.new("L", (W * ss, H * ss), 0)
-    dr = ImageDraw.Draw(im)
-    sp = [(x * ss, y * ss) for x, y in pts]
+    out = np.zeros((H, W))
+    xs, ys = zip(*pts)
+    x0, y0 = max(0, math.floor(min(xs) - reach)), max(0, math.floor(min(ys) - reach))
+    x1, y1 = min(W, math.ceil(max(xs) + reach) + 1), min(H, math.ceil(max(ys) + reach) + 1)
+    if x0 < x1 and y0 < y1:
+        im = Image.new("L", ((x1 - x0) * ss, (y1 - y0) * ss), 0)
+        draw(ImageDraw.Draw(im), [((x - x0) * ss, (y - y0) * ss) for x, y in pts], ss)
+        out[y0:y1, x0:x1] = np.asarray(im, np.float64).reshape(y1 - y0, ss, x1 - x0, ss).mean(axis=(1, 3)) / 255.0
+    return out
+
+
+def _poly_mask(W, H, pts, fill=True, width=1.0):
+    """A polygon, filled or as an outline (width in px)."""
     if fill:
-        dr.polygon(sp, fill=255)
-    else:
-        w = max(1, int(round(width * ss)))
-        dr.line(sp + [sp[0]], fill=255, width=w, joint="curve")
-    a = np.asarray(im, np.float64) / 255.0
-    return a.reshape(H, ss, W, ss).mean(axis=(1, 3))
+        return _mask(W, H, pts, 1, lambda dr, sp, ss: dr.polygon(sp, fill=255))
+    return _polyline_mask(W, H, pts + [pts[0]], width)
 
 
-def _polyline_mask(W, H, pts, width, ss=3):
-    from PIL import Image, ImageDraw
-    im = Image.new("L", (W * ss, H * ss), 0)
-    dr = ImageDraw.Draw(im)
-    dr.line([(x * ss, y * ss) for x, y in pts], fill=255, width=max(1, int(round(width * ss))), joint="curve")
-    a = np.asarray(im, np.float64) / 255.0
-    return a.reshape(H, ss, W, ss).mean(axis=(1, 3))
+def _polyline_mask(W, H, pts, width):
+    return _mask(W, H, pts, width + 1, lambda dr, sp, ss: dr.line(sp, fill=255, width=max(1, int(round(width * ss))), joint="curve"))
 
 
 def chamfer_rect(x0, y0, x1, y1, c):
@@ -78,6 +79,48 @@ def scanlines(H, W, pitch, phase=0):
     """1 on the scanline rows (pitch px), else 0."""
     rows = ((np.arange(H) + phase) % pitch) < max(1, pitch // 3)
     return np.broadcast_to(rows[:, None], (H, W)).astype(np.float64)
+
+
+def nameplate(img, grid, palette, regions, font=None):
+    """The branding on a small chamfered nameplate, its O ringed in the house rainbow. Only the top of `img` is touched."""
+    ch, cw, u = grid.ch, grid.cw, grid.sy
+    bc, brow, bw = regions["branding"]
+    # As far down as its widest glow goes.
+    img = img[:min(grid.H, int(grid.y(brow + 1) + ch + 11 * u))]
+    H, W = img.shape[:2]
+    yy, xx = np.mgrid[0:H, 0:W]
+    bg, fg = np.array(hex_rgb(palette["bg"])), np.array(hex_rgb(palette["fg"]))
+    bx0, by0, bx1, by1 = grid.rect(bc, brow, bw, 1)
+    px0, px1 = bx0 - 1.3 * cw, bx1 + 1.1 * cw
+    py0, py1 = by0 - 0.30 * ch, by1 + 0.30 * ch
+    ppts = chamfer_rect(px0, py0, px1, py1, 0.42 * ch)
+    _over(img, bg * 0.5, _poly_mask(W, H, ppts) * 0.9)
+    pe = _poly_mask(W, H, ppts, fill=False, width=max(1.0, 0.6 * u))
+    phue = hue_field(W, H, (px0 + px1) / 2, (py0 + py1) / 2, palette)
+    _add(img, phue, _blur(pe, 1.8 * u) * 0.9)
+    _over(img, phue * 0.4 + 0.6, pe * 0.75)
+    glow = np.zeros((H, W))
+    glow[int(by0 + 0.2 * ch):int(by1 - 0.15 * ch), int(bx0):int(bx1)] = 1
+    _add(img, fg, _blur(glow, 3.0 * u) * 0.14)
+    # the O: the glyph's own ink box (font dots -> pixels), a rainbow tube just outside it
+    if regions["ringed"] < 0:
+        return
+    ox0, oy0, _, _ = grid.rect(bc + regions["ringed"], brow)
+    if font is not None:
+        g = np.unpackbits(np.frombuffer(font, np.uint8)[0x4F * grid.font_h:0x50 * grid.font_h]).reshape(grid.font_h, 8)
+        ys, xs = np.nonzero(g)
+        gx0, gx1, gy0, gy1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+    else:
+        gx0, gx1, gy0, gy1 = 1, 7, 2, 12
+    ocx = ox0 + (gx0 + gx1) / 2.0 * grid.sx
+    ocy = oy0 + (gy0 + gy1) / 2.0 * grid.sy
+    rx = (gx1 - gx0) / 2.0 * grid.sx + 1.6 * u
+    ry = (gy1 - gy0) / 2.0 * grid.sy + 1.6 * u
+    d = np.abs(np.hypot((xx - ocx) / rx, (yy - ocy) / ry) - 1.0) * min(rx, ry)
+    tube = np.exp(-(d / (0.75 * u)) ** 2)
+    ohue = hue_field(W, H, ocx, ocy, palette)
+    _add(img, ohue, tube * 0.9)
+    _add(img, ohue, _blur(tube, 2.5 * u) * 1.4)
 
 
 def compose(grid, palette, regions, card_cols=None, seed=7, font=None):
@@ -218,38 +261,8 @@ def compose(grid, palette, regions, card_cols=None, seed=7, font=None):
         _add(img, chue, _blur(ne, 1.6 * u) * 0.8)
         _over(img, chue * 0.4 + 0.6, ne * 0.7)
 
-    # ---- branding: "BrOS" on a small chamfered nameplate, its O ringed in the house rainbow
     if "branding" in regions:
-        bc, brow, bw = regions["branding"]
-        bx0, by0, bx1, by1 = grid.rect(bc, brow, bw, 1)
-        px0, px1 = bx0 - 1.3 * cw, bx1 + 1.1 * cw
-        py0, py1 = by0 - 0.30 * ch, by1 + 0.30 * ch
-        ppts = chamfer_rect(px0, py0, px1, py1, 0.42 * ch)
-        _over(img, bg * 0.5, _poly_mask(W, H, ppts) * 0.9)
-        pe = _poly_mask(W, H, ppts, fill=False, width=max(1.0, 0.6 * u))
-        phue = hue_field(W, H, (px0 + px1) / 2, (py0 + py1) / 2, palette)
-        _add(img, phue, _blur(pe, 1.8 * u) * 0.9)
-        _over(img, phue * 0.4 + 0.6, pe * 0.75)
-        glow = np.zeros((H, W))
-        glow[int(by0 + 0.2 * ch):int(by1 - 0.15 * ch), int(bx0):int(bx1)] = 1
-        _add(img, fg, _blur(glow, 3.0 * u) * 0.14)
-        # the O: the glyph's own ink box (font dots -> pixels), a rainbow tube just outside it
-        ox0, oy0, _, _ = grid.rect(bc + 2, brow)
-        if font is not None:
-            g = np.unpackbits(np.frombuffer(font, np.uint8)[0x4F * grid.font_h:0x50 * grid.font_h]).reshape(grid.font_h, 8)
-            ys, xs = np.nonzero(g)
-            gx0, gx1, gy0, gy1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
-        else:
-            gx0, gx1, gy0, gy1 = 1, 7, 2, 12
-        ocx = ox0 + (gx0 + gx1) / 2.0 * grid.sx
-        ocy = oy0 + (gy0 + gy1) / 2.0 * grid.sy
-        rx = (gx1 - gx0) / 2.0 * grid.sx + 1.6 * u
-        ry = (gy1 - gy0) / 2.0 * grid.sy + 1.6 * u
-        d = np.abs(np.hypot((xx - ocx) / rx, (yy - ocy) / ry) - 1.0) * min(rx, ry)
-        tube = np.exp(-(d / (0.75 * u)) ** 2)
-        ohue = hue_field(W, H, ocx, ocy, palette)
-        _add(img, ohue, tube * 0.9)
-        _add(img, ohue, _blur(tube, 2.5 * u) * 1.4)
+        nameplate(img, grid, palette, regions, font)
     return np.clip(img, 0, 1), {"card": card, "ring_r": R, "tab_y": y_tab, "bottom_tab_y": yb_tab}
 
 

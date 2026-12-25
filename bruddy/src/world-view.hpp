@@ -190,7 +190,16 @@ class WorldView {
     }
 
     void frame(const Event::SRenderStageEvent& event, unsigned (*windowId)(const PHLWINDOW&)) {
-        if (event.stage != RENDER_LAST_MOMENT || !event.context || event.context->get().m_renderingCapture ||
+        // On Halfpipe a frame in which only a border turned has no last moment. The frame arm() asked for may be
+        // one of those, and nobody would ask again, so look at its end instead.
+        if (event.stage == RENDER_PRE)
+            looked = false;
+        const bool turned = event.stage == RENDER_POST && !looked;
+        if (event.stage == RENDER_LAST_MOMENT)
+            looked = true;
+        else if (!turned)
+            return;
+        if ((!turned && (!event.context || event.context->get().m_renderingCapture)) ||
             event.monitor != Desktop::focusState()->monitor() ||
             (fd < 0 && !sampler.pending() && !strip.pending() && !fineSelf.pending() && !finePointer.pending()))
             return;
@@ -815,7 +824,7 @@ class WorldView {
     Clock::time_point nextFine{};
     WorldMap map;
     int fd = -1, size = 72;
-    bool dirty = false, fineDirty = false, menu = false;
+    bool dirty = false, fineDirty = false, menu = false, looked = false;
     double visitHeights = 0;
     unsigned id = 0, generation = 0, pendingGeneration = 0;
     CBox box;

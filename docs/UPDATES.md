@@ -6,13 +6,15 @@ The update badge, when available in Top Shelf, means a new BrOS release is avail
 
 If the terminal cannot find `bro`, run `~/.local/bin/bro update check`. If the check says it couldn't look up the update host, test the connection by opening the host in your browser. Complete any Wi-Fi sign-in or try a different network. If BrOS can read the release list but the download stalls, retry on another connection. Save the exact error if it persists.
 
+If BrOS doesn't reach the desktop after an update, start the PC again. The startup menu comes up by itself, or tap **Escape** as the PC starts. Choose **Spare BrOS**, or open **Snapshots** and pick an earlier copy.
+
 If the desktop acts up, press **Super+Ctrl+Alt+B** to trigger Bail and turn off effects. Run `bro update undo` to reinstall the preceding BrOS release. It can work offline and asks for your administrator password if needed. For a fixed release, undo also restores the system packages and boot files. If the machine can't boot or undo reports a recovery problem, save the Snapper snapshot number printed during the update.
 
 When you undo from 12.2, BrOS saves decks and settings the older release can't use. For example, if you go back to 12.0 while riding Gamer Girl, you'll ride Golden Era there. When you update again, BrOS can bring back Gamer Girl and saved settings such as the Crosstalk cursor. If you choose a different deck on the older release, that deck stays selected. A replacement setting you chose there also takes priority.
 
-If undo stops while installing the older desktop, some files may come from each release. Look for a sign-in warning or run `bro update status`. In Studio, open **Updates**. If **Current version** says **Undo interrupted**, read the warning under **Last check**. Open a terminal and run `bro update` to finish recovery. Enter your administrator password if asked. Before the system switch, this puts back the desktop you were leaving. If the switch already started, BrOS verifies the system checkpoint before finishing the return. While the system version is unconfirmed, the desktop version alone cannot tell you which packages are installed.
+If undo stops while installing the older desktop, some files may come from each release. Look for a sign-in warning or run `bro update status`. In Toggles, open **Updates**. If **Current version** says **Undo interrupted**, read the warning under **Last check**. Open a terminal and run `bro update` to finish recovery. Enter your administrator password if asked. Before the system switch, this puts back the desktop you were leaving. If the switch already started, BrOS verifies the system checkpoint before finishing the return. While the system version is unconfirmed, the desktop version alone cannot tell you which packages are installed.
 
-Starting with the 12.2 updater, if an update fails and BrOS has already restored your release, `bro update undo` tells you what happened. To try again, run `bro update`. To go back one release further, use the exact name BrOS shows, for example `bro go back to v2026.12.0`. In Studio, **Undo last update** can also offer that older release. Confirm only if you want to go back to the version shown. BrOS keeps only one release to go back to. On 12.0 and 12.1, undo after a failed update can still go back one more release.
+Starting with the 12.2 updater, if an update fails and BrOS has already restored your release, `bro update undo` tells you what happened. To try again, run `bro update`. To go back one release further, use the exact name BrOS shows, for example `bro go back to v2026.12.0`. In Toggles, **Undo last update** can also offer that older release. Confirm only if you want to go back to the version shown. BrOS keeps only one release to go back to. On 12.0 and 12.1, undo after a failed update can still go back one more release.
 
 ### Update from a drive
 
@@ -98,7 +100,7 @@ flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flath
 flatpak install --user flathub APP_ID
 ```
 
-Run `bro update undo` to restore the previous desktop, packages, system files and boot files together. You can apply the same release or a newer one afterward. Your documents and Steam library stay in place.
+Run `bro update undo` to restore the previous desktop, packages, system files and boot files together. It says how long that takes before it starts. An update keeps the programs this PC compiled for the release you're leaving, so undo copies them. If one is missing or has changed, undo compiles it, which takes longer. If the power goes out along the way, start the PC and sign in. BrOS finishes the return by itself. You can apply the same release or a newer one afterward. Your documents and Steam library stay in place.
 
 The update record (`~/.local/state/hyprbro/updates/releases.json`) keeps one release to go back to, so it stays the same size however many updates run, and a second `bro update undo` in a row refuses. If an update, an undo or the sign-in repair ever stops with "Unsupported desktop checkpoint file" naming that file, the record grew too large on a release before 12.2. Compact it with the line below, then run the sign-in repair again (`systemctl --user restart bros-promotion-login.service`, or sign out and back in), then run `bro update`:
 

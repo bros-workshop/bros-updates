@@ -7,6 +7,7 @@
 | limine | `$ESP/limine.conf`: a managed block of **global** options at the top; earlier copies of the same global keys are commented out with `#hyprbro-dropin-was# `. New files `$ESP/hyprbro/dropin-wallpaper.png` and `$ESP/hyprbro/limine.conf.before-dropin` (rescue copy). | block removed, commented lines restored, both files removed |
 | plymouth | `/usr/share/plymouth/themes/hyprbro/` (new); `/etc/plymouth/plymouthd.conf` (`Theme=hyprbro`, via `plymouth-set-default-theme`, which also rewrites `plymouthd.confe`); initramfs images rebuilt by `limine-mkinitcpio` | both conf files restored byte-for-byte from `original/`, images rebuilt, theme dir removed |
 | greeter | `/usr/share/sddm/themes/hyprbro/` (new); `/etc/sddm.conf.d/zz-hyprbro-dropin.conf` (new: `[Theme] Current=hyprbro`) | both removed |
+| sign-in displays | `/etc/sddm.conf.d/05-bros-displays.conf` (new: `[X11] ServerArguments`) and `/usr/lib/hyprbro/sign-in/sign-in-displays.conf` (new). Only the sign-in screen's Xorg reads them. Skipped when `/etc/X11/xorg.conf` exists. | both removed |
 | handover | Optional `finish` adds a bounded animation step in `/etc/systemd/system/plymouth-quit.service.d/zz-hyprbro-dropin.conf`. Every apply retires the old BrOS SDDM override before generating images. |
 
 Never touched: kernel command lines (`/etc/default/limine` `KERNEL_CMDLINE`, `/etc/kernel/cmdline`), the
@@ -53,7 +54,7 @@ Stage by stage if you prefer: `--only limine`, then `--only plymouth`, then `--o
 
 What to read in its output before rebooting:
 1. `limine.conf updated and verified (entries byte-identical)` and the list of commented-out lines.
-2. `script smoke test in the installed Plymouth engine: ok` (the theme ran in this machine's script.so).
+2. `script smoke test in the installed Plymouth engine: ok` (the theme ran in this machine's script.so and drew a picture).
 3. `ok: /boot/<machine-id>/<kernel>/initramfs (theme hyprbro inside, N bytes)` for every kernel.
 4. `limine.conf kept every entry through the rebuild` and `the Limine theme block survived the rebuild`.
 5. `QML load check ... no errors` for the greeter.
@@ -148,8 +149,8 @@ gives an identical layout (everything is sized from the screen's short side). Ty
 keyframe → `sddm.login`; if SDDM never answers, the form comes back after 12 s ("no answer, try again").
 Risks, none verified on real Xorg:
 * Multi-monitor: each X screen gets its own view (ring + bloom); the form is only on the one Xorg marks
-  primary. If that is an external monitor, the form appears there (still usable). DisplayLink outputs
-  normally stay dark in the greeter (no evdi provider set up under SDDM's Xorg).
+  primary. If that is an external monitor, the form appears there (still usable). Displays on a USB dock
+  or a second graphics card stay dark until someone signs in.
 * No GPU GL in the greeter (e.g. a broken driver): Qt falls back to software rendering; the circular
   avatar crop (MultiEffect) would not draw, the initial letter still does.
 * A QML error at runtime: SDDM shows its built-in fallback form (login still works).

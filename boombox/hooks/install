@@ -59,7 +59,8 @@ PartOf=graphical-session.target
 After=pipewire.service
 
 [Service]
-Type=exec
+# Plays the sounds the person turned on, and hears every event that has one: a start per event would be late.
+Type=notify
 RuntimeDirectory=hyprbro-boombox
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=restart
@@ -70,7 +71,6 @@ Environment=$(systemd_value "HYPRBRO_LIB=$HYPRBRO_LIB")
 Environment=$(systemd_value "HYPRBRO_DECK=$HYPRBRO_DECK")
 Environment=$(systemd_value "XDG_DATA_HOME=$data")
 ExecStart=$(systemd_value "$release/boombox/bin/bro-boombox") @serve
-ExecStartPost=$(systemd_value "$release/boombox/bin/bro-boombox") @await-ready
 TimeoutStartSec=8
 Restart=on-failure
 SuccessExitStatus=75

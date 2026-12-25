@@ -170,7 +170,6 @@ static void petals_draw(void *state, const struct fx_input *in) {
 
 static void petals_destroy(void *state) {
     struct petals_state *st = state;
-    glDeleteProgram(st->shader);
     free(st);
 }
 

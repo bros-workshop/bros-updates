@@ -852,6 +852,16 @@ def test_actual_install_hook():
                   w.manifest_sha(base) == sha(shipped) and not beside.exists())
             check(f"hook {case}: correct map", w.dump().get("edition") == 2)
             check(f"hook {case}: snapshot count", len(snaps) == int(case != "fresh"))
+            if case == "fresh":
+                home = w.dir / "home"
+                for app in ("org.kde.dolphin", "mine"):
+                    (home / f".local/share/applications/{app}.desktop").write_text("[Desktop Entry]\nExec=sleep\n")
+                query = lambda: subprocess.run(
+                    ["xdg-mime", "query", "default", "inode/directory"], capture_output=True, text=True,
+                    env={"PATH": os.environ["PATH"], "HOME": str(home), "XDG_CURRENT_DESKTOP": "Hyprland"}).stdout.strip()
+                check("hook fresh: folders open in Files", query() == "org.kde.dolphin.desktop", query())
+                (home / ".config/mimeapps.list").write_text("[Default Applications]\ninode/directory=mine.desktop\n")
+                check("hook fresh: the person's own choice wins", query() == "mine.desktop", query())
             if case == "edited":
                 check("hook edited: exact previous base and sidecar saved", (snaps[0] / "config/binds.lua").read_bytes()
                       == previous and (snaps[0] / "config/binds.lua.hyprbro-new").read_bytes() == b"stale\n")

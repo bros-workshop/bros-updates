@@ -202,11 +202,11 @@ command = "bigbro set wake_phrase"
 schema = {type = "string", default = "Hey Bro"}
 
 [[phrase]]
-say = ["set wake phrase to {spoken}", "set wake phrase|word {spoken}", "change wake phrase|word to {spoken}", "make the wake phrase|word {spoken}", "use {spoken} as wake phrase|word", "wake @investigator with {spoken}", "call yourself {spoken}"]
+say = ["set wake phrase|word to {spoken}", "set wake phrase|word {spoken}", "change wake phrase|word to {spoken}", "make the wake phrase|word {spoken}", "use {spoken} as wake phrase|word", "wake @investigator with {spoken}", "call yourself {spoken}"]
 run = "bigbro set wake_phrase {spoken}"
 
 [[phrase]]
-say = ["what is my wake phrase", "what is the wake phrase|word", "what do I say to wake @investigator"]
+say = ["what is my wake phrase", "get|show the wake phrase|word", "what is the wake phrase|word", "what do I say to wake @investigator"]
 run = "bigbro get wake_phrase"
 
 [[phrase]]
@@ -286,11 +286,11 @@ values = ["on", "off"]
 schema = {type = "boolean", default = false}
 
 [[phrase]]
-say = ["turn on Hey Bro", "turn on (the) wake phrase|word", "listen for (the|my) wake phrase|word"]
+say = ["turn on Hey Bro", "turn Hey Bro on", "turn (the) wake phrase|word on", "turn on (the) wake phrase|word", "listen for (the|my) wake phrase|word"]
 run = "bigbro set hey_bro on"
 
 [[phrase]]
-say = ["turn off Hey Bro", "turn off (the) wake phrase|word", "stop listening for (the|my) wake phrase|word"]
+say = ["turn off Hey Bro", "turn Hey Bro off", "turn (the) wake phrase|word off", "turn off (the) wake phrase|word", "stop listening for (the|my) wake phrase|word", "stop listening", "stop listening to me"]
 run = "bigbro set hey_bro off"
 
 [[phrase]]

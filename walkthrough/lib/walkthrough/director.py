@@ -139,6 +139,7 @@ class Director:
         self.start_space = 0        # the workspace the house tour started on
         self.held = False           # the overlay holds the shortcuts (Super+S reaches the practice Studio)
         self.playing = ""
+        self.welcome_waits = False  # Welcome closed for this tour and opens again after it
         self.next_cid = self.next_beat = ""
 
     # ------------------------------------------------------------------ overlay
@@ -799,7 +800,7 @@ class Director:
         return "done"
 
     def welcome_steps_aside(self) -> None:
-        """One guide on screen at a time: an open Welcome tour closes (it resumes where it was next time)."""
+        """One guide on screen at a time: an open Welcome closes, and opens again where it was after this tour."""
         try:
             pid = int((env.hb_state() / "welcome" / "ui.pid").read_text().strip())
             os.kill(pid, 0)
@@ -808,6 +809,7 @@ class Director:
         bro = env.ROOT / "bin" / "bro"
         try:
             subprocess.run([str(bro), "welcome", "quit"], timeout=6, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.welcome_waits = True
             self.log("Welcome stepped aside")
         except (OSError, subprocess.TimeoutExpired):
             pass
@@ -854,4 +856,7 @@ class Director:
             self.teardown()
             self.stop_ui()
             state.clear_pid()
+            if self.welcome_waits:
+                subprocess.Popen([str(env.ROOT / "bin" / "bro"), "welcome"], start_new_session=True,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return rc

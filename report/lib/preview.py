@@ -552,9 +552,28 @@ def _crashes(state, cache, machine_id):
     return {"guard": _enum(guard.get("decision"), {"ok", "bench", "bail"}), "recent": recent}
 
 
+def _undo_failure(state):
+    failure = _object(_json(_read(state / "updates/undo-failure.json", 64 * 1024)))
+    if _day(failure.get("time"), time.time()):
+        return failure
+    return {}
+
+
 def _recent_errors(state):
     now = time.time()
     counts = Counter()
+    if failure := _undo_failure(state):
+        # Only the explicitly requested ticket diagnostics include scrubbed
+        # installer text. The automatic report has a fixed vocabulary.
+        reason = _enum(failure.get("error"), LINGO_ERRORS | {"CalledProcessError", "UpdateError", "KeyboardInterrupt"})
+        detail = failure.get("detail")
+        if isinstance(detail, str):
+            hook = re.search(r"\b([a-z]+): install hook failed", detail)
+            if hook and hook[1] in COMPONENTS | {"outline", "notices", "bruddy"}:
+                reason = hook[1] + " install failed"
+            if "hyprland/src/plugins/PluginAPI.hpp: No such file" in detail:
+                reason = "missing Hyprland plugin headers"
+        counts[_day(failure["time"], now), "Update undo", reason or "other error"] += 1
     for line in _read(state / "lingo/misses.jsonl").splitlines()[-200:]:
         item = _object(_json(line))
         if item.get("kind") != "error":

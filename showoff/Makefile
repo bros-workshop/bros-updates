@@ -2,7 +2,7 @@ HYPRLAND_HEADERS ?= /usr/include/hyprland
 BUILD            ?= build
 PREFIX           ?= $(HOME)/.local/lib/hyprbro/showoff
 CXX              := g++
-OPT              ?= -O2 -g
+OPT              ?= -O2
 
 DEPS := pixman-1 libdrm hyprutils aquamarine hyprlang hyprgraphics hyprcursor egl glesv2 cairo pangocairo xkbcommon libinput wayland-server lua
 INCLUDES := -I$(HYPRLAND_HEADERS) -I$(HYPRLAND_HEADERS)/src -I$(HYPRLAND_HEADERS)/protocols
@@ -72,7 +72,7 @@ clean:
 # stagehand (tools/stagehand.c): a virtual pointer for the show's own stages only. Not part of the plugin or of
 # `install`: `make tools` builds $(BUILD)/stagehand, `make install-tools` puts it beside the plugin.
 SCANNER     ?= wayland-scanner
-TOOL_CFLAGS ?= -O2 -g
+TOOL_CFLAGS ?= -O2
 STAGEHAND   := $(BUILD)/stagehand
 VPOINTER    := wlr-virtual-pointer-unstable-v1
 VPOINTER_C  := $(BUILD)/proto/$(VPOINTER)-protocol.c

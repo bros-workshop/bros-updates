@@ -1,12 +1,14 @@
 # ~/.config/hyprbro/zone.toml - every key optional (these are the defaults). `bro zone reload` applies it.
-# Times are seconds of NO INPUT (Hyprland counts; video players, games, `bro zone inhibit` and Noctalia's
-# caffeine hold the countdown). The profile is picked when a countdown starts: AC or battery.
+# Times are seconds of NO INPUT (Hyprland counts; video players, games, `bro zone inhibit` and the shelf's
+# Caffeine hold the countdown). The profile is picked when a countdown starts: AC or battery.
 
 [zone]
 # The screensaver itself is chosen per deck: Studio's Screensaver page, or bro set screensaver night market.
 lock = "bro lock -d || loginctl lock-session"   # what the hand-off runs
 chill = "half"        # Send's chill on AC: half (half rate, lighter) | skip (straight to the lock)
 power_key = "menu"    # menu: the power key opens Peace Out (logind ignores it while Zone runs) | logind: stock
+tap_to_sleep = true   # a tap of the power key on the lock screen puts the computer to sleep | false: it does nothing there
+caffeine_at_sign_in = false   # true: the shelf's Caffeine tile is on after each sign-in
 
 [ac]
 idle = 300            # 5 min -> the saver

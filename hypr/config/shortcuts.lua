@@ -915,30 +915,34 @@ local function settle(e)
     e.unbound_by, e.displaced_by, e.fallback_used = nil, nil, nil
 end
 
--- Shift is optional on the shipped help key. Keep the extra handle outside
+-- The same key with and without Shift, for shipped keys that need it on some keyboards: "?" sits on the "/" key, and
+-- "+" on the "=" key of a US keyboard, where Super + Plus alone can never be typed. Keep these extra handles outside
 -- the editable rows and yield to any real binding, including a personal one.
-local shifted_help = {}
-local function sync_help()
-    local e = find("shortcuts.overlay")
-    local keys = "SUPER + SHIFT + slash"
-    local wanted = e and is_live(e) and chord_key(e.effective) == "super + slash"
-    if wanted then
-        for _, other in ipairs(S.binds) do
-            if not other.submap and is_live(other) and chord_key(other.effective) == chord_key(keys) then
+local twins = {
+    { id = "shortcuts.overlay", shipped = "super + slash", keys = "SUPER + SHIFT + slash" },
+    { id = "zoom.in", shipped = "super + plus", keys = "SUPER + equal" },
+    { id = "zoom.in", shipped = "super + plus", keys = "SUPER + SHIFT + equal" },
+}
+local function sync_twins()
+    for _, twin in ipairs(twins) do
+        local e = find(twin.id)
+        local wanted = e and is_live(e) and chord_key(e.effective) == twin.shipped
+        for _, other in ipairs(wanted and S.binds or {}) do
+            if not other.submap and is_live(other) and chord_key(other.effective) == chord_key(twin.keys) then
                 wanted = false
                 break
             end
         end
-    end
-    if not wanted then
-        remove_kb(shifted_help)
-    elseif not shifted_help.kb then
-        shifted_help.kb = do_bind(keys, e.dispatcher, e.opts)
+        if not wanted then
+            remove_kb(twin)
+        elseif not twin.kb then
+            twin.kb = do_bind(twin.keys, e.dispatcher, e.opts)
+        end
     end
 end
 
 local function save_bind_changes()
-    sync_help()
+    sync_twins()
     return S.save_overrides()
 end
 
@@ -1383,7 +1387,7 @@ function S.apply_added()
     end
     local ok, err = pcall(function()
         S.resolve_collisions()
-        sync_help()
+        sync_twins()
         S.write_conflicts()
     end)
     if not ok then load_error("Could not settle shortcuts on the same keys: " .. tostring(err)) end

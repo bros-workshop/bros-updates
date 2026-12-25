@@ -125,10 +125,11 @@ def main(argv: list[str] | None = None) -> int:
 
 # ------------------------------------------------------------------------------------------------ open
 def ui_pid() -> int | None:
+    """The open window's process. The file outlives it, and after a restart its number can be any other program's."""
     try:
         pid = int((env.wstate() / "ui.pid").read_text().strip())
-        os.kill(pid, 0)
-        return pid
+        with open(f"/proc/{pid}/cmdline", "rb") as cmd:
+            return pid if b"/welcome/" in cmd.read() else None
     except (OSError, ValueError):
         return None
 

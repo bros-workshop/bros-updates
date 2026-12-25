@@ -168,7 +168,7 @@ close_panel() {
 # HEADLESS-1, 1920x1080 at scale 1.5. With the Mixer capsule in Cockpit,
 # Bluetooth sits beside Wi-Fi at x=883. A click must open the panel on its own.
 open_by_click() {
-    local x=0.460 y=0.024 panel
+    local x=0.484 y=0.024 panel
     [[ $(active_panel) == - ]] || { bad "a panel was already open before click"; exit 1; }
     vi "click:$x,$y"
     sleep 0.65
@@ -248,7 +248,7 @@ SH
 #!/usr/bin/bash
 set -eu
 root=$HYPRBRO_BT_FAKE_ROOT
-[[ $# == 2 && $1 == --disable-internal-agent && $2 == "$root/usr/lib/hyprbro/bluetooth-service" ]]
+[[ $* == "/usr/bin/systemctl enable --now bluetooth.service" ]]
 [[ $DBUS_SYSTEM_BUS_ADDRESS == "$BT_EXPECTED_BUS" && -S ${DBUS_SYSTEM_BUS_ADDRESS#unix:path=} ]]
 echo enable >> "$root/service-requests"
 exec python3 -IB - <<'PY'
@@ -269,7 +269,7 @@ SH
         printf 'export HYPRBRO_BT_FAKE_ROOT=%q BT_EXPECTED_BUS=%q\n' "$root" "$SYSBUS"
         printf 'if [[ $# == 3 && $1 == shelf && $2 == get && $3 == --studio-json ]]; then export HYPRBRO_NO_LIVE=1; exec %q "$@"; fi\n' "$HERE/../../bin/bro"
         printf 'if [[ $1 == bluetooth && $2 == open && $# == 2 ]]; then exec %q "$@"; fi\n' "$HERE/../../bin/bro"
-        printf 'if [[ $1 == bluetooth && ( $2 == @service-ready || $2 == on ) ]]; then shift; exec %q "$@"; fi\n' "$HERE/../bin/bro-bluetooth"
+        printf 'if [[ $1 == bluetooth && $2 == on ]]; then shift; exec %q "$@"; fi\n' "$HERE/../bin/bro-bluetooth"
         printf '[[ $1 == controller && $2 == @panel ]]\nshift\n'
         printf 'exec %q "$@"\n' "$HERE/../bin/bro-controller"
     } > "$SANDBOX/.local/bin/bro"
@@ -513,14 +513,8 @@ load service-down; sleep 3
 ipc bluetooth-devices | grep -q '"service": *"unavailable"' || bad "service-down fixture did not take effect"
 open_by_click
 shot bt-service-down 2.5
-[[ ! -e $(cat "$BT_OUT/controller-root")/service-requests ]] || bad "service request without a helper"
-close_panel
 root=$(cat "$BT_OUT/controller-root") || exit 1
-: > "$root/usr/lib/hyprbro/bluetooth-service"
-chmod 755 "$root/usr/lib/hyprbro/bluetooth-service"
-: > "$root/usr/share/polkit-1/actions/org.hyprbro.bluetooth.service.policy"
-open_by_click
-shot bt-service-fix 2
+[[ ! -e $root/service-requests ]] || bad "opening the panel asked for the service by itself"
 # No unavailable radio or discovery shortcuts before the one working action.
 keys Tab Return
 sleep 3

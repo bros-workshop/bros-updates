@@ -58,7 +58,13 @@ safety = "read"
 path = "bar set"
 summary = "set one bar option for this machine"
 safety = "changes"
-args = [{ name = "KEY", values = ["profile", "pill_finish", "clock_format", "clock_date", "clock_size", "clock_position", "trim", "opacity", "corners", "top_margin", "side_margin", "placement", "meter_layout", "meter_style", "history_style", "meter_colors", "segments", "sparklines", "values", "period_ms", "island", "island_events", "viz", "toasts", "weather", "idle_seconds", "show_battery", "battery_skin", "battery_hearts", "battery_pixel", "extra_start", "extra_center", "extra_end", "spark_style", "net_spark", "accent_style", "app_icon_style", "battery_colors", "power_button", "panels", "replace_panels", "peace", "rack_split", "meter_color_overrides", "meters", "charger_sound", "workspaces", "island_hold_ms", "chill_factor", "island_width", "bar_height", "pause_fullscreen", "notify_style", "prism_speed", "prism_motion", "prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum"], summary = "option" }, { name = "VALUE", summary = "JSON or a bare string" }]
+args = [{ name = "KEY", values = ["profile", "pill_finish", "clock_style", "clock_format", "clock_date", "clock_size", "clock_position", "trim", "opacity", "corners", "top_margin", "side_margin", "placement", "meter_layout", "meter_style", "history_style", "meter_colors", "segments", "sparklines", "values", "period_ms", "island", "island_events", "viz", "toasts", "weather", "idle_seconds", "show_usage", "show_battery", "battery_skin", "battery_hearts", "battery_pixel", "extra_start", "extra_center", "extra_end", "spark_style", "net_spark", "accent_style", "app_icon_style", "battery_colors", "power_button", "panels", "replace_panels", "peace", "rack_split", "meter_color_overrides", "meters", "charger_sound", "workspaces", "island_hold_ms", "chill_factor", "island_width", "bar_height", "pause_fullscreen", "notify_style", "prism_speed", "prism_motion", "prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum"], summary = "option" }, { name = "VALUE", summary = "JSON or a bare string" }]
+
+[[command]]
+path = "bar clock"
+no_sentence = "Toggles reads this; bro clock get bar says it in words."
+summary = "what the clock on the bar says, for Toggles"
+safety = "read"
 
 [[command]]
 path = "bar unset"
@@ -100,7 +106,7 @@ args = [{ name = "PROFILE", values = [["cockpit", "meters both sides, island in 
 path = "bar timer"
 summary = "start an island timer, e.g. 25m pizza"
 safety = "changes"
-args = [{ name = "DURATION", summary = "e.g. 25m, 90s, 1h" }, { name = "LABEL", optional = true, repeat = true, summary = "what it's for" }]
+args = [{ name = "DURATION", summary = "e.g. 25m, 90s, 1h, or off to stop it" }, { name = "LABEL", optional = true, repeat = true, summary = "what it's for" }]
 
 [[command]]
 path = "bar demo"
@@ -133,13 +139,19 @@ edit = "yes — or `bro bar set KEY VALUE`"
 
 # ------------------------------------------------------------------------------------------- phrases
 [[phrase]]
-say = ["start|set a timer for {duration}", "timer for {duration}", "remind me in {duration}", "{duration} timer", "time {duration}"]
+say = ["start|set a timer for {duration}", "timer (for) {duration}", "start|set a timer {duration}", "start|set a {duration} timer", "remind me in {duration}", "{duration} timer", "time {duration}"]
 run = "bar timer {duration}"
 theme = "screens"
 summary = "a timer on the island"
 
 [[phrase]]
-say = ["start|set a {duration} timer for {rest}", "start|set a timer for {duration} for {rest}", "remind me in {duration} to|about {rest}", "{duration} timer for {rest}"]
+say = ["cancel|stop the timer", "turn off the timer", "turn the timer off", "forget the timer"]
+run = "bar timer off"
+theme = "screens"
+summary = "stop the island timer"
+
+[[phrase]]
+say = ["start|set a {duration} timer for {rest}", "start|set a timer for {duration} for {rest}", "remind me in {duration} to|about {rest}", "remind me to|about {rest} in {duration}", "{duration} timer for {rest}"]
 run = "bar timer {duration} {rest}"
 theme = "screens"
 summary = "a timer with a label"
@@ -253,6 +265,18 @@ say = ["turn off pixel battery", "pixel battery off"]
 run = "bar set battery_pixel false"
 theme = "screens"
 summary = "turn off pixel art for the battery"
+
+[[phrase]]
+say = ["hide (the) claude and codex usage", "hide (my) claude usage", "hide (my) codex usage", "hide (the) usage meter", "turn off (the) usage meter"]
+run = "bar set show_usage false"
+theme = "the look"
+summary = "hide this week's Claude and Codex usage on the bar"
+
+[[phrase]]
+say = ["show (the) claude and codex usage", "show (my) claude usage", "show (my) codex usage", "show (the) usage meter", "turn on (the) usage meter"]
+run = "bar set show_usage true"
+theme = "the look"
+summary = "show this week's Claude and Codex usage on the bar"
 
 [[phrase]]
 say = ["hide (the) battery", "hide (the) battery indicator", "hide (the) battery on (the) bar", "hide (the) battery on @desktop_bar"]
@@ -563,6 +587,11 @@ summary = "show app icons in the deck accent or their original colors"
 key = "topshelf.profile"
 command = "bar profile"
 values = ["cockpit", "hud", "island", "arcade", "neon"]
+[[setting]]
+key = "topshelf.show_usage"
+command = "bar set show_usage"
+values = ["true", "false"]
+summary = "show this week's Claude and Codex usage on the bar"
 [[setting]]
 key = "topshelf.show_battery"
 command = "bar set show_battery"
@@ -1209,7 +1238,7 @@ Your Bluetooth radio and devices, by everyday name. `bro bluetooth` says whether
 """
 examples = [["bro bluetooth on", "turn the radio on"], ["bro find nearby devices", "look for something to pair"], ["bro connect my headphones", "connect a remembered device"]]
 see = ["concept:bluetooth", "component:topshelf"]
-validate = { kind = "source", files = ["topshelf/lib/bluetooth_cli.py"], subs = "py:SUBS", ignore = ["--disable-internal-agent"] }
+validate = { kind = "source", files = ["topshelf/lib/bluetooth_cli.py"], subs = "py:SUBS", ignore = ["--now"] }
 
 [[command]]
 path = "bluetooth status"
@@ -1238,7 +1267,7 @@ safety = "changes"
 
 [[command]]
 path = "bluetooth service on"
-summary = "first time only: turn on Bluetooth's background service"
+summary = "turn Bluetooth's background service back on (takes your password)"
 safety = "changes"
 
 [[command]]
@@ -1558,6 +1587,24 @@ theme = "the look"
 say = ["neon glass bar", "set bar layout neon glass"]
 run = "bar profile neon"
 theme = "the look"
+
+[[setting]]
+key = "topshelf.clock_style"
+command = "bar set clock_style"
+summary = "The clock on one line, or the time large with the date under it."
+values = ["one-line", "two-lines"]
+
+[[phrase]]
+say = ["(put) (the) date under|below|beneath (the) clock|time", "two line clock", "make it a two line clock", "show|put the clock on two lines", "make the clock two lines", "stack the clock"]
+run = "bar set clock_style two-lines"
+theme = "the look"
+summary = "the time large, the date small under it"
+
+[[phrase]]
+say = ["one line clock", "make it a one line clock", "show|put the clock on one line", "make the clock one line", "(put) (the) date beside|next to (the) clock|time"]
+run = "bar set clock_style one-line"
+theme = "the look"
+summary = "the clock on the bar on one line"
 
 [[setting]]
 key = "topshelf.clock_position"

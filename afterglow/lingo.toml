@@ -166,7 +166,7 @@ usage = "bro afterglow why"
 
 # ---------------------------------------------------------------------------------------------- phrases
 [[phrase]]
-say = ["afterglow on", "turn on (the) afterglow", "turn (the) afterglow on", "night light on", "turn on (the) night light", "turn (the) night light on", "turn on night light", "warmer screen at night", "no blue light", "blue light filter on", "turn on blue light filter", "warm up my screen", "flux", "flux on", "f.lux", "f.lux on", "turn on flux", "start flux"]
+say = ["afterglow on", "turn on (the) afterglow", "turn (the) afterglow on", "night light on", "turn on (the) night light", "turn (the) night light on", "turn on night light", "warmer screen at night", "no blue light", "blue light filter on", "turn on blue light filter", "warm up my screen", "warm the screen", "flux", "flux on", "f.lux", "f.lux on", "turn on flux", "start flux"]
 run = "afterglow on"
 theme = "screens"
 summary = "warm the screen now"

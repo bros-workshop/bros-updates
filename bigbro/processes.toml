@@ -202,7 +202,7 @@ what = "Turns the rainbow border on the active window, at a steady pace that sav
 
 [[process]]
 match = ["bro-fit", "bro-icons", "bro-cursor", "bro-style", "hyprbro-fit-icons", "hyprbro-fit-ico",
-         "hyprbro-fit-launchers", "hyprbro-fit-lau"]
+         "hyprbro-fit-launchers", "hyprbro-fit-lau", "hyprbro-fit-ready", "hyprbro-fit-rea", "ready.py"]
 name = "Fit"
 what = "The wardrobe department. It dresses icons, cursors, fonts and app themes to match your Deck, including icons for apps you just installed."
 

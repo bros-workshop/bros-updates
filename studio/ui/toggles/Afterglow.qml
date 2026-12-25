@@ -7,6 +7,7 @@ import Quickshell.Io
 FocusScope {
     id: page
     signal backRequested()
+    signal navigateRequested(string page, string key)
     property var saved: ({})
     property var curve: []
     property string warning: ""
@@ -117,6 +118,7 @@ FocusScope {
                 LabelLine {text:"Night light"}
             }
             Item {Layout.fillWidth:true}
+            ControlButton {text:"On this Deck  ›";onClicked:page.navigateRequested("longboard","noctalia.nightlight")}
             ControlButton {text:"Refresh";enabled:!page.busy;onClicked:page.refresh(["read"])}
         }
         Item {

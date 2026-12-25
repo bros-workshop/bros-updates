@@ -24,7 +24,7 @@ Discord, …) as a preview only; trademarks belong to their owners.
 | Symbols Nerd Font Mono (`ttf-nerd-fonts-symbols-mono`) | Nerd glyph fallback | MIT |
 | Noto Color Emoji (`noto-fonts-emoji`) | emoji fallback | OFL-1.1 |
 | hyprcursor / hyprcursor-util | builds the hyprcursor theme | BSD-3-Clause |
-| xcursorgen | builds the XCursor theme | MIT |
+| libXcursor 1.2.3, Wayland 1.26.0 | `pointer-libs/` patches them to read Hyprcursor files; recipes based on Arch Linux | HPND-sell-variant, MIT |
 | librsvg (via GObject introspection), pycairo, Pillow, numpy | rendering | LGPL-2.1+ / LGPL-2.1 or MPL-1.1 / HPND / BSD-3 |
 
 ## Yolo-Rainbow

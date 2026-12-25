@@ -1,11 +1,14 @@
-// hypr-kickflip: Hyprland 0.57 plugin entry points, the one function hook, event wiring.
+// hypr-kickflip: Hyprland 0.57 plugin entry points, the two drawing points, event wiring.
 //
-//   hook   Render::IHyprRenderer::renderWorkspace(ctx, PHLMONITOR, PHLWORKSPACE, now, CBox)
-//          (only caller: CMonitorScene::draw). Pass-through unless a cube transition runs on that monitor.
+//   points a monitor's workspace (pass-through unless a cube transition runs on that monitor) and its background
+//          (walls). Halfpipe calls them (<hyprland/src/plugins/Halfpipe.hpp>); on stock Hyprland they are function
+//          hooks on Render::IHyprRenderer::renderWorkspace(ctx, PHLMONITOR, PHLWORKSPACE, now, CBox), whose only
+//          caller is CMonitorScene::draw, and on renderMonitorBackground.
 //   events render.preChecks (block direct scanout while turning), render.pre (switch detection, physics,
 //          face captures), render.stage (debug dumps), monitor removal, config reload, swipe begin (re-wrap
 //          gestures lazily).
 //   gestures: wrapper objects in Hyprland's gesture list (gesture.cpp), no hooks.
+#include <cstdio>
 #include "globals.hpp"
 
 #include "access.hpp"
@@ -41,9 +44,6 @@ namespace kickflip {
         };
 
         eState         g_state    = eState::NOT_LOADED;
-        CFunctionHook* g_wsHook   = nullptr;
-        CFunctionHook* g_bgHook   = nullptr; // walls (round 3): IHyprRenderer::renderMonitorBackground
-        using FMonitorBackground  = void (*)(Render::IHyprRenderer*, Render::CRenderContext&, PHLMONITOR, const Time::steady_tp&, PHLWORKSPACE, Render::eSceneMode);
         bool           g_testMode = false;
 
         struct {
@@ -86,9 +86,11 @@ namespace kickflip {
             }
         }
 
-        // ------------------------------------------------------------------------------------- hook
+        // ------------------------------------------------------------------------------------ points
 
-        void hkRenderWorkspace(Render::IHyprRenderer* self, Render::CRenderContext& ctx, PHLMONITOR mon, PHLWORKSPACE ws, const Time::steady_tp& now, const CBox& box) {
+        // One monitor's workspace: the cube, or `ordinary` (Hyprland's own drawing), then what goes on top.
+        template <typename F>
+        void drawWorkspace(Render::CRenderContext& ctx, const PHLMONITOR& mon, const PHLWORKSPACE& ws, const Time::steady_tp& now, const CBox& box, F&& ordinary) {
             // Both effects belong only to the plain full-monitor scene.
             const bool FULL_MONITOR = mon && box.x == 0 && box.y == 0 &&
                 std::abs(box.width - mon->m_transformedSize.x) < 1 && std::abs(box.height - mon->m_transformedSize.y) < 1;
@@ -105,8 +107,7 @@ namespace kickflip {
                 }
             }
             if (!drew)
-                if (const auto ORIG = g_wsHook ? (access::FRenderWorkspace)g_wsHook->m_original : nullptr; ORIG)
-                    ORIG(self, ctx, mon, ws, now, box);
+                ordinary();
 
             if (g_state == eState::ACTIVE && g_kf && FULL_MONITOR)
                 guarded("edge glow", [&] { g_kf->renderEdgeDwell(ctx, mon, now); });
@@ -119,22 +120,57 @@ namespace kickflip {
         }
 
         // walls: the background stage of every normal (MONITOR scene) frame. Anything else - the cube's faces, other
-        // scene modes, walls off or unable - is Hyprland's own function.
+        // scene modes, walls off or unable (false) - is Hyprland's own function.
+        bool drawBackground(Render::CRenderContext& ctx, PHLMONITOR mon, const Time::steady_tp& now, PHLWORKSPACE ws) {
+            if (g_state != eState::ACTIVE || !g_kf)
+                return false;
+            try {
+                return g_kf->walls().drawBackground(ctx, mon, now, ws);
+            } catch (const std::exception& e) { goInert(std::string("exception in the walls hook: ") + e.what()); } catch (...) {
+                goInert("unknown exception in the walls hook");
+            }
+            return false;
+        }
+
+#ifdef HALFPIPE_CALL_POINTS
+        bool pointWorkspace(Render::CRenderContext& ctx, PHLMONITOR mon, PHLWORKSPACE ws, const Time::steady_tp& now, const CBox& box) {
+            drawWorkspace(ctx, mon, ws, now, box, [&] { access::renderWorkspace(ctx, mon, ws, now, box); });
+            return true;
+        }
+
+        void removeHook() {
+            Halfpipe::release(PHANDLE);
+        }
+
+        bool installHook(std::string& err) {
+            if (Halfpipe::drawWorkspace.claim(PHANDLE, &pointWorkspace))
+                return true;
+            err = "another module draws the workspaces";
+            return false;
+        }
+
+        // optional: without it walls stays off and everything else works
+        bool installBackgroundHook(std::string& err) {
+            if (Halfpipe::drawBackground.claim(PHANDLE, &drawBackground))
+                return true;
+            err = "another module draws the background";
+            return false;
+        }
+#else
+        CFunctionHook* g_wsHook = nullptr;
+        CFunctionHook* g_bgHook = nullptr; // walls (round 3): IHyprRenderer::renderMonitorBackground
+        using FMonitorBackground = void (*)(Render::IHyprRenderer*, Render::CRenderContext&, PHLMONITOR, const Time::steady_tp&, PHLWORKSPACE, Render::eSceneMode);
+
+        void hkRenderWorkspace(Render::IHyprRenderer* self, Render::CRenderContext& ctx, PHLMONITOR mon, PHLWORKSPACE ws, const Time::steady_tp& now, const CBox& box) {
+            drawWorkspace(ctx, mon, ws, now, box, [&] {
+                if (const auto ORIG = g_wsHook ? (access::FRenderWorkspace)g_wsHook->m_original : nullptr; ORIG)
+                    ORIG(self, ctx, mon, ws, now, box);
+            });
+        }
+
         void hkMonitorBackground(Render::IHyprRenderer* self, Render::CRenderContext& ctx, PHLMONITOR mon, const Time::steady_tp& now, PHLWORKSPACE ws,
                                  Render::eSceneMode mode) {
-            bool drew = false;
-            if (mode == Render::eSceneMode::MONITOR && g_state == eState::ACTIVE && g_kf) {
-                try {
-                    drew = g_kf->walls().drawBackground(ctx, mon, now, ws);
-                } catch (const std::exception& e) {
-                    goInert(std::string("exception in the walls hook: ") + e.what());
-                    drew = false;
-                } catch (...) {
-                    goInert("unknown exception in the walls hook");
-                    drew = false;
-                }
-            }
-            if (drew)
+            if (mode == Render::eSceneMode::MONITOR && drawBackground(ctx, mon, now, ws))
                 return;
             if (const auto ORIG = g_bgHook ? (FMonitorBackground)g_bgHook->m_original : nullptr; ORIG)
                 ORIG(self, ctx, mon, now, ws, mode);
@@ -200,6 +236,7 @@ namespace kickflip {
             }
             return true;
         }
+#endif
 
         void failInit(const std::string& why) {
             logErr("init failed: " + why);
@@ -305,6 +342,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     // 1. ABI first: never touch anything else if these headers are not the running Hyprland's
     if (const std::string SERVER = __hyprland_api_get_hash(), CLIENT = __hyprland_api_get_client_hash(); SERVER != CLIENT) {
         g_state = eState::INERT;
+        std::fprintf(stderr, "[hypr-kickflip] standing down: built for compositor %s, running %s\n", CLIENT.c_str(), SERVER.c_str());
         HyprlandAPI::addNotification(handle, "[kickflip] cube is off: built for a different Hyprland build (hash mismatch). Rebuild the plugin.",
                                      CHyprColor{1.0F, 0.55F, 0.2F, 1.0F}, 10000.F);
         g_notified = true;
@@ -329,14 +367,14 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             return INFO;
         }
 
-        // 4. state machine (GL objects are created lazily on the first transition)
+        // 4. state machine and cube renderer
         g_kf = new CKickflip();
         if (!g_kf->init(err)) {
             failInit("init failed: " + err);
             return INFO;
         }
 
-        // 5. the hook
+        // 5. the workspace point
         if (!installHook(err)) {
             failInit(err);
             return INFO;

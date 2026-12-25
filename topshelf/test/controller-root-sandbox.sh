@@ -25,7 +25,7 @@ bwrap --unshare-all --uid 0 --gid 0 --ro-bind / / --overlay-src /usr --overlay-s
     hooks/install-root --dry-run | grep -q "^Would install"
     hooks/install-root --bogus && exit 1
     hooks/install-root; hooks/install-root
-    for f in controller-layout hid-layout bluetooth-service; do test -x $lib/$f; done
+    for f in controller-layout hid-layout; do test -x $lib/$f; done
     cmp $h controller/controller-layout; cmp $lib/hid-layout controller/prebuilt/hid-layout
     test ! -e /usr/lib/udev/rules.d/70-hyprbro-hid-layout.rules
     cmp /etc/udev/rules.d/70-hyprbro-hid-layout.rules controller/70-hyprbro-hid-layout.rules
@@ -144,7 +144,7 @@ bwrap --unshare-all --uid 0 --gid 0 --ro-bind / / --overlay-src /usr --overlay-s
     : > "$pinned/link"
     hooks/install-root --uninstall
     test ! -e "$pinned"
-    for p in $lib/controller-layout $lib/hid-layout $lib/bluetooth-service /etc/udev/rules.d/70-hyprbro-hid-layout.rules \
+    for p in $lib/controller-layout $lib/hid-layout /etc/udev/rules.d/70-hyprbro-hid-layout.rules \
         /usr/share/polkit-1/rules.d/49-hyprbro-controller.rules /usr/share/polkit-1/actions/org.hyprbro.controller.layout.policy $lib/hid-bpf/1d6b-0bb0-{usb,bt}.bpf.o; do test ! -e $p; done
     grep -qx mine $lib/hid-bpf/eeee-ffff-usb.bpf.o
     test -f $store                                    # the owner'"'"'s saved layouts stay

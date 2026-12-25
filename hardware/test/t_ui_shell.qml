@@ -79,7 +79,7 @@ ShellRoot {
                 if (shell.click("card-mouse")) shell.advance()
                 break
             case 7:
-                if (ui.selected?.kind === "mouse" && shell.find(ui, "open-fit") && shell.find(ui, "open-mouse")
+                if (ui.selected?.kind === "mouse" && shell.find(ui, "open-fit") && shell.find(ui, "open-cursor") && shell.find(ui, "open-mouse")
                         && shell.click("refresh")) shell.advance()
                 break
             case 8:
@@ -89,7 +89,7 @@ ShellRoot {
                 if (ui.atHome && events.keyClick(Qt.Key_Return, Qt.NoModifier, -1)) shell.advance()
                 break
             case 10:
-                if (ui.selected?.kind === "mouse" && shell.click("open-fit")) shell.advance()
+                if (ui.selected?.kind === "mouse" && shell.click("open-cursor")) shell.advance()
                 break
             case 11:
                 if (shell.click("open-mouse")) shell.advance()

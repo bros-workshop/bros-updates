@@ -25,8 +25,16 @@ done
 if "$zone" set zone.lock 1; then exit 1; fi
 "$zone" behavior chill skip
 "$zone" behavior power_key logind
+[[ $("$zone" behavior tap_to_sleep) = on ]]
+"$zone" behavior tap_to_sleep off
+[[ $("$zone" behavior tap_to_sleep) = off ]]
+grep -Fx 'tap_to_sleep = false' "$ZONE_CONFIG"
+if "$zone" behavior tap_to_sleep maybe; then exit 1; fi
+[[ $("$zone" behavior caffeine_at_sign_in) = off ]]
+"$zone" behavior caffeine_at_sign_in on
+grep -Fx 'caffeine_at_sign_in = true' "$ZONE_CONFIG"
 "$zone" reset
-"$zone" settings | jq -e '.["zone.chill"] == "skip" and .["zone.power_key"] == "logind" and .["ac.idle"] == 300'
+"$zone" settings | jq -e '.["zone.chill"] == "skip" and .["zone.power_key"] == "logind" and .["zone.tap_to_sleep"] == false and .["ac.idle"] == 300'
 grep -Fx 'idle  = 300   # keep' "$ZONE_CONFIG"
 grep -Fx 'unknown = "still here"' "$ZONE_CONFIG"
 jq -e '.ac == {idle: 300, saver: 60, screen_off: 15, suspend: 0}

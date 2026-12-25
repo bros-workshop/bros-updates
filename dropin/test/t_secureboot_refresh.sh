@@ -44,7 +44,9 @@ cat >"$work/signer/boot-commit" <<'SIGN'
 #!/bin/sh
 [ "$*" = settle ] || exit 64
 echo refresh >>/fixture/events
-if [ -e /fixture/fail-refresh ]; then rm /fixture/fail-refresh; exit 100; fi
+# The first call of a change finishes any earlier one. Nothing is new yet, so only the second can fail here.
+[ -e /fixture/enrolled ] || exit 0
+if [ -e /fixture/fail-refresh ] && ! cmp -s /fixture/enrolled /fixture/signed; then rm /fixture/fail-refresh; exit 100; fi
 sha256sum -c /fixture/enrolled >/dev/null || exit 100
 cp /fixture/enrolled /fixture/signed || exit 100
 if [ -e /fixture/warn-refresh ]; then exit 1; fi
@@ -75,18 +77,23 @@ grep -q 'would run: /usr/lib/bros-install/refresh-secure-boot' "$work/last.log"
 for failure in enroll refresh; do
     touch "$work/fail-$failure"
     if run; then echo "accepted a broken $failure" >&2; exit 1; fi
-    if [[ $failure == enroll ]]; then events enroll enroll refresh; else events enroll refresh enroll refresh; fi
+    if [[ $failure == enroll ]]; then events refresh enroll enroll refresh; else events refresh enroll refresh enroll refresh; fi
     cmp "$work/original.conf" "$work/boot/limine.conf"; matches
 done
 # Publication with a warning must leave the new theme in place.
 if [[ -f $refresh ]]; then touch "$work/warn-refresh"; fi
-run; events enroll refresh; matches
+run; events refresh enroll refresh; matches
 if [[ -f $refresh ]]; then
     grep -q 'BrOS warning: The startup menu was saved' "$work/last.log"
     rm "$work/warn-refresh"
 fi
 cp "$work/boot/limine.conf" "$work/installed.conf"
 run; events
+# A power cut left the kept copy behind the menu. Asking for the same setting again finishes the change.
+cp "$work/original.conf" "$work/boot/limine.conf.good"
+run; events refresh
+cmp "$work/installed.conf" "$work/boot/limine.conf"
+cp "$work/installed.conf" "$work/boot/limine.conf.good"
 loader="$work/boot/EFI/limine/limine_x64.efi"
 cp "$loader" "$work/enrolled.efi"
 cp "$work/original.efi" "$loader"
@@ -96,11 +103,11 @@ cmp "$work/installed.conf" "$work/boot/limine.conf"
 cmp "$work/enrolled.efi" "$loader"
 touch "$work/fail-refresh"
 if run --uninstall; then echo 'accepted a broken uninstall signature' >&2; exit 1; fi
-events enroll refresh enroll refresh; matches
+events refresh enroll refresh enroll refresh; matches
 cmp "$work/installed.conf" "$work/boot/limine.conf"
 [[ -s "$work/boot/hyprbro/dropin-wallpaper.png" ]]
 jq -e '.stages.limine == "installed"' "$work/varlib/installed.json" >/dev/null
-run --uninstall; events enroll refresh; matches
+run --uninstall; events refresh enroll refresh; matches
 cmp "$work/original.conf" "$work/boot/limine.conf"
 run --uninstall; events
 chmod 644 "$work/signer/refresh-secure-boot"

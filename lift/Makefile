@@ -2,7 +2,7 @@
 # python3 stdlib. `make` -> build/lift-helper; `make test` -> test/run.sh; `make install` copies the
 # helper to $HYPRBRO_LIB/lift/ (hooks/install does this for you).
 CC      ?= gcc
-CFLAGS  ?= -O2 -g -Wall -Wextra -Wno-unused-parameter
+CFLAGS  ?= -O2 -Wall -Wextra -Wno-unused-parameter
 PKGS    := wayland-client cairo xkbcommon
 SCANNER := wayland-scanner
 BUILD   ?= build

@@ -6,6 +6,7 @@ end
 
 -- Keep consecutive wall-clock buckets. A paused clock, suspend or a backwards jump
 -- must never turn a single high sample into a long run of high samples.
+-- -> true when a new bucket has begun.
 function M.record(window, ms, value, up)
   local slot = math.floor(ms / 12000)
   local prev = window[#window]
@@ -24,6 +25,17 @@ function M.record(window, ms, value, up)
   b.up = math.max(b.up, up or 0)
   b.count = b.count + 1
   b.total = b.total + value
+  return not prev or prev.slot ~= slot
+end
+
+-- The two minutes as n points, for a line that starts now. false where nothing was seen.
+function M.line(window, n, up)
+  local out = {}
+  for i = 1, n do
+    local b = window[#window - 10 + math.ceil(i * 10 / n)]
+    out[i] = b ~= nil and b.count > 0 and (up and b.up or b.total / b.count)
+  end
+  return out
 end
 
 -- CPU and GPU use independent windows and the same load scale.

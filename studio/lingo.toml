@@ -10,7 +10,7 @@ path = "studio"
 summary = "open BrOS Studio, optionally on a Customize page"
 safety = "read"
 body = "Browse the installed customization pages, inspect the preview and apply an option through its component. Open a particular area with its page ID, such as bro studio bouncer. Deck default removes an individual override."
-validate = {kind="source", files=["studio/bin/bro-studio", "studio/check.py"], subs="case:all", ignore=["--help", "--group", "--chimes", "--welcome-chimes", "--sounds"]}
+validate = {kind="source", files=["studio/bin/bro-studio", "studio/check.py"], subs="case:all", ignore=["try", "now", "--help", "--group", "--chimes", "--welcome-chimes", "--sounds", "--studio", "--toggles"]}
 args = [{name="PAGE", optional=true, summary="installed Customize page ID"}, {name="KEY", optional=true, summary="setting on that page"}]
 examples = [["bro studio bouncer","browse lock screen scenes"]]
 
@@ -19,7 +19,7 @@ path = "toggles"
 validate = {kind="source", files=["studio/bin/bro-toggles","studio/system_controls.py"], ignore=["--json","--help"]}
 summary = "open Toggles for connections, sound and everyday settings"
 safety = "read"
-body = "Open Wi-Fi, Bluetooth or Mixer on Top Shelf. Find your hardware, keyboard shortcuts, night light and privacy choices in Toggles. Opening a page leaves your settings alone."
+body = "Open Wi-Fi, Bluetooth or Mixer on Top Shelf. Toggles also has your hardware, shortcuts, night light, sounds, energy, passwords, privacy and updates: every setting with nothing to preview. Opening a page leaves your settings alone."
 args = [{name="PAGE", optional=true, summary="wifi, bluetooth, mixer, hardware, caps, shortcuts, afterglow or a system settings page"}, {name="KEY", optional=true, summary="setting on that page"}]
 examples = [["bro toggles mixer","adjust the volume of individual apps"], ["bro toggles caps","change what Caps Lock does"], ["bro toggles bluetooth","view paired devices"]]
 
@@ -34,21 +34,30 @@ examples = [["bro hardware keyboard","find a keyboard and its controls"],["bro h
 
 [[command]]
 path = "studio notifications"
-summary = "open notification history and rules in Studio"
+summary = "open notification history and rules in Toggles"
 safety = "read"
-body = "Choose how long notifications stay in history, where they appear, and which apps can pop up or make a sound."
+body = "Choose how long notifications stay in history, and which apps can pop up or make a sound. Where they appear is in Studio, under Popups."
 
 [[command]]
 path = "studio osd"
-summary = "choose where volume and brightness popups appear"
+summary = "choose which popups show, and on which screen"
 safety = "read"
-body = "Pick which popups show when you change volume or brightness, and which screen and corner they use."
+body = "Pick which popups show when you change volume or brightness, and which screen they use. Their corner is in Studio, under Popups."
 
 [[command]]
 path = "studio launcher"
-summary = "choose how the launcher lists your apps"
+summary = "choose what the launcher puts first"
 safety = "read"
-body = "Show apps as a grid or a list, and put the ones you use most first."
+body = "Put the apps you use most first, and choose what a search covers. The list or grid is in Studio, under Popups."
+
+[[command]]
+path = "studio defaults"
+summary = "put every setting on one page back to its default"
+safety = "careful"
+body = "Does what Machine defaults does on that page in Studio and in Customize. Startup asks for your password once."
+args = [{name="PAGE", summary="installed Customize page ID"}]
+examples = [["bro studio defaults windows","go back to the Deck's own windows"]]
+no_sentence = "The Machine defaults buttons in Studio and Customize run it."
 
 [[command]]
 path = "studio check"
@@ -59,18 +68,157 @@ flags = [
     { name = "--markdown", summary = "print the grouped gaps report" },
 ]
 
+[[command]]
+path = "studio get"
+summary = "read one of Studio's own settings"
+usage = "bro studio get changes|messages|levels|apps"
+safety = "read"
+args = [{name="KEY", values=["changes","messages","levels","apps"], summary="which setting"}]
+
+[[command]]
+path = "studio set"
+summary = "try changes on first, move popups, or lay out the launcher"
+usage = "bro studio set changes|messages|levels|apps VALUE"
+safety = "changes"
+body = "`changes` takes `try` or `now`: on pages that play a change on your desktop, `try` waits for Keep and puts your saved settings back when you leave, and `now` saves each change as you make it. `messages` and `levels` take a spot on the screen, such as `top right`. `apps` takes `list` or `grid`."
+args = [{name="KEY", values=["changes","messages","levels","apps"], summary="which setting"}, {name="VALUE", values=[["try","wait for Keep"],["now","save each change"],["top right","or another corner or edge"],["list","apps by name"],["grid","apps as icons"]], summary="its new value"}]
+examples = [["bro studio set changes now","save each change as you make it"], ["bro studio set messages top right","show app messages in the top right"]]
+
+[[setting]]
+key = "popups.messages"
+summary = "choose where a message from an app appears"
+command = "studio set messages"
+values = ["top_left", "top_center", "top_right", "bottom_left", "bottom_center", "bottom_right"]
+schema = {type = "string", default = "top_center"}
+
+[[setting]]
+key = "popups.levels"
+summary = "choose where the volume and brightness level shows"
+command = "studio set levels"
+values = ["top_left", "top_center", "top_right", "bottom_left", "bottom_center", "bottom_right"]
+schema = {type = "string", default = "top_center"}
+
+[[setting]]
+key = "popups.apps"
+summary = "show the launcher's apps as a list or a grid"
+command = "studio set apps"
+values = ["list", "grid"]
+schema = {type = "string", default = "list"}
+
+[[command]]
+path = "studio unset"
+summary = "put one of Studio's own settings back"
+usage = "bro studio unset changes|messages|levels|apps"
+safety = "changes"
+args = [{name="KEY", values=["changes","messages","levels","apps"], summary="which setting"}]
+
+[[phrase]]
+say = ["let me try settings on first in studio", "try things on before I keep them", "make studio wait for keep"]
+run = "studio set changes try"
+theme = "the look"
+
+[[phrase]]
+say = ["apply studio changes right away", "save studio changes right away", "stop asking me to keep things in studio"]
+run = "studio set changes now"
+theme = "the look"
+
+[[phrase]]
+say = ["put studio back to how it handles changes", "use the usual way to try changes in studio"]
+run = "studio unset changes"
+theme = "the look"
+
+[[phrase]]
+say = ["show app messages in the top left", "put my notifications in the top left"]
+run = "studio set messages top left"
+theme = "the look"
+
+[[phrase]]
+say = ["show the volume popup in the top left", "show the volume and brightness in the top left"]
+run = "studio set levels top left"
+theme = "the look"
+
+[[phrase]]
+say = ["show app messages in the top center", "put my notifications in the top center"]
+run = "studio set messages top center"
+theme = "the look"
+
+[[phrase]]
+say = ["show the volume popup in the top center", "show the volume and brightness in the top center"]
+run = "studio set levels top center"
+theme = "the look"
+
+[[phrase]]
+say = ["show app messages in the top right", "put my notifications in the top right"]
+run = "studio set messages top right"
+theme = "the look"
+
+[[phrase]]
+say = ["show the volume popup in the top right", "show the volume and brightness in the top right"]
+run = "studio set levels top right"
+theme = "the look"
+
+[[phrase]]
+say = ["show app messages in the bottom left", "put my notifications in the bottom left"]
+run = "studio set messages bottom left"
+theme = "the look"
+
+[[phrase]]
+say = ["show the volume popup in the bottom left", "show the volume and brightness in the bottom left"]
+run = "studio set levels bottom left"
+theme = "the look"
+
+[[phrase]]
+say = ["show app messages in the bottom center", "put my notifications in the bottom center"]
+run = "studio set messages bottom center"
+theme = "the look"
+
+[[phrase]]
+say = ["show the volume popup in the bottom center", "show the volume and brightness in the bottom center"]
+run = "studio set levels bottom center"
+theme = "the look"
+
+[[phrase]]
+say = ["show app messages in the bottom right", "put my notifications in the bottom right"]
+run = "studio set messages bottom right"
+theme = "the look"
+
+[[phrase]]
+say = ["show the volume popup in the bottom right", "show the volume and brightness in the bottom right"]
+run = "studio set levels bottom right"
+theme = "the look"
+
+[[phrase]]
+say = ["show the launcher as a grid", "show my apps as a grid"]
+run = "studio set apps grid"
+theme = "the look"
+
+[[phrase]]
+say = ["show the launcher as a list", "show my apps as a list"]
+run = "studio set apps list"
+theme = "the look"
+
+[[phrase]]
+say = ["does studio wait for keep"]
+run = "studio get changes"
+theme = "the look"
+
 [[phrase]]
 say = ["open notification settings", "change how long notifications stay in history", "change which apps can send notifications"]
 run = "studio notifications"
 theme = "system"
 
 [[phrase]]
-say = ["change where the volume popup appears", "move the brightness popup", "open popup settings"]
+say = ["choose which popups show", "choose which screen popups show on", "change which screen the volume popup is on"]
 run = "studio osd"
 theme = "system"
 
 [[phrase]]
-say = ["open launcher settings", "show the launcher as a grid", "put my most used apps first"]
+say = ["change where the volume popup appears", "move the brightness popup", "open popup settings"]
+run = "studio popups"
+theme = "system"
+
+[[phrase]]
+say = ["open launcher settings", "put my most used apps first"]
 run = "studio launcher"
 theme = "system"
 
@@ -102,6 +250,11 @@ theme = "system"
 [[phrase]]
 say = ["show my keyboard settings", "change what caps lock does"]
 run = "toggles caps"
+theme = "system"
+
+[[phrase]]
+say = ["connect to (the) wifi|wi-fi|wi_fi|internet", "connect wifi|wi-fi", "show my wifi|wi-fi"]
+run = "hardware wifi"
 theme = "system"
 
 [[phrase]]

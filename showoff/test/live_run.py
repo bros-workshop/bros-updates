@@ -3,7 +3,7 @@
     python3 -I showoff/test/live_run.py OUTDIR        (from test/run.sh: throwaway HOME, vm.lock held)
 
 Like host_run.py: a nested Hyprland with a headless output plays "your desktop". The show's files are stand-ins made
-here (test-pattern clips, a silent score, flat light-bar data) with a file list of their own, the mixer and the
+here (a test pattern as the boot video, a silent score, flat light-bar data) with a file list of their own, the mixer and the
 pointer tool are built into OUTDIR, and sound is off twice over (HYPRBRO_SHOWOFF_QUIET and a silent score): this
 test must never make a sound on a real session. Two runs of bars 1-12 (the cold open, the boot clips, the first deck
 arriving by a Prism wipe out of a clip):
@@ -49,17 +49,12 @@ if r.returncode != 0 or not (build / "hypr-showoff-mixer.so").is_file():
 sys.path.insert(0, str(COMP / "film"))
 import sheet  # noqa: E402
 shots = sheet.load()
-a0, a1 = (int(x) for x in BARS.split("-"))
+a1 = int(BARS.split("-")[1])
 src = out / "files"
-(src / "clips").mkdir(parents=True, exist_ok=True)
-for s in shots["shots"]:
-    name = s.get("as_clip") or s.get("clip")
-    if not name or s["bar"] > a1 or s["bar"] + s["bars"] <= a0:
-        continue
-    f = src / "clips" / f"{name}.mp4"
-    if not f.is_file():
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=s=640x360:r=30:d={s['bars'] * 2 + 0.5:.2f}",
-                        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(f)], check=True, timeout=120)
+src.mkdir(parents=True, exist_ok=True)
+# the two boot screens are the show's only video file; everything else is drawn as it plays
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=8.5", "-c:v", "libx264", "-preset", "ultrafast",
+                "-pix_fmt", "yuv420p", str(src / "boot.mp4")], check=True, timeout=120)
 secs = a1 * 2.0
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"anullsrc=r=48000:cl=stereo:d={secs}", "-c:a", "libopus", "-b:a", "24k",
                 str(src / (sheet.score_name(shots) + ".opus"))], check=True, timeout=60)
@@ -78,8 +73,10 @@ def play(tag: str, extra: dict, key_at: float | None = None) -> dict:
     e = dict(os.environ)
     e.update(WAYLAND_DISPLAY=host.wl, HYPRLAND_INSTANCE_SIGNATURE=host.sig, HYPRBRO_MOTION="full", HYPRBRO_SHOWOFF_QUIET="1",
              HYPRBRO_SHOWOFF_ASSETS=str(src), HYPRBRO_SHOWOFF_MANIFEST=str(manifest), HYPRBRO_SHOWOFF_BARS=BARS,
-             HYPRBRO_SHOWOFF_MIXER=str(build / "hypr-showoff-mixer.so"), HYPRBRO_SHOWOFF_STAGEHAND=str(build / "stagehand"),
+             HYPRBRO_SHOWOFF_STAGEHAND=str(build / "stagehand"),
              HYPRBRO_SHOWOFF_PRESENTER=str(build / "presenter"), HYPRBRO_SHOWOFF_HEADLESS=str(build / "headless.so"), **extra)
+    if not Path("/usr/lib/bros-halfpipe").is_dir():            # Halfpipe loads only the mixer of its own package
+        e["HYPRBRO_SHOWOFF_MIXER"] = str(build / "hypr-showoff-mixer.so")
     log = open(out / f"{tag}.out", "w")
     t0 = time.time()
     show = subprocess.Popen([str(COMP / "bin" / "bro-show"), "off"], env=e, stdout=log, stderr=subprocess.STDOUT)

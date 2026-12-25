@@ -122,7 +122,7 @@ def check_bundle_shape(bundle, scratch, env):
 
 def report(measured, minimum, *, pack=None, allowance=0):
     rows = limits.evaluate(measured, minimum)
-    print(f"\nRelease size gate (supported since {minimum}); pack fails at {limits.PACK_FAIL_PERCENT}%, "
+    print(f"\nRelease size gate (supported since {minimum}); pack fails at {limits.PACK_BUDGET:,} bytes, "
           f"notes fail at the limit, the rest warn at {limits.WARN_PERCENT}%")
     print(limits.render(rows))
     if pack is not None:
@@ -132,7 +132,7 @@ def report(measured, minimum, *, pack=None, allowance=0):
         limit = limits.TABLE[0].enforcing(minimum)[0]
         room, releases = limits.pack_room(pack, limit)
         print(f"One-commit pack: {pack:,} bytes ({pack / 1e6:.2f} MB). Room under 256 MiB: {room / 1e6:.1f} MB "
-              f"(hard fail at {limits.PACK_FAIL_PERCENT}%: {int(limit * limits.PACK_FAIL_PERCENT / 100):,} bytes).")
+              f"(budget {limits.PACK_BUDGET:,} bytes).")
         print(f"Room in releases at {limits.GROWTH_NOTE}: {releases:.1f}")
     return rows
 
@@ -164,7 +164,7 @@ class ReleaseGate(unittest.TestCase):
             with self.subTest(tag=tag):
                 rows = limits.evaluate({}, tag)
                 self.assertEqual(len(rows), len(limits.TABLE))
-                self.assertEqual(rows[0][2], (4 * 1024**3 - 1 if tag == "v2026.12.2" else 256 * 1024**2))
+                self.assertEqual(rows[0][2], (4 * 1024**3 - 1 if tag in limits.MODERN else 256 * 1024**2))
                 self.assertEqual(rows[1][2], media.DRIVE_BUNDLE_CEILING)
 
     def test_documented_per_base_claims_match_the_code(self):
@@ -184,9 +184,8 @@ class ReleaseGate(unittest.TestCase):
 
     def test_gate_with_synthetic_sizes(self):
         measured = dict(self.measured)
-        threshold = limits.TABLE[0].enforcing(self.minimum)[0] * limits.PACK_FAIL_PERCENT // 100
-        self.assertEqual(limits.TABLE[0].enforcing("v2026.12.0")[0] * limits.PACK_FAIL_PERCENT // 100,
-                         255_013_683)
+        threshold = limits.PACK_BUDGET
+        self.assertLess(threshold + 1_000_000, 256 * limits.MIB)  # what the updaters of 12.0 and 12.1 take
         measured[PACK] = threshold
         measured[DRIVE] = 10
         statuses = {row[0]: row[5] for row in limits.evaluate(measured, self.minimum)}
@@ -205,7 +204,7 @@ class ReleaseGate(unittest.TestCase):
             repo, label, allowance = release_repo(scratch)
             print(f"Measured: {label}.")
             measured = limits.measure_tree(repo)
-            measured[PACK] = pack = build_pack(repo, scratch) + allowance
+            measured[PACK] = pack = build_pack(repo, scratch) + allowance + limits.TAG_RESERVE
             bundle, env = build_drive_bundle(repo, scratch)
             check_bundle_shape(bundle, scratch, env)
             measured[DRIVE] = bundle.stat().st_size
@@ -226,7 +225,7 @@ if __name__ == "__main__":
             print(f"Measured: {label}.")
             measured = limits.measure_tree(repo)
             tree_pack = build_pack(repo, Path(scratch))
-            size = tree_pack + allowance
+            size = tree_pack + allowance + limits.TAG_RESERVE
         measured[PACK] = size
         measured[DRIVE] = None
         if allowance:

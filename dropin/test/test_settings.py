@@ -82,10 +82,35 @@ class SettingsTest(unittest.TestCase):
             self.assertEqual(config.read_text(), before)
             self.assertEqual(sorted(Path(temp).iterdir()), [config])
 
+    def test_resetting_the_whole_page_asks_once_and_keeps_the_rest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            config = Path(temp) / "dropin.json"
+            config.write_text(json.dumps({"limine": {"style": "minimal", "timeout": 4}, "greeter": False,
+                                          "entrance_duration": 3, "extra": True}))
+            with patch.dict(os.environ, {"HYPRBRO_CONFIG": temp, "HYPRBRO_NO_LIVE": "1",
+                                         "HYPRBRO_DECK": str(Path(temp) / "deck.json")}):
+                done = subprocess.CompletedProcess([], 0)
+                with patch("settings.subprocess.run", return_value=done) as run, patch("builtins.print"):
+                    settings.main("unset", "all")
+                    settings.main("unset", "all")
+            self.assertEqual(json.loads(config.read_text()), {"extra": True})
+            self.assertEqual([call.args[0][1:] for call in run.call_args_list], [["apply", "--dry-run"], [
+                str(Path(temp) / "deck.json")]])
+            page = json.loads((settings.COMPONENT / "customize/boot.json").read_text())
+            self.assertEqual(page["reset"], ["bro", "boot", "unset", "all"])
+
     def test_rejects_boot_config_line_injection_and_empty_rotation(self):
         for key, value in (("limine.branding", "BrOS\ntimeout: 0"), ("rotation", [])):
             with self.assertRaises(ValueError):
                 settings.validate(key, value)
+
+    def test_startup_menu_choices(self):
+        for asked, saved in (("system", None), ("skip", None), (None, None), ("always", 0), (0, 0), ("wait", -1),
+                             (-1, -1), ("7", 7)):
+            self.assertEqual(settings.validate("limine.timeout", asked), saved)
+        for bad in ("never", True, 1000, [], "4\nskip_menu: no"):
+            with self.assertRaises(ValueError):
+                settings.validate("limine.timeout", bad)
 
     def test_splash_edit_applies_only_plymouth_and_off_applies_handover(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {

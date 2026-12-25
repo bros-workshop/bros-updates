@@ -3,6 +3,7 @@
 #include "Crystal.h"
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+#include "../../core/lib/offscreen_egl.h"
 #include <GLES2/gl2ext.h>
 #include <gbm.h>
 #include <fcntl.h>
@@ -34,12 +35,13 @@ bool context(bool benchmark) {
         auto gbm=gbm_create_device(fd);
         if(!gbm) return false;
         display=eglGetPlatformDisplay(EGL_PLATFORM_GBM_KHR,gbm,nullptr);
+        if(!eglInitialize(display,nullptr,nullptr)) return false;
     } else {
-        display=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,EGL_DEFAULT_DISPLAY,nullptr);
+        display=bros_offscreen_display();
+        if(!display) return false;
     }
-    if(!eglInitialize(display,nullptr,nullptr)) return false;
     EGLint attributes[]={EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE};
-    auto ctx=eglCreateContext(display,EGL_NO_CONFIG_KHR,EGL_NO_CONTEXT,attributes);
+    auto ctx=eglCreateContext(display,bros_offscreen_config(display,EGL_OPENGL_ES3_BIT),EGL_NO_CONTEXT,attributes);
     return eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,ctx);
 }
 
@@ -228,8 +230,10 @@ int main(int argc,char **argv) {
         frame.palette(request["deck"].toObject());
         auto phase=request["phase"].toString();
         bool still=request["still"].toBool();
-        if(first) { full=firstToday(); clock.start(); }
-        float now=clock.nsecsElapsed()*1.e-9;
+        // A clocked preview uses the return wake and never consumes today's wake.
+        const double preview=request["previewTime"].toDouble(-1);
+        if(first) { full=preview<0 && firstToday(); clock.start(); }
+        float now=preview>=0?preview:clock.nsecsElapsed()*1.e-9;
         float dt=qMax(0.f,now-previous);
         previous=now;
         auto approach=[&](float &v,bool active) {

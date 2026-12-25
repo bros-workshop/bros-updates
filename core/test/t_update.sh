@@ -95,6 +95,7 @@ cat >"$R/alpha/hooks/install" <<'HOOK'
 set -euo pipefail
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
 bro_put_text "$HYPRBRO_CONFIG/alpha" <<<baseline
+printf 'kept\n' >"$HYPRBRO_CONFIG/alpha-found"  # past the manifest, as a module's make install writes
 HOOK
 
 g() { git -C "$R" -c user.name=Tester -c user.email=release@example.invalid "$@"; }
@@ -163,6 +164,8 @@ cut_release() {
     local version="$1" key="$2" behavior="$3"
     printf '%s Full Send\n' "$version" >"$publisher/VERSION"
     sed -i "s/<<<.*/<<<$behavior/" "$publisher/alpha/hooks/install"
+    # Every later release records the file the baseline wrote past the manifest.
+    sed -i 's|^printf .*alpha-found.*|bro_put_text "$HYPRBRO_CONFIG/alpha-found" < <(echo kept)|' "$publisher/alpha/hooks/install"
     if [ "$behavior" = broken ]; then
         cat >>"$publisher/alpha/hooks/install" <<'HOOK'
 bro_put_text "$HYPRBRO_CONFIG/new-in-failed-update" <<<temporary
@@ -189,13 +192,15 @@ GIT_TRACE_PACKET="$W/update-packets.log" u check >"$W/check.log"
 check 'the fetch advertises the signed, public installed base' contains "$W/update-packets.log" "fetch> have $base"
 check_not 'the fetch does not advertise private branches' contains "$W/update-packets.log" "fetch> have $private"
 check 'notes are displayed from the verified tag' contains "$W/check.log" 'A desktop fix'
-check 'the check records a measured download estimate' jq -e '.download_bytes > 0' "$status"
+check 'the verified release needs no further pack download' jq -e '.download_bytes == 0 and .checked_oid' "$status"
 check 'availability cache is ready for a badge' jq -e '.available and .tag == "v2026.11.1"' "$status"
 check 'Updates page shows the checked tag and its release summary' jq -e \
     '.update.result == "Update available (v2026.11.1)" and .update.summary == "A desktop fix in 2026.11.1"' < <(u status --json)
 check 'check does not change HEAD' test "$(g rev-parse HEAD)" = "$base"
 touch "$HOME/snapshot-fails"
-check_not 'snapshot failure prevents install' u
+BROS_CHECKED_OID=$private check_not 'a changed metered offer stops before downloading' u
+GIT_TRACE_PACKET="$W/reused.log" check_not 'snapshot failure prevents install' u
+check_not 'install reuses the verified pack from check' contains "$W/reused.log" 'fetch> want '
 check 'snapshot failure retains checkout and link' test "$(g rev-parse HEAD):$(readlink "$lib/release/current")" = "$base:${base:0:12}"
 rm "$HOME/snapshot-fails"
 u >"$W/apply.log" 2>&1 || { cat "$W/apply.log"; exit 1; }
@@ -267,6 +272,7 @@ check 'second undo says BrOS keeps one release and how to move forward' contains
 check_not 'undo prints no release notes' contains "$W/undo.log" 'A desktop fix'
 check 'undo reinstalls the previous checkout' test "$(g rev-parse HEAD)" = "$base"
 check 'undo reapplies the previous installed files' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^baseline$'
+check 'undo keeps a file the newer release was the first to record' contains "$XDG_CONFIG_HOME/hyprbro/alpha-found" '^kept$'
 u --to v2026.11.1 >"$W/explicit.log" 2>&1 || { cat "$W/explicit.log"; exit 1; }
 check 'explicit signed target bypasses newer unusable tags' test "$(g rev-parse HEAD)" = "$good"
 
@@ -363,7 +369,7 @@ p add core/whats-new/releases
 cut_release 2026.11.12 release packaged
 packaged=$(p rev-parse HEAD)
 GIT_TRACE_PACKET="$W/packaged-packets.log" u check >"$W/packaged-check.log"
-check 'notes fetch only the offered release' test "$(grep -c 'fetch> want ' "$W/packaged-packets.log")" -eq 1
+check 'check fetches only the offered release and imports it locally' test "$(sed -n 's/.*fetch> want \([0-9a-f]*\).*/\1/p' "$W/packaged-packets.log" | sort -u)" = "$(p rev-parse v2026.11.12)"
 printf 'Skipped two [31mwith controls\n\nSkipped ten\n\nA desktop fix in 2026.11.12\n' >"$W/expected-notes"
 sed -n '/^Skipped two /,/^System package:/{ /^System package:/!p; }' "$W/packaged-check.log" >"$W/check-notes"
 check 'check shows the signed range in numeric order with sanitized text' cmp "$W/expected-notes" "$W/check-notes"
@@ -461,15 +467,22 @@ check 'a release without notes prints only the check and availability lines' tes
 check 'an empty verified notes map is cached' jq -e '.candidate.release_notes == {}' "$cache"
 
 u auto on
-echo yes >"$HOME/metered"
-u daily
-check 'metered daily check skips network' test ! -e "${status%/*}/last-attempt.json"
-echo no >"$HOME/metered"
+for meter in yes 'yes (guessed)'; do  # nmcli says "guessed" for a phone hotspot nobody marked
+    echo "$meter" >"$HOME/metered"
+    u daily
+    check "daily check skips the network when metered is $meter" test ! -e "${status%/*}/last-attempt.json"
+done
+echo 'no (guessed)' >"$HOME/metered"
 u daily
 check 'daily check records its attempt' test -f "${status%/*}/last-attempt.json"
 mv "$host" "$host.offline"
 u daily
 check 'second daily attempt is skipped' jq -e '.error == null' "$status"
+rm "${status%/*}/last-attempt.json"
+jq '.available = true | .tag = "v2026.12.99"' "$status" >"$W/offer" && cp "$W/offer" "$status"
+check_not 'a daily check without a connection fails' u daily
+check 'and the release it knew about stays on offer' jq -e '.available and .tag == "v2026.12.99" and .error == null' "$status"
+check 'the daily check waits for the network after sleep' contains "$R/core/update/hyprbro-update.service" '^ExecStartPre=-/usr/bin/nm-online -q -t '
 u check >"$W/offline.log" 2>&1 && no 'offline check should fail'
 check 'offline check identifies release list discovery' contains "$W/offline.log" 'Checking the release list failed'
 check 'offline retains checkout' test "$(g rev-parse HEAD)" = "$good"

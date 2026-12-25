@@ -1,0 +1,50 @@
+# Based on Arch Linux wayland 1.26.0-1. ../README.md says what is different and how to build it.
+# Maintainer: Sébastien Luttringer
+# Contributor: Tom Gundersen
+# Contributor: Joel Teichroeb
+
+pkgname=bros-wayland
+pkgver=1.26.0
+pkgrel=1.1
+pkgdesc='Wayland libraries that load one pointer at a time and read Hyprcursor themes, for BrOS'
+arch=('x86_64')
+url='https://wayland.freedesktop.org/'
+license=('MIT')
+depends=('glibc' 'libffi' 'expat' 'libxml2' 'default-cursors' 'zlib')
+makedepends=('meson')
+provides=("wayland=${pkgver}-${pkgrel}" libwayland-{client,cursor,egl,server}.so)
+conflicts=('wayland')
+replaces=('wayland')
+source=("wayland-${pkgver}.tar.xz" 'hyprcursor.patch' 'hyprcursor-file.c' 'hyprcursor-file.h')
+sha256sums=('64176eaa46e4969903e286f8e5ef8331affc17fdf03ac9b58381d2b23162b7a3'
+            '7952beae0a8b3e05703bda9dafdbde5eca79ddc08c8f9bf4cab3988f76ca8a4f' 'a3d905775beeb0c46f068c82b828b36e7cdb1b31944c7f22060edd8cca18b29a' '931edb5ed8ad386b88a1dfc3795482477262a6791a5bf679eb3ebe1c2c3ad2c2')
+
+prepare() {
+  cd "wayland-${pkgver}"
+  cp ../hyprcursor-file.[ch] cursor/
+  patch -p1 -i ../hyprcursor.patch
+}
+
+build() {
+  CFLAGS+=" -march=x86-64 -mtune=generic"
+  meson setup "wayland-${pkgver}" build --prefix=/usr --libexecdir=lib --sbindir=bin --buildtype=plain \
+    --wrap-mode=nodownload -Ddocumentation=false
+  meson compile -C build -j 3
+  local library notes
+  for library in build/src/libwayland-{client,server}.so build/cursor/libwayland-cursor.so build/egl/libwayland-egl.so; do
+    notes=$(LC_ALL=C readelf -n "$library")
+    if grep -Eq 'x86 ISA needed:.*x86-64-v[234]' <<< "$notes"; then
+      printf '%s\n' "$library needs a newer processor than BrOS does. Use a generic Arch build environment." >&2
+      return 1
+    fi
+  done
+}
+
+check() {
+  meson test -C build --print-errorlogs
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+  install -Dm644 "wayland-${pkgver}/COPYING" "$pkgdir/usr/share/licenses/$pkgname/COPYING"
+}

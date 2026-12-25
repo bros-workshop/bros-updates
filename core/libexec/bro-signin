@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# bro-help: open a hotel or café Wi-Fi sign-in page
 """Say "bro sign in to this network" to check for a hotel or café Wi-Fi sign-in page.
 
 BrOS turns off NetworkManager's periodic connectivity check by default.

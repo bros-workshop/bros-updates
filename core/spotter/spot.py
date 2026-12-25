@@ -110,31 +110,25 @@ def kv_file(path):
     return out
 
 
-def installed_full():
-    """pacman's local database: {pkgname: (version, provides)}. Readable by every user."""
-    pkgs = {}
-    for d in ls("/var/lib/pacman/local/*/desc"):
-        name = ver = None
-        provides = []
-        lines = (read(unroot(d)) or "").splitlines()
-        section = None
-        for i, line in enumerate(lines):
-            if line == "%NAME%" and i + 1 < len(lines):
-                name = lines[i + 1]
-            elif line == "%VERSION%" and i + 1 < len(lines):
-                ver = lines[i + 1]
-            if line.startswith("%") and line.endswith("%"):
-                section = line
-            elif line.strip() and section == "%PROVIDES%":
-                provides.append(line.strip())
-        if name:
-            pkgs[name] = (ver, tuple(provides))
-    return pkgs
-
-
 def installed():
-    """pacman's local database: {pkgname: version}."""
-    return {name: ver for name, (ver, _) in installed_full().items()}
+    """pacman's local database: {pkgname: version}, from its folder names alone. Readable by every user."""
+    try:
+        names = os.listdir(P("/var/lib/pacman/local"))
+    except OSError:
+        return {}
+    rows = (name.rsplit("-", 2) for name in sorted(names))
+    return {row[0]: "-".join(row[1:]) for row in rows if len(row) == 3}
+
+
+def provides(name, version):
+    """What one installed package says it provides."""
+    lines = (read(f"/var/lib/pacman/local/{name}-{version}/desc") or "").splitlines()
+    out = []
+    for line in lines[lines.index("%PROVIDES%") + 1:] if "%PROVIDES%" in lines else ():
+        if not line.strip():
+            break
+        out.append(line.strip())
+    return tuple(out)
 
 
 # ------------------------------------------------------------------------------------------ EDID
@@ -234,21 +228,17 @@ def nvidia_details(g):
 _PKG = None
 
 
-_FULL = None
-
-
 def installed_cache():
-    global _PKG, _FULL
+    global _PKG
     if _PKG is None:
-        _FULL = installed_full()
-        _PKG = {name: ver for name, (ver, _) in _FULL.items()}
+        _PKG = installed()
     return _PKG
 
 
 def compositor():
     """roles.Provider for the compositor role from the (possibly --root) pacman DB, or None."""
-    installed_cache()
-    return roles.resolve("compositor", {n: (v or "", p) for n, (v, p) in _FULL.items()})
+    pk = installed_cache()
+    return roles.resolve("compositor", {n: (pk[n], provides(n, pk[n])) for n in roles.names("compositor") if n in pk})
 
 
 def cpu_info():

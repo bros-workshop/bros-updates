@@ -67,7 +67,10 @@ def declared_units(tree, state, config):
         metadata = tree / component / "component.json"
         if not metadata.is_file():
             continue
-        units = json_file(metadata).get("services", [])
+        declared = json_file(metadata)
+        # A unit with its own start condition is declared apart. The 12.4 updater judges a new release's
+        # "services" by its own rules, where a unit that rightly did not start is a problem.
+        units = [*declared.get("services", []), *declared.get("services_on_demand", [])]
         # The v12.0 tree can still be the target of undo.
         if component == "fluid" and FLUID not in units:
             units = [*units, FLUID]
@@ -124,7 +127,11 @@ def paused(tree, state, config, component, session):
             return "paused by Bail"
         if (text_file(state / "rain.level") or send_level(state, component)) != "full-send":
             return "paused by Send"
-        # The watcher stays up in full send even when no wallpaper renderer is eligible.
+        # The watcher stays up for a moving picture, even while windows cover it.
+        deck = json_file(state / "rain.deck") or json_file(Path(os.environ.get("HYPRBRO_DECK") or state / "deck.json"))
+        if (deck.get("live", {}).get("wallpaper") not in {"rain", "blossoms"}
+                and json_file(state / "rain-choice.json").get("rain_choice") != "blossoms"):
+            return "still picture in this deck"
     elif component == "roam" and (state / "roam.off").exists():
         return "turned off"
     elif component == "boombox":
@@ -284,6 +291,8 @@ def report_after_update(tree, state, config, *, restart=False, quiet=False):
         rows = check(tree, state, config, repair=True, restart=restart)
     except (OSError, ValueError, TypeError, AttributeError) as error:
         rows = [(1, "services", f"could not complete service checks ({error})")]
+    if restart and (state / "fit/unready").exists():
+        manager("start", "--no-block", "hyprbro-fit-ready.service")   # the new release may draw the Decks another way
     problems = [(name, reason) for status, name, reason in rows if status]
     for status, name, reason in rows:
         if not quiet and (status or reason == "started" or name == GRAPHICAL):

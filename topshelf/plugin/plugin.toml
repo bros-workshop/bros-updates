@@ -485,6 +485,64 @@ hover_highlight = false
   [widget.actions]
   middle = "none"
 
+# ---------------------------------------------------------------- bar widget: the clock as somebody typed it
+[[widget]]
+id = "clock"
+entry = "clock.luau"
+
+  [widget.actions]
+  middle = "none"
+
+  [[widget.setting]]
+  key = "style"
+  type = "select"
+  label_key = "settings.clock_style.label"
+  default = "one-line"
+  options = [
+    { value = "one-line", label_key = "settings.clock_style.one" },
+    { value = "two-lines", label_key = "settings.clock_style.two" },
+  ]
+
+  [[widget.setting]]
+  key = "top"
+  type = "string_list"
+  label_key = "settings.clock_words.label"
+  default = []
+
+  [[widget.setting]]
+  key = "half"
+  type = "string_list"
+  label_key = "settings.clock_words.label"
+  default = []
+
+  [[widget.setting]]
+  key = "under"
+  type = "string_list"
+  label_key = "settings.clock_words.label"
+  default = []
+
+  [[widget.setting]]
+  key = "full"
+  type = "string_list"
+  label_key = "settings.clock_words.label"
+  default = []
+
+  [[widget.setting]]
+  key = "pixels"
+  type = "double"
+  label_key = "settings.clock_pixels.label"
+  default = 14
+  min = 8
+  max = 40
+
+  [[widget.setting]]
+  key = "mark"
+  type = "double"
+  label_key = "settings.clock_mark.label"
+  default = 22
+  min = 10
+  max = 60
+
 # ---------------------------------------------------------------- bar widget: workspaces (gems, Kickflip companion)
 [[widget]]
 id = "spaces"
@@ -501,6 +559,42 @@ hover_highlight = false
   default = 21
   min = 13
   max = 21
+
+  [[widget.setting]]
+  key = "clock_style"
+  type = "select"
+  label_key = "settings.clock_style.label"
+  default = "one-line"
+  options = [
+    { value = "one-line", label_key = "settings.clock_style.one" },
+    { value = "two-lines", label_key = "settings.clock_style.two" },
+  ]
+
+  [[widget.setting]]
+  key = "clock_top"
+  type = "string_list"
+  label_key = "settings.clock_words.label"
+  default = []
+
+  [[widget.setting]]
+  key = "clock_half"
+  type = "string_list"
+  label_key = "settings.clock_words.label"
+  default = []
+
+  [[widget.setting]]
+  key = "clock_under"
+  type = "string_list"
+  label_key = "settings.clock_words.label"
+  default = []
+
+  [[widget.setting]]
+  key = "clock_mark"
+  type = "double"
+  label_key = "settings.clock_mark.label"
+  default = 22
+  min = 10
+  max = 60
 
   [[widget.setting]]
   key = "clock_twelve"
@@ -686,6 +780,13 @@ name                     = "Apps"
 prefix                   = "apps"
 glyph                    = "apps"
 include_in_global_search = true
+
+[[widget]]
+id = "usage"
+entry = "usage.luau"
+
+  [widget.actions]
+  middle = "none"
 
 [[widget]]
 id = "heybro"

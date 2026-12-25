@@ -25,6 +25,7 @@ apply() {
         --bind "$w/boot" /boot --bind "$w/lib" /usr/lib/hyprbro --tmpfs /var/tmp --setenv PATH "$w/tools:/usr/bin" \
         --setenv HYPRBRO_USER_HOME "$w/home" --setenv DROPIN_VARLIB "$w/state" --setenv DROPIN_BACKUP "$w/backup" \
         --unsetenv DROPIN_SETTINGS_FILE --unsetenv DROPIN_USER_CONFIG --unsetenv HYPRBRO_DRY_RUN \
+        ${OWN_X:+--bind "$w/x11" /etc/X11} \
         "$here/../hooks/install-root" "$@" >"$w/output" 2>&1
 }
 cat >"$legacy" <<'EOF'
@@ -71,6 +72,21 @@ cmp "$w/systemd/$check" "$here/../lib/$check"
 cmp "$w/lib/sign-in/signin_check.py" "$here/../lib/signin_check.py"
 cmp "$w/lib/sign-in/recovery.py" "$here/../lib/recovery.py"
 cmp "$w/lib/sign-in/boot_target.py" "$here/../lib/boot_target.py"
+# A USB dock's displays arrive while the sign-in screen is up. Its own Xorg leaves them alone.
+cmp "$w/lib/sign-in/sign-in-displays.conf" "$here/../lib/sign-in-displays.conf"
+displays=$w/config/05-bros-displays.conf
+grep -Fxq 'ServerArguments=-nolisten tcp -config /usr/lib/hyprbro/sign-in/sign-in-displays.conf' "$displays"
+# Someone's own xorg.conf still decides how sign-in looks, and their edits to our setting's name stay.
+mkdir -p "$w/x11"
+touch "$w/x11/xorg.conf"
+OWN_X=1 run --only handover
+[[ ! -e $displays ]]
+echo '[X11]' >"$displays"
+run --only handover
+[[ $(<"$displays") == '[X11]' ]]
+unlink "$displays"
+run --only handover
+[[ -s $displays ]]
 echo '{"handover":"finish","plymouth":"verbose"}' >"$settings"
 run --only handover
 [[ ! -e $legacy && -s $finish ]]
@@ -92,7 +108,7 @@ run --only handover
 echo '{"handover":"finish"}' >"$settings"
 run --only handover
 run --uninstall --only handover
-[[ ! -e $finish && ! -e $legacy && ! -e $w/systemd/$check && ! -e $w/lib/sign-in ]]
+[[ ! -e $finish && ! -e $legacy && ! -e $w/systemd/$check && ! -e $w/lib/sign-in && ! -e $displays ]]
 [[ ! -L $w/systemd/graphical.target.wants/$check ]]
 ln -s "$w/old" "$legacy"
 if apply --only handover; then echo "accepted symlink"; exit 1; fi

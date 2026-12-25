@@ -13,9 +13,10 @@ import tomllib
 
 from lingo import env, setting_catalog as index, setting_pages, settings
 from notices import model as notice_model, settings as notices
+import bro_privacy
 import copy_checks
 import voice_setting
-from welcome.customize import field, read_pages, resolve_image
+from welcome.customize import Places, field, read_pages, resolve_image
 import words as w
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,12 +24,13 @@ INHERIT = object()
 # Enable one verified owner at a time. Unknown owners and non-scalar controls stay in Studio.
 OWNERS = {"bar": "topshelf", "notices": "notices", "cursor": "fit", "style": "appearance",
           "windows": "windows", "deck": "longboard", "mouse": "mouse",
-          "bigbro": "bigbro", "copies": "bigbro"}
-STORES = {"notices": notices, "copies": copy_checks}
-COMPONENT = {"appearance": "fit", "windows": "longboard", "mouse": "fluid"}
+          "bigbro": "bigbro", "copies": "bigbro", "privacy": "privacy"}
+STORES = {"notices": notices, "copies": copy_checks, "privacy": bro_privacy}
+COMPONENT = {"appearance": "fit", "windows": "longboard", "mouse": "fluid", "privacy": "core"}
 EXCLUSIONS = {
     "bar.viz": "capture", "bar.weather": "network", "bar.peace": "session",
     "bar.island-events": "linked", "bar.notify-style": "linked",
+    "privacy.pictures": "privacy", "privacy.weather": "privacy", "privacy.currency": "privacy",
     "cursor.buttons": "buttons", "cursor.displaylink-cap": "cap", "style.nightlight": "warmth",
 }
 # If these are unset, Noctalia's own preferences override the Studio default.
@@ -79,6 +81,11 @@ def descriptions(page_id):
         return {}
     page, path = found
     return {setting_pages.full_key(page, opt): (opt, path) for opt in setting_pages.controls(page)}
+
+
+@cache
+def places():
+    return Places(read_pages([*sorted(ROOT.glob("*/customize")), ROOT / "topshelf/plugin/assets/customize"]))
 
 
 @dataclass(frozen=True)
@@ -172,7 +179,7 @@ class Control:
     def label(self, value):
         if value is INHERIT:
             return w.FOLLOW_DEFAULT
-        if self.id == "bar.show-battery":
+        if self.id in {"bar.show-battery", "bar.show-usage"}:
             return w.VISIBLE if value else w.HIDDEN
         if self.id == "notices.duration":
             return w.NOTICE_TIME.format(scale=value, info=notice_model.BASE_SECONDS["good"] * value / 100)
@@ -235,6 +242,9 @@ class Control:
                 raise Inactive("battery")
             if key != "show_battery" and shelf.get("show_battery") is False:
                 raise Inactive("hidden")
+        if key == "show_usage" and not any((Path.home() / ".t3/caches" / name).exists()
+                                           for name in ("claudeAgent.json", "codex.json")):
+            raise Inactive("usage")
         if key == "island" and (shelf.get("profile") == "hud" or shelf.get("island_events") == []):
             raise Inactive("island")
         if key.startswith("prism_"):
@@ -300,6 +310,8 @@ class Control:
         text = (base / "noctalia/topshelf.toml").read_text()
         if self.key == "show-battery":
             return ("ts_cell" in text) == observed.value
+        if self.key == "show-usage":
+            return ("ts_usage" in text) == observed.value
         if self.key == "island":
             settings = tomllib.loads(text).get("plugin_settings", {}).get("hyprbro/topshelf", {})
             return (settings.get("island") is observed.value and
@@ -342,8 +354,9 @@ def lookup(area, key):
     # Both templates must name the selected key on its real owner. Only the
     # value slot varies and it can only be filled by coerce() above.
     backend = "bigbro" if area == "copies" else area
+    unset = [area, "set", owner_key, "default"] if area == "privacy" else [backend, "unset", owner_key]
     if (row["actions"].get("set") != [backend, "set", owner_key, "{value}"]
-            or row["actions"].get("reset") != [backend, "unset", owner_key]):
+            or row["actions"].get("reset") != unset):
         return None
     if control.kind in ("integer", "number"):
         return control if None not in control.bounds() else None

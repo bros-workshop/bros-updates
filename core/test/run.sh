@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
-# core/test/run.sh [NAME...] — every core test (or the named ones: loader bail spot hypr install dispatch shortcuts).
+# core/test/run.sh [NAME...] — every core test (or the named ones: loader bail spot hypr install dispatch shortcuts lid).
 # drivebundle is the release size gate: it builds the one-commit pack and the drive bundle (about 1 GB of scratch, a few minutes).
 # pinbuilds is a release-only selector (real Pacer/Fluid rebuild and rollback): it runs only when named.
 # Everything runs in throwaway homes under ~/.cache/hyprbro/tmp/core; nothing touches the live desktop
@@ -12,7 +12,7 @@ export TMPDIR_TESTS="$HOME/.cache/hyprbro/tmp/core"
 mkdir -p "$TMPDIR_TESTS"
 unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
 names=("$@")
-[ ${#names[@]} -gt 0 ] || names=(loader dispatch registry reload identity release update packages daily bail spot hypr install staged_build_torn health pin usb fixed_release privacy privacy_cmd contacts signin drivebundle shortcuts shellcheck spelling)
+[ ${#names[@]} -gt 0 ] || names=(loader dispatch registry reload identity release release_store update packages daily bail spot hypr install saved_history staged_build_torn health pin usb fixed_release privacy privacy_cmd clock contacts signin drivebundle shortcuts lid shellcheck spelling)
 if [ "$#" -eq 0 ] && [ -f "$repo/outline/Makefile" ]; then names+=(install_paths); fi
 failed=()
 for n in "${names[@]}"; do
@@ -22,7 +22,10 @@ for n in "${names[@]}"; do
             lua5.5 "$here/lua/test_loader.lua" "$repo" "$t" || failed+=("$n")
             rm -rf "$t" ;;
         install_paths) python3 -IB "$repo/tools/test/t_install_paths.py" || failed+=("$n") ;;
+        clock) python3 -IB "$here/t_clock.py" && python3 -IB "$here/t_clock_form.py" || failed+=("$n") ;;
         contacts) HYPRBRO_NO_LIVE=1 python3 -IB "$here/quiet/test_contacts.py" || failed+=("$n") ;;
+        release_store) python3 -IB "$here/test_release_store.py" || failed+=("$n") ;;
+        saved_history) python3 -IB "$here/t_saved_history.py" || failed+=("$n") ;;
         drivebundle) python3 -IB "$here/test_update_drive_bundle.py" || failed+=("$n") ;;
         shortcuts) # the shortcut registry, its migration module and the classic-map generator: plain lua5.4, stub hl
             t=$(mktemp -d "$TMPDIR_TESTS/lua-XXXX")
@@ -34,6 +37,7 @@ for n in "${names[@]}"; do
             python3 -IB "$repo/hypr/test/t_shortcut_editions_overlay.py" || failed+=("$n")
             python3 -IB "$repo/hypr/test/t_shortcut_overlay_reset.py" || failed+=("$n")
             rm -rf "$t" ;;
+        lid) lua5.4 "$repo/hypr/test/t_lid.lua" "$repo" || failed+=("$n") ;;
         shellcheck)
             if command -v shellcheck >/dev/null; then
                 # Check BrOS scripts, including Qoopa packaging, outside the imported Noctalia tree.

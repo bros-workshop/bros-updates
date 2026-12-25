@@ -29,7 +29,7 @@ tmp=$(mktemp "${TMPDIR:-/tmp}/rig.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 hist=()
 [ "$write" = 1 ] && [ ${#args[@]} -eq 0 ] && hist=(--history "$HYPRBRO_STATE/rig-history.json")
-python3 -I "$HYPRBRO_ROOT/core/spotter/spot.py" "${args[@]}" "${hist[@]}" --out "$tmp" ||
+python3 -IB "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/core/spotter/spot.py" "${args[@]}" "${hist[@]}" --out "$tmp" ||
     bro_die "spot: detection failed (python traceback above). Nothing was written."
 if [ "$write" = 1 ]; then
     if bro_dry_run && [ -z "${HYPRBRO_IN_JAIL:-}" ]; then

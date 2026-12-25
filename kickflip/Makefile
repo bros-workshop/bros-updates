@@ -13,7 +13,7 @@
 
 HYPRLAND_HEADERS ?= /usr/include/hyprland
 CXX              := g++
-OPT              ?= -O2 -g
+OPT              ?= -O2
 BUILD            ?= build
 HYPRBRO_LIB      ?= $(HOME)/.local/lib/hyprbro
 PREFIX           ?= $(HYPRBRO_LIB)/kickflip
@@ -33,7 +33,7 @@ LDFLAGS  := -shared -Wl,-z,now -Wl,-z,relro $(shell pkg-config --libs glesv2 egl
 SRC := $(sort $(wildcard plugin/*.cpp))
 OBJ := $(patsubst plugin/%.cpp,$(BUILD)/obj/%.o,$(SRC))
 # fingerprint of everything that goes into the .so: hooks/install rebuilds when it differs from $(PREFIX)/source
-SRC_HASH = $(shell cat $(sort $(wildcard $(CURDIR)/plugin/*.cpp $(CURDIR)/plugin/*.hpp $(CURDIR)/plugin/*.glsl)) $(CURDIR)/Makefile | sha256sum | cut -c1-16)
+SRC_HASH = $(shell cat $(sort $(wildcard $(CURDIR)/plugin/*.cpp $(CURDIR)/plugin/*.hpp $(CURDIR)/plugin/*.glsl)) $(CURDIR)/Makefile $(CURDIR)/../core/lib/gl_program.h $(CURDIR)/../core/lib/gl_shared_context.hpp | sha256sum | cut -c1-16)
 SO  := $(BUILD)/hypr-kickflip.so
 
 # test guard (docs/TEST-GUARD.md): refuse test targets outside a disposable home, before any prerequisite builds
@@ -46,6 +46,8 @@ all: build
 build: check-install
 
 check-install: check
+
+$(BUILD)/obj/cube_renderer.o: ../core/lib/gl_program.h ../core/lib/gl_shared_context.hpp
 
 $(BUILD)/obj/%.o: plugin/%.cpp $(wildcard plugin/*.hpp) plugin/scanlines.glsl
 	@mkdir -p $(dir $@)

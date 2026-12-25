@@ -50,7 +50,12 @@ class Login(dbus.service.Object):
     def Get(self, interface, key):
         assert interface == "org.freedesktop.login1.Manager" and key == "BlockInhibited"
         self.reads += 1
-        return "sleep"
+        return "sleep" if self.reads == 1 else ""
+
+    @dbus.service.method("org.freedesktop.login1.Manager", out_signature="a(ssssuu)")
+    def ListInhibitors(self):
+        return [("sleep", "T3 Code", "Agents are working", "block", dbus.UInt32(os.getuid()), dbus.UInt32(1)),
+                ("sleep", "UPower", "Pause device polling", "delay", dbus.UInt32(0), dbus.UInt32(1))]
 
     @dbus.service.method("org.freedesktop.login1.Manager", in_signature="b")
     def Suspend(self, interactive):
@@ -71,5 +76,5 @@ def finished(pid, status):
 
 GLib.child_watch_add(GLib.PRIORITY_DEFAULT, child.pid, finished)
 loop.run()
-assert child.returncode == 0 and login.reads == 1 and login.suspends == 0
+assert child.returncode == 0 and login.reads == 2 and login.suspends == 1
 print("PASS lid edges, power changes, dock, idle, late and failed lock, logind read only")

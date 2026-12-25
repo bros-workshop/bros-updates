@@ -20,7 +20,9 @@ local SPARK = noctalia.getConfig("spark") or {}
 local history = require("./lib/history.luau")
 local layout = require("./meter_layout.luau").selected(noctalia.getConfig("paired_cell") == true)
 local HISTORY = if layout then "layout" else noctalia.getConfig("history_style") or "columns"
-local windows = { cpu = {}, gpu = {}, net = {} }
+-- What the graphs remember outlives this widget: the shell builds it again after every change of its settings.
+local windows = {}
+for _, id in ipairs({ "cpu", "gpu", "net" }) do windows[id] = noctalia.state.get("rack.past." .. id) or {} end
 local function useHistory(id, value)
   return HISTORY ~= "classic" and windows[id] ~= nil and (id ~= "gpu" or value ~= nil or HISTORY == "columns" or layout ~= nil)
 end
@@ -71,6 +73,7 @@ local covered = noctalia.state.get("covered") or {}
 local hist = {}   -- meter -> {values...} (0..1), newest last
 local hist2 = {}  -- second series (net tx)
 local peaks = {}  -- meter -> { v, ticks }
+local given = nil -- test bed: readings for a picture
 local wantGpu = core.has(METERS, "gpu") or core.has(METERS, "gputemp")
 local gpuHeld = false
 
@@ -79,8 +82,10 @@ local gpuHeld = false
 -- implausible results (round-3 "PKG 394W" bug: async reads stamped at queue time, see counters.luau)
 local MAX_DT = math.max(30000, 2.5 * IDLE_PERIOD)
 local legacy = { e = nil, t = nil }   -- test bed only, see legacyRapl()
-local rapl = { path = nil, st = {}, opts = nil, watts = nil, limitW = nil, why = nil }
-local bat = { path = nil, cap = nil, status = nil, watts = nil, minutes = nil }
+-- The last readings outlive it too, so the numbers do not blink until the next ones.
+local power = noctalia.state.get("rack.power") or {}
+local rapl = { path = nil, st = {}, opts = nil, watts = power.chip, limitW = nil, why = nil }
+local bat = { path = nil, cap = power.cap, status = power.status, watts = power.watts, minutes = power.minutes }
 local wattsSrc = nil
 
 -- cheap GPU busy counters (preferred card from the generator: rig.gpu.primary)
@@ -205,7 +210,19 @@ local function legacyRapl()
   end)
 end
 
+local function remember()
+  local now = { chip = rapl.watts, cap = bat.cap, status = bat.status, watts = bat.watts, minutes = bat.minutes }
+  for _, k in ipairs({ "chip", "cap", "status", "watts", "minutes" }) do
+    if now[k] ~= power[k] then
+      power = now
+      noctalia.state.set("rack.power", now)
+      return
+    end
+  end
+end
+
 local function readSources()
+  remember()
   readGpu()
   readRapl()
   if TESTBED and rapl.path then legacyRapl() end
@@ -237,7 +254,7 @@ local function meterCpu(s)
   return v and v / 100, v and string.format("%d%%", math.round(v)), "CPU", deckColors
 end
 local function meterGpu(s)
-  local v = if gpu.kind then (gpu.busy and gpu.busy * 100) else counters.gauge(s and s.gpu and s.gpu.usagePercent, 0, 100)
+  local v = if gpu.kind and not given then (gpu.busy and gpu.busy * 100) else counters.gauge(s and s.gpu and s.gpu.usagePercent, 0, 100)
   return v and v / 100, v and string.format("%d%%", math.round(v)) or "—", "GPU", deckColors
 end
 local function meterRam(s)
@@ -314,9 +331,9 @@ local function push(t, key, v, n)
   histVer += 1
   local h = t[key]
   if h == nil then
-    -- warm start: a flat line at the first value instead of a ramp from zero
-    h = {}
-    for i = 1, n do h[i] = math.clamp(v or 0, 0, 1) end
+    -- warm start: the last two minutes, or a flat line at the first value instead of a ramp from zero
+    h = history.line(windows[key] or {}, n, t == hist2)
+    for i = 1, n do h[i] = math.clamp(if not h[i] then v or 0 elseif key == "net" then core.netScale(h[i]) else h[i], 0, 1) end
     t[key] = h
   end
   table.remove(h, 1)
@@ -620,7 +637,8 @@ end
 -- overran Noctalia's 25 ms budget on a loaded, throttled laptop).
 local lastSig = nil
 local function renderSig(dimmed)
-  local parts = { tostring(dimmed), tostring(frozen), tostring(histVer), tostring(wattsSrc), tostring(gpu and gpu.kind), STYLE }
+  local parts = { tostring(dimmed), tostring(frozen), tostring(histVer), tostring(wattsSrc), tostring(gpu and gpu.kind), STYLE,
+    tostring(core.darkText()) }
   if layout then return layout.signature(lastSample, parts, bat) end
   for _, id in ipairs(METERS) do
     local s = lastSample[id]
@@ -666,7 +684,7 @@ end
 
 local tickN = 0
 local function sample()
-  local s = noctalia.systemStats()
+  local s = given or noctalia.systemStats()
   tickN += 1
   local now = noctalia.nowMs()
   local pushSpark = (tickN % 2 == 1) and not idle
@@ -687,10 +705,13 @@ local function sample()
           windows.gpu, hist.gpu, peaks.gpu = {}, nil, nil
         end
       end
+      local window = windows[id]
+      if window and v ~= nil and history.record(window, now, if id == "net" then s.net.rxBytesPerSec else v,
+          if id == "net" then s.net.txBytesPerSec else nil) then
+        noctalia.state.set("rack.past." .. id, window)
+      end
       if useHistory(id, v) then
         if v ~= nil then
-          local window = windows[id]
-          history.record(window, now, v, v2)
           lastSample[id].picture = if id == "net" then history.net(window, HISTORY, v, v2)
             else history.load(window, HISTORY, v)
         end
@@ -756,8 +777,12 @@ noctalia.state.watch("tick", function()
   if not ok then noctalia.log("topshelf rack tick failed: " .. tostring(err)); lastSig = nil end
 end)
 
--- watchdog only: if the pulse service is gone, keep ticking slowly on our own
+noctalia.getSetting("theme")   -- a change of look comes to onConfigChanged
+function onConfigChanged() noctalia.setUpdateInterval(450) end
+-- a change of look, and the watchdog: if the pulse service is gone, keep ticking slowly on our own
 function update()
+  noctalia.setUpdateInterval(30000)
+  render(frozen)
   if noctalia.nowMs() - lastTickAt > math.max(3 * PERIOD, 10000) and not idle then tick() end
 end
 
@@ -778,7 +803,16 @@ function onIpc(event, payload)
   -- test bed: an error outside the guard (five get the widget disabled: the self-heal test)
   if TESTBED and event == "crash" then error("test crash") end
   if event == "refresh" then tick() end
-  if event == "seed" and TESTBED then
+  if event == "seed" and TESTBED and payload and payload ~= "" then
+    -- tools/bar-tiles.py: these readings, and what the last two minutes were
+    given = noctalia.json.decode(payload)
+    for id, past in pairs(given.past) do
+      windows[id] = {}
+      for i, b in ipairs(past) do history.record(windows[id], noctalia.nowMs() - (10 - i) * 12000, b[1], b[2]) end
+    end
+    hist, hist2, peaks, tickN = {}, {}, {}, 0
+    sample(); render(false, true)
+  elseif event == "seed" and TESTBED then
     -- shots: two minutes of plausible history at once (sparklines otherwise take 2 min to fill)
     for _, id in ipairs(METERS) do
       if core.has(SPARK, id) and (id ~= "gpu" or (lastSample.gpu and lastSample.gpu.v)) then

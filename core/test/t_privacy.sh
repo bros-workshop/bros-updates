@@ -31,6 +31,8 @@ check "mirror timer no longer enabled" test ! -e "$F/etc/systemd/system/timers.t
 check "mirror timer unit itself untouched" test -f "$F/usr/lib/systemd/system/cachyos-rate-mirrors.timer"
 check "Firefox policies installed" cmp -s "$REPO/core/privacy/firefox-policies.json" "$F/etc/firefox/policies/policies.json"
 check "Firefox telemetry off in the policies" python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1]))["policies"]; sys.exit(not (p["DisableTelemetry"] and p["DisableFirefoxStudies"]))' "$F/etc/firefox/policies/policies.json"
+check "a clock set from the internet asks Cloudflare alone" test "$(grep -v '^#' "$F/etc/systemd/timesyncd.conf.d/20-bros-clock.conf" | LC_ALL=C sort -u | tr '\n' ' ')" = "FallbackNTP= FallbackNTP=time.cloudflare.com NTP= NTP=time.cloudflare.com [Time] "
+check "and nothing turns that on" test ! -e "$F/etc/systemd/system/sysinit.target.wants"
 check "nothing live was called (no systemctl or nmcli)" test ! -s "$CALLS"
 
 # re-run: no change

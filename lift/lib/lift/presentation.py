@@ -203,7 +203,7 @@ def approximate_reason(run):
         return "Approximate results. Other apps were busy during the run."
     if run.get("provisional"):
         return "Approximate results. This run is incomplete or used limited measurements."
-    return "Measurements saved. Read them again in Studio under Lift."
+    return "Measurements saved. Read them again in Toggles under Lift."
 
 
 def desktop_report(run):

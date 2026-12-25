@@ -25,7 +25,7 @@ do = [
 
 [commands]
 "bro what changed" = "changes"
-"bro remind me in 20 minutes to check if it's smooth" = "bar timer 20m check if it is smooth"
+"bro remind me in 20 minutes to check if it's smooth" = "bar timer 20m check if 'it'\"'\"'s' smooth"
 "bro undo the update" = "update undo"
 +++
 # It ran fine yesterday

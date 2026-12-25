@@ -19,7 +19,9 @@ DEFAULTS = tomllib.loads((Path(__file__).resolve().parents[1] /
 LIMITS = {"idle": 86400, "saver": 3600, "screen_off": 86400, "suspend": 604800}
 KEYS = {f"{profile}.{key}": DEFAULTS[profile][key]
         for profile in ("ac", "battery") for key in LIMITS}
-BEHAVIOR = {"chill": ("half", "skip"), "power_key": ("menu", "logind")}
+BEHAVIOR = {"chill": ("half", "skip"), "power_key": ("menu", "logind"), "tap_to_sleep": (True, False),
+            "caffeine_at_sign_in": (True, False)}
+SWITCH = {"true": True, "on": True, "false": False, "off": False}
 KEYS.update({f"zone.{key}": DEFAULTS["zone"][key] for key in BEHAVIOR})
 HEADER = re.compile(r"^\s*\[\s*([^\]]*?)\s*\]")
 
@@ -42,7 +44,7 @@ def setting(text, key, replacement=None, *, create=True):
             position, match = index, entry
             if profile == "zone":
                 raw = entry[2].strip()
-                candidate = raw[1:-1] if raw.startswith('"') and raw.endswith('"') else None
+                candidate = raw[1:-1] if raw.startswith('"') and raw.endswith('"') else SWITCH.get(raw)
                 if candidate in BEHAVIOR[name]:
                     value = candidate
                 continue
@@ -126,14 +128,17 @@ def main(binary, action, *args):
             raise ValueError("use bro zone locker get|list|set COMMAND|reset")
     elif action == "behavior":
         if not 1 <= len(args) <= 2 or args[0] not in BEHAVIOR:
-            raise ValueError("use bro zone behavior chill|power_key [VALUE]")
+            raise ValueError("use bro zone behavior chill|power_key|tap_to_sleep|caffeine_at_sign_in [VALUE]")
         key = "zone." + args[0]
         if len(args) == 1:
-            print(setting(read(path), key))
+            value = setting(read(path), key)
+            print({True: "on", False: "off"}.get(value, value))
             return
         value = args[1]
+        if BEHAVIOR[args[0]] == (True, False):
+            value = SWITCH.get(value)
         if value not in BEHAVIOR[args[0]]:
-            raise ValueError(f"{args[0]} needs " + " or ".join(BEHAVIOR[args[0]]))
+            raise ValueError(f"{args[0]} needs " + ("on or off" if value is None else " or ".join(BEHAVIOR[args[0]])))
         changes = {key: json.dumps(value)}
     elif args and (args[0] not in KEYS or args[0].startswith("zone.")):
         raise ValueError("unknown timing")

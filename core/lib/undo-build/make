@@ -1,0 +1,28 @@
+#!/usr/bin/bash
+# The frozen installers create new build directories even for unchanged
+# modules. Seed only their plugin target and leave check-install, tools,
+# registration and all other Makefile rules to the old release.
+set -eu
+case ${HYPRBRO_COMPONENT:-} in
+    outline|notices|showoff|bruddy) ;;
+    *) exec /usr/bin/make "$@" ;;
+esac
+key=BROS_UNDO_$HYPRBRO_COMPONENT
+module=${!key:-}
+dir= build= prev=
+for arg; do
+    if [[ $prev == -C ]]; then dir=$arg; fi
+    if [[ $arg == BUILD=/* ]]; then build=${arg#BUILD=}; fi
+    prev=$arg
+done
+if [[ -n $build && $dir == "$HYPRBRO_ROOT/$HYPRBRO_COMPONENT" && -s $module ]]; then
+    stem=$HYPRBRO_COMPONENT
+    if [[ $stem == showoff ]]; then stem=showoff-mixer; fi
+    target=$build/hypr-$stem.so
+    if [[ ! -e $target ]]; then
+        install -Dm644 -- "$module" "$target"
+        echo "Reusing ${module##*/} for the previous Hyprland."
+    fi
+    exec /usr/bin/make -o "$target" "$@"
+fi
+exec /usr/bin/make "$@"

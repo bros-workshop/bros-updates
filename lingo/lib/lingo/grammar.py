@@ -25,6 +25,7 @@ PRODUCT_WORDS = {
 FILLER = {"the", "a", "an", "my", "please", "pls", "plz", "bro", "dude", "man", "now", "just", "can", "you",
           "could", "would", "kindly", "hey", "yo", "real", "quick", "some", "of", "go", "ahead", "ok", "okay",
           "right", "this", "these", "those", "that", "thing", "stuff", "like"}
+ARTICLES = {"the", "a", "an", "my"}  # a sentence that says one of these is still itself without it, or with another
 CONTRACTIONS = {"what's": "what is", "whats": "what is", "i'm": "i am", "im": "i am", "it's": "it is",
                 "don't": "do not", "dont": "do not", "how's": "how is", "where's": "where is",
                 "who's": "who is", "whos": "who is", "that's": "that is", "can't": "can not", "cant": "can not",
@@ -84,9 +85,8 @@ def _deck_options():
 
 
 def slot_deck(words):
-    s = " ".join(words)
-    if s.endswith(" deck"):
-        s = s[:-5]
+    said = " ".join(words)
+    s = said.removesuffix(" deck")
     options = _deck_options()
     known = {name for name, _ in options}
     if s in known:
@@ -95,9 +95,9 @@ def slot_deck(words):
         if s in (old, old.replace("-", " ")) and old not in known and new in known:
             return new, True
     def compact(value):
-        return value.casefold().replace("-", "").replace(" ", "")
-    matches = {name for name, desc in options if compact(s) in
-               (compact(name), compact(desc.split(" — ")[0].removesuffix(" [yours]")))}
+        return re.sub(r"[-' ’]", "", value.casefold())
+    matches = {name for name, desc in options if {compact(s), compact(said)} &  # "Bob's Deck" is a name too
+               {compact(name), compact(desc.split(" — ")[0].removesuffix(" [yours]"))}}
     if len(matches) == 1:
         return next(iter(matches)), True
     return _choose(s, options) if not matches else None
@@ -187,6 +187,11 @@ def duration_seconds(words) -> int | None:
         return 1800
     if s in ("half an hour", "half hour"):
         return 1800
+    if m := re.fullmatch(r"(an|\d+) hours? and a half", s):
+        return 3600 * (1 if m[1] == "an" else int(m[1])) + 1800
+    if m := re.fullmatch(r"(?:an|1) hour (?:and )?(\d+)(?: minutes| min)?|(\d+) hours (?:and )?(\d+)(?: minutes| min)?|"
+                         r"(\d+) ?h ?(\d+) ?m", s):
+        return 3600 * int(m[2] or m[4] or 1) + 60 * int(m[1] or m[3] or m[5])
     return None
 
 
@@ -303,6 +308,17 @@ def slot_text(words):
     return slot_rest(words)
 
 
+# "Make the font bigger" names a size. No font is called any of these.
+NOT_FONTS = frozenset("big bigger biggest small smaller smallest large larger largest huge giant tiny little bold bolder thick "
+                      "thicker thin thinner size sizes text font fonts a bit much way lot even too very more less up down again something".split())
+
+
+def slot_font(words):
+    """A font's name, maybe with its size ("inter 11"). Never a size or a weight alone."""
+    found = slot_rest(words)
+    return found if found and not all(w in NOT_FONTS or w.isdigit() for w in found[0].split()) else None
+
+
 def slot_spoken(words):
     """Words to say aloud, kept whole as ONE argument, greetings included (a wake phrase: "hey computer")."""
     ws = list(words)
@@ -346,14 +362,14 @@ def slot_profile(words):
                    "minimal": "island", "default": "cockpit"})
 
 
-SLOTS = {"deck": (slot_deck, 3), "level": (slot_level, 2), "fire": (slot_fire, 2), "open": (slot_open, 2),
-         "close": (slot_close, 2), "key": (slot_key, 4), "duration": (slot_duration, 3),
-         "seconds": (slot_seconds, 3), "app": (slot_word, 1), "word": (slot_word, 1), "rest": (slot_rest, 12),
+SLOTS = {"deck": (slot_deck, 5), "level": (slot_level, 2), "fire": (slot_fire, 2), "open": (slot_open, 2),
+         "close": (slot_close, 2), "key": (slot_key, 4), "duration": (slot_duration, 5),
+         "seconds": (slot_seconds, 5), "app": (slot_word, 1), "word": (slot_word, 1), "rest": (slot_rest, 12),
          "thing": (slot_rest, 8), "task": (slot_rest, 12), "action": (slot_action, 2), "saver": (slot_saver, 2),
          "comp": (slot_comp, 1), "scenario": (slot_scenario, 1), "profile": (slot_profile, 2),
-         "number": (slot_number, 2), "color": (slot_color, 2), "fire_colors": (slot_fire_colors, 11), "text": (slot_text, 10), "spoken": (slot_spoken, 10), "list": (slot_list, 9), "csv": (slot_csv, 9), "url": (slot_url, 1)}
+         "number": (slot_number, 2), "color": (slot_color, 2), "fire_colors": (slot_fire_colors, 11), "text": (slot_text, 10), "font": (slot_font, 10), "spoken": (slot_spoken, 10), "list": (slot_list, 9), "csv": (slot_csv, 9), "url": (slot_url, 1)}
 _BUILTIN_SLOTS = frozenset(SLOTS)
-FREE = ("rest", "thing", "task", "text", "spoken")  # open-ended words, weighted below typed slots
+FREE = ("rest", "thing", "task", "text", "font", "spoken")  # open-ended words, weighted below typed slots
 def register_slot(it: dict) -> None:
     """A slot defined in the catalog ([[slot]]): one of a list of values (or a provider), with synonyms —
     `{wmode}` with synonyms infinite → continuation. Values can be multi-word ("one picture")."""
@@ -403,7 +419,7 @@ SAMPLES = {"deck": "hellfire", "level": "chill", "fire": "spirit", "open": "port
            "key": "super g", "duration": "25 minutes", "seconds": "an hour", "app": "firefox", "word": "kitty",
            "rest": "save battery", "thing": "the deck", "task": "save battery", "action": "reboot",
            "saver": "plasma", "comp": "drip", "scenario": "plasma", "profile": "hud", "number": "20",
-           "color": "pink", "fire_colors": "cyan and magenta", "text": "get a warrant", "spoken": "hey computer", "list": "volume and media", "csv": "orbit and warp", "url": "https://example.org/bros.git"}
+           "color": "pink", "fire_colors": "cyan and magenta", "text": "get a warrant", "font": "comic neue", "spoken": "hey computer", "list": "volume and media", "csv": "orbit and warp", "url": "https://example.org/bros.git"}
 
 
 # ------------------------------------------------------------------------------------------- patterns
@@ -462,6 +478,8 @@ class Pattern:
             kind, val, opt = self.toks[ti]
             if opt:
                 rec(ti + 1, wi, slots, score, guessed)
+            elif kind == "lit" and ARTICLES.issuperset(val):
+                rec(ti + 1, wi, slots, score - 0.01, guessed)  # the pattern that says it exactly still wins
             if kind == "lit":
                 for alt in val:
                     aw = alt.split()
@@ -597,12 +615,24 @@ def _first_index(phs) -> tuple[dict, list]:
 
 def _raw_case(slots: dict, raw: str) -> dict:
     """Recover the spelling of free text and URLs after matching."""
-    for key in ("text", "spoken", "url"):
+    for key in ("text", "font", "spoken", "rest", "url"):
         if value := slots.get(key):
             pattern = r"\s+".join(re.escape(word) for word in value.split())
             if match := re.search(pattern, raw, re.IGNORECASE):
                 slots = slots | {key: match.group(0)}
+            elif typed := _typed(value.split(), raw):
+                slots = slots | {key: typed}
     return slots
+
+
+def _typed(words: list[str], raw: str) -> str:
+    """The typed words behind normalized ones that read differently: "don't", a comma, British spelling."""
+    spans = list(re.finditer(r"\S+", raw))
+    said = [(word, i) for i, span in enumerate(spans) for word in normalize(span[0])]
+    for n in range(len(said) - len(words) + 1):
+        if [word for word, _ in said[n:n + len(words)]] == words:
+            return raw[spans[said[n][1]].start():spans[said[n + len(words) - 1][1]].end()].strip('",;:.')
+    return ""
 
 
 def resolve(text, cat=None, fuzzy=True) -> tuple[list[Match], str]:

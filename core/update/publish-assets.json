@@ -35,13 +35,28 @@
   "size": 6808141
  },
  {
-  "name": "limine-package-38f84ce6c7ec-source.tar.gz",
-  "sha256": "6b382464e48397fb509783b9c07df0ec911a9b1d412471f7709dcdd180c7957c",
-  "size": 2432377
+  "name": "front-door-cac09d4b40e5-source.tar.gz",
+  "sha256": "30c0b5b424f3fb61f28441749b7abe70500a31caaf1c2a28b457227113564e24",
+  "size": 7111180
+ },
+ {
+  "name": "halfpipe-073d5df71799-source.tar.gz",
+  "sha256": "55eb42a8db9cd0f73144c361d3c95ed6fbf749a78754a75895dfc5ce21bf5869",
+  "size": 10727528
+ },
+ {
+  "name": "menu-skip-limine-82eda6f13522-source.tar.gz",
+  "sha256": "91b61b6a606ac04b7643b4a49af51dfd30dead36e276db22d0e70d853e041423",
+  "size": 2436248
  },
  {
   "name": "python-pycups-2.0.4-5-source.tar.gz",
   "sha256": "bc195106407d9b9df9303049051619444dce2d54e659dda8c146ed48e098f7d7",
   "size": 66837
+ },
+ {
+  "name": "quickshell-b3c489d96aaa-source.tar.gz",
+  "sha256": "44835cc06422e4e741173a8fc08a4ee9242917bf2712c7b4d903a4028b898cdc",
+  "size": 1006998
  }
 ]

@@ -77,23 +77,23 @@ _LIB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 _sh = {"t": 0.0, "pal": None}
 
 
-def _level():
+def _moves():
+    """Full-send, with the terminal's Motion on."""
     try:
         import sys
         if _LIB not in sys.path:
             sys.path.insert(0, _LIB)
-        from lingo import env
-        if (env.state_dir() / "bailed").exists():
-            return "bailed"
-        return (env.state_dir() / "send").read_text().strip()
+        from lingo import env, prefs
+        return (not (env.state_dir() / "bailed").exists() and (env.state_dir() / "send").read_text().strip() == "full-send"
+                and prefs.value("motion"))
     except Exception:  # noqa: BLE001
-        return None
+        return False
 
 
 def _shimmer(w):
     import time
     now = time.monotonic()
-    if now - _sh["t"] < 0.8 or os.environ.get("LINGO_NO_ANIM") == "1" or _level() != "full-send":
+    if now - _sh["t"] < 0.8 or os.environ.get("LINGO_NO_ANIM") == "1" or not _moves():
         return
     _sh["t"] = now
     gradient = _gradients.get(w.id)

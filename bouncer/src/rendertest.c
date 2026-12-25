@@ -209,12 +209,99 @@ static const char *preview_backdrop(const char *key) {
     return NULL;
 }
 
-static enum preview_pose thumb_pose(const char *key) {
+enum preview_pose preview_pose_for(const char *key) {
     if (!strncmp(key, "widgets.", 8) && (key[8] == 'm' || key[8] == 'a' || key[8] == 'f')) return POSE_PLAYING;
     if (!strcmp(key, "widgets.notifications")) return POSE_NOTIFICATIONS;
     if (!strcmp(key, "widgets.notify_glint")) return POSE_GLINT;
     if (!strcmp(key, "look.gems") || (!strncmp(key, "text.", 5) && strncmp(key, "text.slide", 10))) return POSE_PASSWORD;
     return POSE_IDLE;
+}
+
+// Puts the lock screen in the moment an option can be seen in: something playing, waiting notifications, a miss.
+// The stills and the live preview both use this, so they always show the same thing.
+void preview_stage(struct locker *L, const char *selected, enum preview_pose pose, double now) {
+    static uint32_t version;
+    struct config *cfg = &L->cfg;
+    struct ui *ui = &L->ui;
+    image_free(&ui->media.art);
+    memset(ui, 0, sizeof *ui);
+    ui->hover_btn = ui->hot_btn = -1;
+    ui->tries_left = -1;
+    ui->clock_version = ui->status_version = ui->media_version = ui->dots_version = ui->msg_version = ++version;
+    ui->bat_present = true;
+    ui->bat_pct = pose == POSE_NOTIFICATIONS ? 17 : 73;
+    bool glint_pose = pose == POSE_GLINT || pose == POSE_GLINT_SETTLED;
+    ui->notif_count = pose == POSE_NOTIFICATIONS || glint_pose ? 3 : 0;
+    if (glint_pose && cfg->notify_glint != NG_OFF) {
+        // a critical arrival (it shows only with urgent), caught mid-flight (glint) or settled
+        glint_arrive(&ui->glint, cfg->notify_glint, URG_CRITICAL, pose == POSE_GLINT ? now - GLINT_LEN * 0.42 : now - 2.0);
+    }
+    ui->last_input = now - 60;
+    ui->word_canceled = true;
+    ui->media.present = ui->media.playing = pose == POSE_PLAYING;
+    ui->media.can_prev = ui->media.can_next = ui->media.can_play = true;
+    snprintf(ui->media.title, sizeof ui->media.title, "Midnight City");
+    snprintf(ui->media.artist, sizeof ui->media.artist, "M83");
+    if (ui->media.present && cfg->artwork && cfg->fetch_art) {
+        char path[PATH_MAX];
+        lk_wallpaper_path(cfg, path);
+        if (path[0]) image_decode_file(path, 256, 256, &ui->media.art);
+        if (!ui->media.art.rgba) {
+            // Local sample art gives the fetch switch a visible example without a media player or network.
+            unsigned char *pixels = malloc(64 * 64 * 4);
+            if (pixels) {
+                ui->media.art = (struct image){.w = 64, .h = 64, .rgba = pixels};
+                for (int y = 0; y < 64; y++) {
+                    for (int x = 0; x < 64; x++) {
+                        unsigned char *p = pixels + (y * 64 + x) * 4;
+                        p[0] = 20 + 3 * x;
+                        p[1] = 32 + 2 * y;
+                        p[2] = 140 + x;
+                        p[3] = 255;
+                    }
+                }
+            }
+        }
+    }
+    if (pose == POSE_PASSWORD || pose == POSE_WRONG) {
+        ui->mode = UM_PASSWORD;
+        ui->mode_t = 1;
+        ui->last_input = now;
+        ui->authenticating = !strcmp(selected, "text.checking");
+        ui->caps = !strcmp(selected, "text.caps");
+        if (!strcmp(selected, "text.empty")) snprintf(ui->message, sizeof ui->message, "%s", cfg->text[TX_EMPTY]);
+        if (pose == POSE_WRONG || !strcmp(selected, "text.wrong")) snprintf(ui->message, sizeof ui->message, "%s", cfg->text[TX_WRONG]);
+        if (!strcmp(selected, "text.tries")) text_expand(cfg->text[TX_TRIES], ui->message, sizeof ui->message, 2, 0);
+        if (ui->message[0]) {
+            ui->msg_t0 = now - 1;
+            ui->msg_kind = !strcmp(selected, "text.empty") ? MSG_HINT : MSG_ERROR;
+        }
+    }
+    if (!strcmp(selected, "text.cooldown")) {
+        ui->cooldown_checked = time(NULL);
+        ui->cooldown_until = ui->cooldown_checked + 30;
+        ui->msg_kind = MSG_LOCKOUT;
+        text_expand(cfg->text[TX_COOLDOWN], ui->message, sizeof ui->message, 0, 30);
+    }
+}
+
+// Whether that moment has glyphs in the password field.
+bool preview_typed(const struct locker *L, const char *selected, enum preview_pose pose) {
+    return pose == POSE_PASSWORD && (strncmp(selected, "text.", 5) || L->ui.authenticating || L->ui.caps);
+}
+
+// The wallpaper stands in for the captured desktop, so the lock animation has something to collapse.
+bool preview_desktop(struct locker *L, struct output *o) {
+    char wallpaper[PATH_MAX];
+    struct image desk = {0};
+    lk_wallpaper_path(&L->cfg, wallpaper);
+    if (!wallpaper[0] || !image_decode_file(wallpaper, o->pw, o->ph, &desk)) return false;
+    o->cap_tex = upload_image(&desk);
+    o->cap_format = 0;
+    o->cap_yinvert = false;
+    if (L->cfg.style == STYLE_GLASS) o->cap_blur_tex = gl_blur_capture(L->gl, o, desk.w, desk.h);
+    image_free(&desk);
+    return true;
 }
 
 static cairo_surface_t *preview_frame(struct locker *L, struct output *o, const char *key, enum preview_pose pose) {
@@ -250,71 +337,17 @@ static cairo_surface_t *preview_frame(struct locker *L, struct output *o, const 
         o->spr->atlas.ok = false;
     }
     struct ui *ui = &L->ui;
-    image_free(&ui->media.art);
-    memset(ui, 0, sizeof *ui);
-    ui->hover_btn = ui->hot_btn = -1;
-    ui->tries_left = -1;
-    ui->clock_version = ui->status_version = ui->media_version = ui->dots_version = ui->msg_version = 1;
-    ui->bat_present = true;
-    ui->bat_pct = pose == POSE_NOTIFICATIONS ? 17 : 73;
-    bool glint_pose = pose == POSE_GLINT || pose == POSE_GLINT_SETTLED;
-    ui->notif_count = pose == POSE_NOTIFICATIONS || glint_pose ? 3 : 0;
-    if (glint_pose && cfg->notify_glint != NG_OFF) {
-        // a critical arrival (it shows only with urgent), caught mid-flight (glint) or settled
-        glint_arrive(&ui->glint, cfg->notify_glint, URG_CRITICAL, pose == POSE_GLINT ? now - GLINT_LEN * 0.42 : now - 2.0);
-    }
+    preview_stage(L, selected, pose, now);
     ui->lock_t0 = t0;
-    ui->last_input = now - 60;
-    ui->word_canceled = true;
-    ui->media.present = ui->media.playing = pose == POSE_PLAYING;
-    ui->media.can_prev = ui->media.can_next = ui->media.can_play = true;
-    snprintf(ui->media.title, sizeof ui->media.title, "Midnight City");
-    snprintf(ui->media.artist, sizeof ui->media.artist, "M83");
-    if (ui->media.present && cfg->artwork && cfg->fetch_art) {
-        if (path[0]) image_decode_file(path, 256, 256, &ui->media.art);
-        if (!ui->media.art.rgba) {
-            // Local sample art gives the fetch switch a visible example without a media player or network.
-            unsigned char *pixels = malloc(64 * 64 * 4);
-            if (pixels) {
-                ui->media.art = (struct image){.w = 64, .h = 64, .rgba = pixels};
-                for (int y = 0; y < 64; y++) {
-                    for (int x = 0; x < 64; x++) {
-                        unsigned char *p = pixels + (y * 64 + x) * 4;
-                        p[0] = 20 + 3 * x;
-                        p[1] = 32 + 2 * y;
-                        p[2] = 140 + x;
-                        p[3] = 255;
-                    }
-                }
-            }
-        }
-    }
     L->state = LS_LOCKED;
     L->locked_event = true;
     struct tm date = {.tm_year = 126, .tm_mon = 10, .tm_mday = 28, .tm_hour = 21, .tm_min = 42, .tm_sec = 0, .tm_isdst = -1};
     L->wall_base = (double)mktime(&date) + 0.23;
     L->wall_mono = now;
-
     bool success = !strcmp(selected, "text.success");
-    if (pose == POSE_PASSWORD || pose == POSE_WRONG) {
-        ui->mode = UM_PASSWORD;
-        ui->mode_t = 1;
-        ui->last_input = now;
-        ui->authenticating = !strcmp(selected, "text.checking");
-        ui->caps = !strcmp(selected, "text.caps");
-        if (!strcmp(selected, "text.empty")) snprintf(ui->message, sizeof ui->message, "%s", cfg->text[TX_EMPTY]);
-        if (pose == POSE_WRONG || !strcmp(selected, "text.wrong")) snprintf(ui->message, sizeof ui->message, "%s", cfg->text[TX_WRONG]);
-        if (!strcmp(selected, "text.tries")) text_expand(cfg->text[TX_TRIES], ui->message, sizeof ui->message, 2, 0);
-        if (ui->message[0]) {
-            ui->msg_t0 = now - 1;
-            ui->msg_kind = !strcmp(selected, "text.empty") ? MSG_HINT : MSG_ERROR;
-        }
-    }
     if (!strcmp(selected, "text.cooldown")) {
         ui->cooldown_checked = (time_t)L->wall_base;
         ui->cooldown_until = ui->cooldown_checked + 30;
-        ui->msg_kind = MSG_LOCKOUT;
-        text_expand(cfg->text[TX_COOLDOWN], ui->message, sizeof ui->message, 0, 30);
     }
     if (!strcmp(selected, "text.slide_effect") && cfg->slide_zalgo) {
         ui->word_canceled = false;
@@ -326,7 +359,7 @@ static cairo_surface_t *preview_frame(struct locker *L, struct output *o, const 
         L->post_kick_t = now - 0.04;
     }
     ui_update_sprites(L, o, now);
-    bool typed = pose == POSE_PASSWORD && (strncmp(selected, "text.", 5) || ui->authenticating || ui->caps);
+    bool typed = preview_typed(L, selected, pose);
     if (typed) {
         int slots = ui_gem_slots(&o->spr->lay, cfg);
         for (int i = 0; i < 7; i++) gems_add(&ui->gems, slots, i + 1, now - 3.0 + i * 0.1);
@@ -339,7 +372,9 @@ static cairo_surface_t *preview_frame(struct locker *L, struct output *o, const 
         L->state = LS_REVEAL;
         ui->reveal_t0 = now - 0.42;
     }
-    if (!strcmp(selected, "look.transition")) ui->lock_t0 = now - 0.58;
+    // On the way to locked, with a desktop to take away: folding for the tube, fading for the glass.
+    bool taking = !strcmp(selected, "look.transition") && !g_kit_plate && preview_desktop(L, o);
+    if (!strcmp(selected, "look.transition")) ui->lock_t0 = now - (cfg->style == STYLE_GLASS ? 0.32 : 0.2);
     lk_frame_params(L, o, now, success, &frame);
     frame.plate = g_kit_plate;
     if (!strcmp(selected, "crt.flicker") || !strcmp(selected, "crt.humbar"))
@@ -351,6 +386,11 @@ static cairo_surface_t *preview_frame(struct locker *L, struct output *o, const 
     glFinish();
     cairo_surface_t *still = success ? composite_over(&wall) : read_fbo();
     image_free(&wall);
+    if (taking) {
+        glDeleteTextures(1, &o->cap_tex);
+        glDeleteTextures(1, &o->cap_blur_tex);
+        o->cap_tex = o->cap_blur_tex = 0;
+    }
     L->post_kick = 0;
     L->post_kick_t = 0;
     return still;
@@ -415,11 +455,11 @@ static int preview_frames(struct locker *L, const char *out, int w, int h,
     return L->scenes_broken ? 1 : rc;
 }
 
-int render_preview_shot(struct locker *L, const char *path, int w, int h, enum preview_pose pose) {
-    config_defaults(&L->cfg);
-    config_load(&L->cfg);
+// Lays the previewed options over the saved ones, with the scene or strength they need to be seen at all.
+// Returns the option being shown ("" without one), NULL when a value does not fit.
+const char *preview_overrides(struct locker *L) {
     bool explicit_background = false, explicit_crt = false, explicit_others = false, crt_strength = false;
-    const char *implied = NULL, *key = NULL;
+    const char *implied = NULL, *key = "";
     for (int i = 0; i < L->n_cli; i++) {
         const char *option = L->cli_k[i];
         const char *canon = config_canonical_key(option);
@@ -431,24 +471,32 @@ int render_preview_shot(struct locker *L, const char *path, int w, int h, enum p
             const char *scene = preview_backdrop(canon);
             if (scene) implied = scene;
             // Keep the cue for the override being demonstrated even when backdrop is supplied after it.
-            if (strcmp(canon, "background.scene") || !key) key = option;
+            if (strcmp(canon, "background.scene") || !key[0]) key = option;
         }
         if (!config_apply_cli(&L->cfg, option, L->cli_v[i])) {
             fprintf(stderr, "preview: invalid override --%s\n", option);
-            return EXIT_USAGE;
+            return NULL;
         }
     }
     if (implied && !explicit_background) config_apply_cli(&L->cfg, "background", implied);
     if (crt_strength && !explicit_crt && L->cfg.crt == CRT_OFF) L->cfg.crt = CRT_MEDIUM;
-    const char *canon = key ? config_canonical_key(key) : NULL;
+    const char *canon = config_canonical_key(key);
     if (canon && !strcmp(canon, "background.ambient") && !explicit_others && L->cfg.others == OTHERS_BLANK)
         L->cfg.others = OTHERS_CLOCK;
+    return key;
+}
+
+int render_preview_shot(struct locker *L, const char *path, int w, int h, enum preview_pose pose) {
+    config_defaults(&L->cfg);
+    config_load(&L->cfg);
+    const char *key = preview_overrides(L);
+    if (!key) return EXIT_USAGE;
     L->cfg.send = SEND_FULL;
     L->cfg.bailed = false;
     config_finish(&L->cfg);
     struct output preview = {0};
     if (!preview_setup(L, &preview, w, h)) return 1;
-    cairo_surface_t *still = preview_frame(L, &preview, key, pose);
+    cairo_surface_t *still = preview_frame(L, &preview, key[0] ? key : NULL, pose);
     cairo_status_t status = cairo_surface_write_to_png(still, path);
     cairo_surface_destroy(still);
     if (status != CAIRO_STATUS_SUCCESS) fprintf(stderr, "preview: %s: %s\n", path, cairo_status_to_string(status));
@@ -472,7 +520,7 @@ int rendertest_thumbs(const char *dir, const struct thumb_job *jobs, int n) {
         memset(&config_problems, 0, sizeof config_problems);
         const char *canon = config_canonical_key(j->key);
         const char *backdrop = canon ? preview_backdrop(canon) : NULL;
-        enum preview_pose pose = canon && !j->idle ? thumb_pose(canon) : POSE_IDLE;
+        enum preview_pose pose = canon && !j->idle ? preview_pose_for(canon) : POSE_IDLE;
         if (backdrop) config_apply_cli(&L->cfg, "background", backdrop);
         if (j->value && !config_apply_cli(&L->cfg, j->key, j->value)) {
             fprintf(stderr, "customize: %s = %s not applied\n", j->key, j->value);
@@ -575,7 +623,7 @@ int rendertest_main(int argc, char **argv) {
         fprintf(stderr, "render-test: --out DIR required\n");
         return EXIT_USAGE;
     }
-    if (strcmp(out, ":film:")) mkdir(out, 0755);
+    if (strcmp(out, ":film:") && strcmp(out, ":warm:")) mkdir(out, 0755);
     if (getenv("BOUNCER_DEBUG")) log_verbose = true;  // stderr only: a dev tool writes nothing but its PNGs
     static struct locker Ls;
     struct locker *L = &Ls;
@@ -660,6 +708,32 @@ int rendertest_main(int argc, char **argv) {
     ui->last_input = T0;
     L->state = LS_LOCKED;
     L->locked_event = true;
+
+    // Draw to the test FBO only. No lock, capture, image files or auth helper.
+    if (!strcmp(out, ":warm:")) {
+        struct scene_inputs in;
+        sim_inputs(&in, 1);
+        ui->last_input = T0 - 30;
+        ui_update_sprites(L, o, T0 + 1);
+        gl_upload_sprites(L->gl, o);
+        gl_upload_background(L->gl, o);
+        int failed = 0;
+        for (int i = 0; i < scene_count(); i++) {
+            const struct scene_def *def = scene_at(i);
+            if (!strcmp(def->kind, "test")) continue;
+            o->scn = (struct scene_rt){.def = def, .quality = quality, .t0 = T0, .intro_t0 = T0};
+            if (scene_render(&o->scn, o->pw, o->ph, T0 + 1, &in, &L->cfg)) {
+                struct frame frame;
+                lk_frame_params(L, o, T0 + 1, false, &frame);
+                gl_draw_final(L, o, &frame, fbo, FW, FH);
+            } else failed = 1;
+            scene_release(&o->scn);
+        }
+        glFinish();
+        puts((const char *)glGetString(GL_RENDERER));
+        gl_destroy(L->gl);
+        return failed;
+    }
 
     // Show Off asks only for pixels. Never create a lock surface or an auth helper.
     if (!strcmp(out, ":film:")) {

@@ -7,8 +7,8 @@
              "coreutils", "diffutils", "pciutils", "hyprpicker",
              "python-gobject", "gtk3", "gtk4", "libadwaita",
              "cups", "cups-filters", "ipp-usb", "python-pycups",
-             "mpv", "python-mpv", "yt-dlp", "nodejs", "xdg-utils"],
-  "optional_pacman": ["dolphin", "firefox", "gnome-calculator", "mission-center", "shellcheck"],
+             "mpv", "python-mpv", "yt-dlp", "deno", "xdg-utils"],
+  "optional_pacman": ["dolphin", "firefox", "gnome-calculator", "mission-center", "qview"],
   "aur": [],
   "optional": false
 }

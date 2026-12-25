@@ -50,6 +50,9 @@ def intent(text, *, names=False):
         target = target_name(m[2] or "default")
         if target not in {"notifications", "notices", "phone", "desktop sounds", "everything", "all"}:
             return propose(target, "mute", m[1] == "mute")
+    if m := re.fullmatch(r"(?:turn|switch) (?:(off|on) (?:my |the )?(mic|microphone|sound|audio|volume)|"
+                         r"(?:my |the )?(mic|microphone|sound|audio|volume) (?:back )?(off|on))", text):
+        return propose(m[2] or m[3], "mute", (m[1] or m[4]) == "off")
     if m := re.fullmatch(r"(?:set|turn|put|change) (.+?) (?:to |at )?(half|\d{1,3})(?: ?%| percent)?", text):
         target = target_name(m[1])
         if names or re.search(r"\b(volume|sound|audio|mic|microphone|speakers?|headphones?|headset)\b", m[1]):

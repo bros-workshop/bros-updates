@@ -198,7 +198,22 @@ def plan(st=None):
                     "hidden": keys.get("Hidden", "").lower() == "true",
                     "wmclass": keys.get("StartupWMClass") or "", "home": os.path.dirname(p0) == home_apps(),
                     "owned": owned})
+    icons = {e["id"]: e["icon"] or "" for e in out}
+    for e in out:
+        e["icon"] = _surviving(e, icons)
     return out
+
+
+def _surviving(e, icons):
+    """The entry's icon. When an app's update took its own image away, the copy Fit kept of it, or the image
+    of the app's other entry (the one named after the window)."""
+    ic = e["icon"] or ""
+    if os.path.isabs(ic) and not os.path.isfile(ic):
+        kept = data_home("icons", "hicolor", "%dx%d" % (FALLBACK_SIZE, FALLBACK_SIZE), "apps", theme_name(e["id"]) + ".png")
+        for other in (kept, icons.get(e["wmclass"] + ".desktop", "")):
+            if os.path.isabs(other) and os.path.isfile(other):
+                return other
+    return e["icon"]
 
 
 def wants(e):
@@ -254,20 +269,28 @@ def _icons_module(name):
     return importlib.import_module(name)
 
 
-_INDEX = []
+_INDEX = {}
 
 
 def stock_file(icon_name):
     """Best file for an icon NAME in the stock themes (for the hicolor fallback of a remapped launcher)."""
-    if not _INDEX:
-        _INDEX.append(_icons_module("sources").IconIndex())
-    return _INDEX[0].best(icon_name)
+    if icon_name not in _INDEX:
+        paths, _ = _icons_module("sources").lookup(set(_INDEX) | {icon_name})
+        _INDEX.update(paths)
+    return _INDEX[icon_name]
 
 
 def _fallback_icon(st, name, image):
     """The app's own image under the tile name in hicolor, so the name resolves under any theme."""
-    from PIL import Image
     dst = data_home("icons", "hicolor", "%dx%d" % (FALLBACK_SIZE, FALLBACK_SIZE), "apps", name + ".png")
+    rec = next((x for x in st["files"] if x["path"] == dst), None)
+    try:
+        made = [sha(read(image)), sha(read(dst))]
+    except OSError:
+        made = None
+    if made and rec and rec.get("made") == made:
+        return dst
+    from PIL import Image
     try:
         if image.lower().endswith((".svg", ".svgz")):
             render = _icons_module("render")
@@ -289,13 +312,16 @@ def _fallback_icon(st, name, image):
     can.save(buf, "PNG")
     data = buf.getvalue()
     if os.path.exists(dst) and read(dst) == data:
+        if rec and made:
+            rec["made"] = made
         return dst
-    rec = next((x for x in st["files"] if x["path"] == dst), None)
     if rec is None:
         if os.path.lexists(dst):
             return None     # not ours: never overwrite
-        st["files"].append({"path": dst, "dirs_created": _missing_dirs(dst)})
+        rec = {"path": dst, "dirs_created": _missing_dirs(dst)}
+        st["files"].append(rec)
     _write_atomic(dst, data)
+    rec["made"] = [sha(read(image)), sha(data)]     # same source and result next time: nothing to draw
     return dst
 
 

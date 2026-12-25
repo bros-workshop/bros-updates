@@ -70,6 +70,20 @@ class BootIdentity(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         observe(self.root)
 
+    def test_saved_copy_names_its_drive_by_the_start_options(self):
+        self.system["uuid"] = "6fa820eb-b575-4a57-8797-9c3632f48602"
+        rows = json.dumps({"blockdevices": self.rows})
+        start = f"root=UUID={self.system['uuid']} rootflags=subvol=/@/.snapshots/4/snapshot rw quiet"
+        for cmdline, valid in ((start, True), (start.replace("/@/.snapshots/4/snapshot", "@"), False),
+                               (start.replace("6fa8", "0000"), False), ("quiet", False)):
+            with self.subTest(cmdline=cmdline), patch.object(Path, "read_text", return_value=cmdline), \
+                    patch.object(guard, "command", side_effect=["overlay", rows]):
+                if valid:
+                    self.assertEqual(guard.inventory(Path("/")), (self.rows, "254:6"))
+                else:
+                    with self.assertRaises((ValueError, KeyError)):
+                        guard.inventory(Path("/"))
+
     def test_existing_system_enrolls_once_and_names_can_change(self):
         pin = guard.bind(self.root)
         self.assertEqual(json.loads(self.file.read_text()), pin)

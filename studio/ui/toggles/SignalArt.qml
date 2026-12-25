@@ -1,6 +1,6 @@
 import QtQuick
 
-// Scale-independent line drawings. The audio meter follows the real output level.
+// Scale-independent line drawings. The audio meter follows the real output level, and the clock its time.
 Canvas {
     id: icon
     property string name
@@ -108,7 +108,9 @@ Canvas {
             line([-14,35,14,35],pale)
             line([5,-11,24,-11],pale)
             break
-        case "notifications":
+        case "notifications":  // the ones that came before, behind the newest
+            line([-36,-8,36,-8,36,30,-36,30,-36,-8]);line([-26,-22,26,-22]);line([-15,-35,15,-35],tint,4)
+            line([-21,6,3,6],pale);line([-21,18,17,18],pale,4);break
         case "notices":
             line([-31,21,-22,8,-22,-14,-11,-28,11,-28,22,-14,22,8,31,21,-31,21])
             arc(0,24,10,0,1,pale);dot(0,-35,4);break
@@ -117,6 +119,15 @@ Canvas {
             arc(0,-11,24,1,2);arc(0,11,24,0,1)
             line([-24,-12,-24,12]);line([24,-12,24,12]);line([0,-34,0,-10],pale)
             break
+        case "clock":
+            arc(0,0,34,0,2)
+            for (let i=0;i<4;++i) {
+                const a=Math.PI*i/2
+                line([Math.cos(a)*25,Math.sin(a)*25,Math.cos(a)*27,Math.sin(a)*27],tint,4)
+            }
+            // With a level, the minutes since midnight. Ten past ten without one.
+            const m = level < 0 ? 610 : level, hour = Math.PI*(m/360-.5), minute = Math.PI*(m/30-.5)
+            line([Math.cos(hour)*13,Math.sin(hour)*13,0,0,Math.cos(minute)*20,Math.sin(minute)*20],pale);break
         case "zone":
             arc(0,0,34,0,2);line([0,-21,0,1,15,12],pale);break
         case "bruddy":
@@ -129,6 +140,35 @@ Canvas {
                 line([Math.cos(a)*35,8-Math.sin(a)*35,Math.cos(a)*43,8-Math.sin(a)*43],tint,4)
             }
             break
+        case "boombox":
+            line([-40,-14,40,-14,40,28,-40,28,-40,-14]);arc(-20,7,11,0,2,pale);arc(20,7,11,0,2,pale)
+            line([-26,-15,-20,-34,20,-34,26,-15],tint,4);break
+        case "arcade":
+            line([-24,31,24,31,24,18,-24,18,-24,31]);line([0,17,0,-14],pale);dot(0,-24,10);dot(15,8,3,pale);break
+        case "bigbro":
+            line([0,-38,31,0,0,38,-31,0,0,-38]);line([-31,0,31,0],tint,2.5);line([0,-38,-10,0,0,38,10,0,0,-38],pale,2.5);break
+        case "drip":
+            c.beginPath();c.moveTo(0,-36);c.bezierCurveTo(30,-2,26,34,0,34);c.bezierCurveTo(-26,34,-30,-2,0,-36)
+            c.strokeStyle=tint;c.lineWidth=pen;c.stroke();arc(-1,12,12,.5,.95,pale,4);break
+        case "motion":
+            for (const [y,w] of [[-20,26],[0,38],[20,18]]) line([-w,y,w-12,y],y ? tint : pale)
+            dot(26,-20,5,pale);dot(36,0,6);dot(18,20,5,pale);break
+        case "studio":
+        case "@studio":
+            line([-36,-22,36,-22],pale,4);dot(-12,-22,8);line([-36,2,36,2],pale,4);dot(18,2,8)
+            line([-36,26,36,26],pale,4);dot(-22,26,8);break
+        case "boot":
+            arc(0,3,31,-.36,1.36);line([0,-36,0,-3],pale);break
+        case "apps":
+            for (const x of [-19, 19]) for (const y of [-19,19])
+                line([x-12,y-12,x+12,y-12,x+12,y+12,x-12,y+12,x-12,y-12],x>0&&y>0?pale:tint);break
+        case "backpack":
+            line([-26,34,-26,-8,-16,-24,16,-24,26,-8,26,34,-26,34]);arc(0,-26,10,1,2,pale,4)
+            line([-14,34,-14,10,14,10,14,34],pale,4);break
+        case "walkthrough":
+            line([-34,28,-14,28,-14,8,8,8,8,-12,30,-12]);line([18,-26,34,-12,18,2],pale);break
+        case "lift":
+            arc(0,10,34,1,2);line([0,10,20,-14],pale);dot(0,10,5);break
         case "search":
             arc(-8,-8,24,0,2);line([10,10,32,32]);break
         default:

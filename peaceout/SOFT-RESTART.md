@@ -4,13 +4,17 @@ Soft Reset is for a system or desktop update on the same BrOS installation. It c
 
 ## What needs a full restart
 
-The kernel keeps its modules, firmware, device state, memory and runtime settings. A GPU hang, driver change, Bluetooth controller problem or stuck hardware may still need a full restart. Audio streams, Bluetooth sessions, the display server and desktop seats close along with the user session. Previously mounted removable media may need reconnecting. Soft Reset cannot apply a restored snapshot or change root volumes.
+The kernel keeps its modules, firmware, device state, memory and runtime settings. A GPU hang, driver change, Bluetooth controller problem or stuck hardware may still need a full restart. Audio streams, Bluetooth sessions, the display server and desktop seats close along with the user session. Previously mounted removable media may need reconnecting. A USB dock's screens, a USB printer and Bluetooth come back on their own. Soft Reset cannot apply a restored snapshot or change root volumes.
 
 Ordinary package and BrOS system files can be updated in place. Restarting services loads updated libraries. Services have no boot enablement and add no idle work until requested.
 
 ## Save before you approve
 
 This release closes T3 Code and stops its agents. It also ends ordinary terminals, tmux sessions and desktop apps, including tray downloads and background copies. Save your work and let long jobs finish first. BrOS warns when T3 Code is open. You can approve the restart or cancel it. No app server or agent is kept running in this release.
+
+## Devices that stay plugged in
+
+Plugging in some devices starts a service: DisplayLink for a dock's screens, ipp-usb for a printer, and Bluetooth. Soft Reset stops those services with everything else. The kernel keeps the devices, so it never announces them again, and systemd carries `systemd-udev-trigger.service` over as already finished. `10-bros-soft-reset.conf` stops that one unit on the way down. The new start then runs it and announces every device, as a full start does. Nothing extra runs in between.
 
 ## Qualification and recovery
 

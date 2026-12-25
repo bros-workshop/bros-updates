@@ -289,11 +289,22 @@ def _glob_token(kind, val, names) -> str | None:
         return f"({body})" + ("" if all(alts) else "#")  # an alternative made only of filler: may be empty
     if val in names:
         return "(" + "|".join(_gq(n) for n in names[val]) + ")"
-    if val in ("rest", "thing", "task", "text", "spoken", "number", "color"):
+    if val in ("rest", "thing", "task", "text", "font", "spoken", "number", "color"):
         return "?##"
     if val in ("key", "duration", "seconds"):
         return "[^ ]##( [^ ]##)#"
     return "[^ ]##"
+
+
+def _name_tokens(toks):
+    """Hey Bro is a name made of two filler words. Keep it as one word, as bro.zsh does, or it vanishes."""
+    out = []
+    for tok in toks:
+        if out and tuple(tok) == ("lit", ["bro"], False) and tuple(out[-1]) == ("lit", ["hey"], False):
+            out[-1] = ("lit", ["hey-bro"], False)
+        else:
+            out.append(tok)
+    return out
 
 
 def _gq(s: str) -> str:
@@ -315,7 +326,7 @@ def zsh_highlight(cat) -> str:
             if not pat.toks or pat.toks[0][0] == "slot":
                 continue
             g, ok = "", True
-            for kind, val, opt in pat.toks:
+            for kind, val, opt in _name_tokens(pat.toks):
                 piece = _glob_token(kind, val, names)
                 if piece is None:
                     continue
@@ -380,7 +391,7 @@ def routes(cat) -> str:
         for pat in ph.patterns:
             firsts = pat.first_words()
             for f in firsts:
-                if f not in movename or f in main.MOVES:
+                if f not in movename or f in main.MOVES and f != "undo":  # "undo that" is always a sentence
                     continue
                 for w, kind in grammar._prefix_next(pat, [f]):
                     if kind == "slot":

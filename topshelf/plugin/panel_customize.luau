@@ -21,6 +21,7 @@
 local core = require("./lib/core.luau")
 local H = require("./lib/house.luau")
 local sys = require("./lib/sys.luau")
+local openEnded = require("./lib/open_ended.luau")
 local _heal = require("./lib/heal/customize.luau")
 
 local ID = "hyprbro/topshelf:customize"
@@ -234,7 +235,6 @@ local function loadSection(pg, n, quiet)
       end
       d.key, d.mtime = k, pg.mtime
       d.section.options = list(d.section.options)
-      d.machine = list(d.machine)
       d.store = if type(d.store) == "table" then d.store else {}
       st.models[k] = d
       requestFacts(d)
@@ -453,10 +453,20 @@ local function requireConfirmation(opt, argv, apply)
   render()
 end
 
+-- `bro studio` opens whichever window has the page or the setting.
+local function openStudio(pg, key)
+  if noctalia.runAsync(bro({ "bro", "studio", pg.id, key })) then panel.close()
+  else st.note = "Couldn't open the settings window"; render() end
+end
+local function windowName(pg) return if pg.window == "toggles" then "Toggles" else "Studio" end
+-- These saves ask for a password and then work for about a minute, longer than a command may run here. The settings window waits.
+local STUDIO_SAVES = { boot = true, password = true }
+
 local function set(opt, v, explicitNull, confirmed)
   local pg, m = curPage(), shownModel()
   if pg == nil or m == nil or st.preview or st.dialog or st.confirm or opt.type == "readonly" then return end
   st.activeOption = opt._idx
+  if STUDIO_SAVES[pg.id] then openStudio(pg, opt.key); return end
   if not confirmed and opt.confirm then
     requireConfirmation(opt, nil, function() set(opt, v, explicitNull, true) end)
     return
@@ -530,7 +540,7 @@ local function try(opt, c, idx)
   if sys.TEST then noctalia.log("topshelf customize try: " .. encode(argv)) end
   local peek = math.clamp(tonumber(m.try_peek_ms) or 3500, 500, 20000)
   local function start()
-    local ok = noctalia.runAsync(argv, H.guarded("try", function(r)
+    local ok = noctalia.runStream(openEnded.command(argv), openEnded.reader(H.guarded("try", function(r)
       if st.preview == nil or st.preview.gen ~= gen then return end
       local took = nowMs() - st.preview.started
       if r.exitCode ~= 0 then
@@ -546,7 +556,7 @@ local function try(opt, c, idx)
           reopen(gen)
         end
       end
-    end))
+    end)))
     if not ok then st.preview.note = "couldn't start the preview"; reopen(gen); return end
     armWatchdog()
   end
@@ -565,7 +575,8 @@ local function pickFiles(mode, idx, receive, initial)
   if not pg or st.dialog or st.preview or st.busy > 0 then return end
   local view = { page = pg.id, section = st.section, idx = idx, kbd = st.kbd }
   st.dialog, st.note = true, nil
-  local ok = noctalia.runAsync({ "python3", "-I", PICKER, mode, initial or "" }, H.guarded("file picker", function(r)
+  local picker = { "python3", "-I", PICKER, mode, initial or "" }
+  local ok = noctalia.runStream(openEnded.command(picker, true), openEnded.reader(H.guarded("file picker", function(r)
     st.dialog = nil
     if r.exitCode ~= 0 then
       st.note = errLine(r, "couldn't open the file picker")
@@ -587,7 +598,7 @@ local function pickFiles(mode, idx, receive, initial)
       or not noctalia.runAsync({ "sleep", "0.4" }, H.guarded("return from picker", returnToPage)) then
       returnToPage()
     end
-  end))
+  end)))
   if ok then
     view.closedAt = nowMs()
     panel.close()
@@ -1385,11 +1396,7 @@ local function control(opt)
     return ui.column({ gap = 5 }, rows)
   end
   -- A page can add an editor before the compact panel supports it.
-  return H.action("external-link", "Edit in Studio", function()
-    local started = noctalia.runAsync(bro({ "bro", "studio", pg.id, opt.key }))
-    if started then panel.close()
-    else st.note = "Couldn't start BrOS Studio"; render() end
-  end)
+  return H.action("external-link", "Edit in " .. windowName(pg), function() openStudio(pg, opt.key) end)
 end
 
 -- Color-list drafts share Studio's renderer and bounded image cache. Finish
@@ -1810,15 +1817,13 @@ local function footerRow(m, pg)
     ui.spacer({ flexGrow = 1 }),
     H.action("restore", "machine defaults", function()
       if m == nil or st.preview or st.dialog or st.confirm then return end
-      if type(m.reset) == "table" then
-        if st.busy > 0 or #queue > 0 then return end
-        st.note = nil
-        table.insert(queue, { argv = m.reset, key = "machine defaults", file = pg.file })
-        runNext()
-        render()
-      else
-        for _, e in ipairs(m.machine) do set({ key = e.key, set = e.set }, nil) end
-      end
+      if st.busy > 0 or #queue > 0 then return end
+      if STUDIO_SAVES[pg.id] then openStudio(pg); return end
+      st.note = nil
+      -- Studio knows where every setting is kept, so its reset and this one put back the same things.
+      table.insert(queue, { argv = { "bro", "studio", "defaults", pg.id }, key = "machine defaults", file = pg.file })
+      runNext()
+      render()
     end),
   })
 end
@@ -1834,11 +1839,7 @@ end
 
 renderBody = function()
   local pg = curPage()
-  local studio = pg and H.action("external-link", "Open in Studio", function()
-    local started = noctalia.runAsync(bro({ "bro", "studio", pg.id }))
-    if started then panel.close()
-    else st.note = "Couldn't start BrOS Studio"; render() end
-  end)
+  local studio = pg and H.action("external-link", "Open in " .. windowName(pg), function() openStudio(pg) end)
   local header = H.header("Customize", "BrOS · HyprBro", W, studio)
   -- safe mode: after repeated trips, a minimal view with a retry (never a loop of failing renders)
   if st.safe then

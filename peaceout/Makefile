@@ -7,9 +7,9 @@
 
 BUILD ?= build
 ZONE    := ../zone
-PKGS    := wayland-client wayland-egl egl glesv2 xkbcommon pangocairo cairo libsystemd json-c libpng
+PKGS    := wayland-client wayland-egl egl glesv2 xkbcommon pangocairo cairo libsystemd json-c libpng libturbojpeg
 CC      ?= cc
-CFLAGS  ?= -O2 -g
+CFLAGS  ?= -O2
 WARN    := -Wall -Wextra -Wno-unused-parameter -Wshadow -Wformat=2 -Wno-format-nonliteral -Wno-missing-field-initializers
 HARDEN  := -fstack-protector-strong -D_FORTIFY_SOURCE=3 -fPIE
 BASE    := -std=gnu11 $(WARN) $(HARDEN) $(shell pkg-config --cflags $(PKGS)) -I$(BUILD)/proto -I$(ZONE)/src/common -Isrc
@@ -19,10 +19,10 @@ LDLIBS  += $(shell pkg-config --libs $(PKGS)) -lm
 PROTOS  := wlr-layer-shell-unstable-v1 wlr-screencopy-unstable-v1 ext-idle-notify-v1 hyprland-lock-notify-v1 \
            wlr-output-power-management-unstable-v1 viewporter fractional-scale-v1 cursor-shape-v1 xdg-shell tablet-v2
 PROTO_H := $(PROTOS:%=$(BUILD)/proto/%-client-protocol.h)
-COMMON  := util wl gl image
+COMMON  := util wl gl image follow
 SRC     := main act ui
 OBJ     := $(COMMON:%=$(BUILD)/common/%.o) $(SRC:%=$(BUILD)/peace/%.o) $(PROTOS:%=$(BUILD)/proto/%.o)
-HDR     := $(wildcard $(ZONE)/src/common/*.h src/*.h) $(PROTO_H)
+HDR     := ../core/lib/gl_program.h ../core/lib/offscreen_egl.h $(wildcard $(ZONE)/src/common/*.h src/*.h) $(PROTO_H)
 PREFIX  ?= $(HOME)/.local/lib/hyprbro/peaceout
 
 # test guard (docs/TEST-GUARD.md): refuse test targets outside a disposable home, before any prerequisite builds

@@ -56,6 +56,23 @@ summary = "camp in the focused T3 Code window for this visit"
 safety = "changes"
 
 [[command]]
+path = "desktop-pet sack"
+summary = "ask Little Bro to play hacky sack"
+body = "He plays when he is on a clear window top. If he is busy or tucked away, he lets it pass."
+safety = "changes"
+
+[[command]]
+path = "desktop-pet board"
+summary = "ask Little Bro to ride his longboard along the window top"
+body = "He needs a clear stretch of window top to ride. If there is no room, he lets it pass."
+safety = "changes"
+
+[[command]]
+path = "desktop-pet nod"
+summary = "ask Little Bro for a nod"
+safety = "changes"
+
+[[command]]
 path = "desktop-pet unset"
 summary = "restore a Little Bro setting"
 safety = "changes"
@@ -233,7 +250,7 @@ summary = "bring Little Bro onto the desktop"
 theme = "the look"
 
 [[phrase]]
-say = ["turn @desktop_pet off", "@desktop_pet off", "turn off @desktop_pet", "take @desktop_pet off my desktop"]
+say = ["turn @desktop_pet off", "@desktop_pet off", "turn off @desktop_pet", "take @desktop_pet off my desktop", "get rid of @desktop_pet", "remove @desktop_pet"]
 run = "desktop-pet set enabled off"
 theme = "the look"
 
@@ -243,12 +260,29 @@ run = "desktop-pet pick"
 theme = "the look"
 
 [[phrase]]
-say = ["hide @desktop_pet for now"]
+say = ["ask @desktop_pet to play hacky sack", "ask @desktop_pet to hacky sack", "@desktop_pet (play) hacky sack", "@desktop_pet (play) hackey sack", "ask @desktop_pet to play hackey sack"]
+run = "desktop-pet sack"
+theme = "the look"
+summary = "Little Bro plays hacky sack"
+
+[[phrase]]
+say = ["ask @desktop_pet to ride his longboard", "ask @desktop_pet to longboard", "@desktop_pet ride (your|his) longboard", "@desktop_pet (go) longboard"]
+run = "desktop-pet board"
+theme = "the look"
+summary = "Little Bro rides his longboard"
+
+[[phrase]]
+say = ["ask @desktop_pet to nod", "@desktop_pet nod", "give me a nod @desktop_pet"]
+run = "desktop-pet nod"
+theme = "the look"
+
+[[phrase]]
+say = ["hide @desktop_pet", "hide @desktop_pet for now"]
 run = "desktop-pet hide"
 theme = "the look"
 
 [[phrase]]
-say = ["bring @desktop_pet back", "bring back @desktop_pet"]
+say = ["bring @desktop_pet back", "bring back @desktop_pet", "@desktop_pet come back"]
 run = "desktop-pet return"
 theme = "the look"
 
@@ -305,7 +339,7 @@ run = "desktop-pet set talk {bruddy_speech}"
 theme = "the look"
 
 [[phrase]]
-say = ["turn @desktop_pet speech off", "turn off @desktop_pet speech"]
+say = ["turn @desktop_pet speech off", "turn off @desktop_pet speech", "@desktop_pet stop talking", "@desktop_pet be quiet", "make @desktop_pet quiet", "shut @desktop_pet up"]
 run = "desktop-pet set talk off"
 theme = "the look"
 

@@ -48,7 +48,7 @@ failed() {
     fi
     exit 1
 }
-finish() { rm -f -- "$job"; exit 0; }
+finish() { rm -f -- "$job"; fit_tidy_later; exit 0; }
 result() { case "$1" in 0) ;; 3) finish ;; *) failed "could not switch the cursor" ;; esac; }
 
 # step 1: something of this look on screen soon

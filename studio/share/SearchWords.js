@@ -25,7 +25,8 @@ const pages = {
     zone: ["idle screen"],
     saving: ["battery saver"],
     apps: ["installed apps"],
-    updates: ["system updates"]
+    updates: ["system updates"],
+    clock: ["date and time", "set clock", "set time", "wrong time"]
 }
 
 // Give broad terms to the control that sets up the others.
@@ -44,8 +45,20 @@ const controls = {
     "appearance.fit.font_mono_size": ["terminal text size", "terminal font size"],
     "fit.size": ["cursor size", "pointer size", "bigger cursor", "smaller cursor", "larger cursor", "bigger pointer", "smaller pointer"],
     "mouse.effect": ["mouse trail color", "pointer trail color", "cursor trail", "mouse trail off"],
-    "kickflip.enabled": ["cube", "stop cube", "disable cube", "cube off", "cube on", "workspace cube off", "stop workspace cube"],
+    "kickflip.enabled": ["cube", "stop cube", "disable cube", "cube off", "cube on", "workspace cube off", "stop workspace cube", "plain slide"],
+    "windows._resolved.looks.glass": ["glass", "window glass", "glass presets", "see-through windows", "transparent windows", "frosted glass", "solid windows"],
+    "windows._resolved.looks.borders": ["window borders", "border presets", "rainbow border", "rainbow borders", "window outline"],
+    "windows._resolved.looks.glow": ["window glow", "glow presets"],
+    "windows._resolved.looks.shape": ["window shape", "shape presets", "rounded corners", "square corners"],
+    "windows._resolved.looks.wobble": ["wobbly windows", "wobble presets", "jelly windows"],
+    "windows.window.border_colors": ["own border colors", "rainbow border colors"],
+    "windows.window.border_period": ["rainbow speed", "rainbow turn", "border speed"],
+    "windows.window.border_fps": ["rainbow smoothness", "border smoothness", "rotating colors"],
+    "drip.open_pool": ["window opening", "opening effect", "open animation", "shuffle opening effects"],
+    "drip.close_pool": ["window closing", "closing effect", "close animation", "burn windows", "shuffle closing effects"],
     "notices.quiet": ["quieter notifications", "mute notifications", "silence alerts", "pause notifications", "quiet time"],
+    "wallpapers.wallpaper.crossfade": ["wallpaper fade", "crossfade", "wallpaper fade speed", "wallpaper transition speed", "quick wallpaper fade", "faster wallpaper fade", "faster deck switch"],
+    "boot.dropin.limine.timeout": ["bootloader", "bootloader menu", "boot menu"],
     "bouncer.background": ["lock screen background", "lock screen wallpaper", "lock screen picture"],
     "boombox.login_chime": ["startup sound", "plays on startup", "startup music", "login sound", "sign in sound", "boot sound"],
     "bruddy.enabled": ["little bro off", "little bro on", "disable little bro", "hide little bro", "pet off", "pet on"]

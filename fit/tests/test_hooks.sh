@@ -41,7 +41,7 @@ echo "== install"
 t0=$(date +%s); hook install >"$T/install.log" 2>&1 || { cat "$T/install.log"; exit 1; }
 echo "  (install took $(( $(date +%s) - t0 )) s)"
 for th in HyprBro-Rainbow HyprBro-Rainbow-Chill HyprBro-Rainbow-Still; do
-    check "$th built" test -f "$I/$th/cursors/default" -a -f "$I/$th/hyprcursors/default.hlc"
+    check "$th built" test -f "$I/$th/hyprcursors/default.hlc"
 done
 check "icon theme built" test -f "$I/HyprBro/index.theme" -a -f "$I/HyprBro/icon-theme.cache"
 check "fragment written + compiles" luac -p "$C/hypr/hyprbro/30-fit.lua"
@@ -108,6 +108,7 @@ mkdir -p "$H/.local/state/hyprbro" && touch "$H/.local/state/hyprbro/bailed"
 t0=$(date +%s%N); hook bail >/dev/null 2>&1; ms=$(( ($(date +%s%N) - t0) / 1000000 ))
 check "bail neutralizes CSS" grep -q 'bailed' "$C/gtk-4.0/hyprbro.css"
 check "bail env -> Adwaita" grep -q 'XCURSOR_THEME=Adwaita$' "$C/uwsm/env.d/50-hyprbro-fit"
+check "bail keeps Qt apps readable" grep -q '^export QT_QPA_PLATFORMTHEME=.*qt6ct' "$C/uwsm/env.d/50-hyprbro-fit"
 [ "$ms" -lt 1000 ] && ok "bail fast (${ms} ms)" || bad "bail slow (${ms} ms)"
 rm -f "$H/.local/state/hyprbro/bailed"
 hook unbail >/dev/null 2>&1
@@ -118,7 +119,7 @@ echo "== deck (goofy stance, candy icons, blue palette)"
 cp "$FIT/tests/decks/spirit-goofy.json" "$T/deck.json"
 t0=$(date +%s); DECK="$T/deck.json" hook deck "$T/deck.json" >"$T/deck.log" 2>&1 || { cat "$T/deck.log"; bad "deck hook"; }
 echo "  (deck hook took $(( $(date +%s) - t0 )) s)"
-check "goofy set built" test -f "$I/HyprBro-Rainbow-Goofy/cursors/default"
+check "goofy set built" test -f "$I/HyprBro-Rainbow-Goofy/hyprcursors/default.hlc"
 python3 "$FIT/tests/check_cursors.py" "$I" HyprBro-Rainbow-Goofy --frames 24 --stance goofy --lean 30 >"$T/goofy-check.txt" \
     && ok "goofy set loads, hotspots mirrored" || bad "goofy: $(tail -3 "$T/goofy-check.txt")"
 check "env -> goofy @32" grep -q 'XCURSOR_THEME=HyprBro-Rainbow-Goofy$' "$C/uwsm/env.d/50-hyprbro-fit"
@@ -145,6 +146,17 @@ for h in deck install; do   # the charter's leak shape: HOME sandboxed, XDG_CONF
 done
 [ ! -e "$T/elsewhere/config" ] && ok "foreign XDG dir untouched" || bad "foreign XDG dir written"
 diff -r "$T/cfg-before-guard" "$H/.config" >/dev/null && ok "nothing written while refusing" || bad "guard leaked writes"
+
+echo "== a terminal that is still starting keeps its window when the look changes"
+mkdir -p "$T/kitty"; cp "$(command -v sleep)" "$T/kitty/kitty"; cp "$(command -v bash)" "$T/kitty/late"
+"$T/kitty/kitty" 60 & young=$!   # never holds the signal: USR1 would end it
+mkdir -p "$T/kitty/2"; mv "$T/kitty/late" "$T/kitty/2/kitty"
+"$T/kitty/2/kitty" -c 'sleep 0.4; trap "touch \"$0\"; exit" USR1; while :; do sleep 0.05; done' "$T/kitty/reloaded" &
+(HYPRBRO_ROOT="$ROOT" HYPRBRO_NO_LIVE=1; . "$ROOT/core/lib/hooks.sh"; . "$FIT/lib/fit.sh"; fit_signal_kitty)
+sleep 0.3
+check "a kitty that is still starting is left running" kill -0 "$young"
+check "one that is ready a moment later gets the new colors" test -e "$T/kitty/reloaded"
+kill "$young" 2>/dev/null || true
 
 echo "== uninstall"
 check "icon builds leave no lock file beside the theme" test ! -e "$I/.HyprBro.build.lock"

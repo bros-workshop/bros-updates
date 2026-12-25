@@ -1,2 +1,3 @@
 #!/usr/bin/env bash
+# bro-help: preview and control optional BrOS check-ins
 exec "$(dirname -- "${BASH_SOURCE[0]}")/bro-report" "$@"

@@ -1,0 +1,35 @@
+{
+  "contract": 2,
+  "id": "studio",
+  "window": "toggles",
+  "title": "Studio",
+  "icon": "studio",
+  "order": 96,
+  "store": {
+    "current": [["assignments", "~/.config/hyprbro/studio.conf", "{name}"]]
+  },
+  "sections": [
+    {
+      "title": "Changes",
+      "options": [
+        {
+          "key": "studio.changes",
+          "label": "When you pick something",
+          "type": "choice",
+          "default": "try",
+          "scope": "machine",
+          "say": {"name": "changes"},
+          "preview": "none: This decides when Studio saves. The two choices look the same until you change something.",
+          "help": "Choose whether Studio waits for Keep on pages that play changes on your desktop.",
+          "aliases": ["try on", "live preview", "Keep", "Apply right away", "Put back"],
+          "choices": [
+            {"value": "try", "label": "Try it on first", "help": "Changes play on your desktop. Keep saves them. Leave the page and your saved settings come back."},
+            {"value": "now", "label": "Apply right away", "help": "Each change is saved as you make it. Undo takes back the last one."}
+          ],
+          "set": ["bro", "studio", "set", "changes", "{value}"],
+          "unset": ["bro", "studio", "unset", "changes"]
+        }
+      ]
+    }
+  ]
+}

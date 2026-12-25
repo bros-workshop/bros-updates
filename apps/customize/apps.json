@@ -1,6 +1,10 @@
 {
   "contract": 1,
   "id": "apps",
+  "window": "toggles",
+  "borrow": [
+    {"title": "Games", "page": "arcade", "keys": ["arcade.cartridges"]}
+  ],
   "title": "Apps",
   "icon": "grid",
   "order": 86,

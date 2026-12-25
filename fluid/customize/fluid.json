@@ -12,6 +12,8 @@
     "set": ["bro", "plasma", "set", "{key}", "{value}"],
     "unset": ["bro", "plasma", "unset", "{key}"]
   },
+  "try_on": ["python3", "-I", "{root}/fluid/lib/mouse.py", "wear", "plasma"],
+  "mirror": true,
   "sections": [
     {
       "title": "Look",
@@ -43,6 +45,7 @@
           ],
           "default": true,
           "scope": "deck",
+          "try_on": false,
           "set": ["bro", "deck", "set", "plasma.enabled", "{json}"],
           "unset": ["bro", "deck", "unset", "plasma.enabled"]
         }

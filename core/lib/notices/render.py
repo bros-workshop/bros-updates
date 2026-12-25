@@ -2,7 +2,6 @@
 from functools import lru_cache
 import math
 from pathlib import Path
-import re
 
 from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFilter, ImageFont
 
@@ -10,29 +9,7 @@ WIDTH = 490
 PAD = 12
 GAP = 6
 DPI = 2
-DEFAULT = {
-    "surface": "#151821", "fg": "#f5f8ff", "muted": "#b1bac9",
-    "good": "#55ffc2", "warn": "#ffcf63", "bad": "#ff657e",
-    "rainbow": ["#66ebff", "#79a9ff", "#cf88ff", "#ff75af", "#ffc176"],
-}
 TAGS = {"good": "Info", "warn": "Heads-up", "bad": "Problem"}
-
-
-def palette(deck):
-    result = DEFAULT.copy()
-    raw = deck.get("palette", {}) if isinstance(deck, dict) else {}
-    if not isinstance(raw, dict):
-        return result
-    for key in DEFAULT.keys() - {"rainbow"}:
-        color = raw.get(key)
-        if isinstance(color, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", color):
-            result[key] = color
-    colors = raw.get("rainbow")
-    if isinstance(colors, list) and 2 <= len(colors) <= 16 and all(
-        isinstance(color, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", color) for color in colors
-    ):
-        result["rainbow"] = colors
-    return result
 
 
 def xy(points):

@@ -17,7 +17,7 @@ apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 if [ "${1:-}" = --uninstall ]; then
     if [ -z "${HYPRBRO_IN_JAIL:-}" ] && [ -r "$HYPRBRO_STATE/welcome/ui.pid" ]; then
         pid=$(cat "$HYPRBRO_STATE/welcome/ui.pid" 2>/dev/null || true)
-        case "$pid" in ''|*[!0-9]*) ;; *) kill -TERM "$pid" 2>/dev/null || true ;; esac
+        case "$pid" in ''|*[!0-9]*) ;; *) if grep -qa /welcome/ "/proc/$pid/cmdline" 2>/dev/null; then kill -TERM "$pid" 2>/dev/null || true; fi ;; esac
     fi
     bro_remove_fragment welcome
     bro_unput_all

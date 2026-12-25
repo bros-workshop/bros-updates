@@ -91,6 +91,10 @@ prefixes = ["arcade"]
 backend = "arcade"
 profile = "get-set"
 
+[areas.studio]
+prefixes = ["studio"]
+aliases = ["customize"]
+
 [areas.tutorial]
 prefixes = ["walkthrough"]
 aliases = ["tutorial"]
@@ -132,6 +136,9 @@ prefixes = ["report"]
 
 [areas.privacy]
 prefixes = ["privacy"]
+
+[areas.clock]
+prefixes = ["clock"]
 
 [areas.bigbro]
 prefixes = ["bigbro"]

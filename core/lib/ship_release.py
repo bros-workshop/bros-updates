@@ -11,9 +11,10 @@ import subprocess
 import sys
 import tempfile
 
-from update import (OID, ORIGIN_FILE, REPO, STATE, TRUST, UpdateError, git, lock, package_manifest, read,
+import release_limits as limits
+from update import (OID, ORIGIN_FILE, REPO, STATE, TRUST, UpdateError, git, lock, pack_desktop_tag, package_manifest, read,
                     release_source_migration, release_version, remote_git, run, save, signed_origin, write)
-from fixed_release import HOUSE_DIRECTORY, check_boot_signer_files, house_rows
+from fixed_release import HOUSE_DIRECTORY, check_boot_signer_files, house_rows, package_blob
 from fixed_release_adopter import load_json
 
 SHA = re.compile(r"[0-9a-f]{64}")
@@ -83,20 +84,16 @@ def artifact(name, sha256, source, tag, size, *, upload):
 
 def house_artifacts(head):
     manifest = blob(head, "core/update/fixed-release.json", limit=65536)
-    # A corresponding-source archive may travel as a pinned release attachment
-    # (core/update/publish-assets.json) instead of inside the release commit.
+    # Every shipped fork must have its matching source on this release.
     attached = blob(head, PUBLISH_PINS)
     attached = {row.get("name"): row for row in json.loads(attached) if isinstance(row, dict)} if attached else {}
     pins = {}
     for entry in house_rows(json.loads(manifest) if manifest else {}).values():
-        for directory, item, name in (("packages", entry["package"], entry["package"]["filename"]),
-                                      ("sources", entry["source"], entry["source"]["name"])):
-            path = f"{HOUSE_DIRECTORY}/{directory}/{name}"
-            pin = {key: item[key] for key in ("sha256", "size")}
-            if directory == "sources" and attached.get(name) == {"name": name, **pin}:
-                continue
-            insist(path not in pins or pins[path] == pin, f"Conflicting house artifact pin at {path}.")
-            pins[path] = pin
+        source, package = entry["source"], entry["package"]
+        insist(attached.get(source["name"]) == source,
+               f"Pin the matching source attachment for {package['name']} in {PUBLISH_PINS}.")
+        path = f"{HOUSE_DIRECTORY}/packages/{package_blob(package)}"
+        pins[path] = {key: package[key] for key in ("sha256", "size")}
     return pins
 
 
@@ -265,6 +262,37 @@ def check_root_hook_generation(parent, head):
            "Build the release with root_hooks enabled and a minimum_base that includes the previous release.")
 
 
+def check_delivery(head, tag, parent, previous_tag):
+    """Measure the complete publisher tree before any signing or upload."""
+    # Reserve space for the future tag. The same tree can pack differently
+    # in a shallow client and in a publisher with a long history of deltas.
+    candidate = {"tag": tag, "commit": head, "tag_object": head}
+    with tempfile.TemporaryDirectory(prefix="release-size-") as tmp:
+        bundle = Path(tmp) / "release.bundle"
+        pack_desktop_tag(candidate, bundle, repo=REPO)
+        whole = bundle.stat().st_size
+    limit = limits.TABLE[0].limits[limits.LEGACY[0]]
+    bases = {previous_tag: parent}
+    oldest = limits.LEGACY[0]
+    first = object_id(f"refs/tags/{oldest}^{{commit}}")
+    if first:
+        bases[oldest] = first
+    elif blob(head, limits.ROUTE_FILE):
+        raise UpdateError(f"Measure the release in a full publisher checkout with {oldest}.")
+    for label, base in bases.items():
+        with limits.replay_delivery(REPO, head, base) as (client, size):
+            bundle = client / "release.bundle"
+            pack_desktop_tag(candidate, bundle, repo=client)
+            staged = bundle.stat().st_size
+            print(f"Download from {label} before signing (local depth-one Git pack) {size:,} bytes, "
+                  f"staged bundle {staged:,} bytes.", flush=True)
+            whole = max(whole, staged)
+    print(f"Whole release {whole:,} bytes before signing (largest bundle), legacy limit {limit:,}, "
+          f"budget {limits.PACK_BUDGET:,} including {limits.TAG_RESERVE:,} reserved for the tag.", flush=True)
+    insist(whole + limits.TAG_RESERVE < limits.PACK_BUDGET,
+           "This release exceeds the update budget. Trim the assembled tree before cutting it.")
+
+
 def candidate_plan(args, head, tag, retained):
     parents = git("rev-list", "--parents", "-n", "1", head).stdout.split()
     insist(len(parents) == 2 and parents[0] == head, "The publisher needs exactly one prior public commit.")
@@ -319,6 +347,7 @@ def plan_release(args, head, tag):
     """Write an unsigned handoff using public trust and local publisher inputs."""
     retained = STATE / "ship-releases" / tag / "assets"
     plan, _ = candidate_plan(args, head, tag, retained)
+    check_delivery(head, tag, plan["parent"], plan["previous_tag"])
     anchor = REPO / "core/update/allowed_signers"
     current = blob(head, "core/update/allowed_signers", limit=4096)
     prior = blob(plan["parent"], "core/update/allowed_signers", limit=4096)
@@ -662,6 +691,7 @@ def release(args, head, tag, *, key, pub, test_release, clean_head):
         state = read(state_path, None)
         insist(state_path.exists() == args.resume, "Use --resume for an existing cut and omit it for a new cut.")
         plan, notes = derive_plan(args, head, tag, root / "assets", pub)
+        check_delivery(head, tag, plan["parent"], plan["previous_tag"])
         if args.resume:
             insist(isinstance(state, dict) and state.get("plan") == plan,
                    "The cut inputs differ from the retained publisher plan. Leave the old state in place.")

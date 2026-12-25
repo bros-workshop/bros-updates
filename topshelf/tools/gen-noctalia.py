@@ -13,12 +13,9 @@ Stdlib only. Deterministic output (same inputs -> same bytes), so callers can sk
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -44,7 +41,10 @@ DEFAULT_PALETTE = {
 SHAPE_DEFAULTS = {"placement": "attached", "side_margin": 0, "top_margin": 8,
                   "corners": "round", "opacity": 72, "trim": "none"}
 
-CLOCK_DEFAULTS = {"clock_position": "layout", "clock_size": "normal", "clock_date": "show", "clock_format": "24h"}
+# clock_form is the clock as somebody typed it (core/lib/clock_form.py). clock_date and clock_format are what a Deck or
+# an older pick may still say, for as long as nobody typed one.
+CLOCK_DEFAULTS = {"clock_position": "layout", "clock_size": "normal", "clock_date": "show", "clock_format": "24h",
+                  "clock_style": "one-line", "clock_form": None}
 
 
 DEFAULT_TS = {
@@ -75,6 +75,7 @@ DEFAULT_TS = {
     "extra_start": [],             # extra widget names appended to a lane, e.g. ["local/wifi-rate:rate"]
     "extra_center": [],
     "extra_end": [],
+    "show_usage": False,           # weekly Claude and Codex allowance, only for people who turn it on
     "show_battery": True,          # only the battery widget, independent of power readings
     "battery_skin": "boost",
     "battery_hearts": "five",
@@ -111,6 +112,7 @@ TS_ENUMS = {
     "clock_date": ("show", "hide"),
     "clock_size": ("small", "normal", "large"),
     "clock_format": ("12h", "24h"),
+    "clock_style": ("one-line", "two-lines"),
     "placement": ("attached", "floating"),
     "corners": ("round", "cut", "square"),
     "trim": ("none", "line", "neon"),
@@ -161,7 +163,7 @@ def prism_capable(status=None, caps_path=None, feature="prism_toast") -> bool:
 def island_owns_now(base: str | None) -> bool:
     """Does the layer this machine runs today send notifications to the island? (an install from before
     notify_style existed: its island keeps them until the user picks)"""
-    if not base:
+    if not base or os.environ.get("TS_NOTIFY_RESET") == "1":
         return False
     try:
         text = (Path(base).expanduser() / "topshelf.toml").read_text()
@@ -210,6 +212,9 @@ def validate_local(key, value):
         if value not in choices:
             valid = ", ".join("null" if choice is None else choice for choice in choices)
             raise ValueError(f"{key} expects one of: {valid}")
+    elif key == "clock_form":
+        if value is not None:
+            clock_forms().read(value)
     elif type(DEFAULT_TS[key]) is bool or key in ("weather", "pause_fullscreen"):
         if type(value) is not bool and not (key == "weather" and value is None):
             raise ValueError(f"{key} expects true or false" + (" or null" if key == "weather" else ""))
@@ -234,6 +239,69 @@ def validate_local(key, value):
         if not isinstance(value, dict) or any(k not in KNOWN_METERS or v not in colors for k, v in value.items()):
             raise ValueError(f"{key} expects meters ({', '.join(KNOWN_METERS)}) "
                              f"mapped to colors ({', '.join(colors)})")
+
+
+def change_local(d: dict, op: str, key: str, value=None) -> None:
+    """One change to your own choices (topshelf.json), with whatever goes along with it. `bro shelf` and Studio's
+    try-on (lib/tryon.py) both come through here."""
+    if op == "unset":
+        gone = d.pop(key, None)
+        if key == "island_events" and "notifications" in (gone or []) and d.get("notify_style") == "island":
+            del d["notify_style"]   # ticking that chip picked the island, so its reset lets go of it too
+    else:
+        validate_local(key, value)
+        if op == "merge":
+            d.setdefault(key, {}).update(value)
+        else:
+            d[key] = value
+            if op == "hearts":
+                d["battery_skin"] = "hearts"
+    # one source of truth for who shows notifications: the island's "notifications" chip is notify_style = island
+    events = d.get("island_events")
+    if key == "island_events" and op == "set" and isinstance(events, list):
+        if "notifications" in events:
+            d["notify_style"] = "island"
+        elif d.get("notify_style") == "island" or "notify_style" not in d:
+            d["notify_style"] = "prism"   # an explicit pick: an island-era layer must not migrate it back
+    elif key == "notify_style" and isinstance(events, list):
+        if d.get("notify_style") == "island" and "notifications" not in events:
+            events.append("notifications")
+        elif d.get("notify_style") != "island" and "notifications" in events:
+            events.remove("notifications")
+    if key.startswith("clock_f") or key == "clock_date":
+        clock_choice(d, key)
+
+
+def edit_local(path: Path, change) -> dict:
+    """Your own choices, changed in one step: every writer takes the same lock, and `change` sees what is saved now."""
+    import fcntl
+    import tempfile
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock = os.open(path.with_suffix(".lock"), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if path.is_symlink():
+            raise ValueError("check the link at topshelf.json before editing.")
+        try:
+            d = json.loads(path.read_text())
+            if not isinstance(d, dict):
+                raise ValueError
+        except FileNotFoundError:
+            d = {}
+        except (OSError, ValueError):
+            raise ValueError("could not read the saved choices. Check topshelf.json before editing.") from None
+        change(d)
+        with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, prefix=".topshelf-", delete=False) as out:
+            temp = Path(out.name)
+            try:
+                out.write(json.dumps(d, indent=2) + "\n")
+                out.close()
+                temp.replace(path)
+            finally:
+                temp.unlink(missing_ok=True)
+        return d
+    finally:
+        os.close(lock)
 
 
 def prism_preferences(ts: dict) -> dict:
@@ -268,7 +336,7 @@ def load_base(base: str | None) -> dict:
     if not d.is_dir():
         return out
     for f in sorted(d.glob("*.toml")):
-        if f.name in ("topshelf.toml",) or f.name.startswith("zz-testbed"):
+        if f.name in ("topshelf.toml", "topshelf.try.toml") or f.name.startswith("zz-testbed"):
             continue
         try:
             data = tomllib.loads(f.read_text())
@@ -288,6 +356,7 @@ def deep_merge(a: dict, b: dict) -> dict:
 
 
 def plugin_preferences() -> dict:
+    import subprocess
     result = subprocess.run(["noctalia", "config", "export", "full", "--credentials", "omit"],
                             capture_output=True, text=True, check=True, timeout=3)
     config = tomllib.loads(result.stdout)
@@ -350,11 +419,123 @@ LAYOUT_DEFAULTS = {
 }
 
 
-def clock_widget(profile, selected, widgets):
-    """Reuse the native minute clock unless Arcade mounts its clock over workspace dots."""
-    changed = CLOCK_DEFAULTS.keys() & selected.keys()
-    if profile not in ("arcade", "neon") and (not changed or
-            (changed == {"clock_position"} and selected["clock_position"] == "layout")):
+def clock_forms():
+    """core/lib/clock_form.py, loaded only for a clock somebody typed or put on two lines."""
+    shared = str(Path(__file__).resolve().parents[2] / "core/lib")
+    if shared not in sys.path:
+        sys.path.insert(0, shared)
+    import clock_form
+    return clock_form
+
+
+def clock_choice(mine: dict, key: str) -> None:
+    """Keep one clock in the person's choices after `key` changed: the one they typed, or an older pick."""
+    form = mine.get("clock_form")
+    if key == "clock_form":                     # typed now, or back to the Deck's own
+        mine.pop("clock_format", None), mine.pop("clock_date", None)
+        if form is not None:
+            mine[key] = clock_forms().read(form)
+    elif form and key in mine and key in ("clock_format", "clock_date"):
+        forms, value = clock_forms(), mine.pop(key)
+        some = forms.parts(form)
+        mine["clock_form"] = forms.written(forms.with_hours(some, value == "12h") if key == "clock_format" else
+                                           forms.with_date(some, value == "show"))
+
+
+def clock_changed(selected):
+    """The clock choices that make it another clock. One line, the normal size and the layout's place are the bar's own."""
+    return {key for key in CLOCK_DEFAULTS.keys() & selected.keys() if selected[key] is not None and
+            (key in ("clock_date", "clock_format") or selected[key] != CLOCK_DEFAULTS[key])}
+
+
+def clock_shown(profile, selected, base, chosen):
+    """What the clock says, as a form. `chosen` is what the Deck and the person picked, without the layout's own."""
+    forms = clock_forms()
+    try:
+        return forms.read(selected["clock_form"])
+    except (KeyError, TypeError, ValueError):
+        pass
+    twelve = selected.get("clock_format") == "12h"
+    if selected.get("clock_style") == "two-lines":      # the date is what the second line is for
+        return ("%-I:%M %p" if twelve else "%H:%M") + ("" if chosen.get("clock_date") == "hide" else " %^a %-d %^b")
+    if profile in LAYOUT_DEFAULTS or clock_changed(selected) - {"clock_style"}:
+        date = {**CLOCK_DEFAULTS, **selected}["clock_date"] == "show"
+        return ("%a %d %b  " if date else "") + ("%I:%M %p" if twelve else "%H:%M")
+    try:
+        return forms.read((base.get("widget") or {}).get("clock", {}).get("format") or "%H:%M")
+    except (AttributeError, ValueError):
+        return "%H:%M"
+
+
+CLOCK_SHARE = .17       # of the bar's width. A clock that needs more is written shorter (clock_form.fit)
+CLOCK_CROWDED = {"hud": (.134, .11), "island": (.134, .134), "neon": (.17, .096)}      # beside meters: roomy, narrow bar
+
+
+def clock_room(profile, selected, arcade, tall, wide):
+    """What a typed clock may take in a bar `wide` units long and `tall` high: the height of its two lines, its letters
+    on one, and how many of its letters fit side by side at full size, with the smallest size they may shrink to."""
+    size = selected.get("clock_size", "normal")
+    mark = tall * (.72 if arcade else 1) * {"large": .78, "small": .58}.get(size, .7)      # Arcade has dots under it
+    share = CLOCK_CROWDED.get(profile, (CLOCK_SHARE,) * 2)[wide < 1250]
+    if selected.get("clock_position") == "center" and (profile != "hud" or wide < 1250):
+        share = CLOCK_SHARE
+    if selected.get("clock_position") == "left" and profile == "arcade" and wide < 1250:
+        share = .105
+    pixels = {"large": 21, "small": 13}.get(size, 17) if arcade else 14 * {"large": 1.22, "small": .84}.get(size, 1.)
+    if selected.get("clock_style") == "two-lines":
+        return mark, pixels, wide * share / (mark * .27 / .727), 1., profile == "arcade"
+    return mark, pixels, wide * share / pixels, min(1., (13 if arcade else 11.8) / pixels), profile == "arcade"
+
+
+def clock_long(form, selected, room, base):
+    """Does a typed clock take more of the bar than the bar's own does, or a place of its own?"""
+    if {selected.get("clock_position", "layout"), selected.get("clock_size")} & {"left", "center", "large"}:
+        return True
+    forms = clock_forms()
+    mark, letters = room[:2]
+    some = forms.parts(form)
+    if selected.get("clock_style") == "two-lines":
+        some, letters = forms.split(some)[2], mark * .27 / .727
+    return forms.width(some) * letters > forms.width(forms.parts(clock_shown("", {}, base, {}))) * 14
+
+
+def typed_clock(form, selected, room):
+    """The settings of a clock that says `form`, for the clock widget."""
+    forms = clock_forms()
+    some = forms.parts(form)
+    stack = selected.get("clock_style") == "two-lines"
+    mark, pixels, *rest = room
+    top, half, under = forms.split(some) if stack else ([], [], some)
+    under, less = forms.fit(under, *rest)
+    if not stack:
+        top, under = under, []
+    return {"style": "two-lines" if stack else "one-line", "top": forms.tokens(top), "half": forms.tokens(half),
+            "under": forms.tokens(under), "full": forms.tokens(some), "mark": round(mark, 1), "pixels": round(pixels * less, 1)}
+
+
+def clock_widget(profile, selected, widgets, form="", rooms=None):
+    """Reuse the native minute clock unless Arcade mounts its clock over workspace dots, or somebody typed their own.
+    `rooms` has the clock_room of every screen; one where the clock has to be shorter gets a widget of its own."""
+    if form:
+        name, prefix = "ts_clock", ""
+        if profile == "arcade" and widgets.get("ts_spaces", {}).get("style") == "arcade":
+            if selected.get("clock_position") != "left":
+                name, prefix = "ts_spaces", "clock_"
+            else:
+                widgets["ts_spaces"]["style"] = "dots"
+        like = widgets.get(name) or {"type": f"{PLUGIN}:clock"}
+        if profile == "arcade" and not prefix:
+            like["font_family"] = "monospace"
+        for screen, room in rooms.items():
+            clock = {**like, **{prefix + key: value for key, value in typed_clock(form, selected, room).items()}}
+            clock.pop("clock_full", None)
+            if prefix:
+                clock["clock_pixels"] = int(clock["clock_pixels"])
+            if screen and clock == widgets[name]:
+                continue
+            widgets[name + ("_" + screen_key(screen) if screen else "")] = clock
+        return
+    if profile not in ("arcade", "neon") and not clock_changed(selected):
         return
     settings = {**CLOCK_DEFAULTS, **selected}
     large = settings["clock_size"] == "large"
@@ -375,8 +556,12 @@ def clock_widget(profile, selected, widgets):
         widgets["ts_clock"]["font_family"] = "monospace"
 
 
+def screen_key(connector):
+    return re.sub(r"[^A-Za-z0-9]", "_", connector).lower()
+
+
 def clock_lanes(lanes, profile, selected, widgets):
-    if "ts_clock" not in widgets or (profile == "hud" and not (CLOCK_DEFAULTS.keys() & selected.keys())):
+    if "ts_clock" not in widgets or (profile == "hud" and not clock_changed(selected)):
         return lanes
     start, center, end = lanes
     position = selected.get("clock_position", "layout")
@@ -468,10 +653,18 @@ def bar_shape(settings, accent, base):
     return result
 
 
-def main(argv: list[str]) -> int:
+def find_program(name: str) -> str | None:
+    """shutil.which without everything shutil brings along: a ride waits for this file."""
+    return next((p for d in os.get_exec_path() if os.path.isfile(p := os.path.join(d, name)) and os.access(p, os.X_OK)), None)
+
+
+def options(argv: list[str]):
+    import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--profile", default=None)
     ap.add_argument("--deck", default=os.environ.get("HYPRBRO_DECK"))
+    ap.add_argument("--local", default=None, help="your own Top Shelf options (JSON), over the deck's")
+    ap.add_argument("--effective", default=None, help="write the deck with those options merged in here")
     ap.add_argument("--send", default=os.environ.get("HYPRBRO_SEND", "full-send"))
     ap.add_argument("--rig", default=os.environ.get("HYPRBRO_RIG"))
     ap.add_argument("--base", default=None, help="the user's noctalia config dir (to keep bar name/style)")
@@ -481,9 +674,45 @@ def main(argv: list[str]) -> int:
                     help="the running shell's bros_prism_toast status flag (the marker file wins when present)")
     ap.add_argument("--prism-controls", action="store_true", help="the running shell supports Prism controls")
     ap.add_argument("--notify-plan", action="store_true", help="print the notification owner plan as JSON and exit")
-    args = ap.parse_args(argv)
+    ap.add_argument("--clock", action="store_true", help="print what the clock says as JSON and exit")
+    return ap.parse_args(argv)
+
+
+def hook_options(argv: list[str]):
+    """The hooks' own spelling (ts_generate in lib/common.sh), read without argparse, which takes longer to load than
+    this file takes to run. None: ask options()."""
+    from types import SimpleNamespace
+    env = os.environ.get
+    args = {"profile": None, "deck": env("HYPRBRO_DECK"), "local": None, "effective": None,
+            "send": env("HYPRBRO_SEND", "full-send"), "rig": env("HYPRBRO_RIG"), "base": None,
+            "state_dir": env("HYPRBRO_STATE"), "prism_status": None,
+            "boombox_installed": False, "prism_controls": False, "notify_plan": False, "clock": False}
+    rest = iter(argv)
+    for word in rest:
+        key = word[2:].replace("-", "_")
+        if word[:2] != "--" or key not in args:
+            return None
+        if args[key] is False:
+            args[key] = True
+        else:
+            args[key] = next(rest, "-")
+            if args[key].startswith("-") or key == "prism_status" and args[key] not in ("0", "1"):
+                return None
+    return SimpleNamespace(**args)
+
+
+def main(argv: list[str]) -> int:
+    args = hook_options(argv) or options(argv)
 
     deck = load_json(args.deck)
+    if args.local:
+        mine = {k: v for k, v in load_json(args.local).items() if not k.startswith("_")}
+        theirs = dict(deck.get("topshelf") or {})
+        if mine.keys() & {"clock_format", "clock_date"}:    # an older pick still wins over the Deck's clock
+            theirs.pop("clock_form", None)
+        deck["topshelf"] = {**theirs, **mine}
+    if args.effective:
+        Path(args.effective).write_text(json.dumps(deck))
     rig = load_json(args.rig)
     base = load_base(args.base)
     pal_in = deck.get("palette") or {}
@@ -604,9 +833,27 @@ def main(argv: list[str]) -> int:
         widgets["ts_spaces"] = {"type": f"{PLUGIN}:spaces", "style": spaces}
     if profile == "arcade" and spaces == "dots":
         widgets["ts_spaces"]["style"] = "arcade"
-    clock_widget(profile, selected, widgets)
+    thickness = {"arcade": 54, "neon": 48}.get(profile) or bars.get(bar, {}).get("thickness") or 36
+    roomy = [units for _, units in mons if units >= WIDE]
+    clock_rooms = {c: clock_room(profile, selected, "arcade" == widgets.get("ts_spaces", {}).get("style") and
+                                 selected.get("clock_position") != "left", thickness / bar_scale, units)
+                   for c, units in [("", min(roomy) if roomy else 1700 if mons else 1280 / bar_scale),
+                                    *((c, units) for c, units in mons if units < WIDE)]}
+    form = ""
+    if selected.get("clock_form") or selected.get("clock_style") == "two-lines":
+        form = clock_shown(profile, selected, base, deck.get("topshelf") or {})
+    long_clock = bool(form) and clock_long(form, selected, clock_rooms[""], base)
+    if args.clock:
+        own = load_json(args.local).keys() & {"clock_form", "clock_format", "clock_date"}
+        sys.stdout.write(json.dumps({"form": form or clock_shown(profile, selected, base, {}), "own": bool(own),
+                                     "style": selected.get("clock_style", "one-line"),
+                                     "rooms": [[c, *room[2:]] for c, room in clock_rooms.items()]}) + "\n")
+        return 0
+    clock_widget(profile, selected, widgets, form, clock_rooms)
     widgets["ts_update"] = {"type": f"{PLUGIN}:update"}
     widgets["ts_heybro"] = {"type": f"{PLUGIN}:heybro"}
+    if ts["show_usage"]:
+        widgets["ts_usage"] = {"type": f"{PLUGIN}:usage"}
     # with house panels the chip is the SHELF handle beside the launcher (no swatch bars next to the volume)
     widgets["ts_chip"] = {"type": f"{PLUGIN}:chip", "show_level": profile == "hud", "show_swatch": not ts["replace_panels"],
                           "show_send": not ts["power_button"]}
@@ -645,7 +892,9 @@ def main(argv: list[str]) -> int:
     def lanes(compact: bool):
         show_weather = weather and (not compact or ts["weather"] is True)
         g = "ts_gap"
-        sysw, iow = ("ts_sys_c", "ts_io_c") if compact else ("ts_sys", "ts_io")
+        # a long clock on a laptop's HUD: the meters go on two rows, as they do on a smaller bar
+        rows = compact or profile == "hud" and long_clock and roomy and min(roomy) < 1700
+        sysw, iow = ("ts_sys_c", "ts_io_c") if rows else ("ts_sys", "ts_io")
         net, vol = ("ts_network", "ts_volume") if compact else ("network", "volume")
         media = "ts_media" if compact else "media"
         if profile in LAYOUT_DEFAULTS:
@@ -739,6 +988,8 @@ def main(argv: list[str]) -> int:
                 en[at:at] = group
         def extra(k):
             return [w for w in (ts.get(k) or []) if isinstance(w, str) and w]
+        if "ts_usage" in widgets:
+            en.insert(len(en) - 1 if en and en[-1] in ("session", "ts_power") else len(en), "ts_usage")
         st, ce = st + extra("extra_start"), ce + extra("extra_center")
         en = en[:-1] + extra("extra_end") + en[-1:] if en and en[-1] in ("session", "ts_power") else en + extra("extra_end")
         return st, ce, en
@@ -749,6 +1000,10 @@ def main(argv: list[str]) -> int:
     if mons:
         start, center, end = lanes(False)
         overrides = {c: lanes(True) for c in narrow_mons}
+        for c, some in overrides.items():       # a clock written shorter for this screen
+            for lane in some:
+                lane[:] = [f"{w}_{screen_key(c)}" if w in ("ts_clock", "ts_spaces") and
+                           f"{w}_{screen_key(c)}" in widgets else w for w in lane]
     else:
         start, center, end = lanes(True)
         overrides = {}
@@ -766,18 +1021,24 @@ def main(argv: list[str]) -> int:
                        "compositor_blur": True, "color": "on_surface", "icon_color": "primary"})
     bar_kv.update(layout_bar(profile, selected, pal["accent"], bars.get(bar, {})))
     apply_pill_finish(bar_kv, profile, ts["pill_finish"], pal["accent"])
-    if compact_look and profile in ("cockpit", "hud", "island"):
+    # a typed clock no wider than the bar's own leaves the rest of the bar as it was
+    same_room = form and not long_clock and spaces not in ("dots", "numbers") and "slashes" not in (
+        ts["battery_skin"], ts["meter_style"])
+    snug = compact_look and profile in ("cockpit", "hud", "island")
+    if snug and not same_room:
         bar_kv["widget_spacing"] = 3
     out.append(table(f"bar.{bar}", bar_kv))
 
     bar_scales = {}
     for c, (st, ce, en) in overrides.items():
-        key = "ts_" + re.sub(r"[^A-Za-z0-9]", "_", c).lower()
+        key = "ts_" + screen_key(c)
         monitor = {"match": c, "start": st, "center": ce, "end": en}
+        if snug and same_room:
+            monitor["widget_spacing"] = 3
         if compact_look:
             # Reserve room for a six-icon tray, music and the date. The HUD
             # has a second rack sharing the left lane with the workspaces.
-            center_clock = "ts_clock" in ce
+            center_clock = any(w.startswith("ts_clock") for w in ce)
             if profile == "hud" and center_clock:
                 monitor["scale"] = min(bar_scale, .86)
             elif profile in ("cockpit", "hud") or center_clock:
@@ -898,7 +1159,7 @@ def main(argv: list[str]) -> int:
     def live(comp, binary):
         return (repo / comp / "bin" / binary).exists() and not (hold and (hold / comp).exists())
     if ts.get("peace", True) and live("peaceout", "bro-peace"):
-        bro = shutil.which("bro") or (str(Path.home() / ".local/bin/bro") if (Path.home() / ".local/bin/bro").exists() else "bro")
+        bro = find_program("bro") or (str(Path.home() / ".local/bin/bro") if (Path.home() / ".local/bin/bro").exists() else "bro")
         cmds = {"logout": f"{bro} peace logout", "lock_and_suspend": f"{bro} peace sleep", "suspend": f"{bro} peace sleep",
                 "reboot": f"{bro} peace reboot", "shutdown": f"{bro} peace shutdown"}
         if live("bouncer", "bro-lock"):

@@ -20,9 +20,9 @@ export HOME="$W/home" XDG_CONFIG_HOME="$W/home/.config" XDG_DATA_HOME="$W/home/.
        XDG_STATE_HOME="$W/home/.local/state" XDG_CACHE_HOME="$W/home/.cache" HYPRBRO_TEST=1
 mkdir -p "$HOME"
 unset HYPRBRO_CONFIG HYPRBRO_STATE HYPRBRO_DECK HYPRBRO_SEND HYPRBRO_HYPR HYPRBRO_LIB HYPRLAND_INSTANCE_SIGNATURE NOCTALIA_CONFIG_HOME NOCTALIA_STATE_HOME
-# a test root with only core + longboard + send (other components' hooks never run in these tests)
+# a test root with only core + longboard + send, and lingo for the terminal colors (other components' hooks never run in these tests)
 mkdir -p "$W/root"
-for c in core longboard send; do ln -s "$repo/$c" "$W/root/$c"; done
+for c in core lingo longboard send; do ln -s "$repo/$c" "$W/root/$c"; done
 export HYPRBRO_ROOT="$W/root"
 BL="$W/root/longboard/bin/bro-longboard"
 ST="$HOME/.local/state/hyprbro"
@@ -35,12 +35,12 @@ for c in core longboard send; do echo "time=test" >"$ST/installed/$c"; done
 mkdir -p "$W/bin"
 cat >"$W/bin/hyprctl" <<EOF
 #!/bin/sh
-echo "\$*" >>"$W/hyprctl.log"
+echo "\$*" | tee -a "$W/both.log" >>"$W/hyprctl.log"
 echo ok
 EOF
 cat >"$W/bin/noctalia" <<EOF
 #!/bin/sh
-echo "\$*" >>"$W/noctalia.log"
+echo "\$*" | tee -a "$W/both.log" >>"$W/noctalia.log"
 case "\$*" in
   "msg status") echo '{"barVisible": true, "locked": false}' ;;
   "msg afterglow-status")
@@ -59,7 +59,7 @@ t_unit() {
     if HYPRBRO_ROOT="$W/root" python3 -I "$here/test_unit.py" >"$W/unit.log" 2>&1; then ok "unit tests ($(grep -o 'Ran [0-9]* tests' "$W/unit.log"))"
     else no "unit tests"; tail -40 "$W/unit.log"; fi
     # opt-in decks (house rule 9) + the Zalgo deck, the Zalgo text helper, and tolerance of saved settings; each builds its own sandbox
-    for t in test_optin test_zalgo test_tolerant; do
+    for t in test_optin test_zalgo test_tolerant test_tryon; do
         if python3 -I "$here/$t.py" >"$W/$t.log" 2>&1; then ok "$t ($(grep -o 'Ran [0-9]* tests' "$W/$t.log"))"
         else no "$t"; tail -40 "$W/$t.log"; fi
     done
@@ -102,8 +102,9 @@ t_cli() {
     ' "$ST/deck.json"
     check "window preset rejects unknown choices" bash -c "! '$repo/bin/bro' window look shape missing"
     check "rejected preset leaves the deck riding Pill" jq -e '._resolved.looks.shape == "pill"' "$ST/deck.json"
-    check "every-deck preset respects deck validation" bash -c "! '$repo/bin/bro' window look --all glass clear --no-apply"
-    check "failed every-deck preset saves no overrides" jq -e '.all.window == null' "$CF/hyprbro/deck-overrides.json"
+    check "every-deck preset is saved, Business included" bash -c "'$repo/bin/bro' window look --all glass clear --no-apply && '$BL' lint business"
+    "$repo/bin/bro" window look --all glass default --no-apply >/dev/null 2>&1
+    check "every-deck reset leaves no overrides" jq -e '.all.window == null' "$CF/hyprbro/deck-overrides.json"
     local choice="$CF/hyprbro/deck-overrides.json" look="$repo/bin/bro"
     "$BL" set window.glow false --no-apply >/dev/null 2>&1
     "$BL" set --all window.border 3 --no-apply >/dev/null 2>&1
@@ -137,11 +138,12 @@ t_cli() {
     check "new deck extends" bash -c "'$BL' get palette.accent --deck my-deck | grep -qx '#6fd6ff'"
     check "new deck lints" "$BL" lint my-deck
     check "new: existing name refused" bash -c "! '$BL' new my-deck"
-    check "new: bad name refused" bash -c "! '$BL' new 'Bad Name'"
+    check "new: a name in two words" bash -c "'$BL' new 'night owl' && jq -e '.name == \"night-owl\" and .title == \"Night Owl\"' '$CF/hyprbro/decks/night-owl/deck.json'"
+    check "new: bad name refused" bash -c "! '$BL' new 'bad/name'"
     # export / import
     (cd "$W" && "$BL" export sunset-cruise >/dev/null 2>&1)
     check "old deck name exports the current .deck" test -s "$W/vaporwave.deck"
-    check "deck file holds wallpaper + preview" bash -c "tar tzf '$W/vaporwave.deck' | grep -q 'vaporwave/wallpaper.jpg' && tar tzf '$W/vaporwave.deck' | grep -q preview.webp"
+    check "deck file holds wallpaper + preview" bash -c "tar tzf '$W/vaporwave.deck' | grep -q 'vaporwave/wallpaper.jpg' && tar xzOf '$W/vaporwave.deck' vaporwave/preview.webp | head -c 12 | grep -aq WEBP"
     "$BL" import "$W/vaporwave.deck" --as cruise2 >/dev/null 2>&1
     check "import --as" bash -c "'$BL' list | grep -q cruise2"
     check "imported deck rides" "$BL" ride cruise2
@@ -164,7 +166,9 @@ t_live_fake() {
     HYPRBRO_NO_LIVE=1 "$BL" ride golden-era >"$W/prime.log" 2>&1 || { no "prime the Deck fragments"; return 1; }
     local -x HYPRBRO_NO_LIVE=0
     export HYPRBRO_HYPR_SIG=fake_sig HYPRBRO_HYPRCTL="$W/bin/hyprctl" HYPRBRO_NOCTALIA="$W/bin/noctalia"
+    ride_done() { for _ in {1..80}; do [ -e "$ST/ride.unfinished" ] || break; sleep .1; done; }   # the rest follows out of sight
     "$BL" ride business >"$W/live.log" 2>&1
+    ride_done
     check "hyprctl eval dofile(longboard fragment)" grep -q "^-i fake_sig eval dofile(.*$CF/hypr/hyprbro/20-longboard.lua" "$W/hyprctl.log"
     check "one ride = one batch (reload.log: one eval round, no reload)" bash -c "tail -n1 '$ST/reload.log' | grep -q 'eval 2: 20-longboard.lua 80-send.lua'"
     check "hyprctl eval dofile(send fragment) after it" bash -c "grep -n eval '$W/hyprctl.log' | tail -1 | grep -q 80-send.lua"
@@ -175,9 +179,21 @@ t_live_fake() {
     check "noctalia: transition set" grep -q 'config-set wallpaper.transition \[ "fade" \]' "$W/noctalia.log"
     : >"$W/noctalia.log"
     "$BL" ride golden-era >/dev/null 2>&1
+    ride_done
     check "leaving Business removes the hold" bash -c "! grep -q '^held_' '$CF/noctalia/hyprbro.toml' && ! grep -q 'config-set nightlight' '$W/noctalia.log'"
     check "golden-era: wallpaper-derived colors" grep -q 'color-scheme-set wallpaper m3-tonal-spot' "$W/noctalia.log"
     check "night light state cleared" test ! -e "$ST/longboard/nightlight-before"
+    # Halfpipe hears first and waits for the picture the shell is told to show right after
+    mkdir -p "$W/halfpipe/fake"
+    : >"$W/halfpipe/fake/manifest"
+    : >"$W/both.log"
+    HYPRBRO_HALFPIPE_DIR="$W/halfpipe" "$BL" ride hackerman >/dev/null 2>&1
+    ride_done
+    check "on Halfpipe one message holds the change until the shell's picture" awk '
+        /wait = \{ "noctalia-wallpaper" \}/ { asked = asked ? asked : NR }
+        /msg wallpaper-set/ { told = told ? told : NR }
+        END { exit !(asked && told && asked < told) }' "$W/both.log"
+    check "…and nothing reloads" bash -c "tail -n1 '$ST/reload.log' | grep -q 'switch <-'"
     # bailed: fragment written, no live eval
     mkdir -p "$ST"; touch "$ST/bailed"; : >"$W/hyprctl.log"
     "$BL" ride hellfire >/dev/null 2>&1

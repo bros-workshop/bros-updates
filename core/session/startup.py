@@ -7,6 +7,8 @@ import subprocess
 import time
 
 RESTORE = "/usr/bin/limine-snapper-restore"
+KEEP = Path(__file__).resolve().with_name("keep-copy")
+VOLATILE = "Changes to the system won’t stay after you restart."
 
 
 def snapshot(cmdline, mountinfo):
@@ -29,7 +31,7 @@ def snapshot(cmdline, mountinfo):
         upper = opts.get("upperdir", "")
         if (opts.get("lowerdir") == "/sysroot" and re.fullmatch(r"/cowspace_\w{3}/upper", upper)
                 and opts.get("workdir") == upper[:-5] + "work"):
-            return "Changes to the system won’t stay after you restart."
+            return VOLATILE
     if fs == "btrfs" and row[3] == "/" + match[1]:
         if "rw" in row[5].split(","):
             return "System changes stay in this copy."
@@ -83,4 +85,5 @@ if __name__ == "__main__":
                   [str(storage), "@storage"])
     note = current()
     if note and os.access(RESTORE, os.X_OK):
-        offer("snapshot", "You’re using a saved copy of BrOS.", note, "Keep this copy", [RESTORE])
+        offer("snapshot", "You’re using a saved copy of BrOS.", note, "Keep this copy",
+              ["/usr/bin/kitty", "-e", str(KEEP)] if note == VOLATILE else [RESTORE])

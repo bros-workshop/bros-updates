@@ -7,6 +7,7 @@
 #include "walls.hpp"
 #include "physics.hpp"
 
+#include <hyprland/src/workspace/HLWorkspace.hpp>
 #include <hyprland/src/helpers/time/Time.hpp>
 #include <hyprland/src/render/Framebuffer.hpp>
 #include <hyprland/src/render/SceneResources.hpp>
@@ -41,8 +42,15 @@ namespace kickflip KF_LOCAL {
         CHANGE_OTHER = 2, // content (surface commits), geometry, the set of windows/layers, layer fades
     };
 
+    // its number, 0 for a named one
+    inline int64_t workspaceNumber(const PHLWORKSPACEREF& ref) {
+        const auto WS = ref.lock();
+        return WS && WS->numberedID() ? (int64_t)*WS->numberedID() : 0;
+    }
+
     struct SFace {
         PHLWORKSPACEREF          ws;
+        int64_t                  number = workspaceNumber(ws); // kept: Hyprland destroys an empty workspace as it is left
         bool                     isNew = false; // virtual "new workspace" face past the last one (gesture + create_new)
         SP<Render::IFramebuffer> fb;
         uint64_t                 capturedFrame = 0; // 0 = never captured
@@ -51,6 +59,11 @@ namespace kickflip KF_LOCAL {
         float                    seed          = 0.F;
         std::string              capturedWp;   // per-face wallpaper key of the last capture ("" = the real layer)
         SChangeTrack             track;
+    };
+
+    struct SLastActive {
+        PHLWORKSPACEREF ws;
+        int64_t         number = workspaceNumber(ws);
     };
 
     struct STransition {
@@ -168,7 +181,7 @@ namespace kickflip KF_LOCAL {
 
       private:
         std::vector<UP<STransition>>                                   m_transitions;
-        std::unordered_map<const void*, PHLWORKSPACEREF>               m_lastActive; // monitor ptr -> last active workspace
+        std::unordered_map<const void*, SLastActive>                   m_lastActive; // monitor ptr -> last active workspace
         std::unordered_map<const void*, PHLMONITORREF>                 m_lastActiveMon;
         CCubeRenderer                                                  m_renderer;
         CWallpaperStore                                                m_wallpapers;
@@ -228,7 +241,7 @@ namespace kickflip KF_LOCAL {
         void                    releaseResources(STransition& t);
         void                    armTimer(double seconds);
 
-        void                    onWorkspaceSwitch(const PHLMONITOR& mon, const PHLWORKSPACE& from, const PHLWORKSPACE& to, int direction = 0);
+        void                    onWorkspaceSwitch(const PHLMONITOR& mon, const PHLWORKSPACE& from, const PHLWORKSPACE& to, int direction = 0, int64_t leftNumber = 0);
         bool                    canTurn(const PHLMONITOR& mon, std::string& why);
         bool                    ensureGL();
         bool                    m_glFailed = false;

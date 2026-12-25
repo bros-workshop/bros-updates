@@ -20,9 +20,9 @@ def local_file():
     return env.lingo_config() / "settings.json"
 
 
-def _local() -> dict:
+def _local(f=None) -> dict:
     try:
-        d = json.loads(local_file().read_text())
+        d = json.loads((f or local_file()).read_text())
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}

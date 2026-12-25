@@ -51,6 +51,8 @@ def prepare(work, selected_tag, candidate, predecessor, caller):
         assert sys.stdin.readline(80) == "a" * 64 + "\\n"
     if outcome == "refused":
         raise ValueError("Fixture release refused")
+    if outcome == "stopped":
+        raise KeyboardInterrupt
     log("system-prepared")
     if outcome == "early-signal":
         os.kill(os.getpid(), signal.SIGTERM)
@@ -134,6 +136,10 @@ class GenerationProtocol(unittest.TestCase):
                 self.assertEqual((Path(command[5]) / "release.bundle").read_bytes(), b"simulated verified bundle input")
                 self.assertTrue((Path(command[5]) / "startup-review").is_file())
                 log("start-helper")
+                if outcome.startswith("sudo: "):
+                    process = real_popen(["/bin/sh", "-c", 'printf "%s\\n" "$1" >&2; exit 1', "-", outcome], **kwargs)
+                    processes.append(process)
+                    return process
                 process = real_popen([sys.executable, "-IB", "-c", HELPER, entry, runtime.parent,
                                       TAG, NEW, OLD, str(UID), receipt, outcome], **kwargs)
                 processes.append(process)
@@ -208,12 +214,13 @@ class GenerationProtocol(unittest.TestCase):
                     self.assertNotIn(NOTES, output.getvalue())
                 else:
                     pattern = {"desktop-fails": "Restored the previous BrOS release",
-                               "refused": "Fixture release refused"}.get(outcome, "Run bro update undo to retry")
+                               "refused": "Fixture release refused", "stopped": "^Update stopped. BrOS is as it was before.$",
+                               "sudo: a password is required": "^Administrator authorization failed.$"}.get(outcome, "Run bro update undo to retry")
                     with self.assertRaisesRegex(update.UpdateError, pattern):
                         update.apply({"channel": "stable"}, TAG)
                     self.assertNotIn(NOTES, output.getvalue())
-                status = {"restore-fails": 6, "late-error": 6, "refused": 4,
-                          "early-signal": -15, "late-signal": -15}.get(outcome, 0)
+                status = {"restore-fails": 6, "late-error": 6, "refused": 4, "stopped": 4,
+                          "early-signal": -15, "late-signal": -15}.get(outcome, int(outcome.startswith("sudo: ")))
                 self.assertEqual([process.returncode for process in processes], [status])
                 return receipt.read_text().splitlines(), update.read(record, {})
 
@@ -269,10 +276,19 @@ class GenerationProtocol(unittest.TestCase):
                 self.assertEqual(record["current"]["commit"], OLD)
 
     def test_confirmed_refusal_does_not_leave_a_pending_request(self):
-        events, record = self.run_update("refused")
-        self.assertEqual(events, ["clear-ticket", "start-helper"])
-        self.assertNotIn("pending", record)
-        self.assertEqual(record["current"]["commit"], OLD)
+        for outcome in ("refused", "stopped"):
+            with self.subTest(outcome=outcome):
+                events, record = self.run_update(outcome)
+                self.assertEqual(events, ["clear-ticket", "start-helper"])
+                self.assertNotIn("pending", record)
+                self.assertEqual(record["current"]["commit"], OLD)
+
+    def test_wrong_or_canceled_password_does_not_leave_a_pending_request(self):
+        _, record = self.run_update("sudo: a password is required")
+        self.assertEqual(record, {"current": record["current"]})
+        # Sudo can also complain and still start the helper.
+        _, record = self.run_update("sudo: unable to resolve host pc\nThe checkpoint is unconfirmed.")
+        self.assertEqual(record["pending"]["generation_request"], {"tag": TAG, "commit": NEW})
 
 
 class ComponentBookkeeping(unittest.TestCase):

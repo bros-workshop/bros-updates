@@ -123,6 +123,21 @@ fa launchers >/dev/null
 grep -q "^Name=Sys App 2" "$A/sysapp.desktop" && ok "override refreshed from the new original" || bad "override stale"
 [ "$(icon_of "$A/sysapp.desktop")" = hyprbro-app-sysapp ] && ok "still on the tile" || bad "icon lost on refresh"
 
+echo "== an app update takes its image away"
+mv "$T/opt/rewriter.png" "$T/opt/rewriter.kept"
+cp "$T/before/.local/share/applications/rewriter.desktop" "$A/rewriter.desktop"
+REWRITTEN=$(sha "$A/rewriter.desktop")
+fa launchers >/dev/null
+[ "$(icon_of "$A/rewriter.desktop")" = hyprbro-app-rewriter ] && ok "still on its tile, from the copy Fit kept" || bad "lost the tile with the image"
+mv "$T/opt/rewriter.kept" "$T/opt/rewriter.png"
+printf '[Desktop Entry]\nType=Application\nName=Moved\nExec=moved\nIcon=%s/opt/gone.png\nStartupWMClass=homeapp\n' "$T" >"$A/moved.desktop"
+cp "$T/opt/homeapp.png" "$TH/96x96/apps/hyprbro-app-moved.png"
+fa launchers >/dev/null
+[ "$(icon_of "$A/moved.desktop")" = hyprbro-app-moved ] && ok "a dead image borrows the app's other entry" || bad "moved: $(icon_of "$A/moved.desktop")"
+fa launchers >/dev/null
+[ "$(icon_of "$A/moved.desktop")" = hyprbro-app-moved ] && ok "and stays on the next run" || bad "moved flapped: $(icon_of "$A/moved.desktop")"
+rm "$A/moved.desktop"; fa launchers >/dev/null
+
 echo "== an app that goes away"
 cp "$T/sys/applications/plain.desktop" "$T/sys/applications/ghost.desktop"
 sed -i "s|^Icon=.*|Icon=$T/opt/homeapp.png|" "$T/sys/applications/ghost.desktop"

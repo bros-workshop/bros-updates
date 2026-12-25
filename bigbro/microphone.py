@@ -17,7 +17,7 @@ def intent(text):
         return "microphone.test", {}
     if re.fullmatch(r"(?:is (?:my |the )?(?:mic|microphone) working|does (?:my |the )?(?:mic|microphone) work|"
                     r"(?:my |the )?(?:mic|microphone) (?:is not working|does not work)|"
-                    r"(?:nobody|no one) can hear me(?: on (?:the |a )?call)?|can you hear me)", text):
+                    r"(?:nobody|no one) can hear me(?: on (?:the |a )?call)?)", text):
         return "sound.levels", {"target": "microphone"}
 
 

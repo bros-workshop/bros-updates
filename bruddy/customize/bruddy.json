@@ -13,9 +13,8 @@
       {"title": "Little Bro", "controls": ["enabled", ["pick", "return", "hide"]]},
       {"title": "Looks", "controls": ["head", "body", "more_skater", "build", "height"]},
       {"title": "Out and about", "controls": ["interactivity", "wandering", "getting_around"]},
-      {"title": "Habits", "controls": ["idle_moments", "motion", "games", "screen_awareness"]},
-      {"title": "Speech", "controls": ["talk", "bubble_style", "speaker_name"]},
-      {"title": "Sounds", "controls": ["boombox.bruddy-level", ["boombox.bruddy-moves", "boombox.bruddy-props", "boombox.bruddy-magic"]]}
+      {"title": "Habits", "controls": ["idle_moments", "motion", "games"]},
+      {"title": "Speech", "controls": ["talk", "bubble_style", "speaker_name"]}
     ],
     "needs": {
       "more_skater": [{"key": "body", "is": ["skater"], "why": "Skater body only", "go": "Use Skater", "set": "skater"}],
@@ -27,13 +26,8 @@
       ],
       "getting_around": [{"key": "motion", "not": ["reduced"], "why": "Motion is reduced"}],
       "idle_moments": [{"key": "motion", "not": ["reduced"], "why": "Motion is reduced"}],
-      "screen_awareness": [{"key": "interactivity", "not": ["edges"], "why": "Only while he camps in a window"}],
       "bubble_style": [{"key": "talk", "not": ["off"], "why": "Speech is off"}],
-      "speaker_name": [{"key": "talk", "not": ["off"], "why": "Speech is off"}],
-      "boombox.bruddy-level": [{"key": "boombox.enabled", "is": [true], "why": "Desktop sounds are off", "go": "Turn on", "set": true}],
-      "boombox.bruddy-moves": [{"key": "boombox.enabled", "is": [true], "why": "Desktop sounds are off"}, {"key": "boombox.bruddy-level", "not": ["off"], "why": "Sounds are off"}],
-      "boombox.bruddy-props": [{"key": "boombox.enabled", "is": [true], "why": "Desktop sounds are off"}, {"key": "boombox.bruddy-level", "not": ["off"], "why": "Sounds are off"}],
-      "boombox.bruddy-magic": [{"key": "boombox.enabled", "is": [true], "why": "Desktop sounds are off"}, {"key": "boombox.bruddy-level", "not": ["off"], "why": "Sounds are off"}]
+      "speaker_name": [{"key": "talk", "not": ["off"], "why": "Speech is off"}]
     }
   },
   "store": {
@@ -118,7 +112,7 @@
           "help": "Give Skater a sharper taper and more defined hips.",
           "type": "toggle",
           "default": false,
-          "visible_when": {
+          "for": {
             "key": "body",
             "value": "skater"
           },

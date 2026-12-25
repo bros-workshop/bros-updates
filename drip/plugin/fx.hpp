@@ -9,10 +9,14 @@
 
 DRIP_NS_BEGIN namespace fx {
 
+    // Requires Hyprland's context to be current. Builds the effects' programs on the worker thread; the timer
+    // finishes the job on this thread and calls `failed` if the burn cannot be built. False: no worker, use ensure().
+    bool begin(void (*failed)(const std::string&));
     // Requires Hyprland's context to be current. Returns false (+err, once) if the burn cannot be built.
+    // While begin() is at work this helps, waits and finishes, so an effect needed early still plays.
     bool ensure(std::string& err);
     bool ready(drip::Kind k);
-    drip::EffectLibrary* lib();
+    drip::EffectLibrary* lib(); // finishes what begin() started. Call before an effect's clock starts.
     // Queue preparation on a separate shared EGL context. Never waits for a build.
     void requestFire(int fire);
     void reportPreparedFire();

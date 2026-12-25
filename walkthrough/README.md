@@ -36,7 +36,7 @@ Super is for BrOS and Alt is for apps. You press your own shortcuts; wait, and i
 - **Every panel is a practice copy.** While one is up, the tour holds your shortcuts, so Super+S lands in the practice
   Studio and the real one stays closed. Bail still works. If the shortcuts can't be held, it asks for Enter instead.
 - **Bruddy says it out loud**, shorter than the captions. The Voice button or V stops him mid-word and the choice is
-  remembered; it's the same one as `bro turn the tour voice off` and Studio's Tutorial page. Pausing pauses him, and the
+  remembered; it's the same one as `bro turn the tour voice off` and Toggles' Tutorial page. Pausing pauses him, and the
   tour waits for him to finish before it moves on by itself. With the sound muted it's the tour with captions only.
 - It teaches the keys you have now. If yours don't follow the Super and Alt split, it skips that room.
 - It stands apart from Linux 101: `bro tutorial` doesn't include it, and replaying it never moves your place there.
@@ -83,7 +83,7 @@ instead, by itself. Bail and a game starting end a film that's playing. An open 
 | `data/map.toml` | the town: neighborhoods, homes, glyphs, live facts |
 | `lib/walkthrough/` (Python, stdlib) | `chapters.py` (beats with this machine's facts filled in, beats that don't apply dropped, reading time), `facts.py`, `anatomy.py` (a small shell tokenizer), `safety.py` (what may run by itself), `hypr.py`, `dolphin.py`, `practice.py`, `director.py` (the clock, the apps, the keys), `text.py`, `state.py`, `cli.py` |
 | `ui/` (Quickshell) | one overlay layer: `Letterbox`, `Spotlight` (a shader: a feathered hole around the subject, corner vignette), `TownMap` + `Glyph`, `Anatomy`, `Peek`, `TitleCard`, the controls; clicks pass through except on its own buttons |
-| `customize/walkthrough.json` | the Tutorial page in Customize and Studio: play any part, pace, your turns, the house tour's voice, previews cut from real runs (`tools/make-previews.py`) |
+| `customize/walkthrough.json` | the Tutorial page in Customize and Toggles: play any part, pace, your turns, the house tour's voice, previews cut from real runs (`tools/make-previews.py`) |
 | `welcome.json` | Welcome's last card: "Show me around the house" and "New to Linux? Learn the ropes" |
 | `lingo.toml` | the moves, the sentences, the three settings, `bro what` cards for every top-level folder and a few terminal ideas |
 | `hypr/walkthrough.lua` | the fragment: no desktop animations for the overlay layer and the practice terminal |

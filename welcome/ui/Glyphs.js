@@ -19,7 +19,7 @@ var map = {
     "search": 0xf0349, "terminal": 0xf018d, "folder": 0xf024b, "cursor": 0xf01c0, "mouse": 0xf037d,
     "eye": 0xf06d0, "sparkle": 0xf0674, "shimmer": 0xf1545, "moon": 0xf0594, "apps": 0xf003b, "monitor": 0xf0379,
     "windows": 0xf05b2, "dice": 0xf076e, "hand": 0xf0e46, "tap": 0xf0741, "rotate": 0xf0ec7, "timer": 0xf051f,
-    "wifi": 0xf05a9, "drive": 0xf02ca, "usb": 0xf129e, "palette": 0xf03d8, "glasses": 0xf02aa, "ghost": 0xf02a0,
+    "wifi": 0xf05a9, "drive": 0xf02ca, "usb": 0xf129e, "palette": 0xf03d8, "hanger": 0xf02c8, "glasses": 0xf02aa, "ghost": 0xf02a0,
     "layout-navbar": 0xf1513, "dashboard": 0xf0a07, "circle-dot": 0xf02d9, "diamond": 0xf0ae2, "dots": 0xf01d8,
     "sparkles": 0xf0674, "droplet": 0xf058c, "circle-dashed": 0xf0464, "arrows-shuffle": 0xf076e, "flame": 0xf0238,
     "stars": 0xf04ce, "lock-open": 0xf033e, "key": 0xf0341, "clock": 0xf051f, "typography": 0xf03eb, "message": 0xf0369,

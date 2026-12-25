@@ -32,8 +32,8 @@ do = [
 [commands]
 "bro show the mixer" = "mixer state"
 "bro check my wifi bars" = "roam status"
-"bro unmute my mic" = "mixer mute microphone off"
-"bro mute my mic" = "mixer mute microphone on"
+"bro unmute my mic" = "mixer microphone on"
+"bro mute my mic" = "mixer microphone off"
 "bro use headset as my microphone" = "mixer default input headset"
 +++
 # Be heard on a call

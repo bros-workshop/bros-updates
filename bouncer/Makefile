@@ -6,7 +6,7 @@
 
 PKGS     := wayland-client wayland-egl egl glesv2 xkbcommon pangocairo cairo fontconfig libsystemd pam json-c libpng libturbojpeg libwebp
 CC       ?= cc
-CFLAGS   ?= -O2 -g
+CFLAGS   ?= -O2
 WARN     := -Wall -Wextra -Wno-unused-parameter -Wshadow -Wformat=2 -Wno-format-nonliteral
 HARDEN   := -fstack-protector-strong -D_FORTIFY_SOURCE=3 -fPIE -fno-strict-aliasing
 BUILD    ?= build
@@ -22,7 +22,7 @@ PROTO_C  := $(PROTOS:%=$(BUILD)/proto/%-protocol.c)
 COMMON   := main util config toml supervisor watch locker wl gl ui plain auth dbus image ctl rendertest gems scene stage customize prism_mesh glint
 PROD_OBJ := $(COMMON:%=$(BUILD)/prod/%.o) $(BUILD)/prod/auth_helper_pam.o $(PROTOS:%=$(BUILD)/prod/proto-%.o)
 TEST_OBJ := $(COMMON:%=$(BUILD)/test/%.o) $(BUILD)/test/auth_helper_test.o $(PROTOS:%=$(BUILD)/test/proto-%.o)
-HEADERS  := $(wildcard src/*.h) $(PROTO_H) $(BUILD)/proto/scanlines_glsl.h $(BUILD)/proto/scenes_gen.h
+HEADERS  := ../core/lib/gl_program.h ../core/lib/offscreen_egl.h $(wildcard src/*.h) $(PROTO_H) $(BUILD)/proto/scanlines_glsl.h $(BUILD)/proto/scenes_gen.h
 # every shaders/scene_*.glsl is a background scene (see shaders/scene_prelude.glsl for the contract)
 SCENE_GLSL := $(sort $(filter-out shaders/scene_prelude.glsl,$(wildcard shaders/scene_*.glsl)))
 

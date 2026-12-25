@@ -11,6 +11,8 @@ local shortcutsOk, shortcutsErr = pcall(require, "config.shortcuts")
 if not shortcutsOk then print("shortcuts.lua failed: " .. tostring(shortcutsErr)) end
 -- Observe keyboard options from the base and personal config before applying a saved Caps choice.
 local capsOK, capsFinish = pcall(function() return require("config.caps").begin(hl) end)
+-- Learn the display settings below, to take the laptop's screen off the desktop and bring it back as it was.
+local lidOK, lidFinish = pcall(function() return require("config.lid").begin(hl) end)
 
 require("config.variables")
 require("config.colors")
@@ -30,4 +32,5 @@ pcall(require, "hyprbro")
 
 -- Shortcuts overlay: apply shortcuts added in the overlay (needs every other bind registered first).
 if HyprShortcuts and HyprShortcuts.apply_added then pcall(HyprShortcuts.apply_added) end
+if lidOK then pcall(lidFinish) end
 if capsOK then pcall(function() HyprBroCaps = capsFinish(HyprShortcuts) end) end

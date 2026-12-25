@@ -22,7 +22,7 @@ if [[ ${1:-} == --uninstall ]]; then
 fi
 
 write_fragment() {
-    if [[ -s "$lib/current" ]]; then
+    if bro_halfpipe_module notices || [[ -s "$lib/current" ]]; then
         bro_fragment 65 notices <"$comp/hyprland/notices.lua"
     else
         bro_remove_fragment notices
@@ -40,7 +40,10 @@ work=$(mktemp -d -- "$tmp/notices.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
 reuse=()
-if [[ -n ${BROS_DESKTOP_CACHE:-} && -s $BROS_DESKTOP_CACHE/notices/hypr-notices.so &&
+if bro_halfpipe_module notices && [[ -n ${BROS_DESKTOP_CACHE:-} && -x $BROS_DESKTOP_CACHE/notices/bros-notices-surface ]]; then
+    mkdir "$work/surface"
+    cp "$BROS_DESKTOP_CACHE/notices/bros-notices-surface" "$work/surface/"
+elif [[ -n ${BROS_DESKTOP_CACHE:-} && -s $BROS_DESKTOP_CACHE/notices/hypr-notices.so &&
       -x $BROS_DESKTOP_CACHE/notices/bros-notices-surface ]]; then
     mkdir "$work/plugin" "$work/surface"
     cp "$BROS_DESKTOP_CACHE/notices/hypr-notices.so" "$work/plugin/"
@@ -50,7 +53,9 @@ if [[ -n ${BROS_DESKTOP_CACHE:-} && -s $BROS_DESKTOP_CACHE/notices/hypr-notices.
 else
     make -s -C "$ui" BUILD="$work/surface"
 fi
-make -s -C "$comp" BUILD="$work/plugin" -j2 PREFIX="$lib" "${reuse[@]}" install
+if ! bro_halfpipe_module notices; then
+    make -s -C "$comp" BUILD="$work/plugin" -j2 PREFIX="$lib" "${reuse[@]}" install
+fi
 bro_put "$work/surface/bros-notices-surface" "$lib/bros-notices-surface" 0755
 
 # Resolve the receiver through the stable release path on staged installations.

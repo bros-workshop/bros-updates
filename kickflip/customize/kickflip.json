@@ -23,37 +23,55 @@
       "{key}"
     ]
   },
+  "try_on": ["python3", "-I", "{root}/longboard/customize/try-on.py", "kickflip"],
+  "plays": "turn",
+  "pinned": ["enabled", "backdrop", "settle"],
+  "others": "Everything else",
   "sections": [
     {
       "title": "Turning",
+      "with": "enabled",
       "options": [
         {
           "key": "enabled",
           "label": "The cube",
-          "help": "off = Hyprland's plain slide",
+          "help": "Workspaces slide past, or the whole desktop turns like a cube.",
           "type": "choice",
           "default": true,
           "choices": [
             {
               "value": false,
+              "mark": "still",
+              "color": "#a9b8c4",
               "label": "Workspace slide",
               "preview": {
                 "image": "{root}/kickflip/customize/previews/enabled-false.jpg",
-                "loop": "{root}/kickflip/customize/previews/enabled-false.webp"
-              }
+                "loop": "{root}/kickflip/customize/previews/enabled-false.mp4",
+                "reel": "{root}/kickflip/customize/previews/enabled-false-reel.jpg",
+                "fps": 20,
+                "rest": 3
+              },
+              "help": "Workspaces slide past side by side."
             },
             {
               "value": true,
+              "mark": "cube",
+              "color": "#5de2c2",
               "label": "Cube turn",
               "preview": {
                 "image": "{root}/kickflip/customize/previews/enabled-true.jpg",
-                "loop": "{root}/kickflip/customize/previews/enabled-true.webp"
-              }
+                "loop": "{root}/kickflip/customize/previews/enabled-true.mp4",
+                "reel": "{root}/kickflip/customize/previews/enabled-true-reel.jpg",
+                "fps": 20,
+                "rest": 3
+              },
+              "help": "The whole desktop turns, and you see the next side come around."
             }
           ]
         },
         {
           "key": "wrap",
+          "for": {"key": "enabled", "value": true},
           "label": "Wrap around",
           "help": "past the last desktop it rolls on to the first, around the back",
           "type": "choice",
@@ -79,6 +97,7 @@
         },
         {
           "key": "prism",
+          "for": {"key": "wrap", "value": true},
           "label": "True prism",
           "help": "with wrap and 2-6 desktops: one face per desktop all the way round",
           "type": "choice",
@@ -104,6 +123,7 @@
     },
     {
       "title": "Moving windows",
+      "plays": "",
       "options": [
         {
           "key": "edge_flip",
@@ -133,6 +153,7 @@
         },
         {
           "key": "edge_flip_delay",
+          "for": {"key": "edge_flip", "value": true},
           "label": "Edge hold time",
           "help": "How long to hold a dragged window at the edge before the cube turns.",
           "type": "number",
@@ -151,6 +172,8 @@
     },
     {
       "title": "Feel",
+      "with": "settle",
+      "for": {"key": "enabled", "value": true},
       "options": [
         {
           "key": "flick",
@@ -184,34 +207,50 @@
         {
           "key": "settle",
           "label": "Landing",
+          "help": "How the cube settles when a turn ends.",
           "type": "choice",
           "default": "tight",
           "choices": [
             {
               "value": "tight",
+              "mark": "flash",
+              "color": "#ffe066",
               "label": "Tight",
               "help": "snaps and stops, at most a hair of overshoot",
               "preview": {
                 "image": "{root}/kickflip/customize/previews/settle-tight.jpg",
-                "loop": "{root}/kickflip/customize/previews/settle-tight.webp"
+                "loop": "{root}/kickflip/customize/previews/settle-tight.mp4",
+                "reel": "{root}/kickflip/customize/previews/settle-tight-reel.jpg",
+                "fps": 20,
+                "rest": 3
               }
             },
             {
               "value": "soft",
+              "mark": "feather",
+              "color": "#c9b6ff",
               "label": "Soft",
               "help": "eases in",
               "preview": {
                 "image": "{root}/kickflip/customize/previews/settle-soft.jpg",
-                "loop": "{root}/kickflip/customize/previews/settle-soft.webp"
+                "loop": "{root}/kickflip/customize/previews/settle-soft.mp4",
+                "reel": "{root}/kickflip/customize/previews/settle-soft-reel.jpg",
+                "fps": 20,
+                "rest": 8
               }
             },
             {
               "value": "pop",
+              "mark": "spark",
+              "color": "#ff9fcb",
               "label": "Pop",
               "help": "the windows' springy pop",
               "preview": {
                 "image": "{root}/kickflip/customize/previews/settle-pop.jpg",
-                "loop": "{root}/kickflip/customize/previews/settle-pop.webp"
+                "loop": "{root}/kickflip/customize/previews/settle-pop.mp4",
+                "reel": "{root}/kickflip/customize/previews/settle-pop-reel.jpg",
+                "fps": 20,
+                "rest": 4
               }
             }
           ]
@@ -234,6 +273,8 @@
         },
         {
           "key": "hold_fingers",
+          "window": "toggles",
+          "plays": "",
           "label": "Hold with fingers",
           "type": "number",
           "default": 4,
@@ -256,6 +297,8 @@
         },
         {
           "key": "swipe_distance",
+          "window": "toggles",
+          "plays": "",
           "label": "Swipe distance",
           "type": "number",
           "default": 0,
@@ -280,74 +323,111 @@
     },
     {
       "title": "Look",
+      "with": "backdrop",
       "options": [
         {
           "key": "backdrop",
+          "for": {"key": "enabled", "value": true},
           "label": "Behind the cube",
           "type": "choice",
           "default": "starfield",
           "choices": [
             {
               "value": "starfield",
+              "mark": "night",
+              "color": "#a9b8ff",
               "label": "Starfield",
               "help": "deep space with a slow star drift",
               "preview": {
                 "image": "{root}/kickflip/customize/previews/backdrop-starfield.jpg",
-                "loop": "{root}/kickflip/customize/previews/backdrop-starfield.webp"
+                "loop": "{root}/kickflip/customize/previews/backdrop-starfield.mp4",
+                "reel": "{root}/kickflip/customize/previews/backdrop-starfield-reel.jpg",
+                "fps": 20,
+                "rest": 5
               }
             },
             {
               "value": "grid",
+              "mark": "grid",
+              "color": "#ff7ad1",
               "label": "Grid",
               "help": "a synthwave grid under a striped sun",
               "preview": {
                 "image": "{root}/kickflip/customize/previews/backdrop-grid.jpg",
-                "loop": "{root}/kickflip/customize/previews/backdrop-grid.webp"
+                "loop": "{root}/kickflip/customize/previews/backdrop-grid.mp4",
+                "reel": "{root}/kickflip/customize/previews/backdrop-grid-reel.jpg",
+                "fps": 20,
+                "rest": 5
               }
             },
             {
               "value": "embers",
+              "mark": "flame",
+              "color": "#ff9a5c",
               "label": "Embers",
               "help": "rising sparks over a fire glow",
               "preview": {
                 "image": "{root}/kickflip/customize/previews/backdrop-embers.jpg",
-                "loop": "{root}/kickflip/customize/previews/backdrop-embers.webp"
+                "loop": "{root}/kickflip/customize/previews/backdrop-embers.mp4",
+                "reel": "{root}/kickflip/customize/previews/backdrop-embers-reel.jpg",
+                "fps": 20,
+                "rest": 5
               }
             },
             {
               "value": "aurora",
+              "mark": "wave",
+              "color": "#6fe3b0",
               "label": "Aurora",
               "help": "curtains of northern light",
               "preview": {
                 "image": "{root}/kickflip/customize/previews/backdrop-aurora.jpg",
-                "loop": "{root}/kickflip/customize/previews/backdrop-aurora.webp"
+                "loop": "{root}/kickflip/customize/previews/backdrop-aurora.mp4",
+                "reel": "{root}/kickflip/customize/previews/backdrop-aurora-reel.jpg",
+                "fps": 20,
+                "rest": 5
               }
             },
             {
               "value": "rain",
+              "mark": "rain",
+              "color": "#7ec8ff",
               "label": "Rain",
               "help": "phosphor glyph rain",
               "preview": {
                 "image": "{root}/kickflip/customize/previews/backdrop-rain.jpg",
-                "loop": "{root}/kickflip/customize/previews/backdrop-rain.webp"
+                "loop": "{root}/kickflip/customize/previews/backdrop-rain.mp4",
+                "reel": "{root}/kickflip/customize/previews/backdrop-rain-reel.jpg",
+                "fps": 20,
+                "rest": 5
               }
             },
             {
               "value": "wallpaper",
+              "mark": "picture",
+              "color": "#ffc98f",
               "label": "Wallpaper",
               "help": "your wallpaper, far away, dimmed and blurred",
               "preview": {
                 "image": "{root}/kickflip/customize/previews/backdrop-wallpaper.jpg",
-                "loop": "{root}/kickflip/customize/previews/backdrop-wallpaper.webp"
+                "loop": "{root}/kickflip/customize/previews/backdrop-wallpaper.mp4",
+                "reel": "{root}/kickflip/customize/previews/backdrop-wallpaper-reel.jpg",
+                "fps": 20,
+                "rest": 5
               }
             },
             {
               "value": "solid",
+              "mark": "solid",
+              "color": "#a9b8c4",
               "label": "Solid",
               "help": "the deck's background color, nothing else",
               "preview": {
                 "image": "{root}/kickflip/customize/previews/backdrop-solid.jpg",
-                "loop": "{root}/kickflip/customize/previews/backdrop-solid.webp"
+                "loop": "{root}/kickflip/customize/previews/backdrop-solid.mp4",
+                "reel": "{root}/kickflip/customize/previews/backdrop-solid-reel.jpg",
+                "fps": 20,
+                "rest": 5
               }
             }
           ],
@@ -378,6 +458,7 @@
         },
         {
           "key": "bar",
+          "for": {"key": "enabled", "value": true},
           "label": "The bar",
           "type": "choice",
           "default": "fixed",
@@ -405,6 +486,7 @@
         },
         {
           "key": "zoom",
+          "for": {"key": "enabled", "value": true},
           "label": "Pull back",
           "type": "number",
           "default": 1.0,
@@ -420,6 +502,7 @@
         },
         {
           "key": "fov",
+          "for": {"key": "enabled", "value": true},
           "label": "Field of view",
           "type": "number",
           "default": 40,
@@ -437,6 +520,9 @@
     },
     {
       "title": "Shine",
+      "part": "Shine",
+      "with": "backdrop",
+      "for": {"key": "enabled", "value": true},
       "options": [
         {
           "key": "edge_glow",
@@ -446,6 +532,7 @@
           "min": 0,
           "max": 4,
           "step": 0.1,
+          "show": "%",
           "help": "the rainbow glow along the cube's edges (0 = off)",
           "preview": {
             "schematic": "brightness",
@@ -460,6 +547,7 @@
           "min": 0,
           "max": 4,
           "step": 0.1,
+          "show": "%",
           "help": "specular highlight and the glass sweep across the faces (0 = off)",
           "preview": {
             "schematic": "brightness",
@@ -474,6 +562,7 @@
           "min": 0,
           "max": 2,
           "step": 0.1,
+          "show": "%",
           "preview": {
             "schematic": "brightness",
             "image": "{root}/kickflip/customize/previews/holo.jpg"
@@ -487,6 +576,7 @@
           "min": 0,
           "max": 2,
           "step": 0.1,
+          "show": "%",
           "preview": {
             "schematic": "brightness",
             "image": "{root}/kickflip/customize/previews/rays.jpg"
@@ -500,6 +590,7 @@
           "min": 0,
           "max": 2,
           "step": 0.1,
+          "show": "%",
           "preview": {
             "schematic": "brightness",
             "image": "{root}/kickflip/customize/previews/reflection.jpg"
@@ -513,6 +604,7 @@
           "min": 0,
           "max": 2,
           "step": 0.1,
+          "show": "%",
           "preview": {
             "schematic": "speed",
             "image": "{root}/kickflip/customize/previews/rays_ambient.jpg",
@@ -527,6 +619,7 @@
           "min": 0,
           "max": 1,
           "step": 0.1,
+          "show": "%",
           "preview": {
             "schematic": "level",
             "image": "{root}/kickflip/customize/previews/rays_mix.jpg"

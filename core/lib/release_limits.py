@@ -5,7 +5,10 @@ release must fit the smallest bound among the releases it can still update
 from. Used by the release preflight (core/test/test_update_drive_bundle.py).
 No root-run code imports this module, so frozen helpers never depend on it.
 """
-from dataclasses import dataclass, field
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+import tempfile
 import json
 import re
 import subprocess
@@ -15,21 +18,24 @@ MIB = 1024**2
 ROUTE_FILE = "core/update/route.json"
 # Each signed release keeps the reader it shipped with.
 LEGACY = ("v2026.12.0", "v2026.12.1")
-RELEASES = (*LEGACY, "v2026.12.2")
+MODERN = ("v2026.12.2", "v2026.12.3", "v2026.12.4")
+RELEASES = (*LEGACY, *MODERN)
 LARGE_PACK = 4 * 1024**3 - 1
 NEXT = "next release"
 WARN_PERCENT = 75
-PACK_FAIL_PERCENT = 95
+# The updaters of 12.0 and 12.1 refuse more than 268,435,456 bytes. 12.5 may come this close
+# because its new preview pictures need the room, and no larger media follows it.
+PACK_BUDGET = 267_000_000
+TAG_RESERVE = 128 * 1024
 # Growth of the one-commit pack per release. Observed: 175.0 MB (2026-11-30),
 # 191.19 MB (12.0), 198.52 MB (12.1), 199.43 MB (12.2 candidate 30eb0962). The
 # 12.0 -> 12.1 step is the largest recent one, so it is the conservative estimate.
 GROWTH_PER_RELEASE = 7_330_000
-# Added when a release is prepared, absent on master: core/update/fixed-release-data
-# (57 files, 34.6 MB of already-compressed packages). Packed size of those blobs at
-# commit 30eb0962, measured read-only with `git pack-objects` in the 12.2 candidate
-# checkout. A public checkout already contains the payload and gets no allowance.
-RELEASE_PAYLOAD_ALLOWANCE = 30_279_842
-RELEASE_PAYLOAD_SOURCE = "30eb0962"
+# Private preflight only. Packed 12.4 payload plus Halfpipe, Front Door,
+# seven Hypr libraries, the shell picture and policy files. The publisher
+# always measures the actual assembled tree.
+RELEASE_PAYLOAD_ALLOWANCE = 47_852_345
+RELEASE_PAYLOAD_SOURCE = "sequence 6 rehearsal"
 GROWTH_NOTE = "7.33 MB per release (the 12.0 to 12.1 step)"
 
 
@@ -43,7 +49,7 @@ class Row:
     # Limit by the release whose reader enforces it ("next release" is not yet published).
     limits: dict
     unit: str = "bytes"
-    fail_percent: int = 100
+    budget: int | None = None
     notes: str = ""
 
     def enforcing(self, minimum):
@@ -56,9 +62,9 @@ class Row:
 
 TABLE = (
     Row("one-commit pack (online update, root helper)",
-        {tag: 256 * MIB for tag in LEGACY} | {"v2026.12.2": LARGE_PACK},
-        fail_percent=PACK_FAIL_PERCENT),
-    Row("drive bundle (drive reader)", {"v2026.12.2": LARGE_PACK, NEXT: LARGE_PACK}),
+        {tag: 256 * MIB for tag in LEGACY} | {tag: LARGE_PACK for tag in MODERN},
+        budget=PACK_BUDGET),
+    Row("drive bundle (drive reader)", {tag: LARGE_PACK for tag in (*MODERN, NEXT)}),
     Row("per-release notes (skipped silently when over)", {tag: 32 * 1024 for tag in RELEASES}),
     Row("route.json", {tag: 4096 for tag in RELEASES}),
     Row("display-names.json", {tag: 16 * 1024 for tag in RELEASES}),
@@ -118,8 +124,7 @@ def evaluate(measured, minimum):
             result.append((row.artifact, None, limit, None, enforcer, UNMEASURED.get(row.artifact, "not yet measured")))
             continue
         percent = 100 * size / limit
-        # Whole-byte thresholds: 95% of 256 MiB is 255,013,683 bytes.
-        status = ("FAIL" if size >= limit * row.fail_percent // 100
+        status = ("FAIL" if size >= (row.budget or limit)
                   else "WARN" if size >= limit * WARN_PERCENT // 100 else "ok")
         result.append((row.artifact, size, limit, percent, enforcer, status))
     return result
@@ -137,3 +142,25 @@ def render(rows):
         used = f"{percent:.1f}%" if percent is not None else "-"
         lines.append(f"{artifact:<56} {shown:>14} {limit:>14,} {used:>7}  {enforcer:<14} {status}")
     return "\n".join(lines)
+
+
+@contextmanager
+def replay_delivery(repo, head, base):
+    """Replay the depth-one negotiation locally. Count the wire pack before
+    Git adds delta bases to the on-disk pack. No intermediate commits or tags.
+    """
+    with tempfile.TemporaryDirectory(prefix="release-fetch-") as tmp:
+        wire = Path(tmp) / "transfer.pack"
+        env = {"PATH": "/usr/bin:/bin", "HOME": tmp, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_NO_REPLACE_OBJECTS": "1",
+               "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "file"}
+        command = ["git", "-C", tmp, "-c", "core.hooksPath=/dev/null"]
+        subprocess.run([*command, "init", "--bare", "--template=", "-q"], check=True, env=env)
+        fetch = [*command, "fetch", "-q", "--no-tags", "--depth=1", "--no-write-fetch-head"]
+        subprocess.run([*fetch, "--", repo, f"{base}:refs/heads/base"], check=True, env=env)
+        subprocess.run([*fetch, "--negotiation-tip=refs/heads/base", "--", repo, f"{head}:refs/heads/target"],
+                       check=True, env=env | {"GIT_TRACE_PACKFILE": str(wire)})
+        with wire.open("rb") as stream:
+            if stream.read(4) != b"PACK":
+                raise ValueError("Git did not record the release transfer.")
+        yield Path(tmp), wire.stat().st_size

@@ -1,7 +1,7 @@
 // Exercise Drip's actual shared-context setup against a compositor-style
 // robust EGL context without opening a display or taking a compositor slot.
 #include "../effect/BurnEffect.hpp"
-#include "../effect/FireContext.hpp"
+#include "../../core/lib/gl_shared_context.hpp"
 #include <gbm.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -59,7 +59,7 @@ int main(int argc, char** argv) {
     if (compositor == EGL_NO_CONTEXT || !eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, compositor))
         return 77;
 
-    const auto worker = burn::createFireContext(display, compositor);
+    const auto worker = bros::sharedContext(display, compositor);
     if (worker == EGL_NO_CONTEXT) {
         std::fprintf(stderr, "%s: shared context creation failed (EGL 0x%x)\n", argv[1], eglGetError());
         return 1;

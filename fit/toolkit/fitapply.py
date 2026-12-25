@@ -249,11 +249,15 @@ def sandboxed():
     return os.path.realpath(home()) != os.path.realpath(real)
 
 
+def gs_allowed():
+    """gsettings exists and would not reach the live dconf from a sandbox."""
+    return bool(shutil.which("gsettings")) and (
+        os.environ.get("GSETTINGS_BACKEND") in ("memory", "keyfile")
+        or not (sandboxed() or os.environ.get("HYPRBRO_NO_LIVE") == "1"))
+
+
 def gs_available():
-    if not shutil.which("gsettings"):
-        return False
-    if os.environ.get("GSETTINGS_BACKEND") not in ("memory", "keyfile") and (
-            sandboxed() or os.environ.get("HYPRBRO_NO_LIVE") == "1"):
+    if not gs_allowed():
         return False
     r = subprocess.run(["gsettings", "list-schemas"], capture_output=True, text=True)
     return "org.gnome.desktop.interface" in r.stdout
@@ -264,8 +268,15 @@ def gs_get(schema, key):
     return r.stdout.strip() if r.returncode == 0 else None
 
 
-def gs_set(led, schema, key, gvariant_text):
-    old = gs_get(schema, key)
+def gs_all(schema):
+    """Every key of a schema in one call. {} when the schema is not installed."""
+    r = subprocess.run(["gsettings", "list-recursively", schema], capture_output=True, text=True)
+    rows = (line.split(" ", 2) for line in r.stdout.splitlines())
+    return {row[1]: row[2].strip() for row in rows if len(row) == 3 and row[0] == schema}
+
+
+def gs_set(led, schema, key, gvariant_text, have=None):
+    old = have.get(key) if have is not None else gs_get(schema, key)
     led.add({"kind": "gsettings", "schema": schema, "key": key, "old": old})
     if old == gvariant_text:
         return False
@@ -372,14 +383,12 @@ ANSI_HUES = {"red": 29.0, "yellow": 100.0, "green": 145.0, "cyan": 195.0, "blue"
 
 
 def _hue(c):
-    import numpy as np
-    lab = fitdeck.rgb_to_oklab(np.array(c))
+    lab = fitdeck.oklab(c)
     return math.degrees(math.atan2(lab[2], lab[1])) % 360, math.hypot(lab[1], lab[2]), lab[0]
 
 
 def _lch(L, C, h):
-    import numpy as np
-    return tuple(fitdeck.oklab_to_rgb(np.array([L, C * math.cos(math.radians(h)), C * math.sin(math.radians(h))])).tolist())
+    return fitdeck.from_oklab(L, C * math.cos(math.radians(h)), C * math.sin(math.radians(h)))
 
 
 def terminal_colors(deck):
@@ -678,6 +687,8 @@ def env_dropin(cursor_theme, size):
            "# Rewritten by `bro send` / `bro bail`. Remove this file to go back to ~/.config/uwsm/env.\n"
            "export XCURSOR_THEME=%s\nexport XCURSOR_SIZE=%d\nexport HYPRCURSOR_THEME=%s\nexport HYPRCURSOR_SIZE=%d\n"
            % (MARK, shlex.quote(cursor_theme), size, shlex.quote(cursor_theme), size))
+    out += ('# Qt apps read their colors and fonts from qt6ct.conf only when this names it\n'
+            'export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-qt6ct}"\n')
     pd = folderthumb_plugin_dir()
     if pd:
         out += ("# Dolphin live folder previews: the HyprBro thumbnailer lives in a user-local Qt plugin path\n"
@@ -698,6 +709,9 @@ def lua_fragment(cursor_theme, size, buttons=None):
            f'hl.env("HYPRCURSOR_THEME", {theme})\nhl.env("HYPRCURSOR_SIZE", "{size}")\n')
     if buttons in ("lefty", "righty"):
         out += "hl.config({ input = { left_handed = %s } })\n" % ("true" if buttons == "lefty" else "false")
+    out += 'if not os.getenv("QT_QPA_PLATFORMTHEME") then hl.env("QT_QPA_PLATFORMTHEME", "qt6ct") end\n'
+    out += ('-- Pictures show their own colors, never the wallpaper through them\n'
+            'hl.window_rule({ name = "fit-pictures", match = { class = "^com\\\\.interversehq\\\\.qView$" }, opacity = "1.0 override" })\n')
     pd = folderthumb_plugin_dir()
     if pd:
         out += ("-- Dolphin live folder previews (user-local Qt plugin path; prepended once, reload-safe)\n"
@@ -734,6 +748,7 @@ def installed_theme(deck, level=None):
     """The theme config files may name now. A HyprBro theme that is still being drawn is not named yet: its
     still variant stands in if that exists, else the files keep naming the theme they named before."""
     import looks
+    import naming
     theme, anim, _stance = cursor_theme_for(deck, level)
     t = looks.target(deck, anim)
     if t["foreign"]:
@@ -741,7 +756,11 @@ def installed_theme(deck, level=None):
     data = os.environ.get("XDG_DATA_HOME") or os.path.join(home(), ".local", "share")
 
     def on_disk(name):
-        return os.path.isfile(os.path.join(data, "icons", name, "cursors", "default"))
+        return naming.usable(os.path.join(data, "icons", name))
+
+    # After a size change the old set lacks the new size: its still variant, which has it, goes first.
+    names, want = [theme, looks.target(deck, "still")["theme"]], naming.sizes(deck)
+    names.sort(key=lambda name: not naming.fits(os.path.join(data, "icons", name), want))
 
     previous = None
     try:
@@ -751,36 +770,15 @@ def installed_theme(deck, level=None):
                     previous = line.split("=", 1)[1].strip().strip("'")
     except OSError:
         pass
-    for name in (theme, looks.target(deck, "still")["theme"], previous):
+    for name in (*names, previous):
         if name and on_disk(name):
             return name
     return theme          # nothing of ours is built yet (a first install draws before it gets here)
 
 
-EVDI_PLANE = 64   # evdi (DisplayLink) reports the DRM default cursor plane, 64x64 (docs/perf/fit.md); i915 is 256
-
-
-def rig_caps():
-    p = os.environ.get("HYPRBRO_RIG") or os.path.join(cfg("hyprbro"), "rig.json")
-    try:
-        with open(p) as f:
-            return json.load(f).get("caps") or {}
-    except (OSError, ValueError, AttributeError):
-        return {}
-
-
 def cursor_size_policy(deck):
-    """-> (size, note). One cursor size serves every monitor (scaled per monitor). On a rig with DisplayLink
-    (1x outputs, 64x64 hardware cursor plane) a size above 64 would push the cursor to software rendering
-    there, so it is capped at 64 unless the deck says cursor.displaylink_cap = false."""
-    cur = deck.get("cursor") or {}
-    try:
-        size = max(16, min(128, int(cur.get("size", 48))))
-    except (TypeError, ValueError):
-        size = 48
-    if size > EVDI_PLANE and rig_caps().get("displaylink") and cur.get("displaylink_cap", True) is not False:
-        return EVDI_PLANE, "cursor %d capped to %d for the DisplayLink hardware cursor plane" % (size, EVDI_PLANE)
-    return size, ""
+    import naming
+    return naming.cursor_size_policy(deck)
 
 
 def cursor_size(deck):
@@ -850,6 +848,10 @@ def apply(deck, do_gsettings=True, level=None):
                  ("fixed", qt_font(mono, mono_size))):
         note(ini_set(led, kg, "General", k, v.strip('"')), "kdeglobals " + k)
     note(ini_set(led, kg, "WM", "activeFont", qt_font(ui, ui_size, 600).strip('"')), "kdeglobals activeFont")
+    # Files opens Micro and "Open Terminal" in the terminal named here. Unnamed, KDE looks for Konsole.
+    if not _ini_get(kg, "General", "TerminalApplication"):
+        note(ini_set(led, kg, "General", "TerminalApplication", "kitty"), "kdeglobals terminal")
+        note(ini_set(led, kg, "General", "TerminalService", "kitty.desktop"), "kdeglobals terminal service")
 
     # KDE apps outside Plasma take their palette from the app-level [UiSettings] ColorScheme (KColorSchemeManager);
     # kdeglobals is merged into every KDE app's config, dolphinrc names its own scheme.
@@ -861,6 +863,11 @@ def apply(deck, do_gsettings=True, level=None):
     else:
         note(restore_color_key(led, kg, "UiSettings", "ColorScheme", "HyprBro"), "kdeglobals ColorScheme")
         note(restore_color_key(led, cfg("dolphinrc"), "UiSettings", "ColorScheme", "HyprBro"), "dolphinrc ColorScheme")
+    # Files opens archives like folders. Turning that off removes the key, so set it only once.
+    archives = {"kind": "ini", "path": cfg("dolphinrc"), "section": "General", "key": "BrowseThroughArchives"}
+    if (os.path.exists(cfg("dolphinrc")) or shutil.which("dolphin")) and not led.has(archives) \
+            and _ini_get(cfg("dolphinrc"), "General", "BrowseThroughArchives") is None:
+        note(ini_set(led, cfg("dolphinrc"), "General", "BrowseThroughArchives", "true"), "dolphinrc archives")
     # Dolphin live folder previews: our thumbnailer replaces the stock "directorythumbnail" in the list
     if folderthumb_plugin_dir() and (os.path.exists(cfg("dolphinrc")) or shutil.which("dolphin")):
         plugins = preview_plugins_with_ours()
@@ -887,8 +894,9 @@ def apply(deck, do_gsettings=True, level=None):
     note(apply_launchers(led, icons), "launchers")
 
     gs_done = []
-    if do_gsettings and gs_available():
-        I = "org.gnome.desktop.interface"
+    I = "org.gnome.desktop.interface"
+    have = gs_all(I) if do_gsettings and gs_allowed() else {}
+    if have:
         for k, v in (("icon-theme", gq(icons)), ("cursor-theme", gq(ctheme)), ("cursor-size", str(csize)),
                      ("font-name", gq("%s %s" % (ui, fmt_size(ui_size)))),
                      ("document-font-name", gq("%s %s" % (ui, fmt_size(ui_size + 1)))),
@@ -897,7 +905,7 @@ def apply(deck, do_gsettings=True, level=None):
                      ("gtk-theme", gq(gtk_theme)),
                      ("font-antialiasing", gq("grayscale")), ("font-hinting", gq("slight")),
                      ("accent-color", gq(nearest_named_accent(fitdeck.rgb(deck["palette"]["accent"]))))):
-            if gs_set(led, I, k, v):
+            if gs_set(led, I, k, v, have):
                 gs_done.append(k)
         if gs_set(led, "org.gnome.desktop.wm.preferences", "titlebar-font", gq("%s Bold %s" % (ui, fmt_size(ui_size)))):
             gs_done.append("titlebar-font")
@@ -907,7 +915,7 @@ def apply(deck, do_gsettings=True, level=None):
             "icons": icons}
 
 
-LAUNCHER_UNITS = ("hyprbro-fit-launchers.path", "hyprbro-fit-launchers.service")
+LAUNCHER_UNITS = ("hyprbro-fit-launchers.path", "hyprbro-fit-launchers.service", "hyprbro-fit-ready.service")
 
 
 def stable_root(root):
@@ -926,11 +934,11 @@ def stable_root(root):
 
 def launcher_units():
     root = stable_root(os.path.join(HERE, "..", ".."))
-    with open(os.path.join(HERE, "..", "systemd", "hyprbro-fit-launchers.service")) as f:
-        svc = f.read().replace("@HYPRBRO_ROOT@", root)
-    with open(os.path.join(HERE, "..", "systemd", "hyprbro-fit-launchers.path")) as f:
-        path = f.read()
-    return (("hyprbro-fit-launchers.path", path), ("hyprbro-fit-launchers.service", svc))
+    units = []
+    for name in LAUNCHER_UNITS:
+        with open(os.path.join(HERE, "..", "systemd", name)) as f:
+            units.append((name, f.read().replace("@HYPRBRO_ROOT@", root)))
+    return units
 
 
 def apply_launchers(led, icons, dry=False):
@@ -1108,6 +1116,21 @@ def status(deck):
     return (1 if problems else 0), (msg + ("; " + note if note else ""))
 
 
+def cursor_target(deck, level=None):
+    """THEME SIZE ANIM STANCE STYLE LOOK (LOOK = "-" for a foreign theme)"""
+    import looks
+    t, anim, stance = cursor_theme_for(deck, level)
+    tg = looks.target(deck, anim)
+    return "%s %d %s %s %s %s" % (t, cursor_size(deck), anim, stance, tg["style"], tg["look"] or "-")
+
+
+def fragment(deck):
+    """The Hyprland fragment. Deliberately independent of the send level: core reloads Hyprland when a fragment
+    changes, so it only changes with the deck; send switches the live cursor with hyprctl setcursor."""
+    t = installed_theme(deck, "full-send")
+    return lua_fragment(t, cursor_size(deck), fitdeck.get(deck, "cursor.buttons"))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["apply", "restore", "fragment", "cursor-theme", "cursor-target", "status", "env",
@@ -1116,6 +1139,7 @@ def main():
     ap.add_argument("--deck", default=os.environ.get("HYPRBRO_DECK"))
     ap.add_argument("--no-gsettings", action="store_true")
     ap.add_argument("--level", default=None)
+    ap.add_argument("--icons", default=None, help="send-prep: also say which cursor can be shown from this folder")
     ap.add_argument("--theme", default=None, help="env: cursor theme to write (bail uses Adwaita)")
     a = ap.parse_args()
     deck = fitdeck.load(a.deck)
@@ -1126,20 +1150,13 @@ def main():
     elif a.cmd == "restore":
         print("\n".join(restore()))
     elif a.cmd == "fragment":
-        # deliberately independent of the send level: core reloads Hyprland when a fragment changes, so the
-        # fragment only changes with the deck; send switches the live cursor with hyprctl setcursor.
-        t = installed_theme(deck, "full-send")
-        sys.stdout.write(lua_fragment(t, cursor_size(deck), fitdeck.get(deck, "cursor.buttons")))
+        sys.stdout.write(fragment(deck))
     elif a.cmd == "cursor-theme":
         import looks
         t, anim, stance = cursor_theme_for(deck, a.level)
         print("%s %d %s %s %s" % (t, cursor_size(deck), anim, stance, looks.target(deck, anim)["style"]))
     elif a.cmd == "cursor-target":
-        # THEME SIZE ANIM STANCE STYLE LOOK (LOOK = "-" for a foreign theme)
-        import looks
-        t, anim, stance = cursor_theme_for(deck, a.level)
-        tg = looks.target(deck, anim)
-        print("%s %d %s %s %s %s" % (t, cursor_size(deck), anim, stance, tg["style"], tg["look"] or "-"))
+        print(cursor_target(deck, a.level))
     elif a.cmd == "env":
         led = Ledger()
         t = a.theme or installed_theme(deck, a.level)
@@ -1156,6 +1173,14 @@ def main():
         write_owned(led, os.path.join(home(), ".icons", "default", "index.theme"), default_cursor_index(named))
         led.save()
         print("%s %d %s %s" % (t, size, anim, stance))
+        if a.icons:
+            # the answers of cursor-target and `make.py ensure --mode have`, without two more Python starts
+            import looks
+            import make
+            tg = looks.target(deck, anim)
+            print("%s %d %s %s %s %s" % (t, size, anim, stance, tg["style"], tg["look"] or "-"))
+            if not tg["foreign"]:
+                print("\n".join(make.have(a.icons, deck, tg, anim)))
     elif a.cmd == "launchers":
         # the watcher's entry point (hyprbro-fit-launchers.service): cheap, no re-tiling
         led = Ledger()

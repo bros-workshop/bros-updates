@@ -58,6 +58,14 @@ def save(value, *, expected=..., key="voice"):
                 Path(tmp.name).unlink(missing_ok=True)
 
 
+def kit():
+    """Can he hear at all? The speech model and its Python are both here."""
+    base = Path.home() / ".local/share/parakeet"
+    model = base / "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
+    return (base / "venv/bin/python").is_file() and all(
+        (model / name).is_file() for name in ("tokens.txt", "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx"))
+
+
 def wake_available():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import wake

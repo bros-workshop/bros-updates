@@ -4,7 +4,7 @@
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
 bro_installed welcome || exit 0
 w="$HYPRBRO_STATE/welcome"
-[ -r "$w/ui.pid" ] && kill -0 "$(cat "$w/ui.pid" 2>/dev/null)" 2>/dev/null || exit 0
+[ -r "$w/ui.pid" ] && grep -qa /welcome/ "/proc/$(cat "$w/ui.pid" 2>/dev/null)/cmdline" 2>/dev/null || exit 0
 deck=${1:-$HYPRBRO_DECK}
 [ -r "$deck" ] || exit 0
 digest=$(sha256sum <"$deck") || exit 1

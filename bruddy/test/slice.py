@@ -2,6 +2,7 @@
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
 import math
+import os
 from io import BytesIO, StringIO
 from pathlib import Path
 import secrets
@@ -38,6 +39,21 @@ class Slice(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def test_tiles_recycle_slots_without_reusing_frame_ids(self):
+        import cairo
+        tiles = desktop.Tiles()
+        self.addCleanup(tiles.close)
+        image = cairo.ImageSurface(cairo.FORMAT_ARGB32, 108, 102)
+        first = tiles.put(image)
+        offset, size = tiles.live[first]
+        live = tiles.put(image)
+        tiles.release(first)
+        recycled = tiles.put(image)
+        self.assertEqual(tiles.live[recycled], (offset, size))
+        self.assertNotEqual(tiles.live[live][0], offset)
+        self.assertNotEqual(first, recycled)
+        self.assertEqual(os.fstat(tiles.fd).st_size, 2 * size)
+
     @patch.object(desktop.subprocess, "Popen")
     def test_studio_changes_reach_one_running_session(self, surface):
         root = Path(self.enterContext(TemporaryDirectory()))
@@ -60,6 +76,14 @@ class Slice(unittest.TestCase):
             self.assertEqual(session.wandering, wandering)
             self.assertEqual(session.key[2:4], actor.bounds(height))
             self.assertEqual(session.key[-2], session.look)
+
+    def test_a_display_unplugged_as_he_moves_does_not_stop_him(self):
+        session = desktop.Session(Mock(), Path(self.enterContext(TemporaryDirectory())))
+        self.addCleanup(session.renderer.close)
+        session.child = Mock()
+        session.child.stdin.write.side_effect = BrokenPipeError
+        session.send_pose("s pose 1 2")
+        self.assertEqual(session.requested, "s pose 1 2")
 
     @patch.object(desktop.subprocess, "Popen")
     @patch.object(desktop.time, "monotonic")
@@ -84,13 +108,39 @@ class Slice(unittest.TestCase):
         session.tick()
         self.assertTrue(session.lean)
         initial = session.frame
-        for i in range(2*desktop.BREATH_FRAMES):
+        while not session.breath:
             last = session.requested
             self.assertTrue(1/12 <= session.breath_at-clock.return_value <= 1/8)
             clock.return_value = session.breath_at
             session.tick()
             self.assertNotEqual(last, session.requested)
         self.assertEqual(session.frame-initial, desktop.BREATH_FRAMES-1)
+        # Once every step is drawn he breathes without waking the worker for each one.
+        clock.return_value = session.breath_at
+        session.tick()
+        self.assertEqual(session.breath_step, 0)
+        clock.return_value = session.breath_at
+        session.tick()
+        self.assertEqual(session.breath_step, 1)
+        began = clock.return_value
+        line = session.child.stdin.write.call_args.args[0]
+        self.assertTrue(line.startswith(b"*"))
+        self.assertEqual(sum(int(run.split(b":")[1]) for run in line.split()[4:]), desktop.BREATH_FRAMES-1)
+        writes = session.child.stdin.write.call_count
+        clock.return_value = began+10.5*session.breath.period
+        session.rest()
+        self.assertEqual((session.breath_step, session.child.stdin.write.call_count), (11, writes))
+        self.assertEqual(session.frame-initial, desktop.BREATH_FRAMES-1)
+        # Anything that stops a breath holds the step on screen, then carries on from there.
+        playing, name = session.breath, session.breath.frames[10][0]
+        session.end_breath(clock.return_value)
+        self.assertIn(name.encode(), session.child.stdin.write.call_args.args[0])
+        self.assertAlmostEqual(session.breath_at, playing.began+11*playing.period)
+        clock.return_value = session.breath_at
+        session.tick()
+        self.assertEqual((session.breath_step, session.breath.step), (12, 12))
+        clock.return_value = session.breath_at
+        session.tick()
         # A look around borrows a normal breath. A new pointer cue wins immediately.
         session.next_idle = 0
         with patch.object(desktop.secrets, "choice", return_value="lookout"):
@@ -798,9 +848,9 @@ class Slice(unittest.TestCase):
             for _ in range(5):
                 if cold:
                     actor._HALOS.clear()
-                start = time.perf_counter()
+                start = time.process_time()
                 actor.render({"name": deck}, 72, "standing", 2, backdrop=backdrop)
-                times.append(time.perf_counter() - start)
+                times.append(time.process_time() - start)
             return min(times) * 1000
         plain = best("hackerman", None, False)
         # a deck/backdrop with no rule draws nothing and costs nothing; a resting frame reuses its halo
@@ -953,8 +1003,19 @@ class Slice(unittest.TestCase):
         # The actual layer and its high-density drawing both stop at the app.
         self.assertEqual(surface.call_args.args[0][3:8], ["1156", "710", "108", "10", "180"])
         import cairo
-        strip = cairo.ImageSurface.create_from_png(str(storage / (session.requested.split()[0]+".png")))
-        self.assertEqual((strip.get_width(), strip.get_height()), (216, 20))
+        def read_tile():
+            tiles = session.tiles
+            name = session.requested.split()[0]
+            offset, size = tiles.live[name]
+            raw = os.pread(tiles.fd, size, offset)
+            ident, width, height = tiles.header.unpack_from(raw)
+            self.assertEqual(name, f"terrain_{ident}")
+            self.assertEqual(ident & 0xffffffff, offset)
+            self.assertEqual(list(storage.glob("*.png")), [])
+            return cairo.ImageSurface.create_for_data(bytearray(raw[tiles.header.size:]),
+                                                      cairo.FORMAT_ARGB32, width, height)
+        strip = read_tile()
+        self.assertEqual((strip.get_width(), strip.get_height()), (162, 15))  # the output's own pixels
         self.assertIsNotNone(actor.draw.surface_to_pil(strip).getbbox())
         self.assertIsNone(session.deadline)
         with patch.object(desktop.time, "monotonic") as clock:
@@ -968,7 +1029,7 @@ class Slice(unittest.TestCase):
             follow(app, "lean 1 1 2550 1331 0 -6".split())
             clock.return_value = 10.8
             session.tick()
-            hidden = cairo.ImageSurface.create_from_png(str(storage / (session.requested.split()[0]+".png")))
+            hidden = read_tile()
             self.assertIsNone(actor.draw.surface_to_pil(hidden).getbbox())
             clock.return_value = 11.6
             session.tick()

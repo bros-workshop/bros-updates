@@ -7,6 +7,7 @@ import re
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -99,6 +100,37 @@ def notify(message, *, persistent=False):
             pass
 
 
+def confirm_halfpipe(directory, home):
+    challenge = directory / "halfpipe"
+    if not challenge.exists():
+        return
+    trusted(directory.parent, stat.S_ISDIR)
+    trusted(directory, stat.S_ISDIR)
+    trusted(challenge, stat.S_ISREG)
+    request = challenge.read_bytes()
+    match = re.fullmatch(rb"([a-f0-9]{40}) [a-f0-9-]{36}", request)
+    if not match:
+        raise ValueError("Invalid Halfpipe session trial.")
+    # The service starts with graphical-session.target. Require a responding
+    # candidate and a real output, even if the old session was still running.
+    for _ in range(12):
+        try:
+            def query(command):
+                return json.loads(subprocess.check_output(["/usr/bin/hyprctl", "-j", command], timeout=3))
+
+            if query("version")["commit"] == match[1].decode() and query("monitors"):
+                updates = home / ".local/state/hyprbro/updates"
+                with tempfile.TemporaryDirectory(dir=updates) as temp:
+                    path = Path(temp) / "ready"
+                    path.write_bytes(request)
+                    os.replace(path, updates / "halfpipe-ready")
+                return
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+            pass
+        time.sleep(2)
+    notify("BrOS could not confirm the new desktop. Restart to restore the previous release.", persistent=True)
+
+
 def recover_login():
     uid = os.getuid()
     if uid == 0:
@@ -106,6 +138,8 @@ def recover_login():
     home = Path(pwd.getpwuid(uid).pw_dir)
     directory = DIRECTORY / str(uid)
     marker = read_attempt(directory)
+    if marker is None:
+        confirm_halfpipe(directory, home)
     if marker and not marker["ready"] and (directory / "startup").exists():
         trusted(directory / "startup", stat.S_ISREG)
         notify((directory / "startup").read_text(), persistent=True)
@@ -157,7 +191,8 @@ def recover_login():
     if pending_attempt(home, marker):
         notify(DESKTOP_FAILURE)
         return 1
-    notify("BrOS restored the previous release. Run bro update to try the update again.")
+    notify("BrOS finished going back to the previous release." if marker["undo"] else
+           "BrOS restored the previous release. Run bro update to try the update again.")
     return 0
 
 

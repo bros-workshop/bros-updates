@@ -3,7 +3,7 @@
 
   check_stance.py THEME_DIR [--expect regular|goofy] [--size 48]
 
-Reads the XCursor file cursors/left_ptr (header, TOC, image chunk: width, height, xhot, yhot, pixels) and
+Reads the XCursor file cursors/x11.py writes for left_ptr (header, TOC, image chunk: width, height, xhot, yhot, pixels) and
 the hyprcursor shape hyprcursors/default.hlc (zip: meta.hl hotspot_x/y), and checks both agree:
 regular = hotspot in the left third, arrow body to its right; goofy = hotspot in the right third, body to
 its left (the mirror). Prints one line per format; exit 1 if a check fails.
@@ -13,7 +13,11 @@ import argparse
 import os
 import struct
 import sys
+import tempfile
 import zipfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cursors"))
+import x11  # noqa: E402
 
 XCURSOR_IMAGE = 0xFFFD0002
 
@@ -55,7 +59,9 @@ def main():
     ap.add_argument("--size", type=int, default=48)
     a = ap.parse_args()
     ok = True
-    imgs = [i for i in xcursor_images(os.path.join(a.theme, "cursors", "left_ptr")) if i["nominal"] == a.size]
+    with tempfile.TemporaryDirectory() as temp:
+        x11.write(a.theme, os.path.join(temp, "cursors"))
+        imgs = [i for i in xcursor_images(os.path.join(temp, "cursors", "left_ptr")) if i["nominal"] == a.size]
     if not imgs:
         print("xcursor: no %d px image" % a.size)
         return 1

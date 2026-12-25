@@ -1,10 +1,12 @@
 """Lazy, worker-local OpenGL backend. A failed context stays on Cairo until restart."""
 import atexit
+from contextlib import suppress
 import ctypes as C
 from math import atan2, radians
 import os
 from pathlib import Path
 import sys
+import threading
 
 import cairo
 from . import beats
@@ -117,6 +119,43 @@ def packet(pose, bones, sample, head, scale, body, build=50):
     return v
 
 
+def head_top(v, scale):
+    """Distance from the support to the glass and its outer rim in bro.frag."""
+    line = .049+.016*v[74] if v[2] == 2 else .023
+    line *= 1+.5*(v[7]*(1-v[83])-1)
+    return (v[5]+v[6]*(1+line))*scale
+
+
+_early = None
+
+
+def _open():
+    lib = Path(os.getenv("HYPRBRO_LIB", Path.home() / ".local/lib/hyprbro"))
+    gl = C.CDLL(str(lib / "bruddy/figure.so"))
+    gl.figure_open.argtypes = [C.c_char_p]
+    gl.figure_open.restype = C.c_void_p
+    gl.figure_draw.argtypes = [C.c_void_p, C.POINTER(C.c_float), C.POINTER(C.c_float),
+                               C.c_int, C.c_int, C.c_void_p, C.POINTER(C.c_uint64)]
+    gl.figure_save_tile.argtypes = [C.c_char_p, C.c_void_p, C.c_int, C.c_int]
+    gl.figure_close.argtypes = [C.c_void_p]
+    gl.figure_close.restype = None
+    return gl, gl.figure_open(shader())
+
+
+def open_early():
+    """Open the driver beside the rest of the start. The first renderer to draw takes it."""
+    global _early
+    opened = []
+
+    def work():
+        with suppress(OSError):  # the renderer reports it when it tries again
+            opened.extend(_open())
+
+    thread = threading.Thread(target=work)
+    _early = thread, opened
+    thread.start()
+
+
 class Renderer:
     def __init__(self, timing=False):
         self.handle = None
@@ -125,16 +164,14 @@ class Renderer:
         self.timer = C.c_uint64() if timing else None
 
     def open(self):
-        lib = Path(os.getenv("HYPRBRO_LIB", Path.home() / ".local/lib/hyprbro"))
-        gl = self.gl = C.CDLL(str(lib / "bruddy/figure.so"))
-        gl.figure_open.argtypes = [C.c_char_p]
-        gl.figure_open.restype = C.c_void_p
-        gl.figure_draw.argtypes = [C.c_void_p, C.POINTER(C.c_float), C.POINTER(C.c_float),
-                                   C.c_int, C.c_int, C.c_void_p, C.POINTER(C.c_uint64)]
-        gl.figure_save_tile.argtypes = [C.c_char_p, C.c_void_p, C.c_int, C.c_int]
-        gl.figure_close.argtypes = [C.c_void_p]
-        gl.figure_close.restype = None
-        self.handle = gl.figure_open(shader())
+        global _early
+        early, _early = _early, None
+        if early:
+            thread, opened = early
+            thread.join()
+            self.gl, self.handle = opened or _open()
+        else:
+            self.gl, self.handle = _open()
         if not self.handle:
             raise RuntimeError("could not start offscreen GL")
         atexit.register(self.close)
@@ -153,7 +190,7 @@ class Renderer:
             self.gl.figure_close(self.handle)
             self.handle = None
 
-    def frame(self, ctx, pose, bones, sample, look, facing, ox, oy, scale, density, backdrop):
+    def frame(self, ctx, pose, bones, sample, look, facing, ox, oy, scale, density, backdrop, *, shelf=False):
         if self.failed:
             return None
         try:
@@ -168,13 +205,27 @@ class Renderer:
             if pose.get("facing", 1) < 0:
                 ox += 2*facing*bones.pelvis[0]*scale
                 facing *= -1
-            drop = sample[2]
+            oy -= sample[2]
+            if shelf:
+                # Only effects may spill above the screen. Measure after
+                # gesture, breath and build adjustments, including in flight.
+                top = head_top(v, scale)
+                if breath := pose.get("_breath"):
+                    # Seat him low enough for the whole breath. Pinning each
+                    # frame's head to the bezel slid his seat 4 px per breath.
+                    for k in range(12):
+                        step = packet({**pose, "_breath": (k/12, *breath[1:])}, bones, sample,
+                                      MATERIALS[head].style, scale*density, body.title(),
+                                      look[3] if len(look) > 3 else 50)
+                        step[74], step[83] = v[74], v[83]
+                        top = max(top, head_top(step, scale))
+                oy = max(oy, top+1)
             sleep = 1. if pose.get("eyes") == "sleep" else min(1., pose.get("fx_sleep", 0.) / .6)
             reduced = len(look) > 4 and look[4]
             if reduced or sleep >= .5:
                 # Hold the reflected light as well as the code and glitch clocks.
                 v[7], v[79] = 1. - .65*sleep, 0.
-            view = (C.c_float*6)(ox*density, (oy-drop)*density, facing, more and body == "skater",
+            view = (C.c_float*6)(ox*density, oy*density, facing, more and body == "skater",
                                  sleep, reduced)
             target = ctx.get_target()
             w, h = target.get_width(), target.get_height()

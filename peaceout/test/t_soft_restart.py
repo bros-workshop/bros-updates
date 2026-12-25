@@ -187,6 +187,36 @@ class Restart(unittest.TestCase):
         self.assertNotIn("Install", ini)
         self.assertFalse(list(ROOT.glob("bros-keep-*@.service")))
 
+    def test_devices_announced_again(self):
+        """The real hook, in a sandbox: what a dock or printer started has to come back after Soft Reset."""
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            places = {name: base / name for name in ("systemd", "hyprbro", "tools")}
+            for place in places.values():
+                place.mkdir()
+            (places["systemd"] / "system").mkdir()
+            (places["tools"] / "efibootmgr").write_text("#!/bin/sh\n")
+            (places["tools"] / "efibootmgr").chmod(0o755)
+
+            def hook(*args):
+                subprocess.run([
+                    "bwrap", "--unshare-all", "--uid", "0", "--gid", "0", "--die-with-parent", "--ro-bind", "/", "/",
+                    "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/run", "--bind", temp, temp,
+                    "--bind", places["systemd"], "/etc/systemd", "--bind", places["hyprbro"], "/usr/lib/hyprbro",
+                    "--tmpfs", "/usr/share/polkit-1", "--tmpfs", "/usr/local/lib",
+                    "--setenv", "PATH", f"{places['tools']}:/usr/bin", "--setenv", "HYPRBRO_ROOT", ROOT.parents[1],
+                    ROOT.parent / "hooks/install-root", *args], check=True, capture_output=True, text=True)
+
+            hook()
+            folder = places["systemd"] / "system/systemd-udev-trigger.service.d"
+            ini = configparser.ConfigParser(interpolation=None)
+            ini.read(folder / "10-bros-soft-reset.conf")
+            self.assertEqual(ini["Unit"]["Conflicts"], "soft-reboot.target")
+            self.assertIn("systemd-soft-reboot.service", ini["Unit"]["Before"].split())
+            hook()  # an update applies it again
+            hook("--uninstall")
+            self.assertFalse(folder.exists())
+
     def test_old_frame(self):
         with patch.object(soft, "command", return_value=json.dumps({"__MONOTONIC_TIMESTAMP": "123", "MESSAGE": "bros-greeter-frame"})):
             self.assertFalse(soft.drawn(123, 500))

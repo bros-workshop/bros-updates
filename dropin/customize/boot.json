@@ -25,14 +25,12 @@
       "{key}"
     ]
   },
-  "try": [
+  "reset": [
     "bro",
     "boot",
-    "spin",
-    "{key}",
-    "{value}"
+    "unset",
+    "all"
   ],
-  "try_peek_ms": 10000,
   "sections": [
     {
       "title": "Boot menu",
@@ -42,8 +40,11 @@
           "label": "Menu style",
           "type": "choice",
           "default": "neon",
-          "help": "Applies at next boot and asks for your administrator password.",
+          "help": "Tap Escape as the PC starts to see it. A change applies at next boot and asks for your administrator password.",
           "layout": "tiles",
+          "preview": {
+            "stage": "dropin/customize/MenuStage.qml"
+          },
           "choices": [
             {
               "value": "neon",
@@ -60,21 +61,58 @@
                 "image": "{root}/dropin/customize/previews/minimal.webp"
               }
             }
-          ],
-          "try": false
+          ]
         },
         {
           "key": "dropin.limine.timeout",
-          "label": "Boot menu timeout",
-          "type": "text",
+          "window": "toggles",
+          "label": "Startup menu",
+          "type": "choice",
           "default": "system",
-          "help": "Enter seconds before BrOS starts, or use system for the bootloader default.",
-          "placeholder": "system",
-          "max_bytes": 6,
-          "preview": {
-            "image": "{root}/dropin/customize/previews/limine-timeout.webp"
-          },
-          "try": false
+          "help": "BrOS starts right away. To open the menu, tap Escape as the PC starts.",
+          "choices": [
+            {
+              "value": "system",
+              "label": "Skip",
+              "help": "A PC with another system, like Windows, still shows it.",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/torus.webp"
+              },
+              "pick": true
+            },
+            {
+              "value": "0",
+              "label": "Always skip",
+              "help": "Skips it even with another system installed.",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/torus.webp"
+              }
+            },
+            {
+              "value": "4",
+              "label": "4 seconds",
+              "help": "Shows the menu, then starts BrOS.",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/startup-menu-4.png"
+              }
+            },
+            {
+              "value": "10",
+              "label": "10 seconds",
+              "help": "Shows the menu, then starts BrOS.",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/startup-menu-10.png"
+              }
+            },
+            {
+              "value": "-1",
+              "label": "Wait for me",
+              "help": "Shows the menu until you choose.",
+              "preview": {
+                "image": "{root}/dropin/customize/previews/startup-menu-wait.png"
+              }
+            }
+          ]
         }
       ]
     },
@@ -91,6 +129,9 @@
           "tiles": {
             "per_view": 6
           },
+          "preview": {
+            "stage": "dropin/customize/SplashStage.qml"
+          },
           "choices": [
             {
               "value": "shuffle",
@@ -105,71 +146,62 @@
               "value": "orbit",
               "label": "Orbit",
               "preview": {
-                "image": "{root}/dropin/customize/previews/orbit.webp",
-                "loop": "{root}/dropin/customize/previews/orbit.mp4"
+                "image": "{root}/dropin/customize/previews/orbit.webp"
               }
             },
             {
               "value": "ripple",
               "label": "Ripple",
               "preview": {
-                "image": "{root}/dropin/customize/previews/ripple.webp",
-                "loop": "{root}/dropin/customize/previews/ripple.mp4"
+                "image": "{root}/dropin/customize/previews/ripple.webp"
               }
             },
             {
               "value": "spectrum",
               "label": "Spectrum",
               "preview": {
-                "image": "{root}/dropin/customize/previews/spectrum.webp",
-                "loop": "{root}/dropin/customize/previews/spectrum.mp4"
+                "image": "{root}/dropin/customize/previews/spectrum.webp"
               }
             },
             {
               "value": "torus",
               "label": "Torus",
               "preview": {
-                "image": "{root}/dropin/customize/previews/torus.webp",
-                "loop": "{root}/dropin/customize/previews/torus.mp4"
+                "image": "{root}/dropin/customize/previews/torus.webp"
               }
             },
             {
               "value": "warp",
               "label": "Warp",
               "preview": {
-                "image": "{root}/dropin/customize/previews/warp.webp",
-                "loop": "{root}/dropin/customize/previews/warp.mp4"
+                "image": "{root}/dropin/customize/previews/warp.webp"
               }
             },
             {
               "value": "verbose",
               "label": "Terminal",
               "preview": {
-                "image": "{root}/dropin/customize/previews/verbose.webp",
-                "loop": "{root}/dropin/customize/previews/verbose.mp4"
+                "image": "{root}/dropin/customize/previews/verbose.webp"
               }
             },
             {
               "value": "verbose-phosphor",
               "label": "Phosphor",
               "preview": {
-                "image": "{root}/dropin/customize/previews/verbose-phosphor.webp",
-                "loop": "{root}/dropin/customize/previews/verbose-phosphor.mp4"
+                "image": "{root}/dropin/customize/previews/verbose-phosphor.webp"
               }
             },
             {
               "value": "verbose-ledger",
               "label": "Ledger",
               "preview": {
-                "image": "{root}/dropin/customize/previews/verbose-ledger.webp",
-                "loop": "{root}/dropin/customize/previews/verbose-ledger.mp4"
+                "image": "{root}/dropin/customize/previews/verbose-ledger.webp"
               }
             },
             {
               "value": "off",
               "label": "Off",
               "glyph": "power",
-              "try": false,
               "preview": {
                 "image": "{root}/dropin/customize/previews/splash-system.webp"
               }
@@ -178,6 +210,7 @@
         },
         {
           "key": "dropin.rotation",
+          "for": {"key": "dropin.plymouth", "value": "shuffle"},
           "label": "Shuffle pool",
           "type": "pool",
           "default": [
@@ -191,70 +224,41 @@
           "help": "Only used when Splash act is Shuffle: the acts it picks from. To always get one act, pick its tile above.",
           "layout": "chips",
           "min": 1,
+          "preview": {
+            "stage": "dropin/customize/SplashStage.qml"
+          },
           "choices": [
             {
               "value": "orbit",
-              "label": "Orbit",
-              "preview": {
-                "image": "{root}/dropin/customize/previews/orbit.webp",
-                "loop": "{root}/dropin/customize/previews/orbit.mp4"
-              }
+              "label": "Orbit"
             },
             {
               "value": "ripple",
-              "label": "Ripple",
-              "preview": {
-                "image": "{root}/dropin/customize/previews/ripple.webp",
-                "loop": "{root}/dropin/customize/previews/ripple.mp4"
-              }
+              "label": "Ripple"
             },
             {
               "value": "spectrum",
-              "label": "Spectrum",
-              "preview": {
-                "image": "{root}/dropin/customize/previews/spectrum.webp",
-                "loop": "{root}/dropin/customize/previews/spectrum.mp4"
-              }
+              "label": "Spectrum"
             },
             {
               "value": "torus",
-              "label": "Torus",
-              "preview": {
-                "image": "{root}/dropin/customize/previews/torus.webp",
-                "loop": "{root}/dropin/customize/previews/torus.mp4"
-              }
+              "label": "Torus"
             },
             {
               "value": "warp",
-              "label": "Warp",
-              "preview": {
-                "image": "{root}/dropin/customize/previews/warp.webp",
-                "loop": "{root}/dropin/customize/previews/warp.mp4"
-              }
+              "label": "Warp"
             },
             {
               "value": "verbose",
-              "label": "Terminal",
-              "preview": {
-                "image": "{root}/dropin/customize/previews/verbose.webp",
-                "loop": "{root}/dropin/customize/previews/verbose.mp4"
-              }
+              "label": "Terminal"
             },
             {
               "value": "verbose-phosphor",
-              "label": "Phosphor",
-              "preview": {
-                "image": "{root}/dropin/customize/previews/verbose-phosphor.webp",
-                "loop": "{root}/dropin/customize/previews/verbose-phosphor.mp4"
-              }
+              "label": "Phosphor"
             },
             {
               "value": "verbose-ledger",
-              "label": "Ledger",
-              "preview": {
-                "image": "{root}/dropin/customize/previews/verbose-ledger.webp",
-                "loop": "{root}/dropin/customize/previews/verbose-ledger.mp4"
-              }
+              "label": "Ledger"
             }
           ],
           "shuffle_label": "Shuffles among %d acts"
@@ -272,13 +276,15 @@
           "default": "iris",
           "help": "How the desktop appears after sign-in.",
           "layout": "tiles",
+          "preview": {
+            "stage": "dropin/customize/EntranceStage.qml"
+          },
           "choices": [
             {
               "value": "iris",
               "label": "Iris",
               "preview": {
-                "image": "{root}/dropin/customize/previews/iris.webp",
-                "loop": "{root}/dropin/customize/previews/iris.mp4"
+                "image": "{root}/dropin/customize/previews/iris.webp"
               },
               "pick": true
             },
@@ -286,15 +292,13 @@
               "value": "crt-warmup",
               "label": "CRT Warmup",
               "preview": {
-                "image": "{root}/dropin/customize/previews/crt-warmup.webp",
-                "loop": "{root}/dropin/customize/previews/crt-warmup.mp4"
+                "image": "{root}/dropin/customize/previews/crt-warmup.webp"
               }
             },
             {
               "value": "none",
               "label": "None",
               "glyph": "eye-off",
-              "try": false,
               "preview": {
                 "image": "{root}/dropin/customize/previews/entrance-none.webp"
               }
@@ -303,6 +307,7 @@
         },
         {
           "key": "dropin.entrance_duration",
+          "for": {"key": "dropin.entrance", "values": ["iris", "crt-warmup"]},
           "label": "Entrance duration",
           "type": "slider",
           "default": 1.6,
@@ -312,28 +317,19 @@
           "step": 0.1,
           "unit": " s",
           "preview": {
-            "image": "{root}/dropin/customize/previews/entrance-duration-sample.webp",
-            "argv": [
-              "python3",
-              "-I",
-              "{root}/dropin/customize/timing-preview.py",
-              "{key}",
-              "{value}",
-              "{output}"
-            ]
-          },
-          "try": false
+            "stage": "dropin/customize/EntranceStage.qml"
+          }
         },
         {
           "key": "dropin.entrance_wordmark",
+          "for": {"key": "dropin.entrance", "values": ["iris", "crt-warmup"]},
           "label": "Entrance wordmark",
           "type": "toggle",
           "default": true,
           "help": "Show the BrOS wordmark at the start of the reveal.",
           "preview": {
-            "image": "{root}/dropin/customize/previews/entrance_wordmark.webp"
-          },
-          "try": false
+            "stage": "dropin/customize/EntranceStage.qml"
+          }
         }
       ]
     },
@@ -347,23 +343,19 @@
           "type": "choice",
           "default": "plain",
           "help": "Standard goes straight to sign-in. Finish the animation gives the boot ring 0.4 seconds to settle first.",
+          "preview": {
+            "stage": "dropin/customize/SignInStage.qml"
+          },
           "choices": [
             {
               "value": "plain",
-              "label": "Standard",
-              "preview": {
-                "image": "{root}/dropin/customize/previews/handover-plain.webp"
-              }
+              "label": "Standard"
             },
             {
               "value": "finish",
-              "label": "Finish the animation",
-              "preview": {
-                "image": "{root}/dropin/customize/previews/handover-finish.png"
-              }
+              "label": "Finish the animation"
             }
-          ],
-          "try": false
+          ]
         },
         {
           "key": "dropin.greeter",
@@ -372,9 +364,8 @@
           "default": true,
           "help": "Use the BrOS theme at sign-in.",
           "preview": {
-            "image": "{root}/dropin/customize/previews/greeter.webp"
-          },
-          "try": false
+            "stage": "dropin/customize/SignInStage.qml"
+          }
         },
         {
           "key": "dropin.limine.branding",
@@ -385,12 +376,12 @@
           "placeholder": "BrOS",
           "max_bytes": 64,
           "preview": {
-            "image": "{root}/dropin/customize/previews/limine-branding.webp"
-          },
-          "try": false
+            "stage": "dropin/customize/MenuStage.qml"
+          }
         },
         {
           "key": "dropin.limine.resolution",
+          "window": "toggles",
           "label": "Boot menu resolution",
           "type": "text",
           "default": "auto",
@@ -399,8 +390,7 @@
           "max_bytes": 11,
           "preview": {
             "image": "{root}/dropin/customize/previews/limine-resolution.webp"
-          },
-          "try": false
+          }
         },
         {
           "key": "dropin.limine.wallpaper",
@@ -409,23 +399,24 @@
           "default": true,
           "help": "Show the BrOS artwork behind the boot entries.",
           "preview": {
-            "image": "{root}/dropin/customize/previews/limine-wallpaper.webp"
-          },
-          "try": false
+            "stage": "dropin/customize/MenuStage.qml"
+          }
         },
         {
           "key": "dropin.limine.wordmark",
+          "for": {"key": "dropin.limine.style", "value": "minimal"},
           "label": "Minimal menu wordmark",
           "type": "toggle",
           "default": true,
           "help": "Show the BrOS wordmark in the Minimal menu.",
           "preview": {
-            "image": "{root}/dropin/customize/previews/limine-wordmark.webp"
-          },
-          "try": false
+            "stage": "dropin/customize/MenuStage.qml"
+          }
         },
         {
           "key": "dropin.ready_timeout",
+          "window": "toggles",
+          "for": {"key": "dropin.entrance", "values": ["iris", "crt-warmup"]},
           "label": "Desktop wait limit",
           "type": "slider",
           "default": 4.0,
@@ -444,11 +435,12 @@
               "{value}",
               "{output}"
             ]
-          },
-          "try": false
+          }
         },
         {
           "key": "dropin.min_layers",
+          "window": "toggles",
+          "for": {"key": "dropin.entrance", "values": ["iris", "crt-warmup"]},
           "label": "Desktop readiness",
           "type": "number",
           "default": 2,
@@ -466,8 +458,7 @@
               "{value}",
               "{output}"
             ]
-          },
-          "try": false
+          }
         }
       ]
     }

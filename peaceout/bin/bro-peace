@@ -11,13 +11,27 @@ case "${1:-}" in
         [ "$#" -eq 1 ] || { echo "Use bro soft reset." >&2; exit 64; }
         comp=$(dirname "$(dirname "$(readlink -f "$0")")")
         exec python3 -IB "$comp/lib/soft.py" ;;
+    preview)
+        # Studio's page. It shows the menu and never acts, so it has no fallback either.
+        bin="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/peaceout/hyprbro-peace"
+        [ -x "$bin" ] || bin="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(readlink -f "$0")")")/..}/peaceout/build/hyprbro-peace"
+        exec "$bin" "$@" ;;
     get | set)
         comp=$(dirname "$(dirname "$(readlink -f "$0")")")
         exec python3 -I "$comp/lib/settings.py" "$@" ;;
     power-key)
-        root=${HYPRBRO_ROOT:-$(dirname "$(dirname "$(readlink -f "$0")")")/..}
-        behavior=$("$root/zone/bin/bro-zone" behavior power_key) || exit $?
-        [ "$behavior" = menu ] || exit 0
+        # Zone knows whether the screen is locked, what the key does there and whether anything holds sleep.
+        lib=${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}
+        case $("$lib/zone/hyprbro-zone" power-key 2>/dev/null) in
+            menu) ;;
+            held) exec "$lib/bouncer/bouncer" ctl held >/dev/null ;;
+            sleep | off | woke | system) exit 0 ;;
+            *)  # no watcher, or one from before an update: the menu, never under a lock
+                case $("$lib/bouncer/bouncer" status 2>/dev/null) in lock*) exit 0 ;; esac
+                root=${HYPRBRO_ROOT:-$(dirname "$(dirname "$(readlink -f "$0")")")/..}
+                behavior=$("$root/zone/bin/bro-zone" behavior power_key) || exit $?
+                [ "$behavior" = menu ] || exit 0 ;;
+        esac
         shift ;;
 esac
 bin="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/peaceout/hyprbro-peace"

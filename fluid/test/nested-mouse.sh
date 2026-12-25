@@ -2,7 +2,7 @@
 . "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # fluid/test/nested-mouse.sh — the Mouse effects page and the real daemon path in a NESTED Hyprland.
 #
-# Studio's nested-layout recipe (studio/test/nested-layout.sh): Welcome's sandbox world (no real HOME), a private
+# The nested-layout recipe (welcome/test/nested-layout.sh): Welcome's sandbox world (no real HOME), a private
 # runtime dir and D-Bus, a nested Hyprland whose window on the parent is disabled before it draws, and one headless
 # output (WLC, 1920x1080 at scale 1.5 = 1280x720 logical). Nothing reaches the live session.
 #   1. Studio's Mouse effects page, captured at 1280x720 (window 1240x680) and 900x600: the effect tiles and the

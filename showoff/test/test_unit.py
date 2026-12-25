@@ -629,6 +629,21 @@ class NewShowFiles(unittest.TestCase):
         (self.root / "clips" / "a.mp4").unlink()
         self.assertEqual(len(self.live.problems()), 2)
 
+    def test_the_screensaver_waits_for_the_show(self):
+        player = self.live.LiveShow.__new__(self.live.LiveShow)
+        player.host_socket = "/nowhere"
+        player.stage = mock.Mock(runtime=self.tmp, wl="wayland-1", run_dir=self.tmp)
+        with mock.patch.object(self.live, "presenter_tools", return_value=["/usr/bin/true"]), \
+                mock.patch.object(self.live.director, "focused_monitor", return_value=None), \
+                mock.patch.object(self.live.director, "host_json", return_value=[]), \
+                mock.patch.object(self.live.director, "host_ctl", return_value="ok") as ctl, \
+                self.assertRaises(self.live.PresenterFailed):
+            player._start_presenter(None)
+        player.presenter.wait()
+        rule = ctl.call_args.args[1]
+        self.assertIn('class = "^bro-showoff$"', rule)
+        self.assertIn('idle_inhibit = "focus"', rule)
+
     def _cli(self, *argv, **extra):
         e = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": str(self.tmp / "home"), "XDG_RUNTIME_DIR": str(self.tmp),
              "HYPRBRO_SHOWOFF_ASSETS": str(self.root), "HYPRBRO_SHOWOFF_MANIFEST": str(self.man), "HYPRBRO_MOTION": "full", **extra}
@@ -713,6 +728,8 @@ class Cli(unittest.TestCase):
         r = self.run_cli("off", "--plan")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("the new show", r.stdout)
+        total = json.loads(self.run_cli("off", "--plan", "--json").stdout)["total"]
+        self.assertIn(f"about {({1: 'a minute', 2: 'two minutes', 3: 'three minutes'})[round(total / 60)]}", self.run_cli().stdout)
         for flags in (("--motion", "less"), ("--short",)):
             r = self.run_cli("off", "--plan", *flags)
             self.assertEqual(r.returncode, 0, r.stderr)

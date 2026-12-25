@@ -301,31 +301,36 @@ desktop update pending a separately authenticated upgrade of the root runtime.
 
 ## Native package retirements
 
-A system generation can declare a signed `retirements` list for the
-five reviewed legacy packages. Use `--retire-package` once per intended
-retirement when building a profile matrix. Keep the historical factory lock
-and its digests intact. The target databases omit the declared packages for
+The house stager carries the reviewed retirement list in each signed
+generation built from the sealed factory lock. Keep that lock and its
+digests intact. The target databases omit the declared packages for
 every profile. The same names cannot appear in signed additions or the
 restore catalog. Carry retirement declarations forward in later generations.
 
-On the first application, the authenticated lock supplies the factory package
-identities. Later applications use the previous active root journal to
-distinguish installed stock from carried packages. Stock packages that are
-already absent satisfy the transition. If someone installs a retired name
-after a generation recorded it absent, the updater carries it as an extra.
-Before the first recorded absence, an identical manual reinstall is
-indistinguishable from the factory package. The updater treats it as stock.
-It does not consult pacman logs to establish package provenance.
+The authenticated lock supplies the factory versions and architectures.
+Pacstrap marked some factory requests explicit, just as pacman does when
+someone installs an app. Compare both the install time and reason in the
+local database against the sealed image. A changed record, an extra in the
+previous journal, or any reinstall after a recorded absence stays with the
+owner. A future factory image needs its own inventory and matching records.
 
-libalpm prepares the exact removal batch under the package lock. A required
-dependency that would break blocks the whole batch, including when the
-dependent is a user-installed package. Package hooks and scriptlets stay
-disabled. The factory CachyOS Hello archive requires the removal-only
-exception for `etc/skel/.config/autostart/cachyos-hello.desktop`. The retained
-Paru archive declares only `etc/paru.conf` as a configuration backup. When
-libalpm needs to save a modified copy, the updater checkpoints the original,
-the exact `.pacsave` and supported numbered rotation paths. It verifies the
-saved bytes before activation and replays the same paths during recovery.
-Unexpected backup metadata, unsafe rotation paths and changes to the saved
-config after activation are refused. This uses the existing root package
-checkpoint alongside the independent desktop recovery snapshot.
+Under the package lock, keep every provider of a surviving dependency,
+including virtual providers and optional dependencies of extra programs.
+Keep active schedulers and selected wallpapers. DKMS installations keep
+the matching headers and build tools. If they are missing, the regular
+repair path checks the pinned archives before committing. An offline repair
+needs the archives in the cache or release. Secure Boot installations with
+the NVIDIA hook get the standalone sign-file program before headers leave.
+
+For unmodified Meslo and CJK packages, build the two smaller archives
+locally from the installed files. The signed helper pins the entire archive
+digest including the license and provider metadata. The new packages are
+carried in the journal. Keep the originals if the selected bytes differ.
+
+libalpm checks the final plan and applies one transaction after the snapshot.
+Package hooks and scriptlets stay disabled. Review any path outside the
+ordinary package directories in fixed_release_alpm.py. For modified Paru
+and plocate configuration the updater checkpoints the original, the exact
+.pacsave and any supported rotation paths. It verifies the saved bytes
+before activation and replays the same paths during recovery. The snapshot
+and protected database copy supply undo even without a network connection.

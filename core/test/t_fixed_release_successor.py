@@ -309,8 +309,15 @@ class GenerationDelta(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "foundation|downgrade"):
                     generation_delta(before, after)
 
-    def test_house_compositor_swaps_stay_refused_while_gated(self):
+    def test_house_compositor_requires_signed_swap(self):
         stock, house = ("0.57.2-2", "x86_64"), ("0.57.2-2.1", "x86_64")
+        current, target = {"hyprland": stock}, {"bros-halfpipe": house}
+        self.assertEqual(generation_delta(current, target, halfpipe=True), (target, ["hyprland"]))
+        for old, new in ((current, current | target), ({}, target), (current | target, target), (target, current)):
+            with self.assertRaisesRegex(ValueError, "exactly one"):
+                generation_delta(old, new, halfpipe=True)
+        with self.assertRaisesRegex(ValueError, "foundation"):
+            generation_delta(current, target, repairs=current.keys() | target.keys())
         for before, after in (({"hyprland": stock}, {"bros-halfpipe": house}),
                               ({}, {"bros-halfpipe": house}), ({"bros-halfpipe": house}, {})):
             with self.subTest(before=sorted(before), after=sorted(after)):

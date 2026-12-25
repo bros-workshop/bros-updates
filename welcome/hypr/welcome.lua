@@ -25,5 +25,11 @@ hl.on("hyprland.start", function()
     -- start can still open the tour because no Welcome state was written.
     local guard = HyprBro and HyprBro.status and HyprBro.status.guard
     if guard and guard.decision ~= "ok" then return end
+    -- Most logins come after the tour. Read that here instead of starting Python for the same answer (state.py).
+    local paths = HyprBro and HyprBro.paths_used
+    local file = paths and io.open(paths.state .. "/welcome/state.json")
+    local text = file and file:read("a") or ""
+    if file then file:close() end
+    if text:find('"auto_opened": "', 1, true) and text:find('"show_again": false', 1, true) then return end
     hl.exec_cmd(bro .. " welcome --first-login")
 end)

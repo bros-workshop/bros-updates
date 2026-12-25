@@ -128,7 +128,7 @@ static const struct cz_choice C_SLIDE[] = {
 };
 
 static const struct cz_choice C_TRANSITION[] = {
-    {"crt", "CRT", "The lock screen closes down to a line."},
+    {"crt", "Tube TV (CRT)", "The lock screen closes down to a line."},
     {"glass", "Glass", "The desktop fades through smoked glass."},
     {"none", "Instant", "The screen locks without a transition."},
 };
@@ -185,8 +185,8 @@ static const struct cz_option O_VIBE[] = {
 static const struct cz_option O_SCENES[] = {
     {"background", "Scene", "The main display's backdrop for the current deck.", "choice", "auto", CZ_STILL, 0, C_BG, N(C_BG), NULL, 0, 0, 0},
     {"prism_shape", "Prism shape", "The cut that catches the beam in Prism.", "choice", "crystal", CZ_STILL, 0, C_PRISM, N(C_PRISM), NULL, 0, 0, 0},
-    {"nightmarket_walk", "Night Market dolly", "Walk slowly past shops and cross streets on a ten-minute circuit.", "choice", "false", CZ_STILL, 1, NULL, 0, NULL, 0, 0, 0},
-    {"nightmarket_props", "Night Market props", "Set out delivery crates and curbside bollards.", "choice", "false", CZ_STILL, 1, NULL, 0, NULL, 0, 0, 0},
+    {"nightmarket_walk", "Night Market dolly", "Move the camera slowly down the alley, past shops and cross streets, on a ten-minute circuit.", "choice", "false", CZ_STILL, 1, NULL, 0, NULL, 0, 0, 0},
+    {"nightmarket_props", "Night Market props", "Add delivery crates, bollards and other street details.", "choice", "false", CZ_STILL, 1, NULL, 0, NULL, 0, 0, 0},
 };
 static const struct cz_option O_BACKDROP[] = {
     {"wallpaper", "Your own image", "Choose an image, then select Your wallpaper in Scenes to show it.", "text", "", CZ_STILL, 0, NULL, 0, NULL, 0, 0, 0},
@@ -261,6 +261,32 @@ static const struct cz_option O_TIMING[] = {
     {"shimmer_seconds", "Slider shimmer timeout", "How long the slider shimmers after input.", "slider", "20", CZ_NO_STILL, 0, NULL, 0, "An idle timeout needs a moving preview.", 0, 3600, 1},
     {"password_seconds", "Password field timeout", "How long the password field stays open without input.", "slider", "30", CZ_NO_STILL, 0, NULL, 0, "An idle timeout needs a moving preview.", 5, 3600, 1},
 };
+// Where the page's live lock screen looks for an option: the center, as parts of the screen, and how much closer.
+// Without a line here the whole screen shows.
+static const struct { const char *key; double x, y, zoom; } LOOKS[] = {
+    {"clock_style", .5, .12, 1.9}, {"clock_format", .5, .12, 1.9}, {"date", .5, .12, 1.9}, {"seconds", .5, .12, 1.9},
+    {"font_clock", .5, .12, 1.9}, {"emblem", .5, .04, 2.4}, {"notify_glint", .5, .16, 2.2},
+    {"artwork", .5, .5, 2}, {"media_controls", .5, .5, 2}, {"fetch_art", .5, .5, 2},
+    {"gems", .5, .95, 2.2}, {"slider", .5, .95, 2.2}, {"slide_text", .5, .95, 2.2}, {"slide_effect", .5, .95, 2.2},
+    {"text_prompt", .5, .95, 2.2}, {"text_subtext", .5, .95, 2.2}, {"text_checking", .5, .95, 2.2},
+    {"text_empty", .5, .95, 2.2}, {"text_wrong", .5, .95, 2.2}, {"text_tries", .5, .95, 2.2},
+    {"text_cooldown", .5, .95, 2.2}, {"text_caps", .5, .95, 2.2}, {"font_ui", .5, .95, 2.2},
+    {"crt_aberration", .1, .1, 2.2}, {"crt_scanlines", .5, .12, 2.2}, {"crt_mask", .5, .12, 2.2},
+};
+static json_object *look_json(const char *key) {
+    for (int i = 0; i < N(LOOKS); i++) {
+        if (strcmp(LOOKS[i].key, key)) continue;
+        json_object *look = json_object_new_array();
+        const double at[3] = {LOOKS[i].x, LOOKS[i].y, LOOKS[i].zoom};
+        for (int k = 0; k < 3; k++) {
+            char number[16];
+            snprintf(number, sizeof number, "%g", at[k]);
+            json_object_array_add(look, json_object_new_double_s(at[k], number));
+        }
+        return look;
+    }
+    return NULL;
+}
 static const struct cz_section SECTIONS[] = {
     {"Vibe", O_VIBE, N(O_VIBE)},
     {"Scenes", O_SCENES, N(O_SCENES)},
@@ -275,6 +301,33 @@ static const struct cz_section SECTIONS[] = {
     {"Tube fine tuning", O_TUNE, N(O_TUNE)},
     {"Timeouts", O_TIMING, N(O_TIMING)},
 };
+
+// Which choice a setting belongs to: Studio keeps it in front while that is picked and tucks it away while it is not.
+static const struct {
+    const char *key, *on, *values[4];
+} BELONGS[] = {
+    {"prism_shape", "background", {"prism"}},
+    {"nightmarket_walk", "background", {"nightmarket"}},
+    {"nightmarket_props", "background", {"nightmarket"}},
+    {"wallpaper", "background", {"wallpaper", "auto"}},
+    {"background_blur", "background", {"wallpaper", "auto"}},
+    {"background_dim", "background", {"wallpaper", "auto"}},
+    {"crt_", "crt", {"subtle", "medium", "full"}},  // every tube setting
+};
+
+static void belongs_json(json_object *option, const char *key) {
+    for (int i = 0; i < N(BELONGS); i++) {
+        size_t n = strlen(BELONGS[i].key);
+        if (BELONGS[i].key[n - 1] == '_' ? strncmp(key, BELONGS[i].key, n) : strcmp(key, BELONGS[i].key)) continue;
+        json_object *rule = json_object_new_object(), *values = json_object_new_array();
+        json_object_object_add(rule, "key", json_object_new_string(BELONGS[i].on));
+        for (int v = 0; v < 4 && BELONGS[i].values[v]; v++)
+            json_object_array_add(values, json_object_new_string(BELONGS[i].values[v]));
+        json_object_object_add(rule, "values", values);
+        json_object_object_add(option, "for", rule);
+        return;
+    }
+}
 
 static void thumb_name(char *buf, size_t n, const char *key, const char *value, bool idle) {
     snprintf(buf, n, "%s-%s%s.jpg", key, value ? value : "sample", idle ? "-idle" : "");
@@ -357,11 +410,13 @@ static bool write_page(const char *path, const char *images_at) {
     json_object_object_add(st, "deck_key", jstr("bouncer"));
     json_object_object_add(st, "get", argv_json((const char *const[]){"bro", "lock", "outputs", NULL}));
     // a pick shows itself live: one floating `bro lock preview` window that re-reads the deck on every change
-    json_object_object_add(st, "set", argv_json((const char *const[]){"bro", "lock", "set", "--preview", "{key}", "{json}", NULL}));
-    json_object_object_add(st, "unset", argv_json((const char *const[]){"bro", "lock", "unset", "--preview", "{key}", NULL}));
+    json_object_object_add(st, "set", argv_json((const char *const[]){"bro", "lock", "set", "{key}", "{json}", NULL}));
+    json_object_object_add(st, "unset", argv_json((const char *const[]){"bro", "lock", "unset", "{key}", NULL}));
     json_object_object_add(pg, "store", st);
     // The "try it" button opens a lock screen window with the selected value.
     json_object_object_add(pg, "try", argv_json((const char *const[]){"bro", "lock", "preview", "--{key}", "{value}", NULL}));
+    // Studio shows the lock screen itself in the page, following the option in hand.
+    json_object_object_add(pg, "guest", argv_json((const char *const[]){"bro", "lock", "preview", "--follow", NULL}));
     json_object *secs = json_object_new_array();
     for (int s = 0; s < N(SECTIONS); s++) {
         json_object *sec = json_object_new_object();
@@ -372,6 +427,7 @@ static bool write_page(const char *path, const char *images_at) {
             const struct cz_option *o = &SECTIONS[s].opt[i];
             json_object *jo = json_object_new_object();
             json_object_object_add(jo, "key", jstr(o->key));
+            belongs_json(jo, o->key);
             json_object_object_add(jo, "label", jstr(o->label));
             json_object_object_add(jo, "help", jstr(o->help));
             json_object_object_add(jo, "type", jstr(o->type));
@@ -386,12 +442,15 @@ static bool write_page(const char *path, const char *images_at) {
                 json_object_object_add(jo, "max", json_object_new_double(o->max));
                 json_object_object_add(jo, "step", json_object_new_double(o->step));
             }
+            json_object *look = look_json(o->key);
+            if (look) json_object_object_add(jo, "look", look);
+            if (!strncmp(o->key, "text", 4)) json_object_object_add(jo, "placeholder", jstr("The voice's own line"));
             if (!strcmp(o->key, "text.success")) json_object_object_add(jo, "read_key", jstr("text_success"));
             if (!strcmp(o->key, "background")) {
                 json_object_object_add(jo, "scope", jstr("deck"));
                 json_object_object_add(jo, "notice_from", jstr("scene_notice"));
-                json_object_object_add(jo, "set", argv_json((const char *const[]){"bro", "lock", "set", "--preview", "--current", "{key}", "{json}", NULL}));
-                json_object_object_add(jo, "unset", argv_json((const char *const[]){"bro", "lock", "unset", "--preview", "--current", "{key}", NULL}));
+                json_object_object_add(jo, "set", argv_json((const char *const[]){"bro", "lock", "set", "--current", "{key}", "{json}", NULL}));
+                json_object_object_add(jo, "unset", argv_json((const char *const[]){"bro", "lock", "unset", "--current", "{key}", NULL}));
             }
             if (!strcmp(o->key, "wallpaper")) json_object_object_add(jo, "picker", jstr("image"));
             if (!strcmp(o->key, "main_output")) json_object_object_add(jo, "placeholder", jstr("Focused display"));

@@ -99,7 +99,7 @@ summary = "install an app by name, for example bro get discord"
 theme = "apps"
 
 [[phrase]]
-say = ["drop {text}", "remove {text}", "uninstall {text}"]
+say = ["drop {text}", "remove {text}", "uninstall {text}", "get rid of {text}"]
 run = "apps remove {text}"
 summary = "remove an app by name, for example bro drop discord"
 theme = "apps"

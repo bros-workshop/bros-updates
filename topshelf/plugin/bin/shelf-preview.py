@@ -225,13 +225,15 @@ class Scene:
 
     def clock(self, key, value):
         self.header(OPTIONS[key]["label"], value_label(key, value))
+        if key == "clock_style":        # the bar itself, at three times its size
+            self.image(native("clock_style-" + value), (32, 122, 736, 310))
+            self.text(384, 371, OPTIONS[key]["help"], 17, MUTED, anchor="mm")
+            return
         size = {"small": 17, "normal": 22, "large": 27}.get(value, 22)
         x = {"left": 80, "center": 384, "layout": 688}.get(value, 384)
         anchor = {80: "lm", 384: "mm", 688: "rm"}[x]
         self.box((32, 156, 736, 248), "#121729", EDGE, 18)
-        time = "09:42 PM" if value == "12h" else "21:42"
-        text = time if value == "hide" else "Wed 16 Dec  " + time
-        self.text(x, 202, text, size, INK, True, anchor)
+        self.text(x, 202, "Wed 16 Dec  21:42", size, INK, True, anchor)
         self.text(384, 321, "Neon glass" if key == "clock_position" else OPTIONS[key]["help"],
                   17, MUTED, anchor="mm")
 
