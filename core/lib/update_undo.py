@@ -258,6 +258,8 @@ def recovery_builds(tree, components):
         reuse_builds(tree, components, env, packaged_now=False)
     except (OSError, ValueError, subprocess.SubprocessError):
         return {}  # The installer compiles what it needs.
+    if env.get("BROS_POINTERS_LATER"):
+        env["BASH_ENV"] = str(Path(__file__).resolve().parent / "undo-build/saved-programs.sh")
     return {name: value for name, value in env.items() if known.get(name) != value}
 
 

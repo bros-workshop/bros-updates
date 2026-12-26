@@ -16,7 +16,8 @@ from pathlib import Path
 
 FLUID = Path(__file__).resolve().parent.parent
 REPO = FLUID.parent
-EFFECTS = (("dryice", "fog"), ("hellfire", "fire"), ("adhd", "sun"), ("zalgo", "glitch"))
+EFFECTS = (("dryice", "fog"), ("hellfire", "fire"), ("adhd", "sun"), ("zalgo", "glitch"), ("fairydust", "fairy dust"),
+           ("blackhole", "black hole"))
 MARK = "# ---- Dry Ice and Hellfire (generated"
 
 
@@ -119,7 +120,23 @@ def catalog():
               '[[phrase]]\nsay = ["adhd mode", "put a sunset on the mouse", "make the mouse a sunset", "give the mouse a sun"]\n'
               'run = "mouse set effect adhd"\ntheme = "the look"\n\n'
               '[[phrase]]\nsay = ["zalgo mode", "glitch the mouse", "make the mouse glitch", "break the screen around the mouse"]\n'
-              'run = "mouse set effect zalgo"\ntheme = "the look"\n\n')
+              'run = "mouse set effect zalgo"\ntheme = "the look"\n\n'
+              '[[phrase]]\nsay = ["fairy dust mode", "gold dust on the mouse", "sprinkle fairy dust from the mouse", "make the pointer shed gold powder"]\n'
+              'run = "mouse set effect fairydust"\ntheme = "the look"\n\n'
+              '[[phrase]]\nsay = ["black hole mode", "put a black hole on the mouse", "bend the screen around the mouse", "give the mouse gravity"]\n'
+              'run = "mouse set effect blackhole"\ntheme = "the look"\n\n'
+              '[[phrase]]\nsay = ["keep the black hole off my windows", "black hole on the desktop only", "no black hole over windows"]\n'
+              'run = "mouse set blackhole.windows off"\ntheme = "the look"\n\n'
+              '[[phrase]]\nsay = ["let the black hole over my windows", "black hole over windows", "bring the black hole over my windows"]\n'
+              'run = "mouse set blackhole.windows on"\ntheme = "the look"\n\n'
+              '[[phrase]]\nsay = ["make the black hole bigger", "bigger black hole", "a larger black hole"]\n'
+              'run = "mouse set blackhole.size more"\ntheme = "the look"\n\n'
+              '[[phrase]]\nsay = ["make the black hole smaller", "smaller black hole", "a tiny black hole"]\n'
+              'run = "mouse set blackhole.size less"\ntheme = "the look"\n\n'
+              '[[phrase]]\nsay = ["no gravity on the black hole", "take the gravity out of the black hole", "stop the black hole bending things"]\n'
+              'run = "mouse set blackhole.gravity 0"\ntheme = "the look"\n\n'
+              '[[phrase]]\nsay = ["turn off the black hole", "no black hole", "take the black hole off my mouse"]\n'
+              'run = "mouse set effect none"\ntheme = "the look"\n\n')
     for say, run in phrases:
         block += f'[[phrase]]\nsay = {q(say)}\nrun = "{run}"\ntheme = "the look"\n\n'
     path.write_text(text.rstrip("\n") + "\n\n" + block.rstrip("\n") + "\n")

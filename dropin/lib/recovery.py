@@ -14,6 +14,9 @@ import tty
 
 THEME = Path("/usr/share/plymouth/themes/hyprbro")
 ACTIVE = Path("/sys/class/tty/tty0/active")
+DEVICES = Path("/dev")
+CONSOLES = Path("/sys/class/vtconsole")
+SCREENS = Path("/sys/class/graphics")
 
 # All startup recovery copy, including the getty fallback. Keep the console
 # lines short. The large console font maps U+2019 to its apostrophe glyph.
@@ -240,6 +243,40 @@ def startup_tty(fd):
     return True
 
 
+def clear_start(text=False):
+    """Leave nothing of the start under the sign-in screen and the desktop.
+
+    Between one program's last frame and the next one's first, the kernel shows its own picture memory. A graphics
+    driver that takes over from the firmware can keep what the screen showed at that moment, and a quiet start never
+    prints anything over it. So a frame of the splash, seconds old, came back when the splash ended and again after
+    sign-in. Wiping the console's text can't help: nothing has drawn that text.
+
+    Only while nobody is reading a console: either no text was ever drawn, or a program has the screen. Going back
+    to text draws all of it again. With text, once sign-in works, startup's own console is emptied as well.
+    """
+    # Never without O_NOCTTY. This terminal would become the service's own, and SDDM couldn't give it to a session.
+    front = os.open(DEVICES / "tty0", os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
+    try:
+        graphics = int.from_bytes(fcntl.ioctl(front, 0x4B3B, bytes(4)), "little")  # KDGETMODE
+    finally:
+        os.close(front)
+    if not graphics and any("frame buffer" in (console / "name").read_text() for console in CONSOLES.iterdir()):
+        return
+    for screen in sorted(SCREENS.glob("fb[0-9]*")):
+        stride = int((screen / "stride").read_text())
+        rows = int((screen / "virtual_size").read_text().split(",")[1])
+        with open(DEVICES / screen.name, "r+b", buffering=0) as fb:
+            # Most drivers start with an empty picture. Look at every sixteenth row before writing.
+            if any(any(os.pread(fb.fileno(), stride, row * stride)) for row in range(0, rows, 16)):
+                fb.write(bytes(stride * rows))
+    if text and graphics:
+        fd = os.open(DEVICES / "tty1", os.O_WRONLY | os.O_NONBLOCK | os.O_NOCTTY)
+        try:
+            os.write(fd, b"\033[?25l\033[H\033[2J\033[3J")
+        finally:
+            os.close(fd)
+
+
 def geometry(fd):
     # Linux fb_var_screeninfo and fb_fix_screeninfo (x86-64). Refuse a
     # panned, rotated, non-standard or ambiguous framebuffer.
@@ -356,3 +393,7 @@ def menu(valid, draw, reason, choices, view="home"):
         finally:
             termios.tcsetattr(fd, termios.TCSANOW, saved)
             terminal.write(b"\033[?25h")
+
+
+if __name__ == "__main__":  # as the splash ends: plymouth-quit.service, from hooks/install-root
+    clear_start()

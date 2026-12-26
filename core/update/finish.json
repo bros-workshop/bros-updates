@@ -1,0 +1,22 @@
+{
+  "about": "What an update needs before it is in use: none, soft (a Soft Reset) or full (a full restart). core/lib/finish_update.py reads this. The first matching row wins and anything no row knows is full. A row marked system changes nothing when only the desktop is updated.",
+  "files": [
+    {"match": "(^|/)(test|tests|docs|shots|evidence|tools|reference|licenses)/|[.]md$|^(VERSION|LICENSE|Makefile|[.]gitignore)$", "level": "none"},
+    {"match": "^core/(update|whats-new)/|^[a-z0-9]+/(customize/|[a-z-]+[.](json|toml)$|[a-z-]+[.]txt$)", "level": "none"},
+    {"match": "^(dropin/(limine|plymouth|brand)|core/brand|installer/secureboot)/", "level": "full", "system": true},
+    {"match": "^phone/(door|hooks)/", "level": "none"},
+    {"match": "^dropin/|^[a-z0-9]+/(root|system)/|/hooks/install-root$", "level": "soft", "system": true},
+    {"match": "^core/session/|^hypr/config/(environment|autostart)[.]lua$", "level": "soft"},
+    {"match": "^(drip|kickflip|notices|outline|pacer|showoff)/(plugin|pass|src)/", "level": "soft"},
+    {"match": "^(afterglow|apps|arcade|bigbro|bin|boombox|bouncer|bruddy|core|dictionary|drip|fit|fluid|hardware|highfive|hypr|installer|kickflip|lift|lingo|longboard|mixer|notices|outline|pacer|pad|peaceout|peek|phone|pipeup|qoopa|rain|reader|reminders|report|roam|send|showoff|speakeasy|studio|topshelf|usb|walkthrough|welcome|wordgrab|zone)/", "level": "none"}
+  ],
+  "packages": {
+    "full": "boot/.|usr/lib/modules/[^/]+/(?!build)[^/]|usr/lib/firmware/.|usr/lib/initcpio/.|(usr/lib|etc)/(modprobe|sysctl|modules-load)[.]d/.|usr/lib/systemd/systemd$|usr/bin/(plymouthd|cryptsetup|lvm)$|usr/share/limine/.|usr/src/[^/]+/dkms[.]conf$|usr/lib(32)?/libnvidia|usr/lib/kernel/|etc/(kernel|boot|default/limine|mkinitcpio)",
+    "soft": "usr/lib/lib[^/]+[.]so|usr/lib/(systemd/(system|user)/.|security/|udev/|qt6/|dri/|gbm/|gio/modules/|pipewire|spa-|gtk-|xdg-desktop-portal|bros)|usr/share/(dbus-1|polkit-1|wayland-sessions|xdg-desktop-portal)/.|etc/(pam[.]d|xdg|udev|dbus-1|NetworkManager)/.",
+    "names": {
+      "full": "linux(-.*)?|.*-ucode|.*firmware.*|(lib32-)?nvidia.*|.*-dkms|(bros-)?limine.*|systemd.*|mkinitcpio.*|plymouth.*|cryptsetup|lvm2|btrfs-progs",
+      "soft": "bros-.*|cups.*|libcupsfilters|libppd|ipp-usb|flatpak|composefs|ostree|libmalcontent|steam-devices",
+      "none": "grim|hyprland-protocols|libpaper|pdfio|python-.*|qview|sbsigntools|xdg-dbus-proxy|zenity|ttf-.*|noto-fonts.*"
+    }
+  }
+}

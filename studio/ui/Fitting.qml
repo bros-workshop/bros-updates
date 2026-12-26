@@ -40,11 +40,28 @@ Item {
     property var stands: ({})
     // About where each part of the real thing is on the screen, for a page that shows it large.
     property var spots: ({})
+    property var bar: null
+    property var book: null
+    function piece(request, done) {
+        if (owner !== "topshelf") return
+        send({piece: request}, reply => {
+            if (!reply.ok) return
+            if (request.op === "undo" && !wearing) studio.refreshFacts(page, studio.generation)
+            if (!request.peek && wearing) {
+                if (!live) keep()
+                else if (atOnce) settle.restart()
+            }
+            if (done) done(reply)
+        })
+    }
     // The keys a person set, in order. A preset moves more than that.
     property var picked: []
     readonly property bool wearing: Object.keys(worn).length > 0
-    // Receipts of what was kept while this page is open, newest last.
-    property var kept: []
+    // Receipts of what was kept while Studio is open, newest last. Each page has its own, and they wait while another
+    // page is open.
+    property var receipts: ({})
+    readonly property var kept: receipts[owner] || []
+    function file(list) { receipts = Object.assign({}, receipts, {[owner]: list}) }
     property var draft: ({})
     property bool busy: false
     property var waiting: []
@@ -52,6 +69,7 @@ Item {
 
     // The helper has answered this line, and everyone who asked knows.
     signal did(var line)
+    signal controller(string button, bool held)
 
     function send(line, done) {
         if (!helper) return
@@ -72,6 +90,9 @@ Item {
     function heard(text) {
         let reply
         try { reply = JSON.parse(text) } catch (e) { return }
+        if (reply.pad) { controller(reply.pad, reply.held); return }
+        if (reply.book) book = reply.book
+        if (reply.bar) bar = reply.bar
         if (reply.stands) stands = reply.stands
         if (reply.spots && JSON.stringify(reply.spots) !== JSON.stringify(spots)) spots = reply.spots
         if (reply.ended) {
@@ -86,10 +107,10 @@ Item {
         if (reply.live !== undefined) { live = reply.live; answered = true }
         why = reply.why || ""
         // A sample window that could not be placed is no news about the settings.
-        if (!job?.line.stage && !job?.line.play && !job?.line.copies) error = reply.ok === false ? reply.error || "" : ""
+        if (!job?.line.stage && !job?.line.play && !job?.line.copies && !job?.line.strip && job?.line.pad === undefined) error = reply.ok === false ? reply.error || "" : ""
         if (reply.ok && job?.line.keep) saved()
         // An answer that something newer has already overtaken is not shown.
-        else if (reply.worn && !waiting.length && !Object.keys(draft).length) dress(reply.worn, reply.picked || [])
+        else if (reply.worn && (!waiting.length || owner === "topshelf") && !Object.keys(draft).length) dress(reply.worn, reply.picked || [])
         if (job?.done) job.done(reply)
         next()
         if (Object.keys(draft).length && !beat.running) beat.restart()
@@ -205,7 +226,7 @@ Item {
         }
         send({keep: true}, reply => {
             if (!reply.ok) return
-            if (reply.receipt) kept = kept.concat([reply.receipt])
+            if (reply.receipt) file(kept.concat([reply.receipt]))
             studio.refreshFacts(page, studio.generation)
             if (done) done()
         })
@@ -213,7 +234,7 @@ Item {
     function undo() {
         if (!kept.length) return
         const receipt = kept[kept.length - 1]
-        kept = kept.slice(0, -1)
+        file(kept.slice(0, -1))
         send({undo: receipt}, reply => { undress(); studio.refreshFacts(page, studio.generation) })
     }
     // Under Apply right away, a change made in the last blink still has to be saved.
@@ -230,7 +251,8 @@ Item {
         const last = unsaved ? Object.keys(draft).length ? [{wear: draft}, {keep: true}] : [{keep: true}] : []
         const leaving = last.length ? helper : null
         for (const line of last) leaving.write(JSON.stringify(line) + "\n")
-        kept = []; waiting = []; busy = false; undress(); live = answered = false; why = error = ""
+        bar = null; book = null
+        waiting = []; busy = false; undress(); live = answered = false; why = error = ""
         // It reads to the end of its input and exits. Closing it at once would take the change along.
         if (leaving) { helper = null; leaving.stdinEnabled = false }
         else serving = owner
@@ -248,13 +270,17 @@ Item {
                 running = true
             }
             stdout: SplitParser { onRead: text => { if (fitting.helper === wearer) fitting.heard(text) } }
-            onStarted: { fitting.helper = wearer; fitting.send({hello: true}); fitting.flush() }
+            onStarted: { fitting.helper = wearer; fitting.send({hello: modelData === "topshelf" ? fitting.Window.window?.screen?.name || true : true}); fitting.flush() }
             onExited: {
-                if (fitting.helper === wearer) {
-                    fitting.helper = null; fitting.waiting = []; fitting.busy = false
-                    fitting.live = false; fitting.answered = true; fitting.undress()
+                // Setting `serving` takes this helper away, and every name in here with it.
+                const all = fitting
+                if (all.helper === wearer) {
+                    all.helper = null; all.waiting = []; all.busy = false
+                    all.live = false; all.answered = true; all.undress()
                 }
-                fitting.serving = fitting.owner
+                // Its page was left with a last change to save, and can be open again by now: that needs a new helper.
+                else all.serving = ""
+                all.serving = all.owner
             }
         }
         onObjectRemoved: (index, object) => { if (fitting.helper === object) fitting.helper = null }

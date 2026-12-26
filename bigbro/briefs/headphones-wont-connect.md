@@ -2,7 +2,7 @@
 id = "headphones-wont-connect"
 kind = "troubleshooting"
 topic = "connect"
-checked = "2026.12.1+b67e9890"
+checked = "2026.12.5+d9dd76e7"
 say = [
   "my headphones won't connect",
   "my Bluetooth isn't working",
@@ -13,7 +13,7 @@ say = [
   "it used to connect by itself",
 ]
 near = { "my headphones are connected but silent" = "no-sound", "the mouse pointer is too small" = "none", "the Wi-Fi won't connect" = "wifi-no-pages", "turn off Bluetooth" = "none", "my controller does nothing when I plug it in" = "needs-a-restart" }
-abilities = ["playback.list"]
+abilities = ["playback.list", "network.bluetooth"]
 missing = ["bluetooth.status"]
 do = [
   { card = "pair it", use = "bluetooth.status", until = "bro open the bluetooth panel", back = "nothing" },
@@ -35,6 +35,7 @@ do = [
 
 [commands]
 "bro open the bluetooth panel" = "bluetooth open"
+"bro what bluetooth devices do I have" = "bluetooth status"
 "bro make headphones the default output" = "mixer default output headphones"
 +++
 # Headphones won't connect
@@ -45,7 +46,7 @@ Music, or a game, or a mouse that moves. Ask: **Has it ever connected to this co
 
 ## Look first
 
-1. The Bluetooth panel. If the device is listed there, it's been here before. Big Bro can't read that list himself yet.
+1. `network.bluetooth` says whether the radio is on and what's connected right now. `bro what bluetooth devices do I have` sorts the rest into Remembered and Nearby. Remembered means it's been here before.
 2. `playback.list`, if they say it's connected but silent. The sound may still be going to the speakers.
 
 ## Think
@@ -56,11 +57,13 @@ Next is pairing mode. Switching headphones on isn't the same as making them find
 
 Then the battery. Nearly empty headphones connect, chirp and leave.
 
+If it stopped after a trip to Windows on the same computer, that's `brief forgets-after-windows`.
+
 The tempting answer is to forget the device and start again. It often works, but it's the third thing to try, because after that they need pairing mode and may not remember the button.
 
 ## Do
 
-1. **Free it.** `bro open the bluetooth panel` first, until `bluetooth.status` can do the looking. Turn off Bluetooth on the phone or tablet it was last with. Charge it for ten minutes.
+1. **Free it.** `bro open the bluetooth panel` first, until `bluetooth.status` can connect it for them. Turn off Bluetooth on the phone or tablet it was last with. Charge it for ten minutes.
 2. **Known device.** In the panel, click it and click **Connect**. **Disconnect** lets it go.
 3. **New device.** Hold its Bluetooth button until the light blinks. Click **Find devices**, choose it and click **Pair device**.
 4. **Still stubborn.** Click **Forget**, which takes away the saved pairing, then pair it as new.

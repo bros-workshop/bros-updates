@@ -11,7 +11,10 @@ from move_in import io
 import steam_migrate as steam
 
 DEFAULT = ("Program Files (x86)", "Steam")
+CLIENTS = (Path("/usr/local/bin/steam"), Path("/usr/bin/steam"))  # BrOS's, or the distribution's
 NATIVE = Path(steam.NATIVE).parts
+FLATHUB = Path(steam.FLATPAK).parts
+NO_STEAM = "Steam games · Get Steam in Apps and open it once. Then start Move In again."
 BAD = "Steam couldn’t confirm the game files."
 BUSY = "Finish the download or update in Windows first."
 CLASH = "Already in BrOS or shares a game folder."
@@ -24,6 +27,15 @@ class Game(m.Folder):
     app: str
     install: str
     saves: list
+
+
+def library(home, clients=CLIENTS):
+    """The folder this PC's Steam reads. Games join the ones somebody still has in Flathub's Steam. They come along
+    when BrOS's Steam takes that folder over (apps/lib/steam_move.py)."""
+    here, theirs = (home.joinpath(*folder, "steamapps").is_dir() for folder in (NATIVE, FLATHUB))
+    if theirs and not here:
+        return FLATHUB
+    return NATIVE if any(client.exists() for client in clients) else FLATHUB if theirs else None
 
 
 def safe(name):
@@ -154,27 +166,28 @@ def payload(drives, app, letter, source, target, *, optional=False):
     return files
 
 
-def vacant(home, parts):
+def vacant(drives, parts):
     """Case-insensitive, including untracked folders, partial downloads and links."""
+    path = drives.steam_library + parts
     with ExitStack() as stack:
-        fd = m.pin(stack, home, m.DIR)
-        for i, part in enumerate(NATIVE + parts):
+        fd = m.pin(stack, drives.home, m.DIR)
+        for i, part in enumerate(path):
             try:
                 actual = match(fd, part)
             except FileNotFoundError:
                 return
-            io.require(actual == part and i + 1 < len(NATIVE + parts), CLASH)
+            io.require(actual == part and i + 1 < len(path), CLASH)
             fd = m.pin(stack, part, m.DIR, fd)
 
 
-def registered(home):
-    """Respect apps indexed in *other* native Steam libraries too.
+def registered(drives):
+    """Respect apps indexed in *other* Steam libraries on this PC too.
 
     Never resolve or open a path obtained from the target library list.
     """
     with ExitStack() as stack:
         try:
-            fd = m.descend(stack, m.pin(stack, home, m.DIR), NATIVE + ("steamapps",))
+            fd = m.descend(stack, m.pin(stack, drives.home, m.DIR), drives.steam_library + ("steamapps",))
             vdf = m.pin(stack, match(fd, "libraryfolders.vdf"), m.READ, fd)
         except FileNotFoundError:
             return set()
@@ -244,7 +257,7 @@ def game(drives, letter, path, taken, manifest, app, state, stamp):
             claims.append(userdata)
         for claim in claims:
             io.require("/".join(claim).casefold() not in taken, CLASH)
-            vacant(drives.home, claim)
+            vacant(drives, claim)
         files = payload(drives, app, letter, path + common[1:], common)
         files += payload(drives, app, letter, path + content[1:], content, optional=True)
         try:
@@ -274,8 +287,15 @@ def scan(drives):
     games, notes, taken = [], [], None
     try:
         for letter, path in libraries(drives, notes):
+            if drives.steam_library is None:
+                # Nothing here could play a game that left Windows.
+                with ExitStack() as stack:
+                    apps, _ = directory(stack, drives, letter, path)
+                    if any(map(APP.fullmatch, os.listdir(apps))):
+                        return [], [NO_STEAM]
+                continue
             if taken is None:
-                taken = {f"steamapps/appmanifest_{app}.acf" for app in registered(drives.home)}
+                taken = {f"steamapps/appmanifest_{app}.acf" for app in registered(drives)}
             with ExitStack() as stack:
                 apps, _ = directory(stack, drives, letter, path)
                 for entry in manifests(drives, apps, notes):
@@ -289,7 +309,8 @@ def scan(drives):
 
 
 def route(drives, item):
-    """Derive the only native paths a Steam entry may address."""
+    """Derive the only paths a Steam entry may address."""
+    io.require(drives.steam_library, NO_STEAM)
     app = item["app"]
     source, target = tuple(item["path"].split("/")), tuple(item["steam"].split("/"))
     io.require(re.fullmatch("[1-9][0-9]{0,9}", app) and all(map(safe, source + target)), m.CHANGED)
@@ -306,7 +327,7 @@ def route(drives, item):
     if not item["view"] or target[0] == "userdata":
         io.require(not item["view"] and tuple(p.casefold() for p in prefix) ==
                    tuple(p.casefold() for p in DEFAULT), m.CHANGED)
-    return source, NATIVE + target
+    return source, drives.steam_library + target
 
 
 def validate(drives, files):
@@ -317,13 +338,13 @@ def validate(drives, files):
         io.require(current.get(app) == group, m.CHANGED)
 
 
-def check_payload(home, group, job):
+def check_payload(home, library, group, job):
     # The cursor only retains the current file. Recheck earlier publications
     # even after a cold boot, before a manifest can name a missing install.
     for item in group[:-1]:
         with ExitStack() as stack:
             parts = item["steam"].split("/")
-            parent = m.descend(stack, home, NATIVE + tuple(parts[:-1]))
+            parent = m.descend(stack, home, library + tuple(parts[:-1]))
             fd = m.pin(stack, parts[-1], m.READ, parent)
             info = os.fstat(fd)
             io.require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
@@ -335,10 +356,10 @@ def marker(job, item):
     return io.key([job, item["steam"], item["stamp"]])
 
 
-def register(home, path):
+def register(home, drives):
     """Seed the default library once. Never rewrite an existing client list."""
     with ExitStack() as stack:
-        apps = m.descend(stack, home, NATIVE + ("steamapps",))
+        apps = m.descend(stack, home, drives.steam_library + ("steamapps",))
         name = "libraryfolders.vdf"
         try:
             match(apps, name)
@@ -348,7 +369,7 @@ def register(home, path):
             os.fsync(apps)
             return
         ids = sorted(entry[1] for n in os.listdir(apps) if (entry := APP.fullmatch(n)))
-        data = steam.steam_vdf(dict(home=str(path), primary="native",
+        data = steam.steam_vdf(dict(home=str(drives.home.joinpath(*drives.steam_library[:-len(NATIVE)])), primary="native",
                                     libraries=[dict(id="native", apps=ids)]))
         fd = os.open(".", os.O_TMPFILE | os.O_RDWR, 0o600, dir_fd=apps)
         stack.callback(os.close, fd)

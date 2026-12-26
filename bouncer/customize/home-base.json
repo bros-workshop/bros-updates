@@ -1,0 +1,91 @@
+{
+  "contract": 1,
+  "id": "home-base",
+  "window": "toggles",
+  "own_editor": true,
+  "title": "Home Base",
+  "icon": "home",
+  "order": 32,
+  "store": {
+    "get": [
+      "bro",
+      "home-base",
+      "get"
+    ]
+  },
+  "sections": [
+    {
+      "title": "Where you swipe to unlock",
+      "options": [
+        {
+          "key": "home-base.connected",
+          "type": "choice",
+          "label": "While connected",
+          "aliases": [
+            "home base",
+            "home wifi",
+            "trusted wifi",
+            "trusted network",
+            "trusted place",
+            "no password at home",
+            "smart lock",
+            "swipe at home"
+          ],
+          "help": "Swipe to unlock while this PC is connected to a saved Wi-Fi network you picked.",
+          "try": false,
+          "choices_from": {
+            "argv": [
+              "bro",
+              "home-base",
+              "networks"
+            ],
+            "value": "value",
+            "label": "label"
+          },
+          "preview": {
+            "image": "{root}/bouncer/customize/password/swipe.jpg"
+          },
+          "set": [
+            "bro",
+            "home-base",
+            "set",
+            "connected",
+            "{value}"
+          ]
+        },
+        {
+          "key": "home-base.range",
+          "type": "choice",
+          "label": "While in range",
+          "aliases": [
+            "home base nearby",
+            "near home",
+            "wifi nearby"
+          ],
+          "help": "Swipe to unlock while a network you picked is nearby, also when this PC isn’t connected to it.",
+          "notice": "Nearby networks can be imitated, and then anyone with your PC could swipe in.",
+          "try": false,
+          "choices_from": {
+            "argv": [
+              "bro",
+              "home-base",
+              "networks"
+            ],
+            "value": "value",
+            "label": "label"
+          },
+          "preview": {
+            "image": "{root}/bouncer/customize/password/swipe.jpg"
+          },
+          "set": [
+            "bro",
+            "home-base",
+            "set",
+            "range",
+            "{value}"
+          ]
+        }
+      ]
+    }
+  ]
+}

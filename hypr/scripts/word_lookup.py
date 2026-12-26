@@ -1,5 +1,4 @@
 """Definitions and word origins for BrOS Search and the dictionary command."""
-import argparse
 from contextlib import closing
 import html
 from html.parser import HTMLParser
@@ -408,7 +407,10 @@ def etymology_chunks(body):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="bro dictionary", description="Look up a word offline.")
+    import sys
+    sys.path.append(str(Path(__file__).resolve().parents[2] / "core/lib"))
+    from quick_args import Parser
+    parser = Parser(prog="bro dictionary", description="Look up a word offline.")
     parser.add_argument("action", choices=LOOKUPS)
     parser.add_argument("word", nargs="+")
     args = parser.parse_args()

@@ -221,6 +221,20 @@ hover_highlight = false
     { value = "horizon", label_key = "settings.meter_layout.horizon" },
   ]
 
+  # A list of pieces (PIECE:LOOK, pieces.luau) instead of a whole layout.
+  [[widget.setting]]
+  key = "pieces"
+  type = "string_list"
+  label_key = "settings.pieces.label"
+  default = []
+
+  # When each of the pieces leaves a bar that is too full: 1 first, 0 never. Written by the generator.
+  [[widget.setting]]
+  key = "leaves"
+  type = "string_list"
+  label_key = "settings.pieces.label"
+  default = []
+
   [[widget.setting]]
   key = "paired_cell"
   type = "bool"
@@ -504,6 +518,25 @@ entry = "clock.luau"
   ]
 
   [[widget.setting]]
+  key = "family"
+  type = "string"
+  label_key = "settings.clock_family.label"
+  default = ""
+
+  [[widget.setting]]
+  key = "dot"
+  type = "bool"
+  label_key = "settings.clock_dot.label"
+  default = false
+
+  # Set by the bar generator when this clock is in the middle.
+  [[widget.setting]]
+  key = "center_ink"
+  type = "bool"
+  label_key = "settings.clock_style.label"
+  default = false
+
+  [[widget.setting]]
   key = "top"
   type = "string_list"
   label_key = "settings.clock_words.label"
@@ -569,6 +602,12 @@ hover_highlight = false
     { value = "one-line", label_key = "settings.clock_style.one" },
     { value = "two-lines", label_key = "settings.clock_style.two" },
   ]
+
+  [[widget.setting]]
+  key = "clock_dot"
+  type = "bool"
+  label_key = "settings.clock_dot.label"
+  default = false
 
   [[widget.setting]]
   key = "clock_top"
@@ -726,7 +765,7 @@ id = "calendar"
 entry = "panel_calendar.luau"
 width = 384
 height = "content"
-max_height = 640
+max_height = 760
 placement = "attached"
 open_near_click = true
 dismiss_on_outside_click = true
@@ -773,6 +812,15 @@ keyboard = "none"
 click_through = true
 output = "focused"
 
+# What came due (reminders/): a card until somebody answers. Sized by its content.
+[[layer]]
+id = "reminder"
+entry = "reminder.luau"
+layer = "overlay"
+anchors = ["bottom", "right"]
+keyboard = "none"
+output = "focused"
+
 [[launcher_provider]]
 id                       = "apps"
 entry                    = "launcher_apps.luau"
@@ -791,6 +839,13 @@ entry = "usage.luau"
 [[widget]]
 id = "heybro"
 entry = "heybro.luau"
+
+  [widget.actions]
+  middle = "none"
+
+[[widget]]
+id = "hands"
+entry = "hands.luau"
 
   [widget.actions]
   middle = "none"

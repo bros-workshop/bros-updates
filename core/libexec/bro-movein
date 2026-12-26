@@ -19,4 +19,6 @@ fi
 # Studio waits for actions to exit. Keep one review open, even on a double click.
 exec 9>"${XDG_RUNTIME_DIR:?}/bros-move-in.lock"
 flock -n 9 || exit 0
+mkdir -p "$HYPRBRO_STATE"
+: >"$HYPRBRO_STATE/move-in-offered" # whoever opens it knows about it, so sign-in doesn't ask
 python3 -IB "$screen" --asked </dev/null >/dev/null 2>&1 &

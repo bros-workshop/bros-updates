@@ -93,9 +93,9 @@ class Plans(SessionCase):
             for revision, days in ((commit, 0), ("a" * 40, 1), (commit, 1)):
                 stamp = (datetime.now() - timedelta(days=days)).timestamp()
                 os.utime(link, (stamp, stamp), follow_symlinks=False)
-                record.write_text(json.dumps(dict(previous={"commit": "c" * 40}, current={"commit": revision})))
+                record.write_text(json.dumps(dict(previous={"commit": "c" * 40}, current={"commit": revision, "tag": "v2027.1.80085"})))
                 view = self.ask("Something's been off since yesterday")
-                self.assertEqual("switched releases" in view["title"], revision == commit and days == 1)
+                self.assertEqual("switched releases to v2027.1.80085" in view["title"], revision == commit and days == 1)
 
     def test_lingo_package_timeline_ignores_a_newer_change(self):
         log = controls.env.state_dir() / "packages"

@@ -65,7 +65,10 @@ cmp "$w/old" "$w"/backup/*/sddm-retired.conf
 cmp "$w/old-theme" "$w"/backup/*/sddm-theme-retired.conf
 head -3 "$w/old-theme" | cmp - "$theme"
 run --only handover
-[[ ! -e $legacy && ! -e $finish ]]
+[[ ! -e $legacy ]]
+# Standard still clears the old picture Intel's driver keeps.
+standard() { grep -q '^ExecStartPre=-/usr/bin/timeout .*i915drmfb.*sign-in/recovery.py.$' "$finish" && ! grep -Eq '^ExecStart=|handover|sleep|^Conflicts=' "$finish"; }
+standard
 check=bros-sign-in.service
 cmp "$w/systemd/$check" "$here/../lib/$check"
 [[ $(readlink "$w/systemd/graphical.target.wants/$check") == "../$check" ]]
@@ -92,7 +95,19 @@ run --only handover
 [[ ! -e $legacy && -s $finish ]]
 grep -q '^ExecStartPre=-/usr/bin/timeout .*hyprbro:handover' "$finish"
 ! grep -Eq '^ExecStart=|retain-splash|deactivate|^Conflicts=' "$finish"
+grep -q 'i915drmfb.*sign-in/recovery.py & /usr/bin/sleep 0.4; wait; }' "$finish"
 cp "$finish" "$w/valid"
+run --only handover
+cmp "$w/valid" "$finish"
+# The one from before it cleared the old picture: replaced by an update, and still ours to remove.
+sed 's#{ /usr/bin/grep.*recovery.py & \(.*0.4\); wait; }#\1#' "$w/valid" >"$w/before"
+grep -Fxq "ExecStartPre=-/usr/bin/timeout -k 0.2s 1s /usr/bin/sh -c '/usr/bin/plymouth display-message --text=hyprbro:handover && /usr/bin/sleep 0.4'" "$w/before"
+cp "$w/before" "$finish"
+run --only handover
+cmp "$w/valid" "$finish"
+cp "$w/before" "$finish"
+run --uninstall --only handover
+[[ ! -e $finish ]]
 run --only handover
 cmp "$w/valid" "$finish"
 echo '# personal' >>"$finish"
@@ -104,7 +119,7 @@ run --only handover
 [[ ! -e $finish ]]
 echo '{"handover":"finish","greeter":false}' >"$settings"
 run --only handover
-[[ ! -e $finish ]]
+standard
 echo '{"handover":"finish"}' >"$settings"
 run --only handover
 run --uninstall --only handover

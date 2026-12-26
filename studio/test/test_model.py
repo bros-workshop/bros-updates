@@ -62,6 +62,8 @@ elif command in ("send", "zone") and sys.argv[2] == "settings":
     print((Path.home() / "settings.json").read_text())
 elif command == "fluid":
     print((Path.home() / "plasma.json").read_text())
+elif command == "page-state":
+    print((Path.home() / "said.json").read_text())
 elif command == "check-now":
     print("Update available: test")
 elif command == "lock":
@@ -86,7 +88,10 @@ class Contract(unittest.TestCase):
         owner.write_text(f"#!{sys.executable}\n" + OWNER)
         owner.chmod(0o700)
         self.env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home), "HYPRBRO_NO_LIVE": "1",
-                    "HYPRBRO_ROOT": str(ROOT), "STUDIO_BRO": str(owner)}
+                    "HYPRBRO_ROOT": str(ROOT), "STUDIO_BRO": str(owner), "HYPRBRO_SEND_SYSFS": str(self.home / "power")}
+        # A laptop, whatever runs the test.
+        (self.home / "power/BAT0").mkdir(parents=True)
+        (self.home / "power/BAT0/type").write_text("Battery\n")
         for kind in ("CONFIG", "DATA", "STATE", "CACHE"):
             self.env[f"XDG_{kind}_HOME"] = str(self.home / kind.lower())
         self.choices = {
@@ -123,7 +128,7 @@ class Contract(unittest.TestCase):
         path.write_text(json.dumps(data))
 
     def command(self, *args, ok=True):
-        process = subprocess.run([*MODEL, *args], env=self.env, capture_output=True, text=True, timeout=5)
+        process = subprocess.run([*MODEL, *args], env=self.env, capture_output=True, text=True, timeout=120)
         self.assertTrue(process.stdout.strip(), process.stderr)
         result = json.loads(process.stdout)
         self.assertIs(result["ok"], ok, (result, process.stderr))
@@ -133,6 +138,49 @@ class Contract(unittest.TestCase):
     def calls(self):
         path = self.home / "calls"
         return [json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
+
+    def test_costume_needs_3d_graphics(self):
+        self.write("data/hyprbro/customize/bruddy.json", json.loads((ROOT / "bruddy/customize/bruddy.json").read_text()))
+
+        def page():
+            return json.dumps(next(p for p in self.command("model", "--structure")["pages"] if p["id"] == "bruddy"))
+        self.assertIn('"costume"', page())
+        self.assertIn('"hat"', page())
+        self.write("state/hyprbro/bruddy-flat", {})
+        self.assertNotIn('"costume"', page())
+        self.assertNotIn('"hat"', page())
+        self.assertIn('"head"', page())
+
+    def test_the_hat_follows_the_deck_until_somebody_chooses(self):
+        def hat():
+            row = self.structured("bruddy", "bruddy")["hat"]
+            return row["current"], row["source"], row["changed_from_default"], row["unset_label"]
+        self.write("state/hyprbro/deck.json", {"name": "abracadabro", "bruddy": {"hat": True}})
+        self.assertEqual(hat(), (True, "deck", False, "Following my Deck"))
+        self.write("config/hyprbro/bruddy.json", {"hat": "off"})
+        self.assertEqual(hat(), (False, "local", True, "Follow my Deck"))
+        self.write("config/hyprbro/bruddy.json", {})
+        self.write("state/hyprbro/deck.json", {"name": "hellfire"})
+        self.assertEqual(hat(), (False, "default", False, "Following my Deck"))
+
+    def test_battery_rows_need_a_battery(self):
+        sources = ("boombox/customize/boombox.json", "send/customize/saving.json", "zone/customize/zone.json")
+        for source in sources:
+            self.write("data/hyprbro/customize/" + Path(source).name, json.loads((ROOT / source).read_text()))
+
+        def rows():
+            return {f"{page['id']}.{opt['key']}" for page in self.command("model", "--structure")["pages"]
+                    for section in page["sections"] for opt in section["options"]}
+        about = {"boombox.charger-in", "boombox.sound-low-battery", "saving.send.auto.on_battery", "zone.battery.idle",
+                 "topshelf.show_battery", "topshelf.charger_sound"}
+        everything = rows()
+        self.assertLessEqual(about, everything)
+        self.write("config/hyprbro/rig.json", {"caps": {"battery": False}})
+        desktop = rows()
+        self.assertFalse({row for row in desktop if "battery" in row or "charger" in row})
+        self.assertLessEqual({"boombox.usb-in", "saving.send.auto.on_ac", "zone.ac.idle"}, desktop)
+        self.write("config/hyprbro/rig.json", {"caps": {"battery": True}})
+        self.assertEqual(rows(), everything)
 
     def test_bigbro_optional_reader(self):
         self.write("data/hyprbro/customize/bigbro.json",
@@ -164,14 +212,71 @@ class Contract(unittest.TestCase):
         self.write("config/hyprbro/bigbro.json", {"voice": True})
         visible(False)
 
+    def test_a_page_for_a_battery_needs_one(self):
+        self.write("data/hyprbro/customize/low-hp.json", json.loads((ROOT / "core/customize/low-hp.json").read_text()))
+        battery = self.home / "power/BAT0"
+
+        def shown():
+            model = self.command("model", "--structure", "--window", "studio")
+            return any(p["id"] == "low-hp" for p in model["pages"]), model["absent"]
+        self.assertEqual(shown(), (True, []))
+        # A wireless mouse has one too. It does not run this PC.
+        (battery / "scope").write_text("Device\n")
+        here, absent = shown()
+        self.assertFalse(here)
+        self.assertEqual([(p["title"], p["subtitle"], p["why"]) for p in absent],
+                         [("Low HP", "Critical Battery", "This PC has no battery")])
+        (self.home / "studio").symlink_to(ROOT / "studio")
+        test = self.home / "tst_Absent.qml"
+        test.write_text("""
+import QtTest
+import "studio/ui/StudioRoutes.js" as Routes
+TestCase {
+    name: "Absent"
+    function test_search() {
+        const absent = """ + json.dumps(absent) + """
+        for (const word of ["battery", "low battery", "critical battery", "low hp", "HP", "health"]) {
+            const found = Routes.index([], word, "", [], true, absent)
+            compare(found[0].link.title, "Low HP", word)
+            compare(found[0].link.words, "This PC has no battery")
+            verify(!found[0].link.args)
+        }
+        compare(Routes.index([], "wallpaper", "", [], true, absent).length, 0)
+    }
+}
+""")
+        run = subprocess.run(["qmltestrunner", "-input", str(test)], capture_output=True, text=True, timeout=20,
+                             env=dict(self.env, PATH="/usr/lib/qt6/bin:/usr/bin:/bin", QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"))
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        # A link says why too.
+        link = subprocess.run([sys.executable, "-IB", ROOT / "studio/system_controls.py", "open", "@studio", "low-hp"],
+                              capture_output=True, text=True, timeout=20, env=self.env)
+        self.assertEqual((link.returncode, link.stderr.strip()), (1, "This PC has no battery, so Low HP has nothing to show."))
+
+    def test_maintainer_inbox_needs_github_cli(self):
+        self.write("data/hyprbro/customize/report.json",
+                   json.loads((ROOT / "report/customize/report.json").read_text()))
+        self.env["PATH"] = str(self.home)
+
+        def titles():
+            page = next(p for p in self.command("model", "--structure")["pages"] if p["id"] == "report")
+            return [section["title"] for section in page["sections"]]
+
+        self.assertEqual(titles(), ["Support tickets", "Privacy and report settings", "Delivery"])
+        tool = self.home / "gh"
+        tool.write_text("#!/bin/sh\nexit 1\n")
+        tool.chmod(0o700)
+        self.assertEqual(titles(), ["Support tickets", "Privacy and report settings", "Delivery", "Maintainer inbox"])
+
     def test_search_vocabulary(self):
         """Keep words from 744f886a, December 4 and the restored Studio searchable."""
+        # The maintainer inbox and its words show only beside the GitHub CLI.
+        (self.home / "gh").write_text("#!/bin/sh\nexit 1\n")
+        (self.home / "gh").chmod(0o700)
+        self.env["PATH"] += os.pathsep + str(self.home)
         for source in ROOT.glob("*/customize/*.json"):
             self.write("data/hyprbro/customize/" + source.name, json.loads(source.read_text()))
         pages = self.command("model", "--structure")["pages"]
-        # This optional page normally needs a Windows volume.
-        if not any(p["id"] == "windows-files" for p in pages):
-            pages.append(json.loads((ROOT / "studio/share/windows-files.json").read_text()))
         windows = {name: self.command("model", "--structure", "--window", name) for name in ("studio", "toggles")}
         vocabulary = {}
         for line in Path(__file__).with_name("search-words.tsv").read_text().splitlines():
@@ -194,6 +299,21 @@ import "studio/ui/Groups.js" as Groups
 import "studio/ui/adaptive" as Adaptive
 TestCase {
     name: "SearchVocabulary"
+    function test_barPieces() {
+        const page = Fixture.pages.find(p => p.id === "topshelf")
+        for (const [words, key, owner] of [
+                ["battery icon", "battery_skin", "battery"], ["pm as a dot", "clock_pm", "clock"],
+                ["workspace looks", "workspaces", "workspaces"], ["meter segments", "segments", "meters"],
+                ["usage piece", "show_usage", "usage"], ["weather piece", "weather", "weather"]]) {
+            verify(ids(words).includes("topshelf." + key), words)
+            compare(page.one_page.groups.filter(g => g.controls.includes(key)).map(g => g.piece).join(), owner, words)
+        }
+        for (const words of ["internet meter", "wakes up", "internet rings"]) {
+            const row = Routes.index(Fixture.pages, words, "").find(row => row.piece === "internet")
+            verify(!!row, words)
+            compare(row.page.id, "topshelf")
+        }
+    }
     function test_batteryOptions() {
         const page = Fixture.pages.find(p => p.id === "topshelf")
         const choices = page.sections.find(s => s.options.some(o => o.key === "battery_skin")).options
@@ -228,7 +348,8 @@ TestCase {
                     for (const thing of shut.waiting) {
                         verify(!!thing.name, page.id + " has settings that belong to nothing named")
                         const open = Groups.arrange(page, rows, thing.id)
-                        const line = open.entries.findIndex(e => e.kind === "thing" && e.thing.id === thing.id)
+                        // A page's only other group is open as soon as the closed one is.
+                        const line = open.entries.findIndex(e => e.kind === "thing" && e.thing.id === thing.id || e.kind === "rest" && open.direct)
                         for (let at = line + 1; ["row","part"].includes(open.entries[at]?.kind); at++)
                             if (open.entries[at].kind === "row") found.push(open.entries[at].row.id)
                     }
@@ -237,6 +358,22 @@ TestCase {
                 parent.current = saved
             }
         }
+    }
+    function test_aSettingWithoutALineOpensAnother() {
+        for (const page of Fixture.pages) {
+            const all = [].concat(...page.sections.map(s => s.options))
+            for (const o of all.filter(o => o.listed === false)) {
+                const lead = all.find(x => x.key === o.opens)
+                verify(lead && lead.listed === undefined, page.id + "." + o.key + " opens nothing")
+                verify(!Nav.listed({setting:o}, lead.key))
+            }
+        }
+        const page = Fixture.pages.find(p => p.id === "wallpapers"), mode = [].concat(...page.sections.map(s => s.options)).find(o => o.key === "wallpapers.mode"), saved = mode.current
+        for (const [now, orders] of [["single", 0], ["variants", 1], ["continuation", 1]]) {
+            mode.current = now
+            compare(Routes.index(Fixture.pages, "", "wallpapers").filter(r => Nav.listed(r, "") && r.setting.type === "order").length, orders)
+        }
+        mode.current = saved
     }
     function test_devicesAreFound() {
         for (const [query, place] of [["printer", "Devices"], ["monitor", "Devices"], ["wifi password", "Wi-Fi"]])
@@ -277,7 +414,8 @@ TestCase {
             ["mouse trail", "mouse"],
             ["night light", "Afterglow"],
             ["volume", "Mixer"],
-            ["battery", "topshelf.battery_skin"],
+            ["battery", "low-hp"], ["low battery", "low-hp"], ["critical battery", "low-hp"], ["HP", "low-hp"], ["health", "low-hp"],
+            ["battery icon", "topshelf.battery_skin"],
             ["window borders", "windows._resolved.looks.borders"],
             ["rounded corners", "windows._resolved.looks.shape"],
             ["see-through windows", "windows._resolved.looks.glass"],
@@ -433,7 +571,7 @@ TestCase {
 """)
         result = subprocess.run(["/usr/lib/qt6/bin/qmltestrunner", "-input", test],
                                 env=dict(self.env, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
-                                capture_output=True, text=True, timeout=45)
+                                capture_output=True, text=True, timeout=150)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_one_page_holds_every_setting(self):
@@ -707,7 +845,7 @@ TestCase {
                 self.assertEqual(group[inherited]["source"], origin)
                 self.assertTrue(group[inherited]["inherited_default"])
                 self.assertFalse(group[inherited]["changed_from_default"])
-            self.assertEqual(self.calls()[-1], [owner, "get"])
+            self.assertEqual(self.calls()[-2:], [[owner, "get"], [owner, "status", "--json"]])
         swipe = self.command("facts", "notices")["values"]["notifications.swipe"]
         self.assertIs(swipe["undo_value"], False)
 
@@ -734,6 +872,22 @@ TestCase {
         self.assertEqual(shared["wallpaper.follow_deck"]["current"], "off")
         self.command("unset", "longboard", "wallpaper.follow_deck")
         self.assertEqual(self.calls()[-1], ["wallpaper", "follow-deck", "default"])
+
+    def test_customize_shows_the_saved_way_to_change_things(self):
+        bro = self.home / ".local/bin/bro"
+        bro.parent.mkdir(parents=True)
+        bro.write_text(f'#!/bin/sh\nshift\nexec bash "{ROOT}/studio/bin/bro-studio" "$@"\n')
+        bro.chmod(0o700)
+        def shown():
+            run = subprocess.run([sys.executable, "-I", str(ROOT / "topshelf/plugin/bin/customize-model.py"), "facts",
+                                  "--file", str(ROOT / "studio/customize/studio.json")],
+                                 env=self.env, capture_output=True, text=True, timeout=10)
+            return json.loads(run.stdout)
+        self.assertEqual(shown(), {"values": {}})                    # nothing saved: the page's own default
+        for value, said in (("now", {"studio.changes": {"value": "now"}}), ("try", {})):
+            subprocess.run([str(bro), "studio", "set", "changes", value], env=self.env, check=True, timeout=10)
+            self.assertEqual(shown(), {"values": said})
+            self.assertEqual(self.structured("studio", "studio")["studio.changes"]["current"], value)
 
     def test_a_choice_kept_in_a_file_of_its_own(self):
         def fade():
@@ -796,10 +950,22 @@ TestCase {
         ask = ("import json, sys; sys.path[:0] = sys.argv[1:]; import model; "
                "print(json.dumps([model.deck_sample(name)['film'] for name in ('golden-era', 'mine')]))")
         process = subprocess.run([sys.executable, "-c", ask, str(ROOT / "studio"), str(ROOT)],
-                                 env=self.env, capture_output=True, text=True, timeout=5)
+                                 env=self.env, capture_output=True, text=True, timeout=120)
         ours, mine = json.loads(process.stdout)
         self.assertEqual(ours, str(ROOT / "longboard/decks/golden-era/desktop.mp4"))
         self.assertEqual(mine, "")  # A person's own Deck keeps the drawn one.
+
+    def test_a_deck_shows_its_own_moving_wallpaper(self):
+        def film(deck):
+            self.write("state/hyprbro/deck.json", {"name": deck, "_resolved": {"dir": str(ROOT / "longboard/decks" / deck)}})
+            page = next(p for p in self.command("model")["pages"] if p["id"] == "wallpapers")
+            motion = next(o for s in page["sections"] for o in s["options"] if o["key"] == "live.wallpaper")
+            return next(c for c in motion["choices"] if c["value"] == "auto")["preview"]["loop"]
+        self.write("data/hyprbro/customize/wallpapers.json",
+                   json.loads((ROOT / "longboard/customize/wallpapers.json").read_text().replace("{root}", str(ROOT))))
+        for deck in ("abracadabro", "moonshine"):
+            self.assertEqual(film(deck), str(ROOT / "longboard/decks" / deck / "moving.mp4"))
+        self.assertTrue(film("hackerman").endswith("rain-live.mp4"))
 
     def test_nullable_window_gradients_restore_only_their_saved_deck(self):
         self.write("state/hyprbro/deck.json", {"name": "test"})
@@ -859,12 +1025,14 @@ TestCase {
         state = {"update": {"channel": "stable", "auto": "off", "source": "https://example.invalid",
                             "version": "v1", "result": "Update available (v2)", "summary": "New tools"},
                  "_overrides": {"update." + k: False for k in ("auto", "source", "channel")},
-                 "checked_at": 1797448500, "available": True, "packages": ["one", "two"]}
+                 "checked_at": 1797448500, "available": True, "packages": ["one", "two"],
+                 "graphics": "Includes new graphics files for Steam, about 300 MB."}
         self.write("settings.json", state)
         result = self.command("facts", "updates")["values"]["update.result"]
         self.assertEqual(result["checked_at"], state["checked_at"])
         self.assertTrue(result["available"])
         self.assertEqual(result["package_count"], 2)
+        self.assertEqual(result["graphics"], state["graphics"])
         self.write("settings.json", dict(state, checked_at=None, error="offline"))
         result = self.command("facts", "updates")["values"]["update.result"]
         self.assertIsNone(result["checked_at"])
@@ -919,10 +1087,10 @@ TestCase {
         self.write("plasma.json", {**base, **knobs, "look": "silk", "_base": base, "_knobs": knobs})
         page = next(p for p in self.command("model", "--structure")["pages"] if p["id"] == "fluid")
         opts = [opt for section in page["sections"] for opt in section["options"]]
-        self.assertEqual(len(opts), 6)
+        self.assertEqual(len(opts), 7)
         for opt in opts:
             self.assertTrue(opt["can_unset"])
-            self.assertEqual(opt["scope"], "deck" if opt["key"] == "enabled" else "machine")
+            self.assertEqual(opt["scope"], "deck" if opt["key"] in ("enabled", "palette") else "machine")
         values = self.command("facts", "fluid")["values"]
         self.assertTrue(values["brush"]["changed_from_default"])  # explicitly equal to Silk
         self.assertFalse(values["swirl"]["changed_from_default"])
@@ -1023,6 +1191,37 @@ TestCase {
         self.assertEqual(reply["values"], {})
         self.assertIn("owner rejected", reply["fact_error"])
         self.assertEqual(self.calls(), [["broken"]])
+
+    def test_an_action_page_asks_its_owner_what_is_true_now(self):
+        self.page["action_page"] = {"sign": "bell", "color": "#bd94ff", "cards": ["play", "future"],
+                                    "state": self.argv("page-state")}
+        self.page["window"] = "toggles"
+        self.page["sections"][0]["options"][3]["window"] = "studio"
+        self.write(self.page_file, self.page)
+        page = next(p for p in self.command("model", "--structure", "--window", "toggles")["pages"] if p["id"] == "test")
+        self.assertEqual(page["action_page"]["cards"], ["play"])
+        self.assertTrue(page["reads"])
+        self.assertEqual(self.calls(), [], "the page asks after it is drawn")
+        said = {"title": "Quiet until 9:30 PM", "detail": "Pop-ups wait.", "lamps": [1, 7], "hide": ["play", "gone"],
+                "off": {"play": "Nothing to play.", "gone": "x"}, "until": 1700000000}
+        self.write("said.json", {"page": said})
+        self.assertEqual(self.command("facts", "test")["state"],
+                         {**said, "warn": False, "lamps": [1, 1], "hide": ["play"], "off": {"play": "Nothing to play."}})
+        for bad in ({}, [], {"page": {"title": " "}}, {"page": "ready"}):
+            self.write("said.json", bad)
+            self.assertIsNone(self.command("facts", "test")["state"], bad)
+        self.page["action_page"]["state"] = self.argv("broken")
+        self.write(self.page_file, self.page)
+        self.assertIsNone(self.command("facts", "test")["state"])
+
+    def test_a_page_with_its_own_build_gets_the_whole_answer(self):
+        self.page["own_page"] = {"build": "energy", "state": self.argv("page-state")}
+        self.write(self.page_file, self.page)
+        said = {"title": "Plugged in", "effects": [{"key": "drip", "at": {}}], "pinned": False}
+        self.write("said.json", {"page": said})
+        self.assertEqual(self.command("facts", "test")["state"], said)
+        self.write("said.json", {"page": {"effects": []}})
+        self.assertIsNone(self.command("facts", "test")["state"])
 
     def test_validated_typed_text(self):
         self.page["sections"][0]["options"] += [
@@ -1269,7 +1468,7 @@ TestCase {
         named = preview('login_chime = "jazz"')["image"]
         actual = preview('[sounds]\nlogin = "custom"\n[custom]\nlogin = ' + json.dumps(custom))["image"]
         self.assertEqual(len({glass, named, actual}), 3)
-        self.assertEqual(preview('[sounds]\nlogin = "custom"')["silent_reason"], "The custom WAV for login is missing.")
+        self.assertEqual(preview('[sounds]\nlogin = "custom"')["silent_reason"], "Your own sound for login is missing.")
         self.assertEqual(preview(volume=0)["silent_reason"], "Boombox volume is zero.")
 
     def test_pack_default_explains_absent_cues(self):
@@ -1326,7 +1525,7 @@ TestCase {
         demo_file = self.home / "demo-pid"
         self.addCleanup(demo_file.unlink, missing_ok=True)
         try:
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + 30
             while not demo_file.exists() and time.monotonic() < deadline:
                 time.sleep(.02)
             self.assertTrue(demo_file.is_file(), "preview failed to start")

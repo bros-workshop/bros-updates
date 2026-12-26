@@ -5,15 +5,15 @@
       "id": "report",
       "place": {"after": "power", "routes": ["full", "quick", "mike"]},
       "title": {"bro": "Bro Signal", "plain": "Bro Signal"},
-      "sub": "Delivery is off by default. See what Bro Signal would share.",
-      "lilbro": "Preview it now. Change your choice anytime in Toggles.",
+      "sub": "Bro Signal sends a short health report to the people who build BrOS. It’s off until you turn it on. See what it would share.",
+      "lilbro": "off till you say so. read it first. i did.",
       "demo_note": "This preview stays on this device. Close it to return to the permission choice.",
       "options": [
         {
           "id": "preview",
           "type": "action",
           "label": {"bro": "Read the local preview", "plain": "Read the local preview"},
-          "help": "See the version, hardware, installed components, command misses, health checks, and crash summaries. Reports use a random machine ID and omit your username by default. If enabled and connected, reports go to this device’s private bros-workshop GitHub issues repository weekly, plus at most one crash report per day.",
+          "help": "Your BrOS version, hardware, installed parts, commands BrOS didn’t understand, health checks and crash summaries. Reports carry a random machine ID and leave your username out unless you add it. Once allowed and connected, they go to this PC’s private bros-workshop repository on GitHub weekly, plus at most one crash report a day.",
           "needs": {"command": "signal preview"},
           "run": ["bro", "signal", "preview", "--dialog"],
           "demo": true
@@ -27,7 +27,7 @@
           "get": ["bro", "signal", "status", "--field=enabled"],
           "label": {"bro": "Report permission", "plain": "Report permission"},
           "help": "You can connect delivery, share your username, or turn off reports in Toggles.",
-          "confirm": "Allow BrOS to send limited check-ins to this device’s private bros-workshop GitHub issues repository once you connect delivery?"
+          "confirm": "Allow BrOS to send these reports to this PC’s private bros-workshop repository on GitHub once delivery is connected?"
         }
       ]
     }

@@ -1,0 +1,1 @@
+../../hardware/ui/Jewel.qml

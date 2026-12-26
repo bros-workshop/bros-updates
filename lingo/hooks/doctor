@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # lingo hooks/doctor: one line. 0 ok (catalog drift is only a note: a move without docs doesn't make the
 # desktop worse) · 1 degraded (completions or the terminal profile missing) · 2 broken (catalog doesn't load).
-. "$(dirname "$0")/_common"
+. "${0%/*}/_common"
 bro_installed lingo || { echo "lingo: not installed"; exit 0; }
 out=$(lingo_pyc 'from lingo import verify, catalog
 import sys

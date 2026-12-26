@@ -1,0 +1,36 @@
+{
+  "build_path": "/var/tmp/page-renderer/build",
+  "builder_material": {
+    "kind": "rootfs-archive",
+    "name": "page-renderer-arch-builder.tar.zst"
+  },
+  "builder_sha256": "161103b9ecc371530b86130df3eab74400ed4604f2078a4d7f0a3d168e2b0c9a",
+  "fork": {
+    "name": "page-renderer"
+  },
+  "fork_commit": "847945becc2779751422a4337aae28f6eb18f236",
+  "format": 2,
+  "packages": [
+    {
+      "name": "bros-libcupsfilters-2.2.1.r108.g3bf18925-3-x86_64.pkg.tar.zst",
+      "sha256": "480f2bb81336430ece9cc311852f4daace47d59e77faa79c90be2735015b59ac",
+      "ship": true,
+      "size": 1703989
+    }
+  ],
+  "reproduced": true,
+  "ship": "bros-libcupsfilters-2.2.1.r108.g3bf18925-3-x86_64.pkg.tar.zst",
+  "source": {
+    "name": "page-renderer-847945becc27-source.tar.gz",
+    "sha256": "eacadc4936b00f065fdaf4bd1fe08ffecdd08043e1b2d8bbc647734a37a3aff9",
+    "size": 14288436
+  },
+  "source_date_epoch": 1798210800,
+  "stock": {
+    "arch": "x86_64",
+    "name": "libcupsfilters",
+    "origin": "extra",
+    "sha256": "a65cdf0f9442bcc2187209d0d974a8adba30d2320a87cb6cd7158b3ed0b39240",
+    "version": "2.2.1.r108.g3bf18925-1"
+  }
+}

@@ -90,6 +90,10 @@ Canvas {
         case "password":
             arc(0,-7,19,1,2);line([-29,-7,29,-7,29,31,-29,31,-29,-7])
             line([0,6,0,18],pale);break
+        case "home-base":  // home, and the network it is on
+            for (let r of [35,49]) arc(0,13,r,1.32,1.68,pale,4)
+            line([-31,14,0,-11,31,14]);line([-22,8,-22,37,22,37,22,8])
+            line([-9,23,8,23],pale,4);line([2,17,8,23,2,29],pale,4);break
         case "updates":
             arc(0,0,33,-.20,1.65);line([19,-40,21,-23,5,-22],pale)
             line([0,-16,0,14,-10,4,0,14,10,4]);break
@@ -100,6 +104,16 @@ Canvas {
             arc(0,0,20,.7,1.3);arc(0,0,20,-.3,.3)
             arc(0,0,36,.7,1.3);arc(0,0,36,-.3,.3)
             dot(0,0,6,pale);line([0,0,0,32,-11,32,11,32],pale);break
+        case "peek":  // an eye on a file
+            line([-38,0,-22,-17,0,-24,22,-17,38,0,22,17,0,24,-22,17,-38,0]);arc(0,0,11,0,2,pale);dot(0,0,4,pale);break
+        case "speakeasy":  // a text cursor, with a voice beside it
+            line([-9,-32,0,-26,9,-32],pale);line([0,-26,0,26],pale);line([-9,32,0,26,9,32],pale)
+            for (const [x,y] of [[16,9],[25,18],[34,7]]) { line([x,-y,x,y]);line([-x,-y,-x,y]) }
+            break
+        case "highfive":  // an open palm
+            line([-25,2,-17,26,-9,35,13,35,23,20,24,-14],pale);line([-25,2,-34,-10],pale)
+            for (const [x,y] of [[-15,-25],[-2,-33],[11,-29]]) line([x,2,x,y])
+            break
         case "launcher":
             for (const x of [-20, 20]) for (const y of [-20,20]) dot(x,y,13)
             break

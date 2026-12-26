@@ -36,6 +36,9 @@ else
     fi
     bro_build_done "$bdir"
 fi
+# A Deck switch replays the background color in 80-dropin.lua. The
+# entrance layer always has the same rule and only exists during sign-in.
+bro_fragment 79 dropin <"$comp/entrance/rule.lua"
 "$comp/hooks/deck" "${HYPRBRO_DECK:-}"
 case "$(dropin_root_status)" in
     current) bro_ok "dropin: entrance installed; boot screens up to date" ;;

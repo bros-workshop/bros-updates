@@ -317,6 +317,7 @@ function M.default_for(slot, classic, doc, edition, since)
                             return cur, "edition " .. ed.edition .. " gives " .. slot .. " its first key " .. ch.to
                                 .. ", but the bind says " .. cur, last
                         end
+                        last = ch
                     else
                         local want = ch.from ~= nil and M.chord_key(ch.from) or nil
                         local have = cur ~= nil and M.chord_key(cur) or nil

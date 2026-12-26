@@ -1,6 +1,7 @@
 """Offline checks for Bruddy's qualified-clip gate, speech rules and speech plates. No compositor, no network."""
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import datetime
+from dataclasses import replace
 import math
 import os
 from pathlib import Path
@@ -148,7 +149,7 @@ class Bank(unittest.TestCase):
     def test_the_bank_parses_and_the_supported_families_are_present(self):
         self.assertEqual(BANK.problems, ())
         counts = {f: len([r for r in BANK.family(f) if not r.opt_in]) for f in speech.FAMILIES}
-        self.assertEqual(counts, {"kindness": 13, "idle": 21, "window_open": 7, "daypart": 24, "doze_wake": 8})
+        self.assertEqual(counts, {"kindness": 13, "idle": 90, "window_open": 10, "daypart": 30, "doze_wake": 12})
         bro = [r for r in BANK.rows if r.id.startswith("B")]
         self.assertTrue(bro and all(r.opt_in == "bro_jokes" for r in bro))     # shipped flagged, never eligible
         s = speaker("chatty")
@@ -203,6 +204,27 @@ class Eligible(unittest.TestCase):
         s = speaker("stoic")
         for family in ("idle", "daypart", "window_open", "doze_wake"):
             self.assertEqual(s.choose(family, 100, NIGHT, {"part": "night"}), None)   # no S row in these families
+
+    def test_a_row_for_one_deck_waits_for_that_deck(self):
+        s = speaker()
+        plain = self.names(s, "daypart", NIGHT, {"part": "night"})
+        self.assertEqual(self.names(s, "daypart", NIGHT, {"part": "night", "deck": "hellfire"}), plain)
+        self.assertEqual(self.names(s, "daypart", NIGHT, {"part": "night", "deck": None}), plain)
+        there = self.names(s, "daypart", NIGHT, {"part": "night", "deck": "totality"})
+        self.assertEqual(sorted(set(there)-set(plain)), ["daypart/27", "daypart/28"])
+        # They name no part of the day, so they take their turn among the ordinary rows by weight.
+        seen = {speaker(seed=n).choose("daypart", 100, NIGHT, {"part": "night", "deck": "totality"}).row.id
+                for n in range(40)}
+        self.assertTrue({"18", "27"} <= seen or {"18", "28"} <= seen, seen)
+        # A typo here would hide a line for good.
+        named = {t[5:] for r in BANK.rows for t in r.when if t.startswith("deck:")}
+        self.assertEqual(named, {"totality", "abracadabro", "moonshine"})
+        # A trick that is announced on Abracadabro still needs his hat.
+        row = next(r for r in BANK.family("idle") if r.id == "86")
+        s = speaker(qualified=QUALIFIED | {"magic_trick"})
+        for hat, why in ((True, None), (False, "then")):
+            self.assertEqual(s.rejects(row, 100, NIGHT, {"deck": "abracadabro"}, playable=lambda name: hat), why)
+        self.assertEqual(s.rejects(row, 100, NIGHT, {"deck": "moonshine"}, playable=lambda name: True), "when")
 
     def test_nothing_before_the_session_settles_or_when_off(self):
         s = speaker()
@@ -822,6 +844,19 @@ class Trace(Fixture):
         self.tick(40.0)
         self.assertEqual(self.talk.reserved[0].choice.row.family, "window_open")
 
+    def test_he_names_a_deck_only_while_its_own_pictures_are_up(self):
+        self.assertEqual(talk.deck_on({"name": "totality", "_resolved": {"wallpaper_pick": False}}), "totality")
+        self.assertEqual(talk.deck_on({"name": "totality"}), "totality")
+        self.assertIsNone(talk.deck_on({"name": "totality", "_resolved": {"wallpaper_pick": True}}))
+        self.assertIsNone(talk.deck_on({}))
+        self.assertIsNone(talk.deck_on(None))
+        self.speaker.days.clear()
+        self.session.deck = {"name": "totality", "_resolved": {"wallpaper_pick": False}}
+        self.speaker.choose = Mock(return_value=None)
+        self.tick(1.0)
+        self.tick(16.1)
+        self.assertEqual(self.speaker.choose.call_args.args[3], {"part": "night", "deck": "totality"})
+
     def test_a_higher_priority_candidate_replaces_a_waiting_one(self):
         self.talk.configure("chatty", "on", "normal")
         self.tick(1.0)
@@ -1103,7 +1138,7 @@ class Data(unittest.TestCase):
         import json
         raw = (ROOT / "speech/lines.json").read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(),
-                         "c24eaace437aa2df70f713a20db48fd7d82b359c695865724490ee80c4bb1f56")
+                         "df3b45a7252044225334e406cd2cfca4710af92e49f0a194006589109c529d18")
         data = speech.Bank.to_data(BANK.rows, BANK.tag_groups)
         self.assertEqual(json.loads(raw), data)
         self.assertEqual(raw, (json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False) + "\n").encode())
@@ -1247,12 +1282,32 @@ class Session(Fixture):
         self.session.speech.doze_woke.assert_not_called()
 
     def test_the_visit_builds_its_director_from_the_bank_and_the_qualified_list(self):
+        from figure import repertoire
+        import wander
         director = desktop.start_speech(self.session, self.dir)
-        self.assertEqual(director.speaker.qualified, QUALIFIED)
+        self.assertEqual(director.speaker.qualified,
+                         QUALIFIED | repertoire.NAMES | set(repertoire.VERSIONS) | wander.SPOKEN)
         self.assertEqual(director.speaker.level, 2)                    # Quippy until the setting says otherwise
         with patch.dict(os.environ, {"HYPRBRO_BRUDDY_BANK": str(self.dir/"missing.json")}), \
                 patch.object(speech, "HERE", self.dir/"src"):
             self.assertIsNone(desktop.start_speech(self.session, self.dir))
+
+    def test_a_line_can_end_in_a_stretch_or_follow_a_trick(self):
+        director = desktop.start_speech(self.session, self.dir)
+        speaker = director.speaker
+        rows = [r for r in speaker.bank.rows if r.then == "stretch" and r.family == "idle" and not r.opt_in]
+        self.assertTrue(rows)
+        for can, why in ((True, None), (False, "then")):
+            self.assertEqual({speaker.rejects(r, 5, datetime.datetime(2026, 12, 25, 15), {}, playable=lambda n: can) for r in rows}, {why})
+        # Without a line of its own a move changes nothing about when he talks. The peek has none, on purpose.
+        director.offer = Mock()
+        director.performed("yoga_peek", 5)
+        director.offer.assert_not_called()
+        speaker.bank = speech.Bank([replace(rows[0], after=("trick_balloon",), then="")])
+        director.performed("trick_balloon", 5)
+        director.offer.assert_called_once_with("idle", {}, 5)
+        self.assertIsNone(speaker.rejects(speaker.bank.rows[0], 9, datetime.datetime(2026, 12, 25, 15), {}))
+        self.assertEqual(speaker.rejects(speaker.bank.rows[0], 60, datetime.datetime(2026, 12, 25, 15), {}), "after")
 
 
 class Window(unittest.TestCase):

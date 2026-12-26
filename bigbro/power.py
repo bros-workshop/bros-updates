@@ -102,6 +102,15 @@ class Change:
             return self.before.choice.pin or self.before.automatic
         return self.before.automatic if self.level == "auto" else self.level
 
+    @property
+    def ability(self):
+        return "power.restore" if self.undo or self.level == "resume" else "power.set"
+
+    @property
+    def guard(self):
+        # Locked In may also hold off the automatic screen lock.
+        return "lock" if self.target == "locked-in" else ""
+
 
 def describe(now):
     selection = now.choice

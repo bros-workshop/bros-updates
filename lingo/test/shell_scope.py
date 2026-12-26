@@ -20,16 +20,17 @@ import time
 
 
 def run(argv, env, script, wait=3.0):
-    """Start argv in a pty, wait, type `script` (each item: text to type, or ('sleep', s)), return all output."""
+    """Start argv in a pty, wait, type `script`, return all output. Each item is text to type, ('sleep', s), or
+    ('until', test): go on once test(output) holds, so a busy PC is only slower. A shell that never answers still fails."""
     pid, fd = pty.fork()
     if pid == 0:
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         os.execve(argv[0], argv, env)
     out = bytearray()
 
-    def pump(t):
+    def pump(t, done=None):
         end = time.time() + t
-        while time.time() < end:
+        while time.time() < end and not (done and done(out)):
             r, _w, _x = select.select([fd], [], [], 0.02)
             if r:
                 try:
@@ -43,7 +44,9 @@ def run(argv, env, script, wait=3.0):
                     os.write(fd, b"\x1b[?62;22c")
     pump(wait)
     for item in script:
-        if isinstance(item, tuple):
+        if isinstance(item, tuple) and item[0] == "until":
+            pump(20, item[1])
+        elif isinstance(item, tuple):
             pump(item[1])
         else:
             for ch in item:
@@ -84,6 +87,11 @@ def main():
         except OSError:
             return ""
 
+    answered = ("until", lambda _out: read_probe())
+
+    def shimmer(out):
+        return set(re.findall(rb"38;2;(\d+;\d+;\d+)", bytes(out[-4000:])))
+
     # ---- zsh in the HyprBro terminal
     if os.path.exists("/usr/bin/zsh"):
         zterm = dict(base, HYPRBRO_TERM="1", ZDOTDIR=f"{lingo}/shell/zsh/term", HYPRBRO_ZDOTDIR_ORIG="")
@@ -91,12 +99,13 @@ def main():
             os.unlink(probe)
         out = run(["/usr/bin/zsh", "-i"], zterm, [
             f"echo cosm=$__bro_cosmetic space=${{+functions[__bro_space]}} hl=${{+functions[__bro_hl]}} >{probe}\r",
-            ("sleep", 1.0), "bro", ("sleep", 0.3), " ", ("sleep", 0.6)], wait=4.0)
+            answered, ("sleep", 1.0), "bro", ("sleep", 0.3), " ", ("sleep", 0.6),
+            ("until", lambda out: len(shimmer(out)) >= 4)], wait=4.0)
         p = read_probe()
         check("zsh (HyprBro terminal): typing works — a space is a space", p.startswith("cosm="), repr(p) or "nothing ran")
         check("zsh (HyprBro terminal): cosmetics on", "cosm=1 space=1 hl=1" in p, p)
         tail = out[out.rfind(b"bro"):] if b"bro" in out else b""
-        frames = set(re.findall(rb"38;2;(\d+;\d+;\d+)", out[-4000:]))
+        frames = shimmer(out)
         check("zsh: the shimmer draws frames after `bro `", len(frames) >= 4, f"{len(frames)} colors")
         _ = tail
         # an agent/tool zsh that only inherits HYPRBRO_TERM and sources bro.zsh (an opted-in ~/.zshrc)
@@ -107,13 +116,13 @@ def main():
         with open(os.path.join(zrc, ".zshrc"), "w") as f:
             f.write(f"source {lingo}/shell/zsh/bro.zsh\n")
         run(["/usr/bin/zsh", "-i"], dict(base, HYPRBRO_TERM="1", ZDOTDIR=zrc),
-            [f"echo cosm=$__bro_cosmetic space=${{+functions[__bro_space]}} hl=${{+functions[__bro_hl]}} >{probe}\r"])
+            [f"echo cosm=$__bro_cosmetic space=${{+functions[__bro_space]}} hl=${{+functions[__bro_hl]}} >{probe}\r", answered])
         p = read_probe()
         check("zsh that only inherits HYPRBRO_TERM: no cosmetics", "cosm=0 space=0 hl=0" in p, p or "nothing ran")
         if os.path.exists(probe):
             os.unlink(probe)
         run(["/usr/bin/zsh", "-i"], dict(zterm, SSH_CONNECTION="10.0.0.2 5000 10.0.0.1 22"),
-            [f"echo cosm=$__bro_cosmetic hl=${{+functions[__bro_hl]}} >{probe}\r"], wait=4.0)
+            [f"echo cosm=$__bro_cosmetic hl=${{+functions[__bro_hl]}} >{probe}\r", answered], wait=4.0)
         p = read_probe()
         check("zsh over SSH: no cosmetics", "cosm=0 hl=0" in p, p or "nothing ran")
 
@@ -130,7 +139,7 @@ def main():
             if os.path.exists(probe):
                 os.unlink(probe)
             run(argv, dict(base, HYPRBRO_TERM="1", **extra),
-                [f"echo (set -q __bro_cosmetic; and echo $__bro_cosmetic; or echo 0) >{probe}\r"], wait=2.5)
+                [f"echo (set -q __bro_cosmetic; and echo $__bro_cosmetic; or echo 0) >{probe}\r", answered], wait=2.5)
             p = read_probe()
             check(name, p == want, repr(p))
 
@@ -141,7 +150,7 @@ def main():
                 ("bash started by the HyprBro terminal: cosmetics on", ["/usr/bin/bash", "--rcfile", f"{lingo}/shell/bash/term.bashrc", "-i"], "1")):
             if os.path.exists(probe):
                 os.unlink(probe)
-            run(argv, dict(base, HYPRBRO_TERM="1"), [f"echo ${{__bro_cosmetic:-0}} >{probe}\r"], wait=2.0)
+            run(argv, dict(base, HYPRBRO_TERM="1"), [f"echo ${{__bro_cosmetic:-0}} >{probe}\r", answered], wait=2.0)
             p = read_probe()
             check(name, p == want, repr(p))
     print("\n".join(results))

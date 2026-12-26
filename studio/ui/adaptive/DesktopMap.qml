@@ -36,6 +36,7 @@ Item {
         objectName:"map-"+route+(key?"-"+key:"")
         Accessible.name:[entry?.title,key?text:"",current].filter(Boolean).join(", ")
         padding:0;activeFocusOnTab:true;hoverEnabled:true
+        HoverHandler {cursorShape:Qt.PointingHandCursor}
         onHoveredChanged:{
             if(hovered||map.pointedTarget===target){
                 map.pointedTarget=hovered?target:null
@@ -173,8 +174,8 @@ Item {
         Rectangle {
             id:bar;y:profile.height
             width:parent.width;height:visible?(map.compact?47:map.wide&&map.height>600?83:66):0
-            visible:!!map.entries.topshelf;color:"#ef0a1526"
-            Prism {anchors.fill:parent;edge:map.gold;beam:true}
+            visible:!!map.entries.topshelf;color:"transparent"
+            Prism {anchors.fill:parent;edge:map.gold;body:"#0a1526";beam:true}
             Target {
                 id:shelf
                 width:Math.floor(parent.width*.34);height:parent.height
@@ -355,9 +356,8 @@ Item {
                     height:tall?54:29
                     visible:!!entry&&width>=218&&scene.mid-y-height>=29&&!!map.fields["topshelf.notify_style"]
                     background:Rectangle {
-                        color:notice.lit?"#263c55":"#f20b1223";radius:4
-                        Prism {anchors.fill:parent;edge:notice.tint;beam:true}
-                        border.width:notice.lit?2:1;border.color:notice.lit?"white":"#a28ad5"
+                        color:"transparent";border.width:notice.lit?2:0;border.color:"white"
+                        Prism {anchors.fill:parent;anchors.margins:parent.border.width;edge:notice.tint;body:notice.lit?"#263c55":"#0b1223";beam:true;rays:.5}
                     }
                     contentItem:Item {
                         Label {

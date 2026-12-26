@@ -5,6 +5,37 @@
   "title": "Wi-Fi roaming",
   "icon": "wifi",
   "order": 84,
+  "own_page": {
+    "build": "roam",
+    "color": "#6fdcff",
+    "side": "#b48cff",
+    "reads": [
+      "python3",
+      "-IB",
+      "{root}/roam/page.py"
+    ],
+    "about": "Your PC moves to a stronger access point on the same network. This sets how soon.",
+    "paces": [
+      {
+        "name": "Stay put",
+        "margin": 30,
+        "cooldown": 600,
+        "help": "Moves when another is far stronger. For a PC that sits still."
+      },
+      {
+        "name": "Balanced",
+        "margin": 17,
+        "cooldown": 180,
+        "help": "Moves when another is clearly stronger."
+      },
+      {
+        "name": "Eager",
+        "margin": 10,
+        "cooldown": 60,
+        "help": "Moves when another is a little stronger. For walking around."
+      }
+    ]
+  },
   "store": {
     "reset_from_facts": true,
     "get": [
@@ -15,28 +46,25 @@
   },
   "sections": [
     {
-      "title": "Handoff rules",
+      "title": "How eagerly to switch",
       "options": [
         {
           "key": "roam.margin",
-          "label": "Signal margin",
+          "label": "Switch when another is stronger by",
+          "aliases": [
+            "signal margin",
+            "radio handoff",
+            "signal gain",
+            "access point strength"
+          ],
           "type": "slider",
           "default": 17,
-          "help": "How many signal points a candidate must gain over the current radio. At 42% with a margin of 17, it needs at least 59%.",
-          "preview": {
-            "image": "{root}/roam/customize/decisions/margin-default.png",
-            "argv": [
-              "python3",
-              "-IB",
-              "{root}/roam/customize/radio-preview.py",
-              "margin",
-              "{value}",
-              "{output}"
-            ]
-          },
+          "help": "How much stronger another signal on the same network must be before BrOS switches to it. At 42% with a margin of 17, it needs at least 59%.",
+          "preview": "none: The page marks where your PC would move on your own signal.",
           "min": 8,
           "max": 60,
           "step": 1,
+          "unit": " points",
           "set": [
             "bro",
             "roam",
@@ -54,24 +82,30 @@
         },
         {
           "key": "roam.cooldown",
-          "label": "Time between attempts",
-          "type": "number",
+          "label": "Wait between tries",
+          "aliases": [
+            "time between attempts",
+            "handoff attempt",
+            "cooldown seconds"
+          ],
+          "type": "slider",
           "default": 180,
-          "help": "Seconds to wait after a handoff attempt before trying again.",
-          "preview": {
-            "image": "{root}/roam/customize/decisions/cooldown-default.png",
-            "argv": [
-              "python3",
-              "-IB",
-              "{root}/roam/customize/radio-preview.py",
-              "cooldown",
-              "{value}",
-              "{output}"
-            ]
-          },
+          "help": "Seconds to wait after one switch before trying another.",
+          "preview": "none: The wait starts after your PC tries to move.",
           "min": 30,
           "max": 3600,
           "step": 1,
+          "stops": [
+            30,
+            60,
+            120,
+            180,
+            300,
+            600,
+            900,
+            1800,
+            3600
+          ],
           "unit": "s",
           "set": [
             "bro",
@@ -87,29 +121,37 @@
             "cooldown",
             "180"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "title": "Bands",
+      "options": [
         {
           "key": "roam.bands",
-          "label": "Band preference",
+          "label": "Prefer the faster band",
+          "aliases": [
+            "band preference",
+            "higher bands",
+            "radio frequency",
+            "strongest radios"
+          ],
           "type": "choice",
           "default": "higher",
-          "help": "Choose how Roam ranks radios that clear the signal margin.",
+          "switch": [
+            "higher",
+            "signal"
+          ],
+          "help": "When two are about as strong, your PC takes the one on the faster band.",
+          "preview": "none: It only decides between access points that are about as strong.",
           "choices": [
             {
               "value": "higher",
-              "label": "Prefer higher band",
-              "help": "Among radios within three points of the strongest, prefer the higher frequency band.",
-              "preview": {
-                "image": "{root}/roam/customize/decisions/bands-higher.svg"
-              }
+              "label": "Faster band"
             },
             {
               "value": "signal",
-              "label": "Strongest signal",
-              "help": "Choose the radio with the strongest signal across all bands.",
-              "preview": {
-                "image": "{root}/roam/customize/decisions/bands-signal.svg"
-              }
+              "label": "Strongest signal"
             }
           ],
           "set": [
@@ -125,6 +167,24 @@
             "set",
             "bands",
             "higher"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Roam",
+      "options": [
+        {
+          "key": "roam.on",
+          "label": "Turn Roam on",
+          "type": "action",
+          "button": "Turn Roam on",
+          "mark": "wifi",
+          "help": "Your PC moves to a stronger access point again.",
+          "argv": [
+            "bro",
+            "roam",
+            "on"
           ]
         }
       ]

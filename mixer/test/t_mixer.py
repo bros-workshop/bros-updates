@@ -802,6 +802,43 @@ def t13_timing():
     check("13 state --json median under 400 ms", med < 0.4, med)
 
 
+def t25_plain_sentences():
+    """What a person reads with no microphone connected, and after naming a device that isn't there."""
+    fresh()
+    rc, out, err = mx("default", "output", "living room tv")
+    check("25 a device that isn't there", rc == 2 and "I can't find an output device called" in out + err, (out, err))
+    rc, out, _ = mx()
+    check("25 the microphone in use is named", rc == 0 and "Default input: USB Mic" in out, out)
+    mx("volume", "microphone", "50")
+    rc, out, err = mx("volume", "microphone", "up")
+    check("25 turn my mic up", rc == 0 and dev_of(state(), "USB Mic")["volume"] == 60, (out, err))
+    rc, out, err = mx("default", "output", "headphones")
+    check("25 switch to my headphones", rc == 0 and state()["default"]["output"]["effective"] == "mixer-headset", (out, err))
+    graph.run(["pw-cli", "destroy", str(dev_of(state(), "USB Mic")["id"])])
+    end = time.monotonic() + 8
+    while time.monotonic() < end and dev_of(state(), "USB Mic"):
+        time.sleep(0.2)
+    rc, out, _ = mx()
+    check("25 no microphone", rc == 0 and "No microphone connected." in out and "Default input" not in out, out)
+
+
+def t26_engine_name():
+    """Discord's calls reach the sound server as "WEBRTC VoiceEngine"."""
+    fresh()
+    entry = Path(os.environ["XDG_DATA_HOME"]) / "applications/discord.desktop"
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    entry.write_text("[Desktop Entry]\nType=Application\nName=Discord Chat\nExec=/usr/bin/discord %U\n")
+    play("WEBRTC VoiceEngine", extra="application.process.binary='Discord'")
+    a = wait_app("Discord Chat")
+    check("26 a call has the program's name", a and a["binary"] == "Discord", [x["app"] for x in state()["apps"]])
+    rc, out, err = mx("app-volume", "discord", "40")
+    a = app_of(state(), "Discord Chat")
+    check("26 its level", rc == 0 and out.startswith("Discord Chat is now at 40%") and a["level"] == 40, (out, err))
+    check("26 the engine is not listed beside it", not app_of(state(), "WEBRTC VoiceEngine"), [x["app"] for x in state()["apps"]])
+    play("WEBRTC VoiceEngine", extra="application.process.binary='otherchat'")
+    check("26 a program without a launcher", wait_app("otherchat"), [x["app"] for x in state()["apps"]])
+
+
 def t24_microphone():
     fresh()
     def command(*args):
@@ -823,7 +860,7 @@ def t24_microphone():
     check("24 explicit on", not command("on")["mute"])
 
 
-SCENARIOS = {24: t24_microphone, 1: t01_state, 2: t02_move, 3: t03_remembered, 4: t04_default, 5: t05_gone, 6: t06_levels, 7: t07_ambiguity,
+SCENARIOS = {26: t26_engine_name, 24: t24_microphone, 25: t25_plain_sentences, 1: t01_state, 2: t02_move, 3: t03_remembered, 4: t04_default, 5: t05_gone, 6: t06_levels, 7: t07_ambiguity,
              13: t13_timing, 14: t14_apps, 15: t15_silent, 16: t16_relative, 17: t17_above_100, 18: t18_level_sentence,
              19: t19_recording, 8: t08_override, 9: t09_superseded, 10: t10_suspend, 11: t11_restart,
              12: t12_reconcile_empty, 20: t20_timer_failure, 21: t21_replacement_failure, 22: t22_timer_races,

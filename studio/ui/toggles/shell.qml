@@ -6,7 +6,7 @@ import Quickshell.Io
 ShellRoot {
     id: app
     readonly property string rootPath: Quickshell.env("HYPRBRO_ROOT")
-    readonly property var helper: ["python3", "-IB", rootPath + "/studio/system_controls.py"]
+    readonly property var helper: ["python3", "-IB", rootPath + "/core/lib/run.py", rootPath + "/studio/system_controls.py"]
     property string area: Quickshell.env("TOGGLES_PAGE") || "home"
     property string device: Quickshell.env("HARDWARE_PAGE") || ""
     property string setting: Quickshell.env("TOGGLES_KEY") || ""
@@ -44,7 +44,7 @@ ShellRoot {
     function navigate(name, key="", option="") {
         if (opening || changing) return
         error = ""
-        if (["hardware","caps","afterglow","clock","notifications","osd","launcher","home"].includes(name)) {
+        if (["hardware","caps","afterglow","clock","home-base","notifications","osd","launcher","home"].includes(name)) {
             if (area === "hardware" && ["caps","afterglow"].includes(name)) cameFrom = "hardware"
             else cameFrom = "home"
             if (name === "hardware") device = key
@@ -127,10 +127,14 @@ ShellRoot {
             id: panel
             anchors.fill: parent; active: app.area !== "home"; focus: active
             function loadPage() {
-                if (app.area === "hardware") setSource("file://" + app.rootPath + "/hardware/ui/Hardware.qml", {initialPage:app.device})
-                else if (app.area === "caps") setSource("Caps.qml")
-                else if (app.area === "afterglow") setSource("Afterglow.qml")
-                else if (app.area === "clock") setSource("Clock.qml", {key:app.setting})
+                if (app.area === "hardware") setSource("file://" + app.rootPath + "/hardware/ui/Hardware.qml",
+                    {initialPage:app.device, reducedMotion:Qt.binding(() => app.catalog.less_motion !== false)})
+                else if (app.area === "caps") setSource("file://" + app.rootPath + "/studio/ui/toggles/Caps.qml", {reducedMotion:Qt.binding(() => app.catalog.less_motion !== false)})
+                else if (app.area === "afterglow") setSource("file://" + app.rootPath + "/studio/ui/toggles/Afterglow.qml",
+                    {reducedMotion:Qt.binding(() => app.catalog.less_motion !== false), wallpaper:Qt.binding(() => app.catalog.wallpaper || "")})
+                else if (app.area === "clock") setSource("file://" + app.rootPath + "/studio/ui/toggles/Clock.qml", {key:app.setting, reducedMotion:Qt.binding(() => app.catalog.less_motion !== false)})
+                else if (app.area === "home-base") setSource("file://" + app.rootPath + "/studio/ui/toggles/HomeBase.qml",
+                    {reducedMotion:Qt.binding(() => app.catalog.less_motion !== false), wallpaper:Qt.binding(() => app.catalog.wallpaper || "")})
                 else if (["notifications","osd","launcher"].includes(app.area))
                     setSource("DesktopAlerts.qml", {section:app.area})
                 else source = ""

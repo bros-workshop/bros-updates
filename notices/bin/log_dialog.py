@@ -20,7 +20,8 @@ def entries(text):
     for line in reversed(text.splitlines()):
         try:
             data = json.loads(line)
-            event = model.Event(data["source"], data["severity"], data["raw"])
+            event = model.Event(*(data[key] for key in ("source", "severity", "raw")),
+                                *(data.get(key, "") for key in ("title", "step", "detail", "who")))
             card, at = model.friendly(event), datetime.fromisoformat(data["time"])
             where = f"{at:%H:%M}  ·  {card.source}  ·  {TAGS[card.severity]}"
             raw = event.raw.strip()
@@ -30,13 +31,17 @@ def entries(text):
             yield "", line, "", "", ""
 
 
-def fill(buffer, text):
+def styles(buffer):
     look = {"day": {"scale": 1.3, "weight": Pango.Weight.SEMIBOLD, "pixels_above_lines": 6, "pixels_below_lines": 14},
             "title": {"scale": 1.1, "weight": Pango.Weight.SEMIBOLD, "pixels_below_lines": 3},
             "step": {"pixels_below_lines": 3},
             "where": {"scale": .9, "pixels_below_lines": 3},
             "raw": {"family": "monospace", "scale": .92}}
-    tags = {name: buffer.create_tag(name, **style) for name, style in look.items()}
+    return {name: buffer.create_tag(name, **style) for name, style in look.items()}
+
+
+def fill(buffer, text):
+    tags = styles(buffer)
     today = None
     for day, title, step, where, raw in entries(text):
         if day and day != today:
@@ -48,12 +53,9 @@ def fill(buffer, text):
         buffer.insert(buffer.get_end_iter(), "\n")
 
 
-def show_log(app):
-    if window := app.get_active_window():
-        window.present()
-        return
-
-    window = Gtk.ApplicationWindow(application=app, title="BrOS Notice Log")
+def reader(app, title):
+    """A window with text to read, and its text view."""
+    window = Gtk.ApplicationWindow(application=app, title=title)
     window.set_default_size(760, 480)
     window.set_titlebar(Gtk.HeaderBar())
     details = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
@@ -61,14 +63,23 @@ def show_log(app):
     details.set_bottom_margin(24)
     details.set_left_margin(24)
     details.set_right_margin(24)
+    scroll = Gtk.ScrolledWindow()
+    scroll.set_child(details)
+    window.set_child(scroll)
+    return window, details
+
+
+def show_log(app):
+    if window := app.get_active_window():
+        window.present()
+        return
+
+    window, details = reader(app, "BrOS Notice Log")
     try:
         text = read_log()
         fill(details.get_buffer(), text) if text else details.get_buffer().set_text("No notices recorded yet.")
     except OSError as error:
         details.get_buffer().set_text(f"Couldn’t read the notice log.\n{error}")
-    scroll = Gtk.ScrolledWindow()
-    scroll.set_child(details)
-    window.set_child(scroll)
     window.present()
 
 

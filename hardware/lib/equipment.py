@@ -21,6 +21,9 @@ class Equipment:
     built_in: bool = False
     active: bool = False
     attention: bool = False
+    # For joining this row with its owner's. Never shown.
+    block: str = ""  # a drive's kernel name
+    address: str = ""  # an input device's Bluetooth address
 
 
 @dataclass(frozen=True)
@@ -101,7 +104,7 @@ def _attributes(root, data, path):
     props = {}
     for line in _read(data, data / ("c" + dev), 32768).splitlines():
         key, _, value = line.removeprefix("E:").partition("=")
-        if key in ("ID_BUS", "ID_V4L_CAPABILITIES") or key.startswith("ID_INPUT_"):
+        if key in ("ID_BUS", "ID_INTEGRATION", "ID_V4L_CAPABILITIES") or key.startswith("ID_INPUT_"):
             props[key] = value
     return props
 
@@ -130,7 +133,9 @@ def _accessory_nodes(root, data):
                 label = next((title for prop, title in _INPUT if attrs.get("ID_INPUT_" + prop) == "1"), None)
                 if not label:
                     continue
-                name = _display(_read(root, node / "name"), label)
+                # A laptop's own touchpad is named by its board address. Leave the word after it.
+                name = _display(re.sub(r"^[A-Z]{3,4}[0-9A-F]{4}:\d\d [0-9A-F]{4}:[0-9A-F]{4}\s*", "",
+                                       _read(root, node / "name")), label)
             else:
                 capabilities = attrs.get("ID_V4L_CAPABILITIES", "")
                 if capabilities and ":capture:" not in capabilities:
@@ -141,19 +146,22 @@ def _accessory_nodes(root, data):
             bus = attrs.get("ID_BUS")
             if label == "Controller" and not bus:
                 bus = {"0005": "bluetooth", "0003": "usb"}.get(_read(root, node / "id/bustype"))
-            local = bus in ("i8042", "platform") or node.is_relative_to(root / "devices/platform") and bus != "usb"
+            local = attrs.get("ID_INTEGRATION") == "internal" or bus in ("i8042", "platform") or node.is_relative_to(root / "devices/platform") and bus != "usb"
             details = {"usb": "USB", "bluetooth": "Bluetooth"}.get(bus)
             yield Equipment(str(device.relative_to(root)), label.lower(), name, "Detected",
-                            (details,) if details else (), built_in=local), node, attrs
+                            (details,) if details else (), built_in=local,
+                            address=_read(root, node / "uniq").lower() if bus == "bluetooth" else ""), node, attrs
 
 
 def _accessories(root, data):
     # Suppress secondary nodes of one interface, never the same model on another port.
-    seen = set()
+    rows = {}
     for item, _, _ in _accessory_nodes(root, data):
-        key = item.path, item.kind
-        if key not in seen:
-            seen.add(key)
+        rows.setdefault((item.path, item.kind), item)
+    # A touchpad also answers as a plain mouse, and a PlayStation controller as a touchpad.
+    parts = {"mouse": "touchpad", "touchpad": "controller"}
+    for (path, kind), item in rows.items():
+        if (path, parts.get(kind)) not in rows:
             yield item
 
 
@@ -233,7 +241,7 @@ def _storage(root):
         size = _capacity(sectors)
         name = _display(_read(root, device / "model"), "USB drive" if usb else "Removable drive")
         yield Equipment(str(device.relative_to(root)), "drive", name, "Attached", (size,) if size else (),
-                        destination="files")
+                        destination="files", block=path.name)
 
 
 def _power(root):

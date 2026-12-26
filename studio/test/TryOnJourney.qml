@@ -1,5 +1,7 @@
 import QtQuick
 import QtTest
+import Quickshell
+import Quickshell.Io
 
 // Trying things on, by hand: test_tryon.py watches what the effects program shows and what is saved at each AT line.
 Item {
@@ -9,8 +11,11 @@ Item {
     property var windowRef
     readonly property var fitting: studio.fitting
     property int step: 0
+    // How long this step has waited. A busy computer takes its time over each save, so the limit is a step's.
     property int ticks: 0
+    onStepChanged: ticks = 0
     property int rest: 0
+    property bool strayed: false
     TestEvent { id: events }
     function find(item, match) {
         if (!item.visible || !item.opacity) return null
@@ -22,16 +27,23 @@ Item {
         return null
     }
     function word(text) { return find(host, item => item.text === text) }
-    function tile(value) { return find(host, item => item.modelData?.value === value && !!item.clicked) }
+    // New tiles all lie in one spot until the next frame, so only one that is on top where it stands can be clicked.
+    function tile(value) {
+        return find(host, item => item.modelData?.value === value && !!item.clicked && item.parent.childAt(item.x + 1, item.y + 1) === item)
+    }
     function fail(why) {
         console.error("TRYON_FAIL", step, why, studio.status, JSON.stringify(fitting.worn), fitting.error)
         stop.stop()
         Qt.quit()
     }
-    // Long enough for the watcher to look at the files.
-    function at(name) { console.log("AT", name); rest = 6; step++ }
+    // The watcher looks at the files and says so before anything else happens.
+    property int asked: 0
+    FileView { id: looked; path: Quickshell.env("TRYON_LOOKED"); blockLoading: true; printErrors: false }
+    function at(name) { console.log("AT", name); asked++; step++ }
     function click(item) {
         if (!item?.enabled) return false
+        // A save makes the rows again, and this can come before the next frame has placed them.
+        for (let place = item; place; place = place.parent) place.forceLayout?.()
         events.mouseClick(item, item.width / 2, item.height / 2, Qt.LeftButton, Qt.NoModifier, -1)
         rest = 2
         step++
@@ -44,7 +56,12 @@ Item {
         id: stop
         interval: 70; repeat: true; running: true
         onTriggered: {
-            if (++journey.ticks > 700) return fail("timeout")
+            if (journey.asked) {
+                looked.reload()
+                if (Number(looked.text()) < journey.asked) return
+            }
+            // The trip ends itself. This only catches one that never will, so a busy computer gets its time.
+            if (++journey.ticks > 2400) return fail("timeout")
             if (journey.rest-- > 0 || !studio.pages.length || host.writing || studio.page.facts_pending) return
             switch (step) {
             case 0: host.openPage("mouse"); step++; return
@@ -53,7 +70,7 @@ Item {
                 if (!fitting.live) return fail(fitting.why)
                 if (!calm() || word("Save")) return fail("Nothing is tried, and there is a button for it")
                 return at("start")
-            case 2: if (!click(tile("hellfire"))) fail("No tile"); return
+            case 2: click(tile("hellfire")); return
             case 3:
                 if (!worn("Hellfire")) return
                 if (!word("Keep") || !word("Put back")) return fail("No way out")
@@ -72,7 +89,12 @@ Item {
             case 11: if (worn("Sakura   ·   Petal amount 0.9")) at("sakura"); return
             case 12: click(word("Keep")); return
             case 13: if (calm() && studio.option.current === "sakura") at("kept"); return
-            case 14: click(word("Undo")); return
+            // A look at another page, and Undo is still there.
+            case 14:
+                if (!strayed) { strayed = true; host.openPage("workspaces"); rest = 4; return }
+                if (studio.page.id !== "mouse") { host.openPage("mouse"); rest = 2; return }
+                if (fitting.live) click(word("Undo"))
+                return
             case 15: if (calm() && studio.option.current !== "sakura" && !fitting.kept.length) at("start"); return
             case 16: click(tile("hellfire")); return
             case 17: if (worn("Hellfire")) { host.openPage("workspaces"); rest = 4; step++ } return

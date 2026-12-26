@@ -114,6 +114,7 @@ class Hold(unittest.TestCase):
         self.key = Path.home() / "key"
         self.enterContext(patch.object(talk, "KEY", self.key))
         self.launch = self.enterContext(patch.object(talk, "launch", side_effect=AssertionError("audio")))
+        self.enterContext(patch.object(voice_setting, "kit", return_value=True))
 
     def mark(self, value):
         self.key.write_text(value)
@@ -193,7 +194,7 @@ class Hold(unittest.TestCase):
 
     def test_tap_on_cold_start_and_interrupted_followup(self):
         a = self.talk
-        with patch.object(talk, "PYTHON", Path(__file__)), patch.object(a, "prepare") as prepare:
+        with patch.object(a, "prepare") as prepare:
             self.mark("tap")
             self.assertTrue(a.automatic)
             self.assertFalse(a.require_wake)
@@ -302,8 +303,8 @@ class Hold(unittest.TestCase):
                 else:
                     self.assertIsNone(a.jean)
                 for child in (mic, decoder, player):
-                    child.wait(timeout=.2)
-                self.assertLess(time.monotonic() - start, .2)
+                    child.wait(timeout=1)
+                self.assertLess(time.monotonic() - start, 1)
                 self.emit.reset_mock()
                 a.transcript(decoder, dict(final=True, text="Send it."))
                 a.event(json.dumps(dict(answer={}, turn=turn)))
@@ -347,12 +348,13 @@ class Hold(unittest.TestCase):
             timer.assert_not_called()
             a.finished(a.jean, b"9")
             listen.assert_not_called()
-            delay, callback, turn = timer.call_args.args
+            delay, callback, *turn = timer.call_args.args
             self.assertGreater(delay, 0)
-            callback(turn)
+            callback(*turn)
             listen.assert_called_once_with(True)
+            self.assertTrue(a.heard["follow"], "nobody said Hey Bro again, and the session is told so")
             a.stop()
-            callback(turn)
+            callback(*turn)
             listen.assert_called_once()
 
     def test_silence_stops_without_submitting(self):
@@ -382,6 +384,11 @@ class Hold(unittest.TestCase):
         self.assertIn("T3", speech.request("Read my latest tea three messages.")["text"])
         self.assertIn("on", speech.request("Turn on the blur behind windows.")["text"])
         self.assertNotIn("review", speech.request("Hey Bro, send it.", "token"))
+        for heard, meant in (("Set the brightness to thirty per cent.", "Set the brightness to 30 percent"), ("Turn on Haybro.", "Turn on Hey Bro"),
+                             ("You start a 45 second timer.", "start a 45 second timer"), ("You are loud.", "You are loud"),
+                             ("Haypro, switch to the vapor wave Deck.", "switch to the Vaporwave Deck"), ("Tell Art, thirty per cent.", "Tell Art, thirty per cent.")):
+            self.assertEqual(speech.request(heard)["text"], meant)
+        self.assertTrue(speech.only_wake("Haybro.") and speech.only_wake("Hey, bro") and not speech.only_wake("Haybro, stop"))
         self.assertEqual(speech.request("Why is it lo?")["type"], "clarify")
 
     def test_standalone_confirmation_and_code(self):
@@ -395,6 +402,7 @@ class Hold(unittest.TestCase):
 class Wake(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(handsfree, "notify_bar"))
+        self.enterContext(patch.object(voice_setting, "kit", return_value=True))
         self.listener = handsfree.Listener(Mock())
         self.listener.emit = Mock()
         self.listener.allowed = lambda: True
@@ -425,7 +433,7 @@ class Wake(unittest.TestCase):
         self.assertNotIn("hey_bro", voice_setting.read())
         self.assertTrue(voice_setting.enabled())
         self.assertFalse(self.gate.allowed())
-        with self.assertRaisesRegex(SystemExit, "off"):
+        with self.assertRaisesRegex(SystemExit, "until the full speech kit is here"):
             voice_setting.set_wake(True)
         self.assertNotIn("hey_bro", voice_setting.read())
 

@@ -5,7 +5,7 @@ local W = 356
 local bro = noctalia.getenv("HOME") .. "/.local/bin/bro"
 if not noctalia.fileExists(bro) then bro = "bro" end
 local mic = noctalia.state.get("audio.mic") or {}
-local open, busy, wake, note, render
+local open, busy, queued, wake, note, render
 local phrase = "Hey Bro"
 
 local function refresh()
@@ -19,11 +19,14 @@ local function refresh()
 end
 
 local function change(argv)
-  if busy then return end
+  if busy then queued = argv; return end  -- the newest click wins; none is lost while one is being saved
   busy, note = true, nil
   render()
   local function done(r)
     busy = false
+    local following = queued
+    queued = nil
+    if following then change(following); return end
     local ok, data = pcall(noctalia.json.decode, r.stdout or "")
     if r.exitCode ~= 0 then
       note = if ok and type(data) == "table" then data.error else noctalia.string.trim(r.stderr or "")

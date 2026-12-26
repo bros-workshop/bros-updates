@@ -1995,16 +1995,20 @@
   "title": "Mixer",
   "default": {
    "output": {
-    "chosen": "mixer-speakers",
+    "chosen": "alsa_output.usb-long.analog-stereo",
     "effective": "mixer-speakers",
     "chosen_set": true,
-    "chosen_exists": true
+    "chosen_exists": false,
+    "line": "Extremely Long Name Studio Reference Headphone Amplifier isn't connected, so sound goes to Laptop Speakers (Realtek ALC1220 Analog Stereo, Built-in Audio Controller).",
+    "calm": false
    },
    "input": {
     "chosen": "mixer-usbmic",
     "effective": "mixer-usbmic",
     "chosen_set": true,
-    "chosen_exists": true
+    "chosen_exists": true,
+    "line": null,
+    "calm": false
    }
   },
   "devices": [
@@ -2018,7 +2022,9 @@
     "volume": 62,
     "mute": false,
     "bus": "pci",
-    "scope_note": "Changes everything playing on Laptop Speakers (Realtek ALC1220 Analog Stereo, Built-in Audio Controller)"
+    "scope_note": "Changes everything playing on Laptop Speakers (Realtek ALC1220 Analog Stereo, Built-in Audio Controller)",
+    "about": "Built in",
+    "empty": false
    },
    {
     "id": 41,
@@ -2030,7 +2036,9 @@
     "volume": 70,
     "mute": false,
     "bus": "usb",
-    "scope_note": "Changes everything playing on Arctis Nova Pro Wireless Gaming Headset (Game Channel)"
+    "scope_note": "Changes everything playing on Arctis Nova Pro Wireless Gaming Headset (Game Channel)",
+    "about": "Headset · USB",
+    "empty": false
    },
    {
     "id": 42,
@@ -2042,7 +2050,9 @@
     "volume": 100,
     "mute": false,
     "bus": "pci",
-    "scope_note": "Changes everything playing on HDMI / DisplayPort 3 (Living Room Television 4K)"
+    "scope_note": "Changes everything playing on HDMI / DisplayPort 3 (Living Room Television 4K)",
+    "about": "HDMI or DisplayPort",
+    "empty": false
    },
    {
     "id": 43,
@@ -2054,7 +2064,9 @@
     "volume": 40,
     "mute": false,
     "bus": null,
-    "scope_note": "Changes everything playing on Mystery Box With A Very Long Marketing Name Pro Max"
+    "scope_note": "Changes everything playing on Mystery Box With A Very Long Marketing Name Pro Max",
+    "about": "",
+    "empty": false
    },
    {
     "id": 44,
@@ -2066,7 +2078,9 @@
     "volume": 85,
     "mute": false,
     "bus": "usb",
-    "scope_note": "Changes everything USB Condenser Microphone (Studio Edition, Cardioid) hears"
+    "scope_note": "Changes everything USB Condenser Microphone (Studio Edition, Cardioid) hears",
+    "about": "USB",
+    "empty": false
    }
   ],
   "apps": [
@@ -2103,7 +2117,9 @@
      "route_exists": null
     },
     "wp_key": "Output/Audio:application.name:Firefox Developer Edition with an Extremely Long Name",
-    "scope_note": "Changes only Firefox Developer Edition with an Extremely Long Name, not the master volume or other apps"
+    "scope_note": "Changes only Firefox Developer Edition with an Extremely Long Name, not the master volume or other apps",
+    "phone": false,
+    "set": true
    },
    {
     "app": "Hollow Signal: The Long Night Remastered Director's Cut",
@@ -2138,7 +2154,9 @@
      "route_exists": null
     },
     "wp_key": "Output/Audio:application.name:Hollow Signal: The Long Night Remastered Director's Cut",
-    "scope_note": "Changes only Hollow Signal: The Long Night Remastered Director's Cut, not the master volume or other apps"
+    "scope_note": "Changes only Hollow Signal: The Long Night Remastered Director's Cut, not the master volume or other apps",
+    "phone": false,
+    "set": true
    },
    {
     "app": "Discord",
@@ -2201,7 +2219,9 @@
       "route": null,
       "route_exists": null
      }
-    }
+    },
+    "phone": false,
+    "set": true
    },
    {
     "app": "Chromium",
@@ -2247,7 +2267,74 @@
      "route_exists": null
     },
     "wp_key": "Output/Audio:application.name:Chromium",
-    "scope_note": "Changes only Chromium, not the master volume or other apps"
+    "scope_note": "Changes only Chromium, not the master volume or other apps",
+    "phone": false,
+    "set": true
+   },
+   {
+    "app": "Alexandria's Extremely Long iPhone Name Pro Max",
+    "app_key": "alexandria's extremely long iphone name pro max",
+    "icon": "alexandria's extremely long iphone name pro max",
+    "binary": null,
+    "running": true,
+    "kind": "playback",
+    "streams": [
+     {
+      "id": 140,
+      "serial": 1140,
+      "media": "Music",
+      "kind": "playback",
+      "level": 80,
+      "mute": false,
+      "chosen": null,
+      "chosen_missing": false,
+      "effective": "mixer-speakers"
+     }
+    ],
+    "wp_key": "Output/Audio:application.id:bluetooth.00_00_5E_00_53_0A",
+    "level": 80,
+    "mixed": false,
+    "mute": false,
+    "chosen": null,
+    "chosen_missing": false,
+    "effective": "mixer-speakers",
+    "remembered": {
+     "level": 80,
+     "mute": false,
+     "route": null,
+     "route_exists": null
+    },
+    "scope_note": "Changes only Alexandria's Extremely Long iPhone Name Pro Max, not the master volume or other apps",
+    "recording": {
+     "streams": [
+      {
+       "id": 141,
+       "serial": 1141,
+       "media": "Music",
+       "kind": "recording",
+       "level": 100,
+       "mute": false,
+       "chosen": null,
+       "chosen_missing": false,
+       "effective": "mixer-usbmic"
+      }
+     ],
+     "wp_key": "Input/Audio:application.id:bluetooth.00_00_5E_00_53_0A",
+     "level": 100,
+     "mixed": false,
+     "mute": false,
+     "chosen": null,
+     "chosen_missing": false,
+     "effective": "mixer-usbmic",
+     "remembered": {
+      "level": 100,
+      "mute": false,
+      "route": null,
+      "route_exists": null
+     }
+    },
+    "phone": true,
+    "set": true
    },
    {
     "app": "Spotify",
@@ -2270,7 +2357,9 @@
      "route_exists": true
     },
     "wp_key": "Output/Audio:application.name:Spotify",
-    "scope_note": "Changes only Spotify, not the master volume or other apps"
+    "scope_note": "Changes only Spotify, not the master volume or other apps",
+    "phone": false,
+    "set": true
    },
    {
     "app": "Mumble Voice Chat Client For Gamers",
@@ -2293,7 +2382,9 @@
      "route_exists": null
     },
     "wp_key": "Output/Audio:application.name:Mumble Voice Chat Client For Gamers",
-    "scope_note": "Changes only Mumble Voice Chat Client For Gamers, not the master volume or other apps"
+    "scope_note": "Changes only Mumble Voice Chat Client For Gamers, not the master volume or other apps",
+    "phone": false,
+    "set": true
    }
   ],
   "streams": [
@@ -2393,6 +2484,9 @@
     "unit": "bros-mixer-a1b2c3",
     "ends_at": "5:40 PM"
    }
-  ]
+  ],
+  "gone": {
+   "alsa_output.usb-long.analog-stereo": "Extremely Long Name Studio Reference Headphone Amplifier"
+  }
  }
 }

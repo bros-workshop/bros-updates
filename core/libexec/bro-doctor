@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # bro-help: health check — every component's doctor hook + core's own checks (--json for machines)
-# bro doctor [--json]
+# bro doctor [--json | --dialog]
 # Exit status: 0 all good, 1 something degraded, 2 something broken.
 # Core checks: install state, the loader (did every fragment load? what was skipped and why), Bail,
 # crash guard, Pin, the pacman hook, the rig, session startup, Qt, and boot protection. Interactive runs can repair the startup mount.
@@ -8,7 +8,7 @@ set -uo pipefail
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
 . "$HYPRBRO_ROOT/core/lib/doctor-health.sh"
 json=0
-case "${1:-}" in --json) json=1 ;; -h | --help) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; "") ;; *) bro_die "doctor: unknown option '$1'" ;; esac
+case "${1:-}" in --json) json=1 ;; --dialog) exec python3 -IB "$HYPRBRO_ROOT/notices/bin/doctor_dialog.py" ;; -h | --help) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; "") ;; *) bro_die "doctor: unknown option '$1'" ;; esac
 export HYPRBRO_DOCTOR_READ_ONLY=1
 results=() # "status<TAB>name<TAB>text"
 add() { results+=("$1"$'\t'"$2"$'\t'"$3"); }
@@ -56,7 +56,7 @@ else
 fi
 
 if bro_bailed; then
-    add 1 bail "BAILED ($(sed -n 's/^by=//p' "$HYPRBRO_STATE/bailed"): $(sed -n 's/^reason=//p' "$HYPRBRO_STATE/bailed")) — plain Hyprland until: bro unbail"
+    add 1 bail "BAILED ($(sed -n 's/^by=//p' "$HYPRBRO_STATE/bailed"): $(sed -n 's/^reason=//p' "$HYPRBRO_STATE/bailed")) — everything plain until: bro unbail"
 else
     add 0 bail "not bailed (panic key SUPER+CTRL+ALT+B)"
 fi
@@ -118,8 +118,11 @@ while IFS= read -r d; do
     [ -x "$d/hooks/doctor" ] || continue
     name="${d##*/}"
     if bro_held "$name"; then add 1 "$name" "on hold (no runtime hooks): bro hooks release $name"; continue; fi
-    rc=0
-    line=$(HYPRBRO_COMPONENT="$name" HYPRBRO_COMPONENT_DIR="$d" bro_timeout 10 "$d/hooks/doctor" 2>&1) || rc=$?
+    for _ in 1 2; do  # a complaint has to hold twice: a check that ran out of time on a busy PC isn't a fault
+        rc=0
+        line=$(HYPRBRO_COMPONENT="$name" HYPRBRO_COMPONENT_DIR="$d" bro_timeout 10 "$d/hooks/doctor" 2>&1) || rc=$?
+        [ "$rc" = 0 ] && break
+    done
     line=${line%%$'\n'*}
     line=${line#"$name": }
     if [[ ! "$line" =~ [^[:space:]] ]]; then

@@ -35,6 +35,7 @@ def hearing(session, text):
     leaves = w.LEAVES_T3 if shutil.which("t3") else w.LEAVES_NOTHING
     if not voice_setting.kit():
         title, body = w.NO_EARS, f"{w.NO_EARS_BODY} {leaves}"
+        choices.append(dict(id="speech-kit", text=w.KIT_OPEN, icon="down"))
     else:
         if (env.state_dir() / "mixer/microphone-off").exists():
             title, body = w.MIC_OFF, ""
@@ -57,13 +58,6 @@ def alternative(session, text):
         return hearing(session, text)
     if re.fullmatch(r"(?:open|launch|start) (?:(?:my|the|a) )?(?:web )?browser", text):
         return dict(title="Press Alt+I to open your browser.")
-    if re.fullmatch(r"(?:power off|shut down|(?:power|shut) (?:it|this|the computer|my laptop) (?:off|down))"
-                    r"(?: now)?(?: please)?(?: i am done)?", text):
-        return dict(title="I can’t shut down from here.", body="Press Super+Alt+C and choose Shut down.")
-    if re.fullmatch(r"lock (?:it|(?:the |my |this )?(?:screen|computer|laptop|pc))", text):
-        return dict(title=KEYS["Super+L"])
-    if re.fullmatch(r"take a screenshot|screenshot(?: this)?", text):
-        return dict(title=KEYS["Super+Print"])
     if text in {"who are you", "what are you"}:
         return dict(title=w.WHO.format(name=w.UI["name"]), body=w.WHO_BODY, choices=session.suggestions(here=True))
     if re.match(r"(?:(?:change|replace|pick|choose|set) (?:my |the |a )?(?:new )?|new )"

@@ -3,7 +3,7 @@ format = 1
 component = "rain"
 title = "Rain Check"
 group = "look"
-summary = "phosphor rain or drifting cherry petals over the wallpaper"
+summary = "phosphor rain, cherry petals or a rabbit in the wallpaper"
 headline = "You're in, bro. Let it rain."
 body = """
 **Rain Check** writes falling phosphor glyphs down the desktop on Hackerman's rain wallpaper: near streams run
@@ -12,13 +12,15 @@ moves on. The colors come from the deck.
 
 It only runs where it makes sense: on the shipped rain picture, at `full-send`, on an output you can actually see.
 Chill, locked-in, Bail, a covered screen, the lock screen and a slow rig all show the still picture instead. Each
-monitor follows its own desktop. Gamer Girl drifts cherry petals over its gardens in Auto.
+monitor follows its own desktop. Gamer Girl drifts cherry petals over its gardens in Auto. Abracadabro's rabbit watches
+the pointer and answers when windows come and go; at rest he costs nothing. Moonshine's moth breathes, dims while a window
+has its light and leans towards the pointer.
 Reduced motion keeps the original pictures still.
 
 A deck turns it on with `live.wallpaper = "rain"` (Hackerman does). `bro rain still` keeps the picture still on
 every deck until `bro rain auto`.
 """
-names = ["rain", "glyph rain", "digital rain", "falling glyphs", "live wallpaper", "rain check"]
+names = ["rain", "glyph rain", "digital rain", "falling glyphs", "live wallpaper", "living wallpaper", "rabbit", "moth", "rain check"]
 status = "live"
 see = ["component:longboard", "bro rain"]
 tips = ["`bro rain still` keeps Hackerman's wallpaper still; `bro rain auto` lets it fall again."]
@@ -72,7 +74,7 @@ summary = "save cherry blossom motion as this deck's default"
 [[setting]]
 key = "live.wallpaper"
 summary = "a live layer over the deck's wallpaper"
-values = ["rain", "blossoms"]
+values = ["rain", "blossoms", "rabbit", "moonshine"]
 
 [[phrase]]
 say = ["let the rain fall", "let it rain", "rain on", "turn the rain on", "turn on (the) rain", "make it rain", "make the wallpaper rain"]
@@ -87,6 +89,30 @@ theme = "the look"
 summary = "keep the rain picture still on every deck"
 
 [[phrase]]
+say = ["bring the wallpaper to life", "let the wallpaper move", "make the wallpaper move", "let the crown sway", "make the crown sway", "wake (up) the wallpaper", "wake the rabbit (up)", "let the rabbit move", "wake the moth (up)", "let the moth move|fly"]
+run = "rain auto"
+theme = "the look"
+summary = "Hackerman rains, Gamer Girl's petals fall, Totality's crown sways, Abracadabro's rabbit looks around, Moonshine's moth breathes"
+
+[[phrase]]
+say = ["hold the wallpaper still", "keep the wallpaper still", "stop the wallpaper (from) moving", "stop the crown swaying", "keep the crown still", "keep the rabbit still", "put the rabbit to sleep", "stop the rabbit", "keep the moth still", "put the moth to sleep", "stop the moth"]
+run = "rain still"
+theme = "the look"
+summary = "keep the wallpaper still on every deck"
+
+[[phrase]]
+say = ["give this deck the rabbit", "put the rabbit on this deck", "put the rabbit in this deck's wallpaper"]
+run = "deck set live.wallpaper rabbit"
+theme = "the look"
+summary = "a deck of your own can have the rabbit (in his own three pictures)"
+
+[[phrase]]
+say = ["give this deck the moth", "put the moth on this deck", "put the moth in this deck's wallpaper"]
+run = "deck set live.wallpaper moonshine"
+theme = "the look"
+summary = "a deck of your own can have the moth (in its own three pictures)"
+
+[[phrase]]
 say = ["is it raining", "what is the rain doing", "is the rain following the deck"]
 run = "rain status"
 theme = "what's going on"
@@ -96,3 +122,95 @@ say = ["give this deck the rain wallpaper", "put the glyph rain on this deck", "
 run = "deck set live.wallpaper rain"
 theme = "the look"
 summary = "a deck of your own can rain too (on the rain picture)"
+
+[[command]]
+path = "holidays"
+summary = "snow at Christmas, fireworks on New Year's Eve"
+headline = "Happy holidays, bro."
+safety = "read"
+body = """
+From six in the evening on December 24 until Christmas Day is over, snow falls behind your windows and settles on them. A
+window that closes or moves drops its snow.
+
+On New Year's Eve, far-off fireworks go off behind your windows from six in the evening. At midnight there is one show
+over the whole desktop, in your Deck's colors and without a sound. Clicks go through it. It stays away from full-screen
+apps, calls and shared screens, and it comes a little later if you're busy at midnight.
+
+`bro holidays off` keeps those days ordinary. **Studio → Holiday effects** shows you either one any day.
+"""
+usage = "bro holidays [on | off | get [KEY] | set KEY VALUE | unset [KEY]]"
+examples = [["bro turn off holiday effects", "keep those days ordinary"], ["bro turn on holiday effects", "snow at Christmas, fireworks on New Year's Eve"]]
+validate = { kind = "source", files = ["rain/switch.py"], subs = "py:SUBS", ignore = ["--holiday", "--holiday-snow", "--no-block", "--user"] }
+flags = [{ name = "--help", summary = "what it does" }]
+say = ["are (the) holiday effects on"]
+
+[[command]]
+path = "holidays on"
+no_sentence = "The same as holidays set enabled on, which has the sentences."
+summary = "snow at Christmas, fireworks on New Year's Eve"
+safety = "changes"
+
+[[command]]
+path = "holidays off"
+no_sentence = "The same as holidays set enabled off, which has the sentences."
+summary = "keep those days ordinary"
+safety = "changes"
+
+[[command]]
+path = "holidays get"
+no_sentence = "Studio reads this; people ask if holiday effects are on."
+summary = "whether holiday effects are on, for Studio"
+safety = "read"
+args = [{ name = "KEY", values = ["enabled"], optional = true, summary = "print only this one" }]
+
+[[command]]
+path = "holidays set"
+summary = "turn holiday effects on or off"
+safety = "changes"
+args = [{ name = "KEY", values = ["enabled"], summary = "what to set" }, { name = "VALUE", summary = "on or off" }]
+
+[[command]]
+path = "holidays unset"
+no_sentence = "On is the default, and turning them on has its own sentence."
+summary = "go back to the default, on"
+safety = "changes"
+args = [{ name = "KEY", values = ["enabled"], optional = true, summary = "only this one" }]
+
+[[command]]
+path = "holidays play"
+summary = "Studio's button: the midnight show, or a minute of snow, now"
+safety = "read"
+hidden = true
+args = [{ name = "WHICH", values = ["snow"], optional = true, summary = "a minute of snow" }]
+
+[[command]]
+path = "holidays preview"
+summary = "Studio's picture of either one"
+safety = "read"
+hidden = true
+args = [{ name = "WHICH", values = ["snow"], optional = true, summary = "the snow" }]
+
+[[setting]]
+key = "holidays.enabled"
+command = "holidays set enabled"
+values = ["on", "off"]
+schema = { type = "boolean", default = true }
+summary = "snow at Christmas, fireworks on New Year's Eve"
+
+[[phrase]]
+say = ["turn on (the) holiday effects", "turn (the) holiday effects on", "turn on (the) (new year's (eve)) fireworks", "bring back (the) holiday effects|fireworks", "turn on (the) (christmas) snow"]
+run = "holidays set enabled on"
+theme = "the look"
+summary = "snow at Christmas, fireworks on New Year's Eve"
+
+[[phrase]]
+say = ["turn off (the) holiday effects", "turn (the) holiday effects off", "turn off (the) (new year's (eve)) fireworks", "no holiday effects", "no fireworks", "stop the fireworks", "turn off (the) (christmas) snow", "stop the snow", "no snow"]
+run = "holidays set enabled off"
+theme = "the look"
+summary = "keep those days ordinary"
+
+[[phrase]]
+say = ["holiday effects", "open (the) holiday effects (page|settings)", "show me (the) (new year's (eve)) fireworks", "play (the) (new year's (eve)) fireworks", "show me (the) (christmas) snow", "let it snow", "make it snow"]
+run = "studio holidays"
+theme = "the look"
+summary = "see the snow and the midnight show in Studio"

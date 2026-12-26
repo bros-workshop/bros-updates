@@ -12,10 +12,11 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "core/lib"), str(ROOT / "lingo/lib")]
 from notices import model, quiet, settings
+from quick_args import Parser
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="bro notices", description=__doc__)
+    parser = Parser(prog="bro notices", description=__doc__)
     sub = parser.add_subparsers(dest="command")
     get = sub.add_parser("get", help="read notice settings")
     get.add_argument("key", choices=settings.DEFAULTS, nargs="?")
@@ -26,7 +27,8 @@ def build_parser():
     reset.add_argument("key", choices=settings.DEFAULTS, nargs="?")
     log = sub.add_parser("log", help="show the local notice log")
     log.add_argument("--dialog", action="store_true", help="open the log in a readable window")
-    sub.add_parser("status", help="check Do Not Disturb and its timer")
+    status = sub.add_parser("status", help="check Do Not Disturb and its timer")
+    status.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
     hold = sub.add_parser("quiet", help="quiet notifications for a while")
     hold.add_argument("duration", nargs="+", help="minutes or a duration such as 1h")
     sub.add_parser("resume", help="end the current Do Not Disturb timer")
@@ -75,7 +77,7 @@ def main():
     args = build_parser().parse_args()
     try:
         if args.command == "status":
-            print(quiet.describe(quiet.read()))
+            print(json.dumps({"page": quiet.page(quiet.read())}) if args.json else quiet.describe(quiet.read()))
         elif args.command == "quiet":
             print(quiet.describe(quiet.start(quiet.minutes(args.duration))))
         elif args.command == "resume":

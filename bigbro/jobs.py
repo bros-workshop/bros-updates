@@ -5,12 +5,14 @@ import time
 
 from actions import Cards
 import job_runner
+import speech_kit
 from job_store import Store, LIVE, FINISHED
 import words as w
 
 
 @dataclass(frozen=True)
 class Stop:
+    ability = "jobs.stop"
     job: str
 
 
@@ -18,9 +20,10 @@ class Jobs(Cards):
     shortcuts = {}
     label = w.JOB_LIST
 
-    def __init__(self, command):
+    def __init__(self, command, kit):
         super().__init__(command)
         self.store = Store()
+        self.kit = kit          # a download with a job of its own. It only borrows the strip.
         self.owners = {}
         self.children = set()
         self.listed = set()
@@ -94,6 +97,8 @@ class Jobs(Cards):
                 return self.owners[row["kind"]].retry_job(row)
             return dict(title=w.JOB_GONE)
         stop = name == "jobs.stop"
+        if job == speech_kit.ID:
+            return self.kit.plan("kit.offer")
         if job:
             if row := self.find(job):
                 return self.preview(Stop(job)) if stop else self.detail(row)
@@ -152,8 +157,14 @@ class Jobs(Cards):
             return self.detail(row) if row else dict(title=w.JOB_GONE)
         return self.offer(action, **self.sample(action))
 
+    def stop(self, ident):
+        if ident == speech_kit.ID:
+            self.kit.stop()
+        else:
+            self.store.stop(ident)
+
     def commit(self, action):
-        self.store.stop(action.job)
+        self.stop(action.job)
         return self.plan("jobs.status", action.job)
 
     def stop_button(self, ident):
@@ -200,7 +211,8 @@ class Jobs(Cards):
             if row := self.find(seen):
                 self.store.seen(row)
         news = None
-        items = []
+        items = self.kit.strip()
+        self.listed.update(item["id"] for item in items)
         for row in live:
             owner = self.owners[row["kind"]]
             item = owner.strip(row, self.waiting_for(row, live))
@@ -212,4 +224,4 @@ class Jobs(Cards):
                 break
         self.news = news["id"] if news else None
         return dict(items=items, news=news, count=w.JOB_ONE if len(items) == 1 else w.JOB_COUNT.format(n=len(items)),
-                    poll=bool(live or self.children))
+                    poll=bool(items or self.children))

@@ -31,8 +31,10 @@ KNOWN_GLOBALS = {
     "interface_help_colour_bright", "interface_help_color_bright", "term_font", "term_font_size",
     "term_font_scale", "term_font_spacing", "term_palette", "term_palette_bright", "term_background",
     "term_foreground", "term_background_bright", "term_foreground_bright", "term_margin",
-    "term_margin_gradient", "editor_enabled", "editor_highlighting", "editor_validation",
+    "term_margin_gradient", "editor_enabled", "editor_highlighting", "editor_validation", "bros_look",
 }
+# options that can be given more than once: our block may, and nothing outside it adds to them
+REPEATED = {"bros_look"}
 # options whose UK/US spellings are the same option for Limine
 ALIASES = {
     "interface_branding_color": "interface_branding_colour",
@@ -181,7 +183,7 @@ def verify(old, new, expect_block=None, our_keys=None):
       * the entries section (first entry line to EOF) is byte-identical, so is the entry list;
       * outside our block every original header line survives byte for byte, possibly behind MARK;
       * none of OUR keys is active twice (Limine takes one value; a second wallpaper would even be
-        picked at random). Keys we do not set are not judged at all."""
+        picked at random), apart from the REPEATED ones inside our block. Keys we do not set are not judged at all."""
     _, ob = split(old)
     _, nb = split(new)
     if ob != nb:
@@ -193,19 +195,20 @@ def verify(old, new, expect_block=None, our_keys=None):
     if remove(new) != remove(old):
         raise ValueError("an original header line would not survive byte for byte")
     nh, _ = split(new)
+    ours = []
+    inside = False
+    for ln in nh:
+        st = ln.rstrip("\r\n")
+        if st.startswith(BEGIN):
+            inside = True
+        elif st.startswith(END):
+            inside = False
+        elif inside and option_key(ln):
+            ours.append(option_key(ln))
     if our_keys is None:
-        our_keys = set()
-        inside = False
-        for ln in nh:
-            st = ln.rstrip("\r\n")
-            if st.startswith(BEGIN):
-                inside = True
-            elif st.startswith(END):
-                inside = False
-            elif inside and option_key(ln):
-                our_keys.add(option_key(ln))
+        our_keys = set(ours)
     g = active_globals(new)
-    dup = sorted(k for k in our_keys if len(g.get(k, [])) > 1)
+    dup = sorted(k for k in our_keys if len(g.get(k, [])) > (max(1, ours.count(k)) if k in REPEATED else 1))
     if dup:
         raise ValueError("our keys would be active twice: %s" % ", ".join(dup))
     if expect_block is True and not managed(new):

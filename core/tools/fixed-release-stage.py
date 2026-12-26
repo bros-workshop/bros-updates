@@ -268,6 +268,42 @@ def stage_file(path, parent, name=None):
         shutil.copyfile(path, destination)
 
 
+def locked_archive(row, pool, destination):
+    """Copy one archive of the lock out of a folder or a sealed tar, and check it."""
+    if pool.is_dir():
+        shutil.copyfile(pool / row["filename"], destination)
+    else:
+        with tarfile.open(pool) as sealed:
+            member = next((item for item in sealed if item.isfile() and Path(item.name).name == row["filename"]), None)
+            require(member is not None, f"{pool} lacks {row['filename']}.")
+            with sealed.extractfile(member) as archive, destination.open("xb") as copy:
+                shutil.copyfileobj(archive, copy)
+    require(pin(destination) == {key: row[key] for key in ("size", "sha256")},
+            f"{row['filename']} differs from the signed lock.")
+
+
+def include_group(group, pool, before, manifest, lock, source, matrix):
+    """Give every profile a locked group. Returns the solver records of its packages.
+
+    The release carries what a PC with an NVIDIA card doesn't have yet. The other parts are NVIDIA's own too, so an
+    installer has them, and a PC without that card gets them from the package archive."""
+    require(group not in before.get("included_groups", ()), f"The predecessor already includes {group}.")
+    manifest["included_groups"] = sorted([*manifest.get("included_groups", []), group])
+    present = closure(lock, select_manifest(before, ["nvidia"]))
+    packages = matrix / "packages"
+    packages.mkdir(exist_ok=True)
+    for name, row in closure(lock, select_manifest(manifest, ["nvidia"])).items():
+        if name not in present and not (packages / package_blob(row)).exists():
+            locked_archive(row, pool, packages / package_blob(row))
+            print(f"{group}: {row['filename']} ({row['size']:,} bytes)", flush=True)
+    wanted = {(key,) for key in lock["groups"][group].values()}
+    found = {}
+    for origin in before["profiles"][group]:
+        found.update(records(source / group / f"{origin}.db", wanted))
+    require(found.keys() == wanted, f"The predecessor's databases lack packages of {group}.")
+    return found
+
+
 def house_candidate(args, output):
     source = args.base / HOUSE_DIRECTORY
     matrix = output / HOUSE_DIRECTORY
@@ -285,7 +321,7 @@ def house_candidate(args, output):
     if before["lock"]["sha256"] == LEXAR_WELCOME_LOCK:
         manifest["retirements"] = sorted(NATIVE_RETIREMENTS)
     houses = manifest.setdefault("house_packages", {})
-    require(houses or args.house_package or args.shell or args.addition, "Provide at least one house package or carry forward a house generation.")
+    require(houses or args.house_package or args.shell or args.addition or args.include_group, "Provide at least one house package or carry forward a house generation.")
     shutil.copytree(source, matrix)
     # Rebuild the house subset. Only remove exact predecessor names from
     # this disposable copy (through 12.4 Git paths carried versions).
@@ -315,6 +351,8 @@ def house_candidate(args, output):
         manifest["additions"] = sorted([*manifest.get("additions", []), row["name"]])
         added[(row["sha256"],)] = record
         stage_file(archive, matrix / "packages", package_blob(row))
+    for group, pool in args.include_group:
+        added.update(include_group(group, Path(pool), before, manifest, lock, source, matrix))
     reviewed, found = {}, set()
     for selection, build_path in args.house_package:
         stock, _, name = selection.partition("=")
@@ -360,16 +398,22 @@ def house_candidate(args, output):
         target = select_manifest(manifest, groups, factory)
         old = closure(profile_lock(lock, base), base)
         new = closure(profile_lock(lock, target), target)
-        require({row["origin"] for row in old.values()} == {row["origin"] for row in new.values()},
+        repositories = {row["origin"] for row in new.values()} - {row["origin"] for row in old.values()}
+        require({row["origin"] for row in old.values()} <= {row["origin"] for row in new.values()}
+                and (not repositories or args.include_group),
                 "House replacements must keep the signed profile's repository set.")
-        for origin in origins:
+        for origin in origins if factory == LEXAR else [*origins, *sorted(repositories)]:
             relative = Path(profile_db_path(target, origin))
             variant = profile_name(groups)
             database = source / relative
-            pinned = base["databases"][origin]
-            require(pin(database) == {key: pinned[key] for key in ("size", "sha256")},
-                    f"Base database {relative} differs from its pin.")
-            verify_database(database, origin, old)
+            if origin in repositories:
+                # A repository only the included group uses. Its cache address is another profile's.
+                pinned = next(row[origin] for row in before["profiles"].values() if origin in row)
+            else:
+                pinned = base["databases"][origin]
+                require(pin(database) == {key: pinned[key] for key in ("size", "sha256")},
+                        f"Base database {relative} differs from its pin.")
+                verify_database(database, origin, old)
             rows = {name: row for name, row in new.items() if row["origin"] == origin}
             if origin == "bros":
                 for stock, (row, _, _) in reviewed.items():
@@ -379,10 +423,10 @@ def house_candidate(args, output):
             if rows == unchanged:
                 continue
             wanted = {(row["sha256"],) for row in rows.values()}
-            contents = records(database, wanted)
+            contents = {} if origin in repositories else records(database, wanted)
             contents.update({(row["sha256"],): data for row, data, _ in reviewed.values()} | shell | added)
             path = matrix / relative
-            path.unlink()
+            path.unlink(missing_ok=origin in repositories)
             write_db(path, {f"{name}-{row['version']}": contents[(row["sha256"],)] for name, row in rows.items()})
             verify_database(path, origin, new)
             replacement = pin(path) | {"cache": pinned["cache"]}
@@ -524,6 +568,8 @@ def main():
     house.add_argument("--shell", type=Path, help="newer bros-qoopa archive to ship in place of the predecessor's")
     house.add_argument("--addition", nargs=2, action="append", default=[], metavar=("REPOSITORY", "PACKAGE"),
                        help="add a distribution package to every profile, with its signature beside it as PACKAGE.sig")
+    house.add_argument("--include-group", nargs=2, action="append", default=[], metavar=("GROUP", "ARCHIVES"),
+                       help="give every profile a locked group (steam), from a folder or sealed tar of its archives")
     house.add_argument("--origin", help="set the signed anonymous HTTPS Git update URL")
     house.add_argument("--move-source-from", help="authorize migration from the predecessor's exact update URL")
     house.add_argument("--allow-unreproduced-qa", action="store_true")

@@ -1,0 +1,36 @@
+{
+ "format": 2,
+ "fork": {
+  "name": "bros-cups-filters"
+ },
+ "fork_commit": "3b136a191006121e07e415e89ffa53f4753e58c5",
+ "source_date_epoch": 1788934890,
+ "build_path": "/var/tmp/bros-print/build",
+ "builder_sha256": "f5de57dac7fe36e9c98bdf99f97e5b398a258ee36e649e146bfc6e233927372b",
+ "builder_material": {
+  "kind": "rootfs-archive",
+  "name": "none: repack of a signed Arch binary"
+ },
+ "stock": {
+  "name": "cups-filters",
+  "version": "2.0.1-3",
+  "arch": "x86_64",
+  "sha256": "51038c783e6b5d89f05b8c0944aac88f16435d69999f6fb6d9ee3c768d3436a5",
+  "origin": "extra"
+ },
+ "ship": "bros-cups-filters-2.0.1-3.3-x86_64.pkg.tar.zst",
+ "packages": [
+  {
+   "name": "bros-cups-filters-2.0.1-3.3-x86_64.pkg.tar.zst",
+   "sha256": "228d5ece56fb2264139e208bda5b0baaaaf4f5db90e58b28d421cc8c914c41ee",
+   "size": 2557136,
+   "ship": true
+  }
+ ],
+ "source": {
+  "name": "bros-cups-filters-2.0.1-3.3-source.tar.gz",
+  "sha256": "20bf80aeed92f4bedc9221b47e71107b97dcd1bc2c01817b1fe6273863679ae4",
+  "size": 41827244
+ },
+ "reproduced": true
+}

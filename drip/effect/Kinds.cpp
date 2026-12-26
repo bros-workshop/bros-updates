@@ -24,7 +24,13 @@ constexpr SKindInfo kInfo[] = {
     {Kind::SMOKE, "smoke", true, false, .86f},
     {Kind::SLIME, "slime", false, false, .80f},
     {Kind::SHATTER, "shatter", false, false, .89f},
+    {Kind::UNRAVEL, "unravel", false, false, 1.3f},
+    {Kind::ECLIPSE, "eclipse", false, false, 1.45f},
+    {Kind::DAYBREAK, "daybreak", true, false, 1.1f},
+    {Kind::SILK, "silk", true, false, .65f},
+    {Kind::SLEEVE, "sleeve", false, false, 1.40f},
     {Kind::GLITCH, "glitch", true, true, 0.5f},
+    {Kind::POUR, "pour", true, false, 1.15f},        {Kind::NIGHTCAP, "nightcap", false, false, 1.25f},
 };
 const SKindInfo* info(Kind k) {
     for (const auto& i : kInfo)
@@ -57,7 +63,9 @@ bool isGlitchKind(Kind k) {
     const auto* i = info(k);
     return i && i->glitch;
 }
-float defaultDuration(Kind k) {
+float defaultDuration(Kind k, bool plain) {
+    if (plain && k == Kind::UNRAVEL) return 1.1f;
+    if (plain && (k == Kind::POUR || k == Kind::NIGHTCAP)) return .95f;
     const auto* i = info(k);
     return i ? i->duration : 1.f;
 }
@@ -74,6 +82,23 @@ void effectMargins(Kind k, float w, float h, float s, float out[4]) {
             l = r = .22f*w + 18.f*s;
             t = .12f*h + 12.f*s;
             b = .44f*h + 18.f*s;
+            break;
+        case Kind::UNRAVEL: // the thread leaves up and to one side
+            l = r = .16f*w + 60.f*s;
+            t = .42f*h + 150.f*s;
+            b = .05f*h + 14.f*s;
+            break;
+        case Kind::ECLIPSE:
+        case Kind::DAYBREAK: // the crown stands on the moon's edge, past the window's last corner
+            l = r = t = b = .05f*std::max(w, h) + 130.f*s;
+            break;
+        case Kind::SILK:
+        case Kind::SLEEVE: // room to swing; the point it goes to comes on top (silkBounds)
+            l = r = t = b = .16f*std::min(w, h) + 90.f*s;
+            break;
+        case Kind::POUR:
+        case Kind::NIGHTCAP: // folds swing out past the window
+            l = r = t = b = .26f * std::min(w, h) + 40.f * s;
             break;
         case Kind::SPIRAL:
             l = r = .12f*w + 48.f*s;

@@ -36,6 +36,9 @@ def check_generated(entries):
                                  "--prism-status", "1", "--prism-controls"]) == 0
             return tomllib.loads(out.getvalue())
 
+        # A dot for PM belongs to one kind of clock, and changes nothing about the others.
+        ONLY_WITH = {"clock_pm": {"clock_style": "two-lines", "clock_format": "12h"}}
+        assert config(clock_pm="dot", clock_style="two-lines", clock_format="24h") == config(clock_style="two-lines", clock_format="24h")
         for option in entries:
             if option["type"] != "choice":
                 continue
@@ -46,7 +49,7 @@ def check_generated(entries):
                 # A null choice can legitimately match either explicit setting.
                 if value is None:
                     continue
-                result = config(**{key: value})
+                result = config(**ONLY_WITH.get(key, {}), **{key: value})
                 assert result not in seen, (key, value, "no change in generated settings")
                 seen.append(result)
 

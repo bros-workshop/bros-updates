@@ -35,31 +35,31 @@ boombox.bruddy-moves	and body boombox bro bruddy-moves groups hear landings litt
 boombox.bruddy-props	and away boombox bro bruddy-props groups hear little objects out props puts sound sounds takes uses
 boombox.charger-in	boombox charger charger-in connected devices sounds
 boombox.charger-out	boombox charger charger-out devices disconnected sounds
-boombox.custom-charger-in	a boombox charger cue custom-charger-in devices enter for in it path pcm16 sounds this to use wav
-boombox.custom-charger-out	a boombox charger cue custom-charger-out devices enter for it out path pcm16 sounds this to use wav
-boombox.custom-deck	a boombox change cue custom-deck deck desktop enter for it path pcm16 sounds this to use wav
-boombox.custom-denied	a alerts authentication boombox cue custom-denied denied enter for it path pcm16 sounds this to use wav
-boombox.custom-kickflip	a boombox cube cue custom-kickflip desktop enter for it path pcm16 sounds this to use wav workspace
-boombox.custom-lock	a boombox cue custom-lock enter for it lock path pcm16 session sounds this to use wav
-boombox.custom-login	a boombox cue custom-login enter for it login path pcm16 session sounds this to use wav
-boombox.custom-logout	a boombox cue custom-logout enter for it log out path pcm16 session sounds this to use wav
-boombox.custom-low-battery	a battery boombox cue custom-low-battery devices enter for it low path pcm16 sounds this to use wav
-boombox.custom-notification	a alerts boombox cue custom-notification enter for it notification path pcm16 sounds this to use wav
-boombox.custom-power-menu	a boombox cue custom-power-menu enter for it menu path pcm16 power sounds this to use wav
-boombox.custom-reboot	a boombox cue custom-reboot enter for it path pcm16 power reboot sounds this to use wav
-boombox.custom-screenshot	a alerts boombox cue custom-screenshot enter for it path pcm16 screenshot sounds this to use wav
-boombox.custom-send-level	a boombox cue custom-send-level enter for it path pcm16 power profile sounds this to use wav
-boombox.custom-shutdown	a boombox cue custom-shutdown enter for it path pcm16 power shutdown sounds this to use wav
-boombox.custom-sleep	a boombox cue custom-sleep enter for it path pcm16 power sleep sounds this to use wav
-boombox.custom-unlock	a boombox cue custom-unlock enter for it path pcm16 session sounds this to unlock use wav
-boombox.custom-update-available	a alerts available boombox cue custom-update-available enter for it path pcm16 sounds this to update use wav
-boombox.custom-usb-in	a boombox connected cue custom-usb-in devices enter for it path pcm16 sounds this to usb use wav
-boombox.custom-usb-out	a boombox cue custom-usb-out devices disconnected enter for it path pcm16 sounds this to usb use wav
-boombox.custom-volume-tick	a alerts boombox cue custom-volume-tick enter for it path pcm16 sounds this tick to use volume wav
-boombox.custom-welcome	a boombox boot cue custom-welcome enter first for it path pcm16 session sounds this to use wav welcome
-boombox.custom-window-close	a boombox close cue custom-window-close desktop enter for it path pcm16 sounds this to use wav window
-boombox.custom-window-open	a boombox cue custom-window-open desktop enter for it open path pcm16 sounds this to use wav window
-boombox.custom-workspace	a boombox cue custom-workspace desktop enter for it path pcm16 sounds switch this to use wav workspace
+boombox.custom-charger-in	a boombox charger custom-charger-in devices in mp3 own song sounds to wav
+boombox.custom-charger-out	a boombox charger custom-charger-out devices mp3 out own song sounds to wav
+boombox.custom-deck	a boombox change custom-deck deck desktop mp3 own song sounds to wav
+boombox.custom-denied	a alerts authentication boombox custom-denied denied mp3 own song sounds to wav
+boombox.custom-kickflip	a boombox cube custom-kickflip desktop mp3 own song sounds to wav workspace
+boombox.custom-lock	a boombox custom-lock lock mp3 own session song sounds to wav
+boombox.custom-login	a boombox custom-login login mp3 own session song sounds to wav
+boombox.custom-logout	a boombox custom-logout log mp3 out own session song sounds to wav
+boombox.custom-low-battery	a battery boombox custom-low-battery devices low mp3 own song sounds to wav
+boombox.custom-notification	a alerts boombox custom-notification mp3 notification own song sounds to wav
+boombox.custom-power-menu	a boombox custom-power-menu menu mp3 own power song sounds to wav
+boombox.custom-reboot	a boombox custom-reboot mp3 own power reboot song sounds to wav
+boombox.custom-screenshot	a alerts boombox custom-screenshot mp3 own screenshot song sounds to wav
+boombox.custom-send-level	a boombox custom-send-level mp3 own power profile song sounds to wav
+boombox.custom-shutdown	a boombox custom-shutdown mp3 own power shutdown song sounds to wav
+boombox.custom-sleep	a boombox custom-sleep mp3 own power sleep song sounds to wav
+boombox.custom-unlock	a boombox custom-unlock mp3 own session song sounds to unlock wav
+boombox.custom-update-available	a alerts available boombox custom-update-available mp3 own song sounds to update wav
+boombox.custom-usb-in	a boombox connected custom-usb-in devices mp3 own song sounds to usb wav
+boombox.custom-usb-out	a boombox custom-usb-out devices disconnected mp3 own song sounds to usb wav
+boombox.custom-volume-tick	a alerts boombox custom-volume-tick mp3 own song sounds tick to volume wav
+boombox.custom-welcome	a boombox boot custom-welcome first mp3 own session song sounds to wav welcome
+boombox.custom-window-close	a boombox close custom-window-close desktop mp3 own song sounds to wav window
+boombox.custom-window-open	a boombox custom-window-open desktop mp3 open own song sounds to wav window
+boombox.custom-workspace	a boombox custom-workspace desktop mp3 own song sounds switch to wav workspace
 boombox.deck	boombox deck desktop ride sounds
 boombox.denied	alerts audition available boombox denied locked quiet screen sounds stays the
 boombox.enabled	boombox desktop enabled packs sounds
@@ -207,7 +207,7 @@ bruddy.screen_awareness	active activity and app awareness bro bruddy camping cam
 drip.blur	a area background behind beneath blur closing compositing controls drip effects existing false frost glass how illustrates it keep of off on opening part policy remaining sample samples the translucent true window windows
 drip.blur_xray	0 1 2 alone blur_xray cached close-effect closing drip effects for frost live opening tiled tuning when window windows
 drip.close_duration	0 15 at close_duration closing default drip duration each effect effects in opening per-app playback positive precedence s seconds start takes timing uses values window zero
-drip.close_pool	a along and animation ash away become breaks burn close_pool closing crt cuts drip effect effects embers faceted flying front glass glitch glitch-out glowing grains into it jelly light one opening opt-in out power-off prism roaring s scatter sends several shatter shuffle slime spiral stars strikes sweeps the three to turns window windows
+drip.close_pool	a along and animation ash away become breaks burn by close_pool closing colors comes crt cuts drip dyed effect effects embers faceted flying front glass glitch glitch-out glowing goes grains in into it its jelly light like one opening opt-in out own power-off prism roaring s scarf scatter sends several shatter shuffle silk sleeve slime spiral stars stitch strikes sweeps the three to turns undone unravel up window windows with yarn
 drip.combo	1 2 3 before closing combo cuts drip effects falls how it many one opening set slime split the three two window windows
 drip.enabled	animation closing drip effects enabled false hyprland opening true tuning window
 drip.exclude_class	class classes closing disables drip ecmascript effects eligibility empty exclude_class excluded filter matches opening regex skip the this whose window windows
@@ -222,8 +222,10 @@ drip.min_size	an and both closing drip effect effects eligibility height logical
 drip.neighbor_delay	burn by closing down drip duration effects exits hyprland into left movement neighbor neighbor_delay neighbors normal opening s scale seconds shorter slide space take the tiled to tuning uses window zero
 drip.open_duration	0 15 at closing default drip duration each effect effects in open_duration opening per-app playback positive precedence s seconds start takes timing uses values window zero
 drip.open_fullscreen	allow animation checks closing drip effects eligibility false fullscreen hyprland include on open_fullscreen opening openings other pass that the true use window windows
-drip.open_pool	a and animation appears as be beads breakage clear closing curl deck-colored drip effect effects energy flow glass glitch in into it land layers like liquid looks of on one open open_pool opening opt-in or outward portal purpose reveal ring s several shuffle smoke spiral stardust stars swirl tears the to together turns upward where will window windows
-drip.per_app	0 1 10 15 2 25 3 5 75 a app apps are bare both burn class close close_duration closing directional drip duration durations effect effects enter first glitch glitch-out liquid match matches none one open open_duration opening or overrides own per per_app portal random regex s scatter seconds shared shatter shuffle slime smoke spiral stardust the their timing title use uses window wins with
+drip.open_pool	a air and animation appears as be beads breakage clear closing curl deck-colored drip effect effects energy flat flow glass glitch in into it itself land layers like liquid looks of on one open open_pool opening opt-in or outward portal purpose reveal ring s scarf several shakes shuffle silk smoke spiral stardust stars swirl tears the to together turns upward where whips will window windows
+drip.unravel	a choose closing comes corner drip effects every freestyle how its knit knitting one opening own plain row same style the thread time undone unravel way window windows
+drip.silk	a and another choose closes closing drip effects every hand how loop of one opening opens pull quiet same scarves showtime silk sleeve sleight string style the them time trick twirl window windows
+drip.per_app	0 1 10 15 2 25 3 5 75 a app apps are bare both burn class close close_duration closing directional drip duration durations effect effects enter first glitch glitch-out liquid match matches none one open open_duration opening or overrides own per per_app portal random regex s scatter seconds shared shatter shuffle silk sleeve slime smoke spiral stardust the their timing title unravel use uses window wins with
 drip.quality	closing drip effects opening particle quality tuning window
 drip.random_close	an closing drip effect effects excludes opening pairs random_close selection separate spaces weight weighted weights window with zero
 drip.random_open	an closing drip effect effects excludes opening pairs random_open selection separate spaces weight weighted weights window with zero
@@ -238,7 +240,7 @@ drip.weighted_open	chips closing drip effects equal false off on opening pool sa
 fit.animation	and animation can chill clock comparison cursor deck fit follows frame full halves holds it limit lower one pointer rate send size stance still stock the uses
 fit.buttons	and button buttons choose cursor fit left left-handed lefty mouse opens physical pointer primary right right-handed righty selects size stance that the
 fit.lean	32 and arrow arrows cursor degrees fit house lean off point pointer size stance the vertical
-fit.look	a accents across afterglow and any app at aurora black breathing brimstone bring bubble-gum choice chrome cold colors crosstalk crt cursor cyan deck deck's deck-default each edge embers every faceted facets fit flow follow for frost glass glint golden-era good green growing hackerman has hellfire highlight hot house ice in inside is its let look made magenta molten neon no of off on once out own pairing passing phosphor pick pink pixel-sharp pointer pulled pulse rainbow register remembered rolling s saved scanline sheen shows slightly slow smoked spark specular spinning the this tip traveling tubes two until use wherever white with you your zalgo
+fit.look	a accents across afterglow and any app at aurora black breathing brimstone bring bubble-gum choice chrome cold colors crosstalk crt cursor cyan deck deck's deck-default each edge embers every faceted facets fit flow follow for frost glass glint golden-era good green growing hackerman has hellfire highlight hot house ice in inside is its let look made magenta molten neon no of off on once out own pairing passing phosphor pick pink pixel-sharp pointer pulled pulse rainbow register remembered rolling s saved scanline sheen shows slightly slow smoked spark specular spinning the this tip traveling tubes two until use wherever white with you your zalgo two-tone twotone
 fit.size	16-128 32 48 64 72 96 a and any big bro cursor fit for house huge is isn't it mouse n pointer px size small stance the us works
 fit.stance	and arrow cursor every fit goofy in left-handed look mirrored pointer points regular right-handed set size stance the up-left up-right
 fluid.brightness	bright brightness classic color each fluid how is knobs new of percent plasma
@@ -441,14 +443,14 @@ report.show	a bro cli enter from github id inbox machine maintainer read report 
 report.ticket	a and bro can choose describe export happened it offline or problem report review save screenshots signal support ticket tickets what you your
 report.ticket_connect	bro connect credential delivery developer gave own private report repository signal support the ticket ticket_connect tickets with you your
 report.tickets	a and bro check delivery drive export my or replies report saved signal support them tickets to usb your
-roam.roam.bands	across all among band bands choose clear frequency handoff higher how margin of points prefer preference radio radios ranks roam roaming rules signal strongest that the three wi-fi with within
-roam.roam.cooldown	a after again attempt attempts before between cooldown handoff roam roaming rules seconds time to trying wait wi-fi
-roam.roam.margin	17 42 59 a at candidate current gain handoff how it least many margin must needs of over points radio roam roaming rules signal the wi-fi with
+roam.roam.bands	band bands frequency higher prefer preference radio radios roam roaming signal strongest the wi-fi
+roam.roam.cooldown	a after attempt attempts between cooldown handoff roam roaming seconds time to wait wi-fi
+roam.roam.margin	a gain handoff how it margin needs radio roam roaming signal the wi-fi
 saving.pacer.covered_cull	by covered_cull display drawing full-screen graphics hidden opaque overlays pacer power save saving send skip skipping under windows work
-saving.pacer.frame_cap	auto automatic cap display displaylink false frame frame_cap limit off on pacer power rate redraws refresh saving send the to true w work
-saving.send.auto.gaming	and animations auto automatic background blur by chill cuts desktop effects enabled for free full full-send games gaming graphics in keeps levels limits locked locked-in passes power reducing saving send shortens the three to up visual w window
-saving.send.auto.on_ac	and animations auto automatic background blur can chill choose cuts effects enabled free full full-send graphics how in keeps levels limits locked locked-in much on_ac passes plugged power saving send shortens the three to up use visual w while window
-saving.send.auto.on_battery	and animations auto automatic background battery blur chill choose cuts effects enabled free full full-send graphics in keeps levels life lighter limits locked locked-in on on_battery passes power saving send shortens stretch the three to up visual w window
+saving.pacer.frame_cap	auto automatic cap display displaylink false frame frame_cap off on one pacer power rate redraws refresh saving send test the to true w work
+saving.send.auto.gaming	auto automatic background by chill cuts desktop effects enabled for free full full-send games gaming graphics in keeps levels lighter locked locked-in power reducing saving send the to up visual w window
+saving.send.auto.on_ac	auto automatic background can chill choose cuts effects enabled free full full-send graphics how in keeps levels lighter locked locked-in much on_ac plugged power saving send the to up use visual w while window
+saving.send.auto.on_battery	auto automatic background battery chill choose cuts effects enabled free full full-send graphics in keeps levels life lighter locked locked-in on on_battery power saving send stretch the to up visual w window
 saving.send.keep.battery	all at bar battery boombox borders bouncer can chill cube cursor deck desktop drip effects fluid full hypr in keep kickflip life live lock longboard menu pacer peaceout plasma power rain rules saving screen screensaver selected send shorten sounds top topshelf wallpaper which window workspace zone
 saving.send.keep.gaming	all bar boombox borders bouncer cube cursor deck desktop drip effects fluid game gaming graphics hypr in keep kickflip let live lock locked longboard menu pacer peaceout plasma power rain rules saving screen screensaver selected send share sounds the top topshelf wallpaper window with workspace zone
 saving.send.thermal	automatic down graphics hot levels power processor reduce saving send stays step the thermal when work
@@ -556,8 +558,6 @@ welcome.guide	and bro bruddy choose facts first for guide just lil lilbro mascot
 welcome.motion	and animations calms drip effects entrance first full games guide in less lock motion notices preference preferences ring screen setup the tour welcome window
 welcome.route	bros chapters choose continue first full it mike picks preferences quick route setup skip to tour use visit welcome when which you
 welcome.text_size	big bigger first inside normal of preferences setup size text text_size the tour welcome
-windows-files.effective	access active effective
-windows-files.preferred	access and any at bros can change changing choose copy edit files folder how in let none only open originals preferred read ro rw shared should the this time use windows without write you your
 windows._resolved.looks.borders	_resolved around border borders chrome colors deck dry gaps glass hackerman hellfire ice layout longboard looks rainbow sakura style sunset turn use window windows
 windows._resolved.looks.glass	_resolved behind clear frosted gaps glass layout longboard looks presets see-through shows smoked solid style transparent window windows
 windows._resolved.looks.glow	_resolved gaps glass glow halo layout light longboard looks neon off presets style window windows
@@ -624,3 +624,5 @@ zone.saver	a at before breaks broken burnout cursor desktop drifting embers end 
 zone.zone.chill	a and away chill half idle in it key less lighter lock locks power right saver screen screensaver skip skipping to uses zone
 zone.zone.lock	after and asks bouncer choose default idle key lock locker locks power saver screen screensaver session system the then to tries what zone
 zone.zone.power_key	and default handle idle key let logind menu open or physical power power_key saver screen screensaver system the your zone
+fluid.palette	colors match own pointer trail two-tone
+drip.pour	calm drip effects freestyle honey light neat nightcap pour rings stream style surprise whirl

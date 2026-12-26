@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 LIB = Path(os.environ.get("HYPRBRO_LIB", Path.home() / ".local/lib/hyprbro"))
@@ -102,10 +103,44 @@ def figure():
     try:
         pose = evaluate(0., "stand", 0, 1.)
         view = (C.c_float * 6)(32, 48, 1, 0, 0, 0)
+        wear = (C.c_float * 96)()  # no costume
         pixels = (C.c_uint32 * (64 * 64))()
-        return not worker.gl.figure_draw(worker.handle, pose, view, 64, 64, pixels, None)
+
+        def draw():
+            return worker.gl.figure_draw(worker.handle, pose, view, wear, 64, 64, pixels, None)
+        failed = not draw()
+        if not failed:  # in his top hat he has a program of his own, and a Deck can bring the hat at any time
+            worker.close()
+            worker.hat = True
+            worker.open()
+            failed = not draw()
+        # Drawing leaves this kind of context current, and it's the kind Studio has.
+        return failed or glass("glass") or glass("neon")
     finally:
         worker.close()
+
+
+def glass(face):
+    """The glass behind Studio's, Toggles' and Hardware's pages, plain or with Privacy's neon shield: the driver keeps
+    programs by their text, so link the very text Qt takes from the baked files. True when that failed."""
+    gl = C.CDLL("libGL.so.1")
+    program, linked = gl.glCreateProgram(), C.c_int()
+    for kind, name in ((0x8B31, "glass.vert"), (0x8B30, face + ".frag")):  # GL_VERTEX_SHADER, GL_FRAGMENT_SHADER
+        baked = zlib.decompress((ROOT / f"studio/ui/adaptive/{name}.qsb").read_bytes()[4:])
+        start = baked.index(b"#version 150\n")  # what Qt picks on a desktop driver; its length is in front
+        text = C.c_char_p(baked[start:start + int.from_bytes(baked[start - 4:start], "big")])
+        shader = gl.glCreateShader(kind)
+        gl.glShaderSource(shader, 1, C.byref(text), None)
+        gl.glCompileShader(shader)
+        gl.glAttachShader(program, shader)
+    gl.glBindAttribLocation(program, 0, b"qt_Vertex")
+    gl.glBindAttribLocation(program, 1, b"qt_MultiTexCoord0")
+    gl.glLinkProgram(program)
+    gl.glGetProgramiv(program, 0x8B82, C.byref(linked))  # GL_LINK_STATUS
+    gl.glUseProgram(program)
+    gl.glDrawArrays(5, 0, 4)  # GL_TRIANGLE_STRIP
+    gl.glFinish()
+    return not linked.value
 
 
 def warm():

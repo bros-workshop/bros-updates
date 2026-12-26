@@ -10,17 +10,21 @@ class Material(NamedTuple):
 MATERIALS = {
     "fire": Material(0, (.23, .59, 1)),
     "aurora": Material(1, (.08, 1, .73)),
-    "golden-era": Material(2, (1, .68, .16)),
+    "golden-era": Material(9, (1, .55, .30)),
     "hellfire": Material(3, (1, .27, .06)),
     "hackerman": Material(4, (.05, 1, .33)),
     "vaporwave": Material(5, (1, .38, .65)),
     "zalgo": Material(6, (0, .91, 1)),
-    "gamergirl": Material(7, (1, .38, .62)),
+    "gamergirl": Material(10, (1, .55, .75)),
     "business": Material(8, (.78, .81, .88)),
+    "ring": Material(2, (1, .68, .16)),
+    "cats": Material(7, (1, .38, .62)),
+    "abracadabro": Material(11, (1, .48, .17)),
+    "moonshine": Material(12, (1, .74, .30)),
 }
 
 
-DECK_HEADS = {key: key for key in MATERIALS if key not in ("fire", "aurora")}
+DECK_HEADS = {key: key for key in MATERIALS if key not in ("fire", "aurora", "ring", "cats")}
 DECK_HEADS["hyperborea"] = "aurora"
 
 

@@ -27,6 +27,9 @@ case "${1:-}" in
     desk)
         [[ $# == 1 ]] || exit 2
         export HYPRBRO_BIGBRO_PAGE=desk ;;
+    kit)
+        [[ $# == 1 ]] || exit 2
+        export HYPRBRO_BIGBRO_PAGE=kit ;;
     windows)
         if [[ $# == 1 ]]; then export HYPRBRO_BIGBRO_PAGE=windows
         elif [[ $# == 2 && $2 == browser ]]; then export HYPRBRO_BIGBRO_PAGE=browser

@@ -8,6 +8,9 @@ set -eu
 export HYPRBRO_ROOT=${HYPRBRO_ROOT:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}
 changes() {
   local conf=${HYPRBRO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro}/studio.conf verb=$1 now next
+  if [ "$verb${2:-}" = get--json ]; then     # what is saved, for the pages that show it
+    grep -q '^changes *= *now$' "$conf" 2>/dev/null && echo '{"studio": {"changes": "now"}}' || echo '{}'; return
+  fi
   [ "${2:-}" = changes ] && [ "$#" -eq "$([ "$verb" = set ] && echo 3 || echo 2)" ] ||
     { echo "usage: bro studio set changes try|now, bro studio get changes, bro studio unset changes" >&2; exit 2; }
   if [ "$verb" = get ]; then
@@ -30,7 +33,7 @@ case "${1:-}" in
   -h|--help) echo 'bro studio [PAGE [KEY]] | bro studio defaults PAGE | bro studio check | bro studio set changes try|now | bro studio set messages|levels SPOT | bro studio set apps list|grid'; exit ;;
   defaults)
     [ "$#" -eq 2 ] || { echo "usage: bro studio defaults PAGE" >&2; exit 2; }
-    said=$(python3 -IB "$HYPRBRO_ROOT/studio/model.py" defaults "$2") || { jq -r .error <<<"$said" >&2; exit 1; }
+    said=$(python3 -IB "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/studio/model.py" defaults "$2") || { jq -r .error <<<"$said" >&2; exit 1; }
     exit ;;
   notifications|launcher|osd)
     [ "$#" -eq 1 ] || { echo "Open this page without a key." >&2; exit 2; }

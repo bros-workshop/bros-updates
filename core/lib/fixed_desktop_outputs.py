@@ -1,16 +1,13 @@
 """User-owned generated files that cannot be reproduced exactly during first-freeze undo."""
 import base64
 from contextlib import contextmanager
-import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import secrets
-import select
 import stat
-import subprocess
 import sys
 
 
@@ -342,41 +339,7 @@ class Checkpoint:
                       | {"failed_restored": True})
 
 
-def legacy_pidfd():
-    pid = os.getppid()
-    while pid > 1:
-        proc = Path("/proc") / str(pid)
-        fields = (proc / "stat").read_text().rsplit(")", 1)[1].split()
-        if proc.stat().st_uid == os.getuid():
-            args = (proc / "cmdline").read_bytes().split(b"\0")
-            if any(arg.endswith(b"/core/lib/update.py") for arg in args[1:]):
-                return os.pidfd_open(pid)
-        pid = int(fields[1])
-    raise ValueError("The update controller is no longer running.")
-
-
-def failed_apply(checkpoint, release, old_id, transition, snapshot, pidfd):
-    # The historical controller can reinstall the predecessor itself. Wait for
-    # it before replaying exact bytes so its generators cannot overwrite them.
-    poll = select.poll()
-    poll.register(pidfd, select.POLLIN)
-    poll.poll()
-    home_fd = os.open(checkpoint.home, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        fcntl.flock(home_fd, fcntl.LOCK_EX)
-        image = inspect(checkpoint.home, checkpoint.updates / "releases.json", limit=RECORD_LIMIT)
-        record = json.loads(contents(image)) if image else {}
-        pending = record.get("pending", {})
-        if (record.get("current", {}).get("commit") == transition or pending.get("fixed_undo")
-                or record.get("snapshots", {}).get("fixed_release") == snapshot):
-            return
-        if (release / "current").readlink() == Path(old_id):
-            checkpoint.restore(failed_apply=True)
-    finally:
-        os.close(home_fd)
-
-
-def staged(action, tree, home, updates, release_lib, data, *, supervise=False):
+def staged(action, tree, home, updates, release_lib, data):
     release = release_lib / "release"
     image = inspect(home, updates / "releases.json", limit=RECORD_LIMIT)
     pending = (json.loads(contents(image)) if image else {}).get("pending", {})
@@ -392,18 +355,6 @@ def staged(action, tree, home, updates, release_lib, data, *, supervise=False):
                             pending["snapshot"], pending["components"])
     if action == "capture":
         checkpoint.capture()
-        if supervise and checkpoint.targets:
-            fd = legacy_pidfd()
-            try:
-                subprocess.Popen(
-                    [sys.executable, "-IB", __file__, "monitor", str(tree), str(home), str(updates),
-                     str(release_lib), str(data), old["id"], old["commit"], pending["snapshot"],
-                     ",".join(pending["components"]), str(fd)],
-                    pass_fds=(fd,), start_new_session=True, stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                )
-            finally:
-                os.close(fd)
     elif action == "record-registrations":
         checkpoint.record_registrations()
     else:
@@ -411,22 +362,11 @@ def staged(action, tree, home, updates, release_lib, data, *, supervise=False):
 
 
 if __name__ == "__main__":
-    action = sys.argv[1] if len(sys.argv) > 1 else None
     try:
-        action, tree, home, state, release_lib, data, *args = sys.argv[1:]
-        if os.geteuid() == 0 or action not in {"capture", "seal", "monitor", "record-registrations"}:
+        action, tree, home, state, release_lib, data = sys.argv[1:]
+        if os.geteuid() == 0 or action != "record-registrations":
             raise ValueError("Run the desktop checkpoint as the update user.")
         tree, home, state, release_lib, data = map(Path, (tree, home, state, release_lib, data))
-        if action == "monitor":
-            old_id, old_commit, snapshot, components, fd = args
-            checkpoint = Checkpoint(home, state, release_lib, data, old_commit, tree.name,
-                                    snapshot, components.split(","))
-            failed_apply(checkpoint, release_lib / "release", old_id, tree.name, snapshot, int(fd))
-        else:
-            staged(action, tree, home, state / "updates", release_lib, data, supervise=True)
+        staged(action, tree, home, state / "updates", release_lib, data)
     except (OSError, ValueError, KeyError, TypeError) as error:
-        if action in {"capture", "seal"}:
-            sys.exit("BrOS couldn't save the desktop files it needs for undo, so the update stopped. "
-                     "Your system packages haven't changed. Let it finish rolling back, then run bro doctor. "
-                     f"Details: {error}")
         sys.exit(f"Desktop checkpoint: {error}")

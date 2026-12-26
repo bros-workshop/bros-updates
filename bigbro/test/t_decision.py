@@ -18,7 +18,12 @@ import words as w
 
 
 class Decisions(SessionCase):
+    def by_hand(self):
+        """“Do it when I say it” off: every spoken change shows a card and waits for a key."""
+        self.enterContext(patch.object(voice_setting, "do_it", return_value=False))
+
     def test_spoken_switches_use_the_reviewed_owner_and_report_the_result(self):
+        self.by_hand()
         voice_setting.save(False, key="hey_bro")
         service = self.enterContext(patch.object(voice_setting, "set_service", wraps=voice_setting.set_service))
         for name in ("T3", "t three", "tee three", "T-3"):
@@ -57,6 +62,7 @@ class Decisions(SessionCase):
         self.assertIn("review", self.send("dictate", text="Start reading my T3 messages"))
 
     def test_unresolved_setting_asks_before_review(self):
+        self.by_hand()
         for line in ("Turn on voice", "Turn on reading aloud", "Read my T3 notices out loud", "Turn off check every fille",
                      "Hide the batter"):
             menu = self.send("dictate", text=line)
@@ -71,12 +77,14 @@ class Decisions(SessionCase):
 
     def test_failed_wake_setup_cannot_exit_session_or_change_another_switch(self):
         voice_setting.save(True)
-        card = self.send("dictate", text="Turn on Hey Bro")
+        with patch.object(voice_setting, "wake_available", return_value=True):
+            card = self.send("dictate", text="Turn on Hey Bro")
         with patch.object(voice_setting, "wake_available", return_value=False):
             self.assertEqual(self.approve(card)["phase"], "failed")
         self.assertEqual(voice_setting.read(), {"voice": True})
 
     def test_voice_does_not_execute_even_a_clear_change(self):
+        self.by_hand()
         for line in ("Hide the battery.", "Hey Bro, hide the batteri.", "Hide the battery, please."):
             card = self.send("dictate", text=line)
             self.assertIn("review", card, card)
@@ -88,6 +96,7 @@ class Decisions(SessionCase):
         self.assertTrue(self.local.exists())
 
     def test_picking_a_spoken_clause_still_requires_review(self):
+        self.by_hand()
         menu = self.send("dictate", text="Hide the battery and turn on dark mode.")
         self.assertIn("review", self.send("choose", id=menu["choices"][0]["id"]))
         self.assertFalse(self.local.exists())
@@ -305,8 +314,7 @@ class Decisions(SessionCase):
 
     def test_unavailable_requests_offer_a_relevant_way_forward_without_acting(self):
         with patch.object(self.s.plans, "find", side_effect=AssertionError("wrong topic")):
-            for text, hint in (("Power off, please", "Shut down"), ("Open my browser", "Alt+I"),
-                               ("Find a gift online", "Alt+I"), ("Put on some jazz", "music player"),
+            for text, hint in (("Find a gift online", "Alt+I"), ("Put on some jazz", "music player"),
                                ("Change the desktop background, something green", "Open Wallpapers")):
                 answer = self.ask(text)
                 self.assertIn(hint, answer["written"])
@@ -317,6 +325,7 @@ class Decisions(SessionCase):
                 self.assertEqual(launch.call_args.args[0][-2:], ["studio", "wallpapers"])
 
     def test_a_spoken_yes_keeps_the_card_and_approves_nothing(self):
+        self.by_hand()
         card = self.send("dictate", text="Speak while I wait")
         for text in ("Yes.", "Yes please", "Okay.", "Hey Bro, do it", "Yes, save it."):
             again = self.send("dictate", text=text)
@@ -333,15 +342,12 @@ class Decisions(SessionCase):
         self.assertNotIn("review", self.send("dictate", text="Yes"))  # No card is waiting now.
 
     def test_common_requests_point_at_what_does_them(self):
-        for text in ("Set a timer for 10 minutes", "Restart my computer", "Check for updates"):
+        for text in ("Check for updates",):
             card = self.ask(text)
             self.assertEqual((card["title"], card["body"], card["code"]),
                              (w.NOT_HERE, w.IN_TERMINAL, "bro " + text.lower()))
             self.assertNotIn("review", card)
-        code = self.ask("Remind me to call mom's friend in 5 minutes")["code"]
-        self.assertEqual(session.shlex.split(code)[:4], ["bro", "bar", "timer", "5m"])
-        for text, line in (("Lock the screen", "Press Super+L to lock the screen."), ("Take a screenshot", "Super+Print"),
-                           ("Open Firefox", "Super+Space"), ("Thanks!", "Anytime."), ("Thank you", "Anytime.")):
+        for text, line in (("Open a thing I never installed", "Super+Space"), ("Thanks!", "Anytime."), ("Thank you", "Anytime.")):
             card = self.ask(text)
             self.assertIn(line, card["title"], text)
             self.assertNotIn("code", card)

@@ -1,0 +1,8 @@
+{
+  "name": "speakeasy",
+  "title": "Speak Easy",
+  "description": "Hold a key and talk, and the words land in the text box you're in. Everything is heard and written on this PC.",
+  "order": 89,
+  "optional": true,
+  "pacman": ["gcc", "make", "wayland", "pango", "cairo", "json-c", "libxkbcommon"]
+}

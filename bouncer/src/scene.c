@@ -92,12 +92,12 @@ const struct scene_def *scene_find(const char *name) {
 
 // ------------------------------------------------------------------------------------------ GL
 enum { U_RES, U_TIME, U_INTRO, U_PTR, U_PTRV, U_TRAIL, U_ENERGY, U_ALARM, U_QUALITY, U_RB, U_NRB, U_ACC, U_ACC2, U_BG, U_SEED, U_AMB,
-       U_PREV, U_STATE, U_PASS, U_DT, U_FRAME, U_CUT, U_MESH_FACES, U_MESH, U_DIE_GLITCH, U_DIGITS, U_REFLECT, U_REFLECT_PASS, U_WALK, U_PROPS, U_NOISE, U_N };
+       U_PREV, U_STATE, U_PASS, U_DT, U_FRAME, U_CUT, U_MESH_FACES, U_MESH, U_DIE_GLITCH, U_DIGITS, U_REFLECT, U_REFLECT_PASS, U_WALK, U_PROPS, U_YAW, U_NOISE, U_N };
 static const char *UNAMES[U_N] = {"u_res", "u_time", "u_intro", "u_pointer", "u_pointer_v", "u_trail", "u_energy", "u_alarm",
                                   "u_quality", "u_rb", "u_nrb", "u_accent", "u_accent2", "u_bg", "u_seed", "u_ambient",
                                   "u_prev", "u_state", "u_pass", "u_dt", "u_frame",
                                   "u_prism_cut", "u_prism_faces", "u_prism_mesh", "u_die_glitch", "u_prism_digits", "u_prism_reflection", "u_prism_reflection_pass",
-                                  "u_market_walk", "u_market_props", "u_lattice"};
+                                  "u_market_walk", "u_market_props", "u_market_yaw", "u_lattice"};
 struct cached {
     GLuint prog;
     GLint loc[U_N];
@@ -344,6 +344,7 @@ bool scene_render(struct scene_rt *rt, int out_w, int out_h, double now, const s
         }
         glUniform1i(c->loc[U_WALK], cfg->nightmarket_walk && !cfg->less_motion && !rt->frozen);
         glUniform1i(c->loc[U_PROPS], cfg->nightmarket_props);
+        glUniform1f(c->loc[U_YAW], rt->market_yaw);
         const struct palette *pal = &cfg->pal;
         float rb[24];
         int n = pal->n_rainbow > 0 ? pal->n_rainbow : 1;

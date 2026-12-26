@@ -3,12 +3,15 @@
 // previews, contact sheets, clips and GPU timings. See fluid/EFFECTS.md.
 //
 //   fxbook EFFECT OUTDIR [--size WxH] [--scale S] [--path NAME|FILE] [--frames N] [--every K] [--from F]
-//          [--fps F] [--chill] [--covered] [--front] [--pass] [--window X,Y,W,H] [--set KEY=VALUE]... [--bg IMAGE.png] [--rgba] [--cost [--repeat N]] [--seed N]
+//          [--fps F] [--chill] [--covered] [--front] [--pass] [--window X,Y,W,H] [--click SECONDS]... [--set KEY=VALUE]... [--bg IMAGE.png] [--rgba] [--missed] [--cost [--repeat N]] [--seed N]
 //   fxbook EFFECT preview KEY VALUE --output PNG     Studio's one-shot preview (small, fixed path)
 //   fxbook --params                                  every effect's parameters (name type default lo hi choices)
 //
 // --window X,Y,W,H (logical px): one visible window, so fx_input.over_window is true while the pointer is in it.
 // It is only told to the effect; nothing is drawn for it.
+//
+// --missed: count the pixels an effect changed outside the rectangles it reported (missed_px in the summary, 0 is right).
+// The compositor only takes the reported ones, so a missed pixel is a piece of the effect left standing on the screen.
 //
 // --pass: write what the SCREEN would show instead of the effect's layer alone: --bg (or black), the frame, the
 // cursor (when CF_CURSOR_SHAPE names a record), then draw_distort() and draw_glitch() applied by the same shader
@@ -55,6 +58,23 @@ static bool fb_init_egl(void) {
 }
 
 enum { FB_QUERY_BATCH = 32, FB_WARM_DRAWS = 16 };
+
+// Pixels that differ from the frame before and lie in none of the reported rectangles. `seen` is a scratch map, one byte a pixel.
+static long fb_missed(const struct output *o, const struct fx_result *r, const unsigned char *now, unsigned char *before, unsigned char *seen) {
+    long missed = 0;
+    if (!r->full) {
+        memset(seen, 0, (size_t)o->bw * o->bh);
+        for (int i = 0; i < r->nrects; i++) {
+            const int *q = r->rects + 4 * i;
+            const int x0 = q[0] > 0 ? q[0] : 0, x1 = q[0] + q[2] < o->bw ? q[0] + q[2] : o->bw;
+            for (int y = q[1] > 0 ? q[1] : 0; y < q[1] + q[3] && y < o->bh; y++)
+                if (x1 > x0) memset(seen + (size_t)(o->bh - 1 - y) * o->bw + x0, 1, (size_t)(x1 - x0));
+        }
+        for (size_t i = 0; i < (size_t)o->bw * o->bh; i++) missed += !seen[i] && memcmp(now + 4 * i, before + 4 * i, 4);
+    }
+    memcpy(before, now, (size_t)o->bw * o->bh * 4);
+    return missed;
+}
 
 static void fb_redraw(const struct output *o, const struct fx_input *in) {
     glClear(GL_COLOR_BUFFER_BIT);
@@ -333,6 +353,7 @@ static void fb_pass_stage(const struct output *o, GLuint from, bool top, float p
     glUniform2f(glGetUniformLocation(p, "uAy"), 0, -1);
     glUniform4f(glGetUniformLocation(p, "uRange"), P->offset_smooth * sc, P->offset_hard * sc, P->split_smooth * sc, P->split_hard * sc);
     glUniform1f(glGetUniformLocation(p, "uStrips"), (float)fbp.n);
+    glUniform1f(glGetUniformLocation(p, "uFine"), P->fine);
     glUniform1f(glGetUniformLocation(p, "uBlock"), fmaxf(2.0f, 16.0f * sc));
     glUniform3fv(glGetUniformLocation(p, "uRamp"), 5, &P->ramp[0][0]);
     glUniform3fv(glGetUniformLocation(p, "uAdd"), 3, &P->add[0][0]);
@@ -444,14 +465,14 @@ int main(int argc, char **argv) {
     }
     if (argc < 3) {
         fprintf(stderr, "usage: fxbook EFFECT OUTDIR [--size WxH] [--scale S] [--path NAME|FILE] [--frames N] [--every K] "
-                        "[--from F] [--fps F] [--chill] [--covered] [--front] [--pass|--pass-auto] [--window X,Y,W,H] [--set KEY=VALUE]... [--bg IMAGE.png] [--rgba] [--cost]\n"
+                        "[--from F] [--fps F] [--chill] [--covered] [--front] [--pass|--pass-auto] [--window X,Y,W,H] [--click SECONDS]... [--set KEY=VALUE]... [--bg IMAGE.png] [--rgba] [--cost]\n"
                         "       fxbook EFFECT preview KEY VALUE --output PNG\n");
         return 2;
     }
     const char *effect = argv[1], *outdir = argv[2], *path = "swoosh", *bg = NULL, *single = NULL;
     int W = 1280, H = 720, frames = 240, every = 2, from = 0, fps = 0;
     double scale = 1.5;
-    bool chill = false, covered = false, raw = false, cost = false, pass = false, pass_auto = false, studio = !strcmp(argv[2], "preview");
+    bool chill = false, covered = false, raw = false, cost = false, missed = false, pass = false, pass_auto = false, studio = !strcmp(argv[2], "preview");
     fx_pass_offline = true;  // never write a running compositor's fx-pass file
     unsigned seed = 7;
     int repeat = 0;
@@ -489,6 +510,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--pass-auto")) pass_auto = true;   // --pass only for an effect that has one (Studio's previews)
         else if (!strcmp(argv[i], "--rgba")) raw = true;
         else if (!strcmp(argv[i], "--cost")) cost = true;
+        else if (!strcmp(argv[i], "--missed")) missed = true;
         else if (!strcmp(argv[i], "--repeat") && i + 1 < argc) repeat = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--bg") && i + 1 < argc) bg = argv[++i];
         else if (!strcmp(argv[i], "--window") && i + 1 < argc) {  // a window for fx_input.over_window: X,Y,W,H logical px
@@ -496,6 +518,10 @@ int main(int argc, char **argv) {
             memset(&win, 0, sizeof win);
             if (sscanf(argv[++i], "%lf,%lf,%lf,%lf", &win.ax, &win.ay, &win.sw, &win.sh) != 4) { fprintf(stderr, "fxbook: --window X,Y,W,H\n"); return 2; }
             fx_note_windows(&win, 1);
+        }
+        else if (!strcmp(argv[i], "--click") && i + 1 < argc) {  // a mouse button press at this second (can be given again)
+            const double at = atof(argv[++i]);
+            if (fx_pulse_nclicks < (int)(sizeof fx_pulse_clicks / sizeof *fx_pulse_clicks)) fx_pulse_clicks[fx_pulse_nclicks++] = at;
         }
         else if (!strcmp(argv[i], "--seed") && i + 1 < argc) seed = (unsigned)strtoul(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "--set") && i + 1 < argc) {
@@ -568,8 +594,10 @@ int main(int argc, char **argv) {
     if (cost && qc) glGenQueries(repeat > 0 ? FB_QUERY_BATCH + 1 : 2, q);
     double *ms = cost ? calloc((size_t)frames, sizeof *ms) : NULL;
     int nms = 0, drawn = 0, unchanged = 0, settled = -1;
-    long damage_px = 0;
-    double next_frame = 0;
+    long damage_px = 0, missed_px = 0;
+    unsigned char *before = missed ? calloc((size_t)o.bw * o.bh, 4) : NULL, *seen = missed ? malloc((size_t)o.bw * o.bh) : NULL;
+    double next_frame = 0, cpu_ms = 0;
+    int ncpu = 0;
     int top = fps > 0 ? fps : cfg.fps;
     int cur = top;
     FILE *trace = NULL;
@@ -584,6 +612,7 @@ int main(int argc, char **argv) {
             if (!o.has_last) { o.lx = o.px = x; o.ly = o.py = y; o.has_last = true; o.last_motion = t; }
             else if (x != (o.pending ? o.px : o.lx) || y != (o.pending ? o.py : o.ly)) {
                 o.px = x; o.py = y; o.pending = true; o.last_motion = t;  // what the daemon's pointer poll does
+                if (settled >= 0) settled = -1, fx_release(&o), next_frame = t;  // the daemon's surface went away and comes back
             }
         }
         bool due = settled < 0 && t + 1e-9 >= next_frame;
@@ -601,7 +630,12 @@ int main(int argc, char **argv) {
             }
             double w0 = now_s();
             struct fx_result r;
-            if (!fx_step(&o, t, &r)) { fprintf(stderr, "fxbook: the effect could not start\n"); return 1; }
+            struct timespec c0, c1;
+            clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c0);
+            const bool stepped = fx_step(&o, t, &r);
+            clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c1);
+            if (f > 0) cpu_ms += (c1.tv_sec - c0.tv_sec) * 1e3 + (c1.tv_nsec - c0.tv_nsec) / 1e6, ncpu++;
+            if (!stepped) { fprintf(stderr, "fxbook: the effect could not start\n"); return 1; }
             if (cost && !r.unchanged && drawn + unchanged > 0) {  // not the first frame: it uploads the effect's data
                 if (qc) qc(q[1], GL_TIMESTAMP_EXT);
                 glFinish();
@@ -630,6 +664,7 @@ int main(int argc, char **argv) {
                 if (pass) fb_pass_compose(&o, fx_cur);
 #endif
                 glReadPixels(0, 0, o.bw, o.bh, GL_RGBA, GL_UNSIGNED_BYTE, px);
+                if (missed) missed_px += fb_missed(&o, &r, px, before, seen);
             }
             int want = top;
             if (o.covered && cfg.covered_fps < want) want = cfg.covered_fps;
@@ -672,6 +707,7 @@ int main(int argc, char **argv) {
     printf("effect=%s size=%dx%d buffer=%dx%d frames=%d drawn=%d unchanged=%d settled_s=%.2f damage_per_drawn=%.1f%%", fx_cur->name, W, H,
            o.bw, o.bh, frames, drawn, unchanged, settled >= 0 ? settled / 60.0 : -1.0,
            drawn ? 100.0 * damage_px / drawn / ((double)o.bw * o.bh) : 0.0);
+    if (missed) printf(" missed_px=%ld", missed_px);
     if (cost && nms) {
         qsort(ms, nms, sizeof *ms, fb_cmp_double);
         double sum = 0;
@@ -679,6 +715,7 @@ int main(int argc, char **argv) {
         printf(" gpu_ms_mean=%.3f gpu_ms_p50=%.3f gpu_ms_p95=%.3f gpu_ms_max=%.3f timer=%s", sum / nms, ms[nms / 2],
                ms[(int)(nms * 0.95)], ms[nms - 1], qc ? "query" : "wall");
     }
+    if (cost && ncpu) printf(" cpu_ms_mean=%.3f", cpu_ms / ncpu);  // the effect's own step and draw calls, without the first frame
     printf("\n");
     return 0;
 }

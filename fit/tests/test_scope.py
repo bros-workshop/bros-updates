@@ -40,6 +40,27 @@ class ThemeCacheTest(unittest.TestCase):
                 icon.touch()
                 self.assertEqual(sources.lookup({"fixture"})[0]["fixture"], str(icon))
 
+    def test_steams_icon_comes_from_its_own_folder_when_no_theme_has_one(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, HOME=temp), \
+                patch.object(sys, "path", [str(ROOT / "fit/icons"), *sys.path]):
+            import sources
+            apps = Path(temp) / "icons/hicolor/48x48/apps"
+            apps.mkdir(parents=True)
+            own = Path(temp) / ".local/share/Steam/public/steam_tray.ico"
+            with patch.object(sources, "icon_roots", return_value=[str(Path(temp) / "icons")]):
+                def found():
+                    index = sources.IconIndex(themes=["hicolor"])
+                    index.idx = {name: [row for row in rows if temp in row[1]] for name, rows in index.idx.items()}
+                    return index.best("steam"), index.watch
+                self.assertIsNone(found()[0])
+                self.assertIn(str(own), found()[1])
+                own.parent.mkdir(parents=True)
+                Image.new("RGBA", (256, 256), "navy").save(own)
+                self.assertEqual(found()[0], str(own))
+                self.assertEqual(sources.load_source(str(own))[1], "image/png")
+                (apps / "steam.png").touch()
+                self.assertEqual(found()[0], str(apps / "steam.png"))
+
     def test_reuse_requires_a_complete_theme(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, HYPRBRO_FIT_THEME_CACHE=temp):
             active = Path(temp) / "active"
@@ -211,6 +232,19 @@ class ScopeTest(unittest.TestCase):
         self.lb("unset", "fit.font_ui", "--all", "--no-apply")
         self.check_fonts({"font_ui": "Inter 11", "font_ui_size": 11})
 
+    def test_bigger_and_smaller_text_step_from_the_size_in_use(self):
+        def say(word):  # bro names the Deck in use before it runs a part of BrOS
+            os.environ["HYPRBRO_DECK"] = str(self.home / ".local/state/hyprbro/deck.json")
+            run = subprocess.run([sys.executable, "-B", ROOT / "fit/customize/appearance.py", "set", "fit.font_ui_size", word],
+                                 text=True, timeout=30, capture_output=True)
+            self.assertEqual(run.returncode, 0, (run.stdout, run.stderr))
+        say("smaller")
+        self.check_fonts({"font_ui_size": 9})
+        self.lb("set", "fit.font_ui_size", "20", "--all", "--no-apply")
+        self.lb("ride", "golden-era", "--no-hooks")
+        say("bigger")
+        self.check_fonts({"font_ui_size": 22})
+
     def test_appearance_and_cursor(self):
         for field, choice in (("gtk", "HyprBro"), ("icons", "HyprBro"), ("icon_style", "glass")):
             key = f"fit.{field}"
@@ -271,7 +305,7 @@ class ScopeTest(unittest.TestCase):
                 self.assertEqual(setting_catalog.argv_for(row, "set", raw), argv, key)
                 reset = model.substitute(model.unset_template(page, opt), opt["key"], None)[1:]
                 self.assertEqual(setting_catalog.argv_for(row, "reset"), reset, key)
-        self.assertEqual(count, 21)
+        self.assertEqual(count, 23)
 
 
 if __name__ == "__main__":

@@ -69,17 +69,32 @@ def shell_files(folder, release, target):
     return packages[0], sources[0]
 
 
+def hold(source, names, patch):
+    """Leave parts out: their folders go, and patch(name) takes the few words about each out of the rest of the tree."""
+    for name in names:
+        need((source / name / "component.json").is_file(), f"tools/held.txt names {name}, which is not a part of BrOS")
+        done = subprocess.run(["git", "apply", "-"], input=patch(name), cwd=source, stderr=subprocess.PIPE,
+                              env={"PATH": "/usr/bin", "GIT_CEILING_DIRECTORIES": str(source.parent)})
+        need(done.returncode == 0, f"{name}/held.patch no longer fits:\n{done.stderr.decode()}")
+        shutil.rmtree(source / name)
+        print(f"{name} is left out of this release")
+
+
 def lingo_catalog(source, scratch):
     """Bro's answers name files, and a public tree has fewer of them than the private one."""
     run("tools/testguard", "run", "--write-dir", scratch, "bash", "-euc",
         'bin/bro lingo gen routes >"$1/routes"; test -s "$1/routes"; cp "$1/routes" lingo/catalog/routes\n'
         'python3 -B lingo/tools/compile-settings.py; python3 -B lingo/tools/compile-rescue.py\n'
         'cp -a lingo/catalog "$1/"', "catalog", scratch, cwd=source, stdout=subprocess.DEVNULL)
-    for made in sorted((scratch / "catalog").iterdir()):
-        kept = source / "lingo/catalog" / made.name
+    for made in sorted((scratch / "catalog").rglob("*")):
+        name = made.relative_to(scratch / "catalog")
+        kept = source / "lingo/catalog" / name
         if made.is_file() and (not kept.is_file() or kept.read_bytes() != made.read_bytes()):
             shutil.copyfile(made, kept)
-            print(f"Lingo catalog: {made.name} made again")
+            print(f"Lingo catalog: {name} made again")
+    for kept in (source / "lingo/catalog/rescue").iterdir():
+        if not (scratch / "catalog/rescue" / kept.name).exists():
+            kept.unlink()
 
 
 def main():
@@ -106,14 +121,18 @@ def main():
     work.mkdir(mode=0o700)
     source, inputs, assets, publisher = (work / name for name in ("source", "inputs", "assets", "publisher"))
     run("python3", "-IB", ROOT / "tools/export-public.py", commit, source, cwd=ROOT, stdout=subprocess.DEVNULL)
+    hold(source, git(ROOT, "show", f"{commit}:tools/held.txt").decode().split(),
+         lambda name: git(ROOT, "show", f"{commit}:{name}/held.patch"))
     inputs.mkdir()
     with subprocess.Popen(["git", "-C", ROOT, "archive", commit, "--", HOUSE], stdout=subprocess.PIPE) as archive:
         run("tar", "-x", "-C", inputs, stdin=archive.stdout)
 
     # The system release, made by the commit's own assembler from the previous release's.
     before = json.loads((base / "core/update/fixed-release.json").read_bytes())
+    oldest = json.loads((source / "core/update/route.json").read_bytes())["minimum"]
+    minimum = json.loads(git(base, "show", f"{oldest}:core/update/fixed-release.json"))["sequence"]
     stage = ["python3", "-IB", source / "core/tools/fixed-release-stage.py", "house", "--base", base,
-             "--sequence", before["sequence"] + 1, "--minimum-base", recipe.get("minimum_base", before["minimum_base"])]
+             "--sequence", before["sequence"] + 1, "--minimum-base", minimum]
     shell_source = None
     if "shell" in recipe:
         package, shell_source = shell_files(Path(recipe["shell"]), release, source)
@@ -129,6 +148,8 @@ def main():
     for repository, packages in recipe.get("additions", {}).items():
         for package in packages:
             stage += ["--addition", repository, package]
+    for group, archives in recipe.get("include", {}).items():
+        stage += ["--include-group", group, archives]
     run(*stage, work / "system")
     shutil.copytree(work / "system", source, dirs_exist_ok=True)
 

@@ -9,6 +9,9 @@ from pathlib import Path
 
 from . import colors, deck as deckmod, env, parked, schema
 
+sys.path.append(str(env.ROOT / "core/lib"))
+from quick_args import Parser  # noqa: E402
+
 USE_COLOR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
 
 
@@ -418,6 +421,8 @@ def _say_source(deck_name, key) -> None:
                 source = "your shared font"
             saved = f" ({title}'s own setting is saved but inactive)" if own is not _NONE else ""
             warn(f"from: {source}{saved}")
+        elif own is not _NONE and key in deckmod.passed_over(ov):
+            warn(f"from: your setting for every deck ({title}'s own is saved for when each Deck has its own wallpaper)")
         elif own is not _NONE:
             hidden = f" (your every-deck value {json.dumps(every)} is hidden here)" if every is not _NONE else ""
             warn(f"from: your setting for {title} only{hidden}")
@@ -474,14 +479,9 @@ def cmd_preview(a) -> int:
 
 
 def cmd_new(a) -> int:
-    a.title = a.title or a.name.replace("-", " ").title()
-    a.name = "-".join(a.name.lower().split())
-    if schema.validate({"name": a.name}):
-        warn(f"bad name {a.name!r}: letters, digits and spaces")
-        return 2
-    if ours := deckmod.ours(a.name):
-        warn(f"{ours} is a BrOS Deck. Give yours another name.")
-        return 1
+    from . import owndecks
+    a.title = a.title or owndecks.title_of(a.name)
+    a.name = owndecks.new_id(a.name)
     dest = env.user_decks_dir() / a.name
     if dest.exists():
         warn(f"{dest} already exists")
@@ -499,18 +499,29 @@ def cmd_new(a) -> int:
     return 0
 
 
+def _own_deck(name):
+    def run(a) -> int:
+        from . import owndecks
+        return getattr(owndecks, name)(a)
+    return run
+
+
 def scope_flags(parser):
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--deck", help="override this deck (default: the riding one)")
     group.add_argument("--all", action="store_true", help="override every deck")
     parser.add_argument("--no-apply", action="store_true")
 
-def _scope(a) -> tuple[str, str | None]:
+def _scope(a, keys=()) -> tuple[str, str | None]:
     if a.all:
         return "all", None
     name = a.deck or riding_now()
     if not name:
         raise deckmod.DeckError("no current deck: pass --deck NAME or --all")
+    if keys and deckmod.passed_over(deckmod.read_overrides()).intersection(keys):
+        if a.deck:
+            raise deckmod.DeckError(deckmod.ONE_FOR_EVERY)
+        return "all", None      # what you see is your pick for every Deck, so that is what changes
     name = deckmod.canonical(name)
     deckmod.find(name)
     return "deck", name
@@ -565,6 +576,17 @@ def _note_copies(overrides: dict, keys: list) -> None:
                     f"which wins while you ride it. To give it yours: bro let {_deck_words(deck_name, titles)} follow my {spoken}")
 
 
+def _note_riding(overrides: dict, name: str, keys) -> None:
+    """A value saved for every deck that the riding deck's own saved one hides: say so, and how to drop that one."""
+    hidden = deckmod.passed_over(overrides)
+    for key in keys:
+        own = _in_layer(overrides["decks"].get(name) or {}, key)
+        if own is not _NONE and key not in hidden:
+            spoken = key.replace(".", " ").replace("_", " ")
+            say(f"  note: {_title_of(name)} keeps its own {spoken} ({json.dumps(own)}), "
+                f"which wins while you ride it. Drop it: bro deck unset {key} --deck {name}")
+
+
 def _refused_save(values: dict, error: str) -> str:
     # Studio shows this one line, so the reason is in it.
     shown = ", ".join(f"{k} {json.dumps(v)}" for k, v in values.items())
@@ -572,7 +594,7 @@ def _refused_save(values: dict, error: str) -> str:
 
 
 def save_values(a, values: dict, *, clear=()) -> int:
-    scope, name = _scope(a)
+    scope, name = _scope(a, values)
     if scope != "all" and any(key in deckmod.SYSTEM_FONTS for key in values):
         warn("Fonts apply to every deck. Use --all to change yours.")
         return 2
@@ -618,6 +640,8 @@ def save_values(a, values: dict, *, clear=()) -> int:
     if scope == "all":
         _note_copies(overrides, [k for k in values if schema.scope(k) == "person"])
     current = riding_now(park=not a.no_apply)
+    if scope == "all" and current:
+        _note_riding(overrides, current, [k for k in values if schema.scope(k) != "person"])
     if not a.no_apply and current and (scope == "all" or name == current):
         return do_ride(current, quiet=True, edit=True)
     return 0
@@ -646,14 +670,14 @@ def validate_preference(key, value):
                 raise deckmod.DeckError(f"not a readable wallpaper image: {path}")
     elif key == "noctalia.builtin" and not (isinstance(value, str) and 0 < len(value.strip()) <= 80
                                             and all(c.isprintable() for c in value)):
-        raise deckmod.DeckError("enter a built-in Noctalia palette name")
+        raise deckmod.DeckError("enter the name of a built-in palette")
     elif key == "noctalia.wallpaper_transition" and value is not None:
         from . import noctalia
 
         if not isinstance(value, list) or not value or any(
             not isinstance(item, str) or item not in noctalia.TRANSITIONS for item in value
         ):
-            raise deckmod.DeckError("choose one or more supported Noctalia transitions")
+            raise deckmod.DeckError("choose one or more of the wallpaper transitions")
     elif key in deckmod.FONT_NAMES and isinstance(value, str) and (fonts := _fonts()):
         size = value.rpartition(" ")[2]
         family = value[:-len(size)].strip() if size.replace(".", "", 1).isdigit() else value.strip()
@@ -689,7 +713,7 @@ def cmd_set(a) -> int:
 
 
 def cmd_unset(a) -> int:
-    scope, name = _scope(a)
+    scope, name = _scope(a, () if a.deck else (a.key,))
     ov = deckmod.read_overrides()
     layer = ov["all"] if scope == "all" else ov["decks"].get(name, {})
     if not deckmod.unset_path(layer, a.key):
@@ -740,8 +764,12 @@ def cmd_export(a) -> int:
         return 2
     dest = Path(a.output) if a.output else Path.cwd()
     from . import archive
-    out = archive.export(name, dest)
-    say(f"exported {name} → {out} ({out.stat().st_size // 1024} KiB)")
+    out, left = archive.export(name, dest)
+    changed = archive.changes(deckmod.canonical(name))
+    say(f"exported {_title_of(name)} → {out} ({out.stat().st_size // 1024} KiB)"
+        + (", with what you changed on it" if changed else "") + (" and your picture" if changed.get("wallpaper") else ""))
+    if left:
+        say(f"  only works on this PC, so it stays here: {', '.join(map(_spoken_setting, left))}")
     return 0
 
 
@@ -754,10 +782,10 @@ def cmd_import(a) -> int:
         return 2
     for w in warnings:
         warn(f"warning: {w}")
-    say(f"imported {name} → {dest}")
+    say(f"imported {_title_of(name)} → {dest}")
     if a.ride:
         return do_ride(name, explicit=True)
-    say(f"  ride it: bro deck ride {name}")
+    say(f"  ride it: bro ride {_deck_words(name, _deck_titles())}")
     return 0
 
 
@@ -805,7 +833,7 @@ def cmd_doctor(a) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="bro deck", description="LongBoard: theme presets (decks) for HyprBro.")
+    p = Parser(prog="bro deck", description="LongBoard: theme presets (decks) for HyprBro.")
     sp = p.add_subparsers(dest="cmd", metavar="COMMAND")
 
     s = sp.add_parser("list", help="list decks (▶ = riding)")
@@ -852,6 +880,20 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--blurb")
     s.set_defaults(fn=cmd_new)
 
+    s = sp.add_parser("delete", help="delete a deck of your own (asks first; restore brings it back)")
+    s.add_argument("deck", help="the deck, or current")
+    s.add_argument("--yes", action="store_true", help=argparse.SUPPRESS)
+    s.set_defaults(fn=_own_deck("cmd_delete"))
+
+    s = sp.add_parser("restore", help="bring back a deck you deleted, with what you had changed on it")
+    s.add_argument("deck", nargs="*", help="which (default: the last one)")
+    s.set_defaults(fn=_own_deck("cmd_restore"))
+
+    s = sp.add_parser("rename", help="give a deck of your own another name")
+    s.add_argument("deck", help="the deck, or current")
+    s.add_argument("name", nargs="+", help="letters, digits and spaces")
+    s.set_defaults(fn=_own_deck("cmd_rename"))
+
     for nm, fn, hp in (("set", cmd_set, "override a key, e.g. set window.rounding 20"),
                        ("unset", cmd_unset, "drop an override")):
         s = sp.add_parser(nm, help=hp)
@@ -887,8 +929,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--screenshot", metavar="PNG", help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_pick)
 
-    s = sp.add_parser("reapply", help="apply the riding deck again (e.g. once Noctalia is up)")
-    s.add_argument("--if-pending", action="store_true", help="only if an earlier ride could not reach Noctalia")
+    s = sp.add_parser("reapply", help="apply the riding deck again (e.g. once the bar is up)")
+    s.add_argument("--if-pending", action="store_true", help="only if the bar wasn't up for an earlier ride")
     s.set_defaults(fn=cmd_reapply)
 
     s = sp.add_parser("doctor", help="one status line")
@@ -902,7 +944,7 @@ def join_references(argv):
         return argv
     cmd, *words = argv
     named = {"get": "--deck", "set": "--deck", "unset": "--deck", "new": "--from"}.get(cmd)
-    positional = cmd in ("ride", "show", "preview", "lint", "export")
+    positional = cmd in ("ride", "show", "preview", "lint", "export", "delete", "rename")
     if not (named or positional):
         return argv
     out = [cmd]
@@ -962,7 +1004,8 @@ def main(argv=None) -> int:
     if not getattr(a, "fn", None):
         p.print_help()
         return 0
-    if a.cmd in ("ride", "set", "unset", "new", "import", "pick", "reapply", "export", "surprise"):
+    if a.cmd in ("ride", "set", "unset", "new", "import", "pick", "reapply", "export", "surprise",
+                 "delete", "restore", "rename"):
         env.require_sane_env("bro deck")
     try:
         return a.fn(a)

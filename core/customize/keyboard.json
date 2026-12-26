@@ -1,0 +1,44 @@
+{
+  "contract": 1,
+  "id": "keyboard",
+  "window": "toggles",
+  "title": "Keyboard",
+  "icon": "keyboard",
+  "order": 85,
+  "store": {
+    "get": ["bro", "keyboard", "get"]
+  },
+  "sections": [
+    {
+      "title": "Layout",
+      "options": [
+        {
+          "key": "keyboard.layout",
+          "type": "choice",
+          "label": "Keyboard layout",
+          "aliases": ["keyboard language", "German keyboard", "French keyboard", "AZERTY", "QWERTZ", "QWERTY", "Dvorak", "Colemak", "wrong letters", "input language"],
+          "help": "Used on the desktop, the lock screen and in every app. Type a few words to keep a new one, or the old one comes back in a minute. The sign-in screen, and a drive password if you have one, keep the layout from setup.",
+          "scope": "machine",
+          "try": false,
+          "preview": "none: A layout has no look. You check it by typing with it.",
+          "choices_from": {
+            "argv": ["bro", "keyboard", "choices"],
+            "value": "value",
+            "label": "label",
+            "help": "help",
+            "current": "current"
+          },
+          "set": ["bro", "keyboard", "use", "{value}"]
+        },
+        {
+          "key": "keyboard.back",
+          "type": "action",
+          "label": "Go back to the one before",
+          "aliases": ["old keyboard layout", "previous keyboard"],
+          "help": "Puts back the layout you used before this one, right away.",
+          "argv": ["bro", "keyboard", "back"]
+        }
+      ]
+    }
+  ]
+}

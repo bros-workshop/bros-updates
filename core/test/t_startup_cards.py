@@ -17,6 +17,20 @@ assert snapshot(flags, volatile.replace("/cowspace_", "/custom_")) is None
 assert snapshot("rootflags=subvol=@", volatile) is None
 assert snapshot(flags, volatile + "\n" + direct) is None
 print("7 saved-copy checks passed")
+import tempfile
+import startup
+with tempfile.TemporaryDirectory() as temp:
+    startup.TRIED = Path(temp) / "BrOSStartTried"
+    assert not startup.went_back()
+    for tried, expected in ((b"\1", True), (b"\2", False), (b"", False)):
+        startup.TRIED.write_bytes(b"\6\0\0\0" + tried)
+        assert startup.went_back() is expected
+by_hand = startup.saved_copy(startup.VOLATILE, False)
+by_itself = startup.saved_copy(startup.VOLATILE, True)
+assert by_hand[:2] == ("You’re using a saved copy of BrOS.", startup.VOLATILE)
+assert "went back" in by_itself[0] and by_itself[1].endswith(startup.VOLATILE)
+assert by_hand[2:] == by_itself[2:] and Path(by_itself[3][-1]).is_file()
+print("a copy BrOS went back to by itself is told apart from one picked by hand")
 from startup import drive_full
 from types import SimpleNamespace
 def disk(path):

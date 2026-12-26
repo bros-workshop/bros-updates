@@ -72,7 +72,7 @@
       }
     },
 
-    "motif": { "type": "string", "enum": ["ring", "star", "flame", "grid", "blossom"], "default": "ring",
+    "motif": { "type": "string", "enum": ["ring", "star", "flame", "grid", "blossom", "eclipse", "moth"], "default": "ring",
                "description": "Shared shape language for boot/lock/greeter/saver." },
 
     "window": {
@@ -158,7 +158,7 @@
       "type": "object", "additionalProperties": true,
       "description": "Owned by drip. Known values are listed; drip falls back to its defaults for unknown ones.",
       "properties": {
-        "close": { "type": "string", "examples": ["burn", "scatter", "glitch-out", "shatter", "slime", "shuffle", "random", "none", "off"], "default": "burn", "x-pool": true,
+        "close": { "type": "string", "examples": ["burn", "scatter", "glitch-out", "shatter", "slime", "unravel", "eclipse", "sleeve", "nightcap", "shuffle", "random", "none", "off"], "default": "burn", "x-pool": true,
                    "x-opt-in": { "class": "glitch", "values": ["glitch-out"] },
                    "description": "One effect or a pool \"a|b\" (drip picks one per window). glitch-out needs opt_in glitch." },
         "fire": { "default": "inferno", "examples": ["inferno", "spirit", "hellfire", "palette", "rainbow", "custom"],
@@ -167,10 +167,16 @@
                             { "type": "array", "minItems": 2, "maxItems": 4,
                               "items": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" } }] },
         "combo": { "type": "integer", "minimum": 1, "maximum": 3, "default": 1, "description": "Number of Slime cuts." },
+        "pour": { "type": "string", "enum": ["freestyle", "neat"], "default": "freestyle", "description": "How Pour and Nightcap fold the light. Freestyle is different every time, and neat is always the same calm one." },
+        "pour_spots": { "type": "array", "items": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 4, "maxItems": 4 }, "default": [], "description": "Where the light in each picture of the Deck is, from 0 to 1 across it: Pour comes from the first point (x, y), Nightcap goes back to the second." },
+        "unravel": { "type": "string", "enum": ["freestyle", "plain"], "default": "freestyle", "description": "How Unravel comes undone. Freestyle is different every time, and plain is always the same." },
+        "eclipse": { "type": "string", "enum": ["changing", "steady"], "default": "changing", "description": "How Eclipse and Daybreak cross a window. Changing is different every time, and steady is always the same." },
+        "silk": { "type": "string", "enum": ["showtime", "sleight"], "default": "showtime", "description": "How Silk and Sleeve move. Showtime does another trick every time, and sleight is one quiet pull." },
+        "silk_point": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 }, "description": "Where silk comes from and goes, as fractions across and down the wallpaper: the tip of a wand, a hat, a sleeve." },
         "shatter_force": { "default": 0.5, "description": "Shatter throw strength. Calm is 0, Punchy is 0.5, and Violent is 1.",
                            "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 },
                                      { "type": "string", "enum": ["calm", "punchy", "violent"] }] },
-        "open": { "type": "string", "examples": ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "shuffle", "random", "none", "off"], "default": "stardust", "x-pool": true,
+        "open": { "type": "string", "examples": ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "pour", "shuffle", "random", "none", "off"], "default": "stardust", "x-pool": true,
                   "x-opt-in": { "class": "glitch", "values": ["glitch"] },
                   "description": "One effect or a pool \"a|b\" (drip picks one per window). glitch needs opt_in glitch." },
         "sound_file": { "type": "string", "pattern": "^(?:$|/|~/)", "description": "Burn sound path, or an empty string for automatic selection." },
@@ -212,13 +218,19 @@
       "properties": {
         "theme": { "type": "string", "default": "HyprBro-Rainbow",
                    "description": "Any installed cursor theme; a HyprBro-<Look> name selects that look (fit)." },
-        "look": { "type": "string", "enum": ["rainbow", "deck", "neon", "pink", "chrome", "phosphor", "brimstone", "ice", "crosstalk"],
+        "look": { "type": "string", "enum": ["rainbow", "deck", "twotone", "neon", "pink", "chrome", "phosphor", "brimstone", "ice", "crosstalk"],
                   "default": "rainbow",
                   "description": "The deck's cursor look (fit). A look you pick with `bro cursor set` wins on every deck until `bro cursor set deck-default`." },
+        "colors": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/color" },
+                    "description": "The Two-Tone look's two colors, painted exactly: tip, then tail. Absent = the palette's accent and accent2 (fit)." },
         "size": { "type": "integer", "minimum": 16, "maximum": 128, "default": 48,
                   "description": "House style: big cursor. HyprBro-Rainbow has exact 48 px frames." },
         "pointer": { "type": "string", "enum": ["arrow", "hand"], "default": "arrow",
                      "description": "Main pointer for every built-in cursor look. Links keep the pointing finger." },
+        "floppy": { "type": "boolean", "default": false,
+                    "description": "The main pointer loses its stiffness, whatever its look, shape and size: it droops and wobbles, and stands up straight over anything you can click." },
+        "floppiness": { "type": "number", "minimum": 0, "maximum": 10, "default": 5,
+                        "description": "How floppy that is, from a hint of jiggle at 0 to very floppy at 10." },
         "stance": { "type": "string", "enum": ["regular", "goofy"], "default": "regular",
                     "description": "goofy = left-handed mirrored set (fit: theme HyprBro-Rainbow-Goofy)." },
         "lean": { "type": "number", "minimum": 0, "maximum": 50, "default": 32,
@@ -237,13 +249,15 @@
     },
     "plasma": {
       "type": "object", "additionalProperties": true,
-      "properties": { "enabled": { "type": "boolean", "default": true } }
+      "properties": { "enabled": { "type": "boolean", "default": true },
+                      "palette": { "type": "string", "enum": ["look", "pointer"], "default": "look",
+                                   "description": "pointer: the trail takes the pointer's two colors (cursor.colors, else the accents) on plasma looks without colors of their own (fluid)." } }
     },
     "live": {
       "type": "object", "additionalProperties": true,
       "description": "Owned by rain (Rain Check): a live wallpaper drawn over the deck's still picture. Absent = the still.",
-      "properties": { "wallpaper": { "type": "string", "examples": ["rain", "blossoms"],
-                                     "description": "rain: falling phosphor glyphs over Hackerman's rain picture (rain/README.md). Shows only while the picture on screen is the deck's own rain art; another panel or your own pick stays still. blossoms: drifting cherry petals." } }
+      "properties": { "wallpaper": { "type": "string", "examples": ["rain", "blossoms", "totality", "rabbit", "moonshine"],
+                                     "description": "rain: falling phosphor glyphs over Hackerman's rain picture (rain/README.md). Shows only while the picture on screen is the deck's own rain art; another panel or your own pick stays still. blossoms: drifting cherry petals. A name from rain/scenes.json: the deck's own pictures come alive (rain/LIVING.md)." } }
     },
     "fit": {
       "type": "object", "x-scope": "person", "additionalProperties": true,
@@ -257,7 +271,7 @@
         "icon_style": { "type": "string", "enum": ["glass", "candy"], "default": "glass",
                         "description": "Icon tile look: dark glass plate + app backglow, or saturated candy tile (fit)." },
         "colors": { "type": "string", "enum": ["deck", "noctalia"], "default": "deck",
-                    "description": "deck: fit's GTK/Qt/kitty color layer overrides Noctalia's; noctalia: fit leaves colors alone." },
+                    "description": "deck: fit's GTK/Qt/kitty color layer overrides the bar's; noctalia: fit leaves colors alone." },
         "gtk_glass": { "type": "boolean", "default": false,
                        "description": "Translucent GTK window backgrounds (fit)." }
       }
@@ -279,15 +293,15 @@
         "rule": { "type": "string", "enum": ["cycle", "first"], "default": "cycle",
                   "description": "More workspaces than panels: cycle (k -> panel (k-1) mod N; continuation sets are designed as loops) or first (extra workspaces show panel 1)." },
         "transition_ms": { "type": "integer", "minimum": 0, "maximum": 2000, "default": 300,
-                           "description": "Noctalia crossfade when a workspace switch changes the wallpaper (0 = instant). Kickflip hides it under the cube; with the stock slide it reads as a crossfade." }
+                           "description": "Wallpaper crossfade when a workspace switch changes the picture (0 = instant). Kickflip hides it under the cube; with the stock slide it reads as a crossfade." }
       }
     },
     "noctalia": {
       "type": "object", "additionalProperties": true,
-      "description": "Owned by longboard: how the deck themes the Noctalia shell.",
+      "description": "Owned by longboard: how the deck colors the bar and panels.",
       "properties": {
         "palette": { "type": "string", "enum": ["deck", "wallpaper", "builtin", "keep"], "default": "wallpaper",
-                     "description": "deck = generate a custom palette from palette.*; wallpaper = Noctalia's own image-derived scheme; builtin = a shipped scheme; keep = don't touch." },
+                     "description": "deck = generate a custom palette from palette.*; wallpaper = colors made from the picture; builtin = a shipped scheme; keep = don't touch." },
         "builtin": { "type": "string", "default": "Noctalia" },
         "wallpaper_scheme": { "type": "string",
                               "enum": ["m3-tonal-spot", "m3-content", "m3-fruit-salad", "m3-rainbow", "m3-monochrome", "vibrant", "faithful", "soft", "dysfunctional", "muted"],
@@ -296,13 +310,14 @@
         "set_wallpaper": { "type": "boolean", "default": true },
         "wallpaper_fill": { "type": "string", "enum": ["center", "crop", "fit", "stretch", "repeat", "span", "keep"], "default": "keep" },
         "wallpaper_transition": { "anyOf": [ { "type": "array", "items": { "type": "string" } }, { "type": "null" } ], "default": null,
-                                  "description": "Noctalia transition names (fade, wipe, disc, stripes, zoom, honeycomb, vortex, pixel, diamond, golden, melt, crt); null = keep." },
+                                  "description": "Wallpaper transition names (fade, wipe, disc, stripes, zoom, honeycomb, vortex, pixel, diamond, golden, melt, crt); null = keep." },
         "nightlight": { "type": "string", "enum": ["keep", "on", "off"], "default": "keep",
                         "description": "Hold Afterglow on or off while riding this Deck. Keep follows your own settings." }
       }
     },
     "bouncer": { "type": "object", "additionalProperties": true,
                  "properties": { "style": { "type": "string", "default": "crt" },
+                                 "wallpaper": { "type": "string", "description": "The deck's own picture for the lock, beside its deck.json. Without one the lock shows the desktop's." },
                                  "outputs": {
                                    "type": "object",
                                    "description": "Per-monitor lock scenes keyed by the literal connector name.",

@@ -14,6 +14,8 @@ def intent(text):
         return None
     if re.search(r"\b(bluetooth|blue tooth)\b", text):
         return "network.bluetooth"
+    if re.fullmatch(r"(?:turn|switch) (?:.* )?(?:on|off)\b.*|(?:enable|disable) .*|wi[ ‐‑-]?fi (?:on|off)", text):
+        return None  # Turning a radio on or off has its own sentences (bro wifi off).
     if re.fullmatch(r"(?:am i (?:on|using)|is it) wi[ ‐‑-]?fi or ethernet", text):
         return "network.route"
     if re.search(r"\b(ethernet|wired connection|network cable|lan cable|cable speed)\b", text):

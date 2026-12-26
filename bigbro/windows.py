@@ -75,6 +75,10 @@ class Visit:
     from_list: bool = False
 
     @property
+    def ability(self):
+        return "windows.recover" if self.layout.bring(self.item) else "windows.focus"
+
+    @property
     def action(self):
         if self.layout.bring(self.item):
             return w.WINDOW_GET

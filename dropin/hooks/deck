@@ -14,12 +14,13 @@ if [[ ${2:-} == --fragment ]]; then
     conf=$("$DROPIN_PY" "$HYPRBRO_ROOT/core/lib/run.py" "$comp/lib/dropin_common.py" entrance-conf "$deck")
 else
     "$DROPIN_PY" "$comp/lib/ride.py" entrance-conf "$deck" "$DROPIN_STATE/wordmark.pgm" > "$DROPIN_CONF.new"
-    # Only a new account needs this user-side cache. A cache miss leaves the
-    # ordinary renderer available without asking anyone to rebuild boot artwork.
-    if [[ ! -e $HYPRBRO_STATE/welcome/state.json && ! -s $HYPRBRO_STATE/sessions ]] &&
-            ! grep -q '^mode=none$' "$DROPIN_CONF.new"; then
-        tile="$DROPIN_STATE/first.xrgb"
-        if "$DROPIN_PY" "$comp/lib/entrance_tile.py" "$deck" "$tile" "$DROPIN_CONF.new"; then
+    # The ring's still covers the wallpaper after sign-in while the real one gets ready. Half a second to make, so only
+    # when the entrance's settings changed. Without it the plain background goes first.
+    tile="$DROPIN_STATE/first.xrgb"
+    if ! grep -q '^mode=none$' "$DROPIN_CONF.new"; then
+        if [[ -s $tile ]] && grep '^first_frame=' "$DROPIN_CONF" 2>/dev/null | cat "$DROPIN_CONF.new" - | cmp -s - "$DROPIN_CONF"; then
+            printf 'first_frame=%s\n' "$tile" >> "$DROPIN_CONF.new"
+        elif "$DROPIN_PY" "$comp/lib/entrance_tile.py" "$deck" "$tile" "$DROPIN_CONF.new"; then
             printf 'first_frame=%s\n' "$tile" >> "$DROPIN_CONF.new"
         else
             bro_warn "dropin: could not prepare the first frame. Using the regular entrance."
@@ -40,8 +41,10 @@ hl.config({ misc = { background_color = "rgb($bg)" } })
 local entrance = [[$cmd]]
 local bin = [[$DROPIN_BIN]]
 local mode = "$mode"
-hl.on("hyprland.start", function()
-    if mode == "none" then return end
+local begun = mode == "none"
+local function begin()
+    if begun then return end
+    begun = true
     local function exists(path)
         local f = io.open(path, "r")
         if not f then return false end
@@ -57,7 +60,18 @@ hl.on("hyprland.start", function()
         and not exists([[$HYPRBRO_CONFIG/welcome.off]])
         and os.getenv("HYPRBRO_WELCOME") ~= "off"
     hl.exec_cmd(entrance .. (fresh and " --wait-welcome" or ""))
-end)
+end
+if mode ~= "none" then
+    local guard = HyprBro and HyprBro.status and HyprBro.status.guard
+    if guard and guard.first_parse then
+        -- A screen's first picture shrinks into place. After sign-in that picture is the ring, which has to stay as
+        -- sign-in left it. From the next time the settings are read, screens open that way again.
+        hl.animation({ leaf = "monitorAdded", enabled = false })
+        -- Before the first frame. "hyprland.start" comes with it, and by then the wallpaper can win.
+        hl.on("monitor.added", begin)
+    end
+end
+hl.on("hyprland.start", begin)
 LUA
 fi
 [[ ${2:-} != --fragment ]] || exit 0

@@ -12,7 +12,7 @@ tells every other component what to look like: the fire color, the window drop-i
 the cursor, the plasma, the lock screen, even the boot screens.
 
 BrOS ships Golden Era (the default), Vaporwave, Hellfire, Hyperborea, Hackerman, Gamer Girl,
-Zalgo, and Business (color-true grays for color-sensitive work). Make your own with `bro deck new`.
+Totality, Abracadabro, Moonshine, Zalgo, and Business (color-true grays for color-sensitive work). Make your own with `bro deck new`.
 """
 see = ["concept:deck", "bro deck", "concept:house-style"]
 names = ["themes", "theme", "skins", "look"]
@@ -20,7 +20,7 @@ tips = [
     "`bro deck preview hellfire` shows a deck's palette and look right in the terminal before you ride it.",
     "`bro deck set window.rounding 20` tweaks the riding deck; `bro deck unset window.rounding` undoes it.",
     "Doing color-sensitive work? `bro deck ride business`: grays only, opaque windows, nothing glowing.",
-    "`bro deck export hellfire -o ~/` packs a deck + wallpaper into one file you can send a friend.",
+    "`bro deck export hellfire -o ~/` packs a deck, with what you changed on it, into one file you can send a friend.",
     "`bro deck pick` opens the visual deck picker.",
 ]
 
@@ -78,7 +78,7 @@ flags = [
     { name = "--no-hooks", summary = "only write the resolved deck" },
     { name = "--only", arg = "COMP", values = "@components", summary = "run only these components' deck hooks" },
 ]
-examples = [["bro deck ride vaporwave", "neon grid and an endless sunset"], ["bro ride golden era", "back to the default"], ["bro ride gamer girl", "cherry blossoms and pink glass"]]
+examples = [["bro deck ride vaporwave", "neon grid and an endless sunset"], ["bro ride golden era", "back to the default"], ["bro ride gamer girl", "cherry blossoms and pink glass"], ["bro ride totality", "a black sun and a crown of gold"], ["bro ride abracadabro", "a rabbit, a wand and a lot of silk"], ["bro ride moonshine", "honey light, and something with wings"]]
 see = ["bro oops", "concept:send-levels"]
 
 [[command]]
@@ -126,6 +126,33 @@ flags = [
 see = ["recipe:make-a-deck"]
 
 [[command]]
+path = "deck delete"
+summary = "delete a deck of your own"
+safety = "careful"
+body = """
+Asks first, then takes the deck and what you changed on it out of the list. Both wait until you say
+`bro bring back my deck`. If you're riding it, the deck it was made from takes over. Ours can't be deleted.
+"""
+args = [{ name = "DECK", values = "@decks", summary = "one of yours (or current)" }]
+flags = [{ name = "--yes", summary = "yes, I mean it" }]
+see = ["bro deck restore"]
+
+[[command]]
+path = "deck restore"
+summary = "bring back a deck you deleted"
+safety = "changes"
+body = "The deck comes back with everything you had changed on it. If another deck has its name by now, it gets a number."
+args = [{ name = "DECK", optional = true, repeat = true, summary = "which (default: the last one you deleted)" }]
+see = ["bro deck delete"]
+
+[[command]]
+path = "deck rename"
+summary = "give a deck of your own another name"
+safety = "changes"
+body = "What you changed on it stays with it, and so do the decks you made from it."
+args = [{ name = "DECK", values = "@decks", summary = "one of yours (or current)" }, { name = "NAME", repeat = true, summary = "letters, digits and spaces" }]
+
+[[command]]
 path = "deck set"
 summary = "override one deck key, e.g. window.rounding 20"
 safety = "changes"
@@ -169,8 +196,9 @@ flags = [{ name = "--all", summary = "every deck" }, { name = "--strict", summar
 
 [[command]]
 path = "deck export"
-summary = "pack a deck + wallpaper into one shareable .deck file"
+summary = "pack a deck into one shareable .deck file, with what you changed on it"
 safety = "read"
+body = "The file holds the deck, everything you changed on it and its pictures. What you chose for every deck, your fonts and the size of your pointer stay with you."
 args = [{ name = "DECK", values = "@decks", optional = true, summary = "deck (default: the riding one)" }]
 flags = [{ name = "--output", arg = "PATH", summary = "file or directory (default: .)" }, { name = "-o", arg = "PATH", summary = "same as --output" }]
 
@@ -178,7 +206,7 @@ flags = [{ name = "--output", arg = "PATH", summary = "file or directory (defaul
 path = "deck import"
 summary = "install a .deck file as your own deck"
 safety = "changes"
-body = "Unpacks a `.deck` someone sent you into `~/.config/hyprbro/decks/`. Archives are checked for nasties (paths, sizes, strings) before anything is written."
+body = "Unpacks a `.deck` someone sent you into `~/.config/hyprbro/decks/`. Nothing in the file runs, and one that names anything outside itself is refused. If you already have a deck by that name, the new one gets a number."
 args = [{ name = "FILE", summary = "a .deck file" }]
 flags = [
     { name = "--as", arg = "NAME", summary = "install under another name" },
@@ -196,7 +224,7 @@ flags = [{ name = "--ui", arg = "UI", values = ["auto", "gtk", "dmenu", "fzf"], 
 path = "deck reapply"
 summary = "ride the current deck again (e.g. once the bar is up)"
 safety = "changes"
-flags = [{ name = "--if-pending", summary = "only if an earlier ride couldn't reach Noctalia" }]
+flags = [{ name = "--if-pending", summary = "only if the bar wasn't up for an earlier ride" }]
 
 [[command]]
 path = "deck doctor"
@@ -207,7 +235,7 @@ safety = "read"
 [[concept]]
 id = "deck"
 title = "Deck"
-names = ["decks", "theme", "themes", "preset", "skin", "look", "golden era", "gamer girl", "hellfire", "vaporwave", "hyperborea", "hackerman", "business", "sunset-cruise", "root-access", "brain-freeze", "brainfreeze"]
+names = ["decks", "theme", "themes", "preset", "skin", "look", "golden era", "gamer girl", "totality", "eclipse deck", "black sun", "moonshine", "hellfire", "vaporwave", "hyperborea", "hackerman", "business", "sunset-cruise", "root-access", "brain-freeze", "brainfreeze"]
 summary = "a whole look in one word"
 headline = "A deck is a whole look in one word."
 body = """
@@ -222,6 +250,9 @@ The built-in decks:
 - `hyperborea` — aurora ice, frosted glass, slow glacier border
 - `hackerman` — phosphor green terminal vibes, square and snappy
 - Gamer Girl — cherry blossoms, neon desk art, and pink glass. Say `bro ride gamer girl`.
+- Totality — a black sun, a crown engraved in gold, and windows that eclipse. Say `bro ride totality`.
+- Abracadabro — a rabbit, a wand and shot silk. Windows vanish up a sleeve
+- Moonshine — a bottle somebody left open, honey light on smoked glass, and the great moth that got out
 - Zalgo — glitches on purpose (opt-in)
 - `business` — color-true: grays, opaque, nothing glowing (for photo/color work)
 
@@ -306,7 +337,7 @@ see = ["bro deck new", "place:user-decks"]
 id = "share-a-deck"
 task = "share a deck with a friend"
 names = ["send deck", "export", "import"]
-steps = [["bro deck export my-deck -o ~/", "one my-deck.deck file (deck + wallpaper + card)"], ["bro deck import ~/Downloads/my-deck.deck --ride", "on their machine"]]
+steps = [["bro deck export my-deck -o ~/", "one my-deck.deck file, with everything you changed on it"], ["bro deck import ~/Downloads/my-deck.deck --ride", "on their machine"]]
 see = ["bro deck export", "bro deck import"]
 
 [[recipe]]
@@ -372,7 +403,7 @@ see = ["concept:overrides"]
 
 [[place]]
 id = "bar-colors"
-thing = "the bar's colors and wallpaper (Noctalia)"
+thing = "the bar's colors and wallpaper"
 names = ["noctalia", "bar colors", "bar colors", "wallpaper", "palette"]
 path = "$XDG_CONFIG_HOME/noctalia/hyprbro.toml"
 owner = "longboard"
@@ -416,10 +447,73 @@ theme = "the look"
 summary = "your own deck (extends the riding one)"
 
 [[phrase]]
+say = ["delete my|this deck", "get rid of my|this deck"]
+run = "deck delete current"
+theme = "the look"
+summary = "delete the deck you're riding, if it's yours"
+risk = "changes" # The command names the deck and asks once.
+
+[[phrase]]
+say = ["delete my|the deck {text}", "remove my|the deck {text}", "delete deck {text}", "remove deck {text}"]
+run = "deck delete {text}"
+theme = "the look"
+summary = "delete a deck of your own, for example bro delete my deck night owl"
+risk = "changes" # The command names the deck and asks once.
+
+[[phrase]]
+say = ["delete (my|the) {deck} (deck)", "remove (my|the) {deck} deck", "get rid of (my|the) {deck} deck"]
+run = "deck delete {deck}"
+theme = "the look"
+summary = "delete a deck of your own"
+risk = "changes" # The command names the deck and asks once.
+
+[[phrase]]
+say = ["bring back my|the deck", "bring my|the deck back", "bring back the deck i deleted", "undelete my|the deck"]
+run = "deck restore"
+theme = "the look"
+summary = "the deck you deleted last, as it was"
+
+[[phrase]]
+say = ["bring back my|the deck {text}", "bring my|the deck {text} back", "undelete my|the deck {text}"]
+run = "deck restore {text}"
+theme = "the look"
+summary = "a deck you deleted, as it was"
+
+[[phrase]]
+say = ["rename my|this deck to {text}", "call my|this deck {text}"]
+run = "deck rename current {text}"
+theme = "the look"
+summary = "another name for the deck you're riding, if it's yours"
+
+[[phrase]]
+say = ["rename (my|the) (deck) {deck} (deck) to {text}"]
+run = "deck rename {deck} {text}"
+theme = "the look"
+summary = "another name for a deck of your own"
+
+[[phrase]]
+say = ["share my|this deck", "export my|this deck"]
+run = "deck export"
+theme = "the look"
+summary = "one file of the riding deck, with what you changed on it"
+
+[[phrase]]
+say = ["share (the) {deck} (deck)", "export (the) {deck} (deck)"]
+run = "deck export {deck}"
+theme = "the look"
+summary = "one file of a deck, to send a friend"
+
+[[phrase]]
 say = ["back to normal", "back to the default", "reset the look", "default look", "the default deck", "original look", "golden era"]
 run = "deck ride golden-era"
 theme = "the look"
 summary = "the default look"
+
+[[phrase]]
+say = ["do (some) magic", "show me (some) magic", "pull a rabbit out of (a|the|your) hat", "abracadabra", "abracadabro", "say the magic word", "the magic deck", "the rabbit deck", "hocus pocus"]
+run = "deck ride abracadabro"
+theme = "the look"
+summary = "inside the hat, with the rabbit and his wand"
 
 [[phrase]]
 say = ["i need true colors", "color work mode", "photo mode", "make the colors true", "no tint"]
@@ -1201,15 +1295,15 @@ run = "wallpaper colors builtin"
 theme = "the look"
 
 [[phrase]]
-say = ["leave noctalia's colors alone", "keep noctalia's colors", "don't touch the bar|shell colors"]
+say = ["don't touch the bar|shell colors", "leave noctalia's colors alone", "keep noctalia's colors"]
 run = "wallpaper colors keep"
 theme = "the look"
 
 [[phrase]]
-say = ["use the {text} noctalia palette|scheme", "noctalia palette|scheme {text}"]
+say = ["set the bar palette|scheme to {text}", "use the {text} noctalia palette|scheme", "noctalia palette|scheme {text}"]
 run = "deck set noctalia.builtin {text}"
 theme = "the look"
-summary = "which built-in Noctalia palette (with: bar colors built in)"
+summary = "which built-in palette the bar uses (with: bar colors built in)"
 
 [[phrase]]
 say = ["use the {nscheme} wallpaper scheme|colors", "{nscheme} wallpaper colors|scheme", "wallpaper colors {nscheme}"]
@@ -1237,12 +1331,12 @@ run = "deck set noctalia.mode keep"
 theme = "the look"
 
 [[phrase]]
-say = ["let noctalia set the wallpaper", "noctalia handles the wallpaper"]
+say = ["let this deck set the wallpaper", "let noctalia set the wallpaper", "noctalia handles the wallpaper"]
 run = "deck set noctalia.set_wallpaper true"
 theme = "the look"
 
 [[phrase]]
-say = ["don't let noctalia set the wallpaper", "noctalia leaves my wallpaper alone", "don't touch my wallpaper"]
+say = ["don't touch my wallpaper", "don't let noctalia set the wallpaper", "noctalia leaves my wallpaper alone"]
 run = "deck set noctalia.set_wallpaper false"
 theme = "the look"
 
@@ -1320,7 +1414,7 @@ Bare `bro wallpaper` says what's on your desktop and where it came from. `bro wa
 (three groups: This deck, BrOS collection, Yours; ★ marks a BrOS pick). `bro wallpaper set NAME` uses a picture
 or a set, `try` previews one with the bar's colors held, `keep` keeps it, `undo` goes back. `bro wallpaper add
 FOLDER` adds your pictures (default: ~/Pictures/Wallpapers). A picture you pick stays with the deck you picked it
-on (`follow-deck off`: it goes with you to every deck). Every picture is kept in ~/.local/share/hyprbro/wallpapers,
+on (`follow-deck off`: it goes with you to every deck, and a Deck's own older pick waits). Every picture is kept in ~/.local/share/hyprbro/wallpapers,
 so nothing breaks when HyprBro updates or a file moves.
 """
 usage = "bro wallpaper COMMAND …"
@@ -1427,7 +1521,7 @@ safety = "read"
 
 [[command]]
 path = "wallpaper colors"
-summary = "choose where Noctalia gets its colors"
+summary = "choose where the bar and panels get their colors"
 safety = "changes"
 args = [{ name = "SOURCE", values = ["picture", "deck", "builtin", "keep", "default"], summary = "where the colors come from" }]
 
@@ -1712,6 +1806,21 @@ theme = "the look"
 key = "opt_in"
 summary = "effects that look like breakage a deck switches on (glitch): riding that deck is the opt-in"
 no_sentence = "A property of a deck file, never an override: riding the deck (bro deck ride zalgo) is the opt-in."
+
+[[setting]]
+key = "cursor.colors"
+summary = "the two colors a deck gives the Two-Tone pointer"
+no_sentence = "Written by deck authors: pick the Two-Tone pointer (bro two tone pointer) and the deck brings its own two colors."
+
+[[setting]]
+key = "drip.silk_point"
+summary = "the spot on a deck's picture where Silk and Sleeve windows come from"
+no_sentence = "Written by deck authors: it marks something in the deck's own picture, such as the tip of a wand."
+
+[[setting]]
+key = "drip.pour_spots"
+summary = "the lights in a deck's pictures that Pour and Nightcap windows come from and go back to"
+no_sentence = "Written by deck authors: it marks the light in each of the deck's own pictures, such as an open bottle."
 
 [[setting]]
 key = "less_motion"
@@ -2183,12 +2292,12 @@ command = "deck set motif"
 
 [[setting]]
 key = "noctalia.palette"
-summary = "where the Noctalia shell gets its colors"
+summary = "where the bar and panels get their colors"
 command = "wallpaper colors"
 
 [[setting]]
 key = "noctalia.builtin"
-summary = "the named Noctalia palette used in built-in mode"
+summary = "the palette used when bar colors are built in"
 command = "deck set noctalia.builtin"
 
 [[setting]]
@@ -2208,22 +2317,22 @@ command = "deck set noctalia.wallpaper_scheme"
 
 [[setting]]
 key = "noctalia.set_wallpaper"
-summary = "whether this deck sets Noctalia’s picture"
+summary = "whether this deck sets the wallpaper"
 command = "deck set noctalia.set_wallpaper"
 
 [[setting]]
 key = "noctalia.wallpaper_fill"
-summary = "how Noctalia fits the picture to the screen"
+summary = "how the wallpaper fits the screen"
 command = "deck set noctalia.wallpaper_fill"
 
 [[setting]]
 key = "noctalia.wallpaper_transition"
-summary = "the allowed Noctalia transitions in single-picture mode"
+summary = "the effects a new wallpaper may arrive with in single-picture mode"
 command = "deck set noctalia.wallpaper_transition"
 
 [[setting]]
 key = "wallpapers.transition_ms"
-summary = "how long Noctalia fades between workspace panels"
+summary = "how long the wallpaper takes to fade between workspaces"
 command = "deck set wallpapers.transition_ms"
 
 [[setting]]
@@ -2261,6 +2370,11 @@ say = ["restore wallpaper variation order"]
 run = "deck unset wallpapers.variants"
 theme = "the look"
 
+
+[[phrase]]
+say = ["make the deck motif a moth", "make the motif a moth"]
+run = "deck set motif moth"
+theme = "the look"
 
 [[phrase]]
 say = ["make the deck motif a cherry blossom", "make the motif a blossom"]

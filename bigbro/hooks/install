@@ -90,11 +90,13 @@ After=graphical-session.target
 ConditionACPower=true
 ConditionPathExists=|${data//%/%%}/bros-models/reasoning/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf
 ConditionPathExists=|%h/.local/share/bros-models/runtime/pocket-tts-wheels.tar
+ConditionPathExists=|%h/.local/share/parakeet/venv/bin/python
 
 [Service]
 Type=oneshot
 Nice=15
 IOSchedulingClass=idle
+ExecStart=-/usr/bin/python3 -IB "${root//%/%%}/bigbro/parakeet.py" --prepare
 ExecStart=-/usr/bin/python3 -IB "${root//%/%%}/bigbro/jean.py" --prepare
 ExecStart=/usr/bin/python3 -IB "${root//%/%%}/bigbro/thinking.py" --prepare
 UNIT

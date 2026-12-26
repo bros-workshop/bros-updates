@@ -15,6 +15,8 @@ import json
 import math
 import os
 from pathlib import Path
+import secrets
+import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -26,15 +28,17 @@ import edges
 import moves
 import terrain
 import wander
-from bruddy_settings import DESKTOP_PET, paths, read
+from bruddy_settings import DESKTOP_PET, note_drawing, paths, read
 from desktop import BREATH_FRAMES, BREATH_SECONDS
-from figure import Renderer, camp
-from figure.beats import DURATION, idle_pose, ramp
+from figure import Renderer, camp, costume, stance
+from figure.beats import DURATION, act, idle_pose, ramp
 from figure.heads import DECK_HEADS, resolve
+from figure.repertoire import Repertoire
 from speech import Bank, DEFAULT_DELIVERY, LEVELS, arrival
 
 ACT = 1/24          # the desktop's own frame rate for movement
 STILL = 1/12        # and for gestures in place
+NO_3D = "no 3D graphics"   # LittleBro.qml reads this
 TILES = 160         # finished frames kept for loops that repeat exactly
 
 # Authored lines that suit any hour. Nothing here counts against his quota.
@@ -45,14 +49,24 @@ HOBBIES = (("sack", "play", "Kicks a sack around"), ("handheld", "play", "Plays 
            ("read", "play", "Reads a page"), ("phone", "play", "Checks his phone"),
            ("tune", "play", "Plays a tune"), ("stretch_out", "play", "Stretches out"),
            ("ponder", "play", "Thinks it over"))
+ON_HIS_FEET = {"stretch": "Stretches", "yoga": "Does some yoga", "push_ups": "Does push-ups",
+               "magic_trick": "Does a magic trick"}
+
+
+def pixels(surface):
+    from PIL import Image
+    surface.flush()
+    return Image.frombuffer("RGBa", (surface.get_width(), surface.get_height()), bytes(surface.get_data()),
+                            "raw", "BGRa", surface.get_stride(), 1)
 
 
 def png(surface):
     """Encode quickly. These frames live for a few milliseconds."""
-    from PIL import Image
-    surface.flush()
-    image = Image.frombuffer("RGBa", (surface.get_width(), surface.get_height()), bytes(surface.get_data()),
-                             "raw", "BGRa", surface.get_stride(), 1).convert("RGBA")
+    return encoded(pixels(surface))
+
+
+def encoded(image):
+    image = image.convert("RGBA")
     data = io.BytesIO()
     image.save(data, "PNG", compress_level=1)
     return "data:image/png;base64," + base64.b64encode(data.getvalue()).decode()
@@ -80,6 +94,7 @@ class Stage:
         self.renderer = Renderer()
         self.tiles = OrderedDict()
         self.deck = {}
+        self.repertoire, self.joints = Repertoire(), None
         self.lines = {}
         try:
             self.lines = {row.name: row.bubbles[0] for row in Bank.find().rows if not row.opt_in}
@@ -105,9 +120,11 @@ class Stage:
             self.tiles.clear()
         self.deck = deck
         self.look = (cfg.get("body", "house"), resolve(cfg.get("head", "fire"), deck),
-                     cfg.get("more_skater") in (True, "on"), cfg.get("build", 50), self.reduced)
+                     cfg.get("more_skater") in (True, "on"), cfg.get("build", 50), self.reduced,
+                     costume.resolve(cfg.get("costume", "match"), deck), cfg.get("hat") in (True, "on"),
+                     stance.goofy(deck))
         self.play = getattr(self, "act_"+self.act.replace("-", "_"), self.act_rest)()
-        self.speech = self.plates = None
+        self.speech = self.plates = self.joints = None
 
     def spot(self, x, home="rail", y=None, **extra):
         left, right, level = self.rail
@@ -139,6 +156,16 @@ class Stage:
         return picture(moves.pose("neutral"), (x, self.rail[2]), facing, ("idle", step*wait, 0), wait,
                        ("stand", x, facing, step))
 
+    def perform(self, name, x):
+        """One run of a stretch, yoga, push-ups or a trick, dealt as the desktop deals them, from how he is now."""
+        options = dict(facing=1, variant=1, seed=secrets.randbits(32), turn=self.repertoire.version(name, 0),
+                       deck=self.look[1], hat=self.look[6], held=self.joints)
+
+        def frame(t):
+            return picture(dict(moves.pose("neutral"), _beat=(name, t, options)), (x, self.rail[2]),
+                           note=ON_HIS_FEET[name])
+        return act(name, options).length, frame
+
     def trip(self, name, a, b):
         passage = wander.Trip(a, b, self.height, name)
         motion = SimpleNamespace(start=a, end=b)
@@ -146,7 +173,8 @@ class Stage:
         def frame(t):
             body, point, facing = passage.frame(motion, t)
             # A seat reaches its lowest point at the end of the trip. Keep one pose for both.
-            return picture(body, point, facing, ("mapped", 0, 1+body.get("_drop", 0)))
+            return picture(body, point, facing, ("mapped", 0, 1+body.get("_drop", 0)),
+                           travel=max(0, passage.duration-t))
         return passage.duration, frame
 
     def journey(self, legs, rest, *, lead=1.35):
@@ -279,6 +307,27 @@ class Stage:
 
     act_head = act_body = act_more_skater = act_build = act_height = portrait
 
+    def act_costume(self):
+        """He stands long enough to be seen, then hops, so the cloth moves."""
+        if self.reduced or not self.look[5]:
+            return self.portrait()
+        return self.hops(*self.spread(.6), 2.2, 1)
+
+    def act_hat(self):
+        """The hat, and then what it's for: one trick after another."""
+        if self.reduced or not self.look[6]:
+            return self.portrait()
+        began, length, show = 0, .9, None
+
+        def frame(t):
+            nonlocal began, length, show
+            while t >= began+length:
+                began += length
+                # A breath between two tricks, so that each one is its own.
+                length, show = (1.3, None) if show else self.perform("magic_trick", self.home)
+            return show(t-began) if show else self.stand(self.home, t)
+        return frame
+
     def spread(self, heights):
         """Two resting places this many body heights apart, inside the page."""
         left, right, _ = self.rail
@@ -364,10 +413,11 @@ class Stage:
             return lambda t: self.seat(self.spot(self.home), 0, breathe=False)
         seat = moves.pose("camp_sit")
         point, tick = (self.home, self.rail[2]), .085
-        shots = []
+        hobbies = []
         for i, (name, phrase, label) in enumerate(HOBBIES):
             before, after = HOBBIES[i-1][0], HOBBIES[(i+1) % len(HOBBIES)][0]
             origin, leave = camp.CONTACTS[before][1], camp.CONTACTS[after][0]
+            shots = []
             for phase, steps in (("take", range(1, 18)), (phrase, range(1, 37)), ("away", range(9, 37))):
                 for step in steps:
                     try:
@@ -378,9 +428,23 @@ class Stage:
                     if phase != phrase and shots and shots[-1][0] == key:
                         continue
                     shots.append((key, label))
+            hobbies.append(shots)
+
+        # Between them, now and then, he gets up for something bigger.
+        names = [name for name in ON_HIS_FEET if name != "magic_trick" or self.look[6]]
+        cuts = [i*len(hobbies)//len(names) for i in range(len(names)+1)]
+        parts = [sum(hobbies[a:b], []) for a, b in zip(cuts, cuts[1:])]
+        turn, began, length, show = -1, 0, 0, None
 
         def frame(t):
-            key, label = shots[int(t/tick) % len(shots)]
+            nonlocal turn, began, length, show
+            while t >= began+length:
+                began, turn = began+length, turn+1
+                length, show = (self.perform(names[turn//2 % len(names)], point[0]) if turn % 2
+                                else (tick*len(parts[turn//2 % len(names)]), None))
+            if show:
+                return show(t-began)
+            key, label = parts[turn//2 % len(names)][int((t-began)/tick+1e-6)]
             return picture(camp.perform(seat, key) if key else seat, point, 1, ("mapped", .65, 0), tick,
                            ("hobby", key, point), note=label)
         return frame
@@ -454,17 +518,21 @@ class Stage:
         a, b = self.spread(1.5)
         return self.hops(a, b)
 
-    def hops(self, a, b):
+    def hops(self, a, b, rest=.6, start=0):
         _, over = self.trip("line_hop", a, b)
         _, back = self.trip("line_hop", b, a)
         crossing = wander.Trip(a, b, self.height, "line_hop")
         rise, span = crossing.rise, crossing.cross
 
         def frame(t):
-            leg = t % (2*span+1.2)
-            show, end = (over, b) if leg < span+.6 else (back, a)
-            leg %= span+.6
-            return show(rise+leg) if leg < span else self.stand(end.x, 0, 1 if end is a else -1, .3)
+            leg = (t+start*(2*span+rest)) % (2*(span+rest))
+            show, end = (over, b) if leg < span+rest else (back, a)
+            leg %= span+rest
+            if leg >= span:
+                return self.stand(end.x, leg-span if start else 0, 1 if end is a else -1, STILL if start else .3)
+            hop = show(rise+leg)
+            hop.extra["travel"] = span-leg
+            return hop
         return frame
 
     def act_sound_moves(self):
@@ -485,11 +553,13 @@ class Stage:
         self.value = value
         return show
 
+    encode = staticmethod(png)
+
     def frame(self, dt):
         self.t += max(0, dt)
         # One representative moment for people who have asked for less motion.
         show = self.play(STILLS.get(self.act, 0) if self.still else self.t)
-        reply = {key: value for key, value in show.extra.items() if key not in ("wait", "bounds")}
+        reply = {key: value for key, value in show.extra.items() if key not in ("wait", "bounds", "travel")}
         wait = show.extra.get("wait", show.wait)
         reply["wait"] = -1 if self.still or wait is None else round(wait*1000)
         reply["t"] = round(self.t, 3)
@@ -502,18 +572,22 @@ class Stage:
         offset = show.point[0]-(x+math.ceil(w)/2) if show.extra.get("bounds") else 0
         key = show.key and (show.key, self.look, height, self.density, show.facing)
         if key not in self.tiles or not key:
+            if "travel" in show.extra:
+                # A costume swings while he travels, as it does on the desktop.
+                self.renderer.moving = (*show.point, self.t, show.extra["travel"])
             surface = actor.render(self.deck, height, show.body, self.density, facing=show.facing, offset_x=offset,
                                    renderer=self.renderer, sample=show.sample, look=self.look)
             if self.renderer.failed:
-                raise RuntimeError("graphics unavailable")
+                raise RuntimeError(NO_3D)
             body = show.body if isinstance(show.body, dict) else {}
+            self.joints = body.get("_joints")
             origin, masks = (x, y), list(body.get("_behind", ()))
             if "_margin" in body:
                 safe = body["_margin"]
                 masks.append((x+(safe if show.facing > 0 else 0), y, math.ceil(w)-safe, math.ceil(h)))
             if masks:
                 edges.behind(surface, origin, self.density, masks)
-            image = png(surface)
+            image = self.encode(surface)
             if key:
                 self.keep(key, image)
         else:
@@ -530,7 +604,7 @@ STILLS = {"interactivity": 1.2, "wandering": 2.6, "getting_around": 2.4, "idle_m
 
 
 def serve(source, sink):
-    stage = Stage()
+    stage, flat, warm = Stage(), None, None
     try:
         for line in source:
             request = json.loads(line)
@@ -542,11 +616,24 @@ def serve(source, sink):
                 if os.getenv("HYPRBRO_BRUDDY_DEBUG") == "1":
                     raise
                 reply = {"error": str(error)[:160], "wait": -1}
+            flat = note_drawing(stage.renderer, flat)
             reply["id"] = request.get("id", 0)
             print(json.dumps(reply, separators=(",", ":")), file=sink, flush=True)
+            if not warm and stage.renderer.handle and not stage.renderer.hat:
+                # The hat's drawing program takes seconds to build the first time on a PC. The driver keeps it, so a
+                # helper builds it now and ends, and the switch answers at once.
+                warm = subprocess.Popen(["nice", sys.executable, "-IB", __file__, "warm"], stdin=subprocess.DEVNULL,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     finally:
         stage.renderer.close()
+        if warm:
+            warm.wait()
 
 
 if __name__ == "__main__":
-    serve(sys.stdin, sys.stdout)
+    if sys.argv[1:] == ["warm"]:
+        renderer = Renderer()
+        renderer.hat = True
+        renderer.open()
+    else:
+        serve(sys.stdin, sys.stdout)

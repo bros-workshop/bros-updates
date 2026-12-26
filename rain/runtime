@@ -5,6 +5,8 @@ bro_env_sane
 bro_installed rain || exit 0
 unit=hyprbro-fx-rain.service
 live() { [[ ${HYPRBRO_NO_LIVE:-0} != 1 && ${HYPRBRO_DRY_RUN:-0} != 1 && -n ${WAYLAND_DISPLAY:-} ]]; }
+# Fireworks may go off in Chill as well. rain/watch.py keeps the moving picture to Full Send by itself.
+wanted() { [[ $1 == full-send ]] || { [[ $1 == chill ]] && "$HYPRBRO_ROOT/rain/due" holiday; }; }
 case "${0##*/}" in
 doctor)
     if [[ -x "$HYPRBRO_LIB/rain/rain" && -s "$HYPRBRO_LIB/rain/atlas.bin" ]]; then
@@ -17,7 +19,7 @@ send)
     printf '%s\n' "$1" >"$tmp"
     mv "$tmp" "$HYPRBRO_STATE/rain.level"
     if live; then
-        if [[ $1 != full-send ]]; then
+        if ! wanted "$1"; then
             systemctl --user stop --no-block "$unit"
         elif [[ ! -e "$HYPRBRO_STATE/bailed" && ! -e "$HYPRBRO_STATE/rain.bailed" ]]; then
             systemctl --user start --no-block "$unit"
@@ -43,7 +45,7 @@ deck|unbail)
         rm -f "$HYPRBRO_STATE"/rain.{bailed,level}
     fi
     level=$(cat "$HYPRBRO_STATE/rain.level" 2>/dev/null || echo "$HYPRBRO_SEND")
-    if live && [[ $level == full-send && ! -e "$HYPRBRO_STATE/bailed" ]]; then
+    if live && wanted "$level" && [[ ! -e "$HYPRBRO_STATE/bailed" ]]; then
         systemctl --user start --no-block "$unit"
     fi
     ;;

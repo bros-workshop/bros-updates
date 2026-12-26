@@ -9,6 +9,8 @@ import tarfile
 
 PINS = Path(__file__).with_name("stock.json")
 DATA = "usr/share/bros-print/"
+# cups-filters with the drivers inside. Raise it whenever they change: the updater refuses new contents under an old version.
+PACKED = "2.0.1-3.3"
 DIRS = b"""d /var/cache/cups 0770 root cups -
 d /var/cache/cups/rss 0775 root cups -
 d /var/log/cups 0755 root root -
@@ -31,12 +33,14 @@ def put(archive, name, body):
     archive.addfile(member, io.BytesIO(body))
 
 
-def repack(source, dest, name, version, pack=None):
+def repack(source, dest, name, version, pack=None, release=None):
     with tarfile.open(source, "r:zst") as old, tarfile.open(dest, "w:zst", level=15) as new:
         fields = old.extractfile(".PKGINFO").read().decode().splitlines()
         lines = [line for line in fields if line.split(" = ")[0] in {
             "pkgver", "pkgdesc", "url", "arch", "builddate", "size", "license", "depend", "optdepend"}]
         lines += [f"provides = {name}={version}", f"conflict = {name}", "packager = BrOS"]
+        if release:
+            lines = [f"pkgver = {release}" if line.startswith("pkgver = ") else line for line in lines]
         if pack:
             paths = sorted(item for item in pack.rglob("*") if item.is_file())
             size = sum(item.stat().st_size for item in paths)
@@ -49,7 +53,7 @@ def repack(source, dest, name, version, pack=None):
                 rel = item.relative_to(pack).as_posix()
                 data = item.read_bytes()
                 member = tarfile.TarInfo(DATA + "pack/" + rel)
-                member.mode = 0o755 if rel == "hpcups" or rel.startswith("usr/lib/cups/") else 0o644
+                member.mode = 0o755 if rel == "hpcups" or rel.startswith(("usr/lib/cups/", "filters/")) else 0o644
                 member.size = len(data)
                 new.addfile(member, io.BytesIO(data))
         if name == "cups":
@@ -84,12 +88,16 @@ def build(inputs, output, pack=None):
             raise ValueError(f"Stock archive changed: {stock}")
         version = pin["version"]
         name = stock if stock == "python-pycups" else "bros-" + stock
-        target = output / f"{name}-{version}-x86_64.pkg.tar.zst"
+        packed = pack if stock == "cups-filters" else None
+        release = PACKED if packed else version
+        if packed and release.rpartition(".")[0] != version:
+            raise ValueError(f"PACKED must build on {version}")
+        target = output / f"{name}-{release}-x86_64.pkg.tar.zst"
         if name == stock:
             shutil.copyfile(source, target)
         else:
-            repack(source, target, stock, version, pack if stock == "cups-filters" else None)
-        rows[stock] = dict(name=name, version=version, arch="x86_64", filename=target.name,
+            repack(source, target, stock, version, packed, release)
+        rows[stock] = dict(name=name, version=release, arch="x86_64", filename=target.name,
                            origin="extra" if stock == name else "bros",
                            size=target.stat().st_size, sha256=digest(target))
     (output / "packages.json").write_text(json.dumps(rows, indent=2) + "\n")

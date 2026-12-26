@@ -13,6 +13,13 @@ FocusScope {
     implicitWidth: row.implicitWidth + 6
     implicitHeight: 30
     activeFocusOnTab: true
+    Accessible.role: Accessible.CheckBox
+    Accessible.name: text
+    Accessible.description: note
+    Accessible.checkable: true
+    Accessible.checked: checked
+    Accessible.onPressAction: { checked = !checked; toggled(checked) }
+    Accessible.onToggleAction: { checked = !checked; toggled(checked) }
 
     Row {
         id: row

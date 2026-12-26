@@ -33,7 +33,7 @@ $(O)tools/lookbook: tools/lookbook.c cursor-fluid.c $(wildcard effects/*.c effec
 
 # headless renderer of the mouse effects (EGL surfaceless) for previews, contact sheets, clips and GPU timings
 fxbook: $(O)tools/fxbook
-$(O)tools/fxbook: tools/fxbook.c cursor-fluid.c $(wildcard effects/*.c effects/*.h) $(PROTO_C) $(PROTO_H)
+$(O)tools/fxbook: tools/fxbook.c cursor-fluid.c $(wildcard effects/*.c effects/*.h) $(wildcard ../outline/pass/*.h) $(PROTO_C) $(PROTO_H)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -o $@ tools/fxbook.c $(PROTO_C) $(LDLIBS) $(shell pkg-config --cflags --libs libpng)
 

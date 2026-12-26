@@ -1,0 +1,8 @@
+76e5f8abe0580784da121a53b07d37ce867fa417c2b4bb1524e6c55f19e20c06 orca-51.2-1-any.pkg.tar.zst usr/bin/orca usr/lib/python3.14/site-packages/orca/ usr/share/mathcat/ usr/share/locale/ usr/share/glib-2.0/schemas/org.gnome.Orca.gschema.xml
+4316a35b4625f02b6cd20a183d0a9751e38f81a32f79af1b4eea22fbbe964f61 python-dasbus-1.7-5-any.pkg.tar.zst usr/lib/python3.14/site-packages/dasbus/ usr/lib/python3.14/site-packages/dasbus-1.7.dist-info/
+6dfe836ff55080ea3f4a87deb3727605bcd042a06c204fb084f7b570bf77a8f8 speech-dispatcher-0.12.1-3-x86_64.pkg.tar.zst usr/bin/speech-dispatcher usr/lib/speech-dispatcher/spd_pulse.so usr/lib/speech-dispatcher/spd_alsa.so usr/lib/speech-dispatcher/speech-dispatcher-modules/sd_espeak-ng usr/lib/python3.14/site-packages/speechd/ usr/share/speech-dispatcher/ etc/speech-dispatcher/modules/espeak-ng.conf
+532818152e492b1512ffa18c9c2b6a9d5f2b7cc6ccf8c665b8798e2eb1e095ef libspeechd-0.12.1-3-x86_64.pkg.tar.zst usr/lib/libspeechd_module.so
+ed96fd1ed8d4b67b046b8b9d9316be2d27d52f709ce31352313a97e58b0a6f3c dotconf-1.4.1-2-x86_64.pkg.tar.zst usr/lib/libdotconf.so
+baad119a494cacd1ba0f290f78a0159051ba1d17e09bc7d1b2df5fa7e7df78d9 espeak-ng-1.52.0-1-x86_64.pkg.tar.zst usr/lib/libespeak-ng.so usr/share/espeak-ng-data/
+b2eaa5075d038d6839c7ddb1f742eaca9a31648f8e79ec45ac05f38992b56d42 libsonic-0.2.0-2-x86_64.pkg.tar.zst usr/lib/libsonic.so
+be519c77ee888b5abb265b993471e1ef42f8b5d0af00bf9d73ce7d4a1019e9b3 pcaudiolib-1.3-1-x86_64.pkg.tar.zst usr/lib/libpcaudio.so

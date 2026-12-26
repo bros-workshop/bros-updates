@@ -287,7 +287,7 @@ def close_trial(top, folder):
     need(marker.read_text() == data["token"])
     # Remove only the verified copies made by this repair, never a tree
     # supplied by the user. A cut can leave a subset for the next boot.
-    for name in ("release.bundle", "showoff-assets.tar", "advance.py", "fixed_release_trust.py"):
+    for name in ("release.bundle", "advance.py", "fixed_release_trust.py"):
         path = folder / name
         if os.path.lexists(path):
             with secure(path).open("rb") as stream:
@@ -317,7 +317,7 @@ def close_trial(top, folder):
 def prepare(data):
     import runpy
     folder = secure(Path("/") / PAYLOAD)
-    need(set(data["proof"]) == {"release.bundle", "showoff-assets.tar", "advance.py", "fixed_release_trust.py"})
+    need(set(data["proof"]) == {"release.bundle", "advance.py", "fixed_release_trust.py"})
     for name, digest in data["proof"].items():
         with secure(folder / name).open("rb") as stream:
             need(hashlib.file_digest(stream, "sha256").hexdigest() == digest)

@@ -1,5 +1,6 @@
 """Offline GTK editing and recovery using the private test display."""
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
+import json
 import os
 from pathlib import Path
 import signal
@@ -38,6 +39,19 @@ def type_until_killed():
     app.run(["pad"])
 
 
+def press(widget, label):
+    """Press a button the way a hand does. A dialog's own response skips the questions it asks."""
+    if isinstance(widget, Gtk.Button) and widget.get_label() == label:
+        widget.emit("clicked")
+        return True
+    child = widget.get_first_child()
+    while child:
+        if press(child, label):
+            return True
+        child = child.get_next_sibling()
+    return False
+
+
 def verify_destination(w, pasted):
     w.act("save")
     wait(.45)
@@ -60,7 +74,38 @@ def verify_destination(w, pasted):
     assert destination.read_bytes() == pasted.encode("utf-8")
     assert not (Path.home() / destination.name).exists()
     print("Save text started in Home and wrote only to the selected folder.")
+    # Saving the page again over that copy: the dialog asks, and Replace has to replace.
+    w.buffer.insert_at_cursor(" and more")
+    edited = w.text()
+    w.act("save")
+    wait(.45)
+    w.dialog.set_current_folder(Gio.File.new_for_path(str(destination.parent)))
+    wait(.3)
+    w.dialog.set_current_name(destination.name)
+    wait(.55)
+    assert press(w.dialog, "Save")
+    wait(.55)
+    question, = [t for t in Gtk.Window.get_toplevels() if isinstance(t, Gtk.MessageDialog) and t.get_visible()]
+    assert press(question, "_Replace")
+    wait(.55)
+    assert destination.read_text() == edited, w.banner.get_text()
+    assert not w.banner.get_visible() and [p.name for p in destination.parent.iterdir()] == [destination.name]
+    w.buffer.undo()
     return destination
+
+
+def verify_forward(w, launch):
+    """Alt+N with the Pad open on another workspace has to go there."""
+    log = Path.home() / "hyprctl.log"
+    tool = Path.home() / "tools/hyprctl"
+    tool.parent.mkdir()
+    client = [{"pid": 1, "title": "Pad", "address": "0x1"}, {"pid": os.getpid(), "title": "Pad", "address": "0x2"}]
+    tool.write_text(f"#!/bin/sh\necho \"$*\" >>'{log}'\n[ \"$1\" = dispatch ] || echo '{json.dumps(client)}'\n")
+    tool.chmod(0o755)
+    with patch.dict(os.environ, PATH=f"{tool.parent}:{os.environ['PATH']}", HYPRBRO_NO_LIVE="0",
+                    HYPRLAND_INSTANCE_SIGNATURE="test"):
+        launch()
+    assert log.read_text().splitlines()[-1] == 'dispatch hl.dsp.focus({ window = "address:0x2" })', log.read_text()
 
 
 def verify_files(app, launch, notebook):
@@ -68,7 +113,8 @@ def verify_files(app, launch, notebook):
     assert any(a.get_id() == "org.bros.Pad.desktop" for a in Gio.AppInfo.get_all_for_type("text/plain"))
     path = Path.home() / "Field notes.txt"
     for codec, mark, ending in (("utf-8", b"", "\r\n"), ("utf-8", b"\xef\xbb\xbf", "\r"),
-                                ("utf-16-le", b"\xff\xfe", "\n"), ("utf-32-be", b"\0\0\xfe\xff", "\r\n")):
+                                ("utf-16-le", b"\xff\xfe", "\n"), ("utf-32-be", b"\0\0\xfe\xff", "\r\n"),
+                                ("cp1252", b"", "\r\n")):  # the last is a readme from an older Windows program
         original = mark + ("Café" + ending + "Sunday").encode(codec)
         path.write_bytes(original)
         launch(os.path.relpath(path) if mark else str(path))  # the way a terminal names it, too
@@ -83,8 +129,21 @@ def verify_files(app, launch, notebook):
         assert path.read_bytes() == mark + ("Start" + ending + "Café" + ending + "Sunday").encode(codec)
         sheet.buffer.insert_at_cursor("again")
         assert sheet.save()
+        if codec == "cp1252":
+            saved = path.read_bytes()
+            sheet.buffer.insert_at_cursor("☃")
+            assert not sheet.save() and "can’t hold “☃”" in sheet.banner.get_text() and path.read_bytes() == saved
+            sheet.buffer.undo()
+            assert sheet.save()
         sheet.close()
         wait()
+    path.write_bytes(b"Page one\n\fPage two\n")  # an old manual with page breaks
+    launch("open", str(path))
+    sheet, = [w for w in app.get_windows() if isinstance(w, FileSheet)]
+    sheet.buffer.insert_at_cursor("x")
+    assert sheet.save() and path.read_bytes() == b"xPage one\n\fPage two\n"
+    sheet.close()
+    wait()
     path.write_bytes(b"a\r\nb\nc\r")
     launch("open", str(path))
     sheet, = [w for w in app.get_windows() if isinstance(w, FileSheet)]
@@ -101,7 +160,7 @@ def verify_files(app, launch, notebook):
     sheet.dialog.response(Gtk.ResponseType.REJECT)
     wait()
     assert notebook.book.view() == before and notebook.text() == before[-1]
-    for bad in (b"bad\x00bytes", b"\xff", b"x" * (TextFile.LIMIT + 1)):
+    for bad in (b"bad\x00bytes", b"\x81", b"x" * (TextFile.LIMIT + 1)):
         path.write_bytes(bad)
         try:
             TextFile(path)
@@ -177,7 +236,9 @@ def verify():
         pass
     else:
         raise AssertionError("overwrote an existing file")
-    assert destination.read_text() == pasted
+    assert destination.read_text() == pasted + " and more"
+    assert w.text() == pasted
+    verify_forward(w, launch)
     w.book.sql("PRAGMA query_only=ON")
     buf.insert_at_cursor("!")
     assert w.dirty and w.closing()

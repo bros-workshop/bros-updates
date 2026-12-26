@@ -84,16 +84,28 @@ is_sentence() {
     [[ "$routes" == *$'\npair '"$1 $w"$'\n'* ]]
 }
 
+# A move can go by a name of two words ("big bro" is bro-bigbro). Its bro-help line says so.
+two_words() {
+    local f
+    [[ $1$2 =~ ^[[:alnum:]]+$ ]] || return 1
+    f=$(grep -lixm1 "# bro-help: \\[$1 $2\\] .*" "$R"/*/bin/bro-* 2>/dev/null | head -n1)
+    [ -n "$f" ] && echo "${f##*/bro-}"
+}
+
 # Match complete, cataloged argv without letting one quoted operand impersonate several.
 known_argv() {
-    local word known
-    [ -r "$R/lingo/catalog/rescue-known" ] || return 1
+    local word tables="$R/lingo/catalog/rescue/${1:0:1}.bash"
     for word; do
         case "$word" in *[!a-zA-Z0-9_.+-]*|'') return 1 ;; esac
     done
-    known=$'\n'"$(<"$R/lingo/catalog/rescue-known")"$'\n'
-    [[ "$known" == *$'\n'"$*"$'\n'* ]]
+    [ -r "$tables" ] || return 1
+    # shellcheck source=lingo/catalog/rescue/d.bash
+    . "$tables"
+    [[ "$bro_rescue_known" == *$'\n'"$*"$'\n'* ]]
 }
+
+# One joke. Nothing that lists or finishes commands mentions it (rain/april.py).
+if [[ "${sub,,} ${1-}" == "april "[Ff]"ools" && $# -eq 1 ]]; then exec python3 -IB "$R/rain/april.py"; fi
 
 if [ "$sub" != help ] && find_sub "$sub"; then
     # moves run hooks / write files: refuse a half-sandboxed environment (bail/unbail check it themselves)
@@ -134,6 +146,11 @@ if [ "$sub" != help ] && find_sub "$sub"; then
     exec "$cmd" "$@"
 fi
 
+# `bro big bro --help` is `bro help big bro`.
+if [[ $# -eq 2 && ( $2 == --help || $2 == -h ) ]] && name=$(two_words "$sub" "$1"); then
+    exec "$R/bin/bro" help "$name"
+fi
+
 # Catalog builtins may have more than one word. The generated table matches argv
 # directly so ordinary dispatch still needs no subprocess before exec.
 if [[ -r "$R/lingo/catalog/rescue-builtins.bash" ]]; then
@@ -155,16 +172,23 @@ if [ "$#" = 0 ]; then
     esac
 fi
 if [ "$sub" = help ]; then
+    if [ $# -ge 2 ] && name=$(two_words "$1" "$2"); then set -- "$name" "${@:3}"; fi
     # `bro help MOVE [SUB…]`: the catalog card (lingo; never runs the move), else the move's own --help
     if [ $# -gt 0 ] && [ -x "$R/lingo/bin/bro-lingo" ] && "$R/lingo/bin/bro-lingo" help "$@" 2>/dev/null; then exit 0; fi
     if [ $# -gt 0 ] && find_sub "$1"; then exec "$cmd" --help; fi
     echo "bro — BrOS, with the HyprBro desktop on top: a Hyprland machine that goes hard. Moves:"
+    moves=() declare -A said=()
     for f in "$HYPRBRO_ROOT/core/libexec"/bro-* "$HYPRBRO_ROOT"/*/bin/bro-*; do
-        [ -x "$f" ] || continue
+        case "$f" in *.py | */bro-sendd) continue ;; esac  # run by services and the installer, never typed
+        [ ! -x "$f" ] || moves+=("$f")
+    done
+    while IFS= read -r line; do  # FILE:# bro-help: TEXT, or bro-help-NAME: in a script that answers to several names
+        f=${line%%:# bro-help*} line=${line#*:# bro-help}
+        [ -n "${said["$f${line%%: *}"]:-}" ] || said["$f${line%%: *}"]=${line#*: }
+    done < <(grep -aH -e '^# bro-help: ' -e '^# bro-help-[^ ]*: ' "${moves[@]}" 2>/dev/null)
+    for f in "${moves[@]}"; do
         name="${f##*/bro-}"
-        case "$name" in *.py | sendd) continue ;; esac  # run by services and the installer, never typed
-        desc=$(sed -n "s/^# bro-help-$name: //p" "$f" 2>/dev/null | head -n1)
-        [ -n "$desc" ] || desc=$(sed -n 's/^# bro-help: //p' "$f" 2>/dev/null | head -n1)
+        desc=${said["$f-$name"]:-${said["$f"]:-}}
         # A multi-word display name can differ from a script's stable filename.
         if [[ $desc =~ ^\[([[:alnum:][:space:]]+)\]\ (.*)$ ]]; then
             name=${BASH_REMATCH[1],,}

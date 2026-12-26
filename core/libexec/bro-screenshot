@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# bro-help: copy part of the screen, save it as a picture, or take the whole screen
+# The same calls as Print, Shift+Print and Super+Print in hypr/config/binds.lua (core/test/t_screenshot.sh compares them).
+set -euo pipefail
+here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-${here%/*/*}}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+region=(screenshot-region --format png --no-confirm-region --no-annotate --no-pipe-to-command)
+case "$*" in
+    '') call=("${region[@]}" --copy-to-clipboard --no-save-to-file)
+        say="Drag over the part you want. It goes to your clipboard." ;;
+    save) call=("${region[@]}" --save-to-file --no-copy-to-clipboard --directory "$HOME/Pictures/Screenshots")
+        say="Drag over the part you want. It goes to Pictures/Screenshots." ;;
+    screen) call=(screenshot-fullscreen) say="Got the whole screen." ;;
+    *) echo "usage: bro screenshot [save | screen]" >&2; exit 64 ;;
+esac
+if ! bro_live_ok; then echo "(would run: noctalia msg ${call[*]})"; exit 0; fi
+noctalia msg "${call[@]}" >/dev/null 2>&1 || bro_die "Couldn't take a screenshot. The desktop isn't answering."
+echo "$say"

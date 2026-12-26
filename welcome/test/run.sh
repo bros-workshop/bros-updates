@@ -22,6 +22,7 @@ fi
 
 if command -v qs >/dev/null; then
     if bash "$here/startup.sh"; then ok "Welcome startup"; else no "Welcome startup"; fi
+    if bash "$here/aside.sh"; then ok "A window Welcome opens gets the screen and the keys"; else no "A window Welcome opens gets the screen and the keys"; fi
 fi
 
 echo "== bro welcome check"

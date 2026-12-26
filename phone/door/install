@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# install [--uninstall] - root's own copy of the firewall helper's source, and of the switch that builds it (SECURITY.md).
+# Run as root by hooks/install-root. The copy only lies there: nothing is built, waits or runs until somebody turns Phone on.
+# It's all in folders an undo restores (HOOK_ROOTS in core/lib/fixed_release_recovery.py).
+set -euo pipefail
+[[ $EUID == 0 ]] || exit 1
+here=$(dirname "$(readlink -f "$0")")
+dir=/usr/lib/hyprbro/phone-door
+copy=(phone-door.c Makefile bros-phone-door.service bros-phone-door.socket bros-phone-door-asleep.service switch)
+
+remove() {
+    "$here/switch" off || true
+    if [[ -d $dir && ! -L $dir ]]; then
+        for file in "${copy[@]}"; do rm -f -- "$dir/$file" "$dir/$file.new"; done
+        rm -f -- "$dir/.bros"
+        rmdir --ignore-fail-on-non-empty "$dir"
+    fi
+}
+# An update never fails over this. Phone says that it can't be turned on.
+refuse() { echo "phone: $1, so Phone can't be turned on"; remove; exit 0; }
+if [[ ${1:-} == --uninstall ]]; then remove; exit 0; fi
+
+# pkexec and systemd run programs from here. Every folder above them must belong to root and be closed to everyone else.
+for parent in /usr /usr/lib /usr/lib/hyprbro "$dir" /etc /etc/systemd /etc/systemd/system; do
+    [[ -e $parent || -L $parent ]] || install -d -m755 -o root -g root "$parent"
+    [[ -d $parent && ! -L $parent && $(stat -c %u "$parent") == 0 ]] || refuse "$parent is not a folder of root's"
+    (( (8#$(stat -c %a "$parent") & 8#022) == 0 )) || refuse "others can write to $parent"
+done
+[[ -f $dir/.bros || -z $(ls -A "$dir") ]] || refuse "$dir holds something else"
+[[ -f $dir/.bros && $(stat -c %a "$dir/.bros") == 600 ]] || install -m600 -o root -g root /dev/null "$dir/.bros"
+for file in "${copy[@]}"; do
+    mode=644
+    if [[ $file == switch ]]; then mode=755; fi
+    install -m"$mode" -o root -g root -T "$here/$file" "$dir/$file.new"
+    mv -fT "$dir/$file.new" "$dir/$file"
+done
+# Up to date where Phone is on. Where it isn't, whatever an earlier build left goes.
+"$dir/switch" update || true

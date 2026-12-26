@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +29,23 @@ def palette():
         return colors if colors["rainbow"] else default
     except (OSError, KeyError, ValueError, TypeError, AttributeError):
         return default
+
+
+def bring_forward(window):
+    """An open window that only asks for attention stays where it is, so go to it by its address."""
+    shown = window.get_mapped()
+    window.present()
+    if not shown or os.environ.get("HYPRBRO_NO_LIVE") == "1" or not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        return
+    try:
+        clients = json.loads(subprocess.run(["hyprctl", "-j", "clients"], capture_output=True, timeout=2).stdout)
+        for client in clients:
+            if client["pid"] == os.getpid() and client["title"] == window.get_title():
+                subprocess.run(["hyprctl", "dispatch", f'hl.dsp.focus({{ window = "address:{client["address"]}" }})'],
+                               capture_output=True, timeout=2)
+                return
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        pass
 
 
 def art(draw, *args):
@@ -267,11 +285,15 @@ class Pad(Gtk.ApplicationWindow):
                 try:
                     if not file or not file.is_native() or not file.get_path():
                         raise OSError
-                    export_page(file.get_path(), self.text())
-                    if not self.book:
-                        self.message("Copy saved. This sheet still shows the original file.")
+                    if not self.book and Path(file.get_path()) == self.file.path:
+                        self.save()  # "Replace" on the open file itself is Save.
+                    else:
+                        # The dialog has already asked before it hands over a name in use.
+                        export_page(file.get_path(), self.text(), replace=True)
+                        if not self.book:
+                            self.message("Copy saved. This sheet still shows the original file.")
                 except FileExistsError:
-                    self.message("That file already exists. Choose a new name to keep both copies.")
+                    self.message("That name can’t be replaced. Choose a new name.")
                 except OSError:
                     self.message("Couldn’t save the text copy. Try another local folder or file name.")
             dialog.destroy()
@@ -407,7 +429,7 @@ class App(Gtk.Application):
                 raise ValueError("Choose a local text file.")
             for window in self.get_windows():
                 if isinstance(window, FileSheet) and window.file.path == Path(path):
-                    window.present()
+                    bring_forward(window)
                     return 0
             FileSheet(self, TextFile(path)).present()
             return 0
@@ -441,7 +463,7 @@ class App(Gtk.Application):
                 error.connect("response", lambda dialog, _: dialog.destroy())
                 error.present()
                 return 1
-        self.window.present()
+        bring_forward(self.window)
         self.window.act(args[0] if args else None)
         return 0
 

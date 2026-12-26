@@ -6,7 +6,7 @@
 #     --only surface|flames|particles   render a single pass (default: all)
 #     --seed S        per-window randomness (default 0.37)
 #     --frames N      frames in the contact sheet (default 12)
-#     --effect E      burn (default) scatter glitch-out stardust liquid portal glitch spiral smoke slime shatter
+#     --effect E      burn (default) scatter glitch-out stardust liquid portal glitch spiral smoke slime shatter unravel eclipse daybreak silk sleeve
 #     --force F       Shatter force 0..1 (0 calm, 0.5 punchy, 1 violent)
 #     --combo N       Slime cut count, 1–3
 #     --fire F        burn colors: inferno (default) spirit hellfire palette rainbow or quoted hex stops
@@ -67,7 +67,7 @@ done
 magick montage "${LABELS[@]}" -tile 4x -geometry 480x270+4+4 -background '#222' -fill white -font DejaVu-Sans -pointsize 16 "$OUT/sheet.png"
 if [ "$VIDEO" = 1 ]; then
     rm -f "$OUT"/raw/*
-    case "$EFFECT" in burn) VF=54 ;; scatter) VF=33 ;; glitch-out) VF=17 ;; stardust) VF=27 ;; liquid) VF=30 ;; portal) VF=26 ;; glitch) VF=15 ;; spiral) VF=29 ;; smoke) VF=26 ;; slime) VF=24 ;; shatter) VF=27 ;; *) VF=30 ;; esac
+    case "$EFFECT" in burn) VF=54 ;; scatter) VF=33 ;; glitch-out) VF=17 ;; stardust) VF=27 ;; liquid) VF=30 ;; portal) VF=26 ;; glitch) VF=15 ;; spiral) VF=29 ;; smoke) VF=26 ;; slime) VF=24 ;; shatter) VF=27 ;; unravel) VF=33 ;; eclipse) VF=44 ;; daybreak) VF=33 ;; silk) VF=20 ;; sleeve) VF=42 ;; *) VF=30 ;; esac
     build/harness "${ARGS[@]}" --out "$OUT/raw" --frames ${VFRAMES:-$VF}   # 30 fps, real time
     for f in "$OUT"/raw/frame_*.rgba; do magick -size 1920x1080 -depth 8 "rgba:$f" -resize 960x540 "${f%.rgba}.png"; done
     ffmpeg -loglevel error -y -framerate 30 -i "$OUT/raw/frame_%03d.png" -c:v libx264 -pix_fmt yuv420p -crf 18 "$OUT/$EFFECT.mp4"

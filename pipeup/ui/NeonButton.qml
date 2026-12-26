@@ -14,6 +14,9 @@ FocusScope {
     implicitWidth: row.implicitWidth + 40
     implicitHeight: 42
     activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: text
+    Accessible.onPressAction: activated()
     readonly property bool hot: ma.containsMouse || activeFocus
     opacity: ready ? 1 : 0.45
     Behavior on opacity { NumberAnimation { duration: Theme.fade } }

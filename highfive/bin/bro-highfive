@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# bro-help: [high five] turn the cube by hand, and stop Big Bro with an open palm
+set -euo pipefail
+export HYPRBRO_ROOT=${HYPRBRO_ROOT:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane || exit 3
+exec python3 -ISB "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/highfive/hands.py" "$@"

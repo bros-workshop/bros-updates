@@ -20,8 +20,10 @@ RECALL = re.compile(r"(?:which|what) (?:was|is) (?:the )?(first|second|third|las
 STEP = re.compile(
     r"(?:(?:actually|please|just) )*(?:(?:can|could|would) you )?(?:(?:make|turn|bump|move|go|take|nudge) (?:that |it )?)?"
     r"(?:(?:a (?:bit|little|touch|little bit|notch|step)|slightly|even|some|one (?:notch|step)) )?"
-    r"(more|less|bigger|smaller|larger|longer|shorter|higher|lower|up|down)"
-    r"(?: of that| than that| (?:a|one) (?:step|notch|bit|little))?(?: please)?")
+    r"(more|less|bigger|smaller|larger|longer|shorter|higher|lower|up|down|louder|quieter|softer|brighter|dimmer|darker)"
+    r"(?: of that| than that| (?:a|one) (?:step|notch|bit|little bit|little))?(?: please)?")
+SENSE = {"louder": "sound", "quieter": "sound", "softer": "sound", "brighter": "light", "dimmer": "light", "darker": "light"}
+MORE = {"more", "bigger", "larger", "longer", "higher", "up", "louder", "brighter"}
 OUTPUT = re.compile(
     POLITE + r"(?:(?:(?:do|try|move|switch|send) (?:that|it|the same|the same thing)|same) "
     r"(?:for|on|to|with)|use|how about|what about|and|try|on|to|for) (?:the |my )?"
@@ -196,10 +198,14 @@ class Turns:
         return session.preferences.preview(rows[index])
 
     def adjust(self, session, direction):
-        if not self.setting or self.setting.control.kind not in ("integer", "number"):
+        larger, sense = direction in MORE, SENSE.get(direction)
+        if sense or not self.setting or self.setting.control.kind not in ("integer", "number"):
+            # “A bit louder” is heard from the couch, right after the sound or the light changed.
+            owner = {"sound": session.levels, "light": session.backlight}.get(sense) or session.latest
+            if owner in (session.levels, session.backlight):
+                return owner.nudge(larger)
             return question("What should I adjust?")
         c = self.setting.control
-        larger = direction in ("more", "bigger", "larger", "longer", "higher", "up")
         value = self.setting.target
         if c.id == "notices.duration":
             low, high = c.bounds()
@@ -215,6 +221,8 @@ class Turns:
         sound = session.playback
         sources = {item.source: item.seconds for item in self.routes}
         if not sources:
+            if self.card.get("ability", "").startswith("speakers."):
+                return session.plan("speakers.use", target=name)
             return question("Which app’s sound do you mean?")
         if len(sources) > 1:
             choices = [sound.option(playback.AppChoice(src, name, seconds, by_type=True), src.app, "wave-sine")
@@ -256,7 +264,8 @@ class Turns:
             return info
         if recall := RECALL.fullmatch(text):
             return self.choose(session, False, recall[1], recall=True)
-        if target := OUTPUT.fullmatch(text):
+        # “Use my headphones” with no app on the card is about all sound, so the catalog answers it.
+        if (target := OUTPUT.fullmatch(text)) and (self.routes or not text.startswith("use ")):
             return self.output(session, "headphones" if target[1] == "earbuds" else target[1])
         if step := STEP.fullmatch(text):
             return self.adjust(session, step[1])

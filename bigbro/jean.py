@@ -212,7 +212,7 @@ def serve():
             with lock:
                 if stop.is_set():
                     continue
-                player = subprocess.Popen(["pw-play", f"--properties={{ application.name = {name} }}",
+                player = subprocess.Popen(["pw-play", f"--properties={{ application.id = bros.bigbro application.name = {name} }}",
                                            "--raw", "--rate=24000", "--channels=1",
                                            "--format=s16", "-"], stdin=subprocess.PIPE, bufsize=0)
             with player:

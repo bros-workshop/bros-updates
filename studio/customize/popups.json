@@ -79,6 +79,7 @@
         {
           "key": "levels",
           "label": "Volume and brightness",
+          "short_label": "Volume, brightness",
           "type": "choice",
           "scope": "machine",
           "default": "top_center",

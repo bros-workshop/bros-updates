@@ -95,17 +95,20 @@ class Model:
         if cur:
             q = catalog.norm(cur)
             scored = []
+            loose = []
             weak = []
             for idx, (v, d, k) in enumerate(raw):
                 s = catalog.score(q, catalog.norm(v)) if q else 1
                 if not words and v in FIRST and v.startswith(q) and v != q:
                     s += 4  # Keep familiar moves first when new prefixes overlap.
-                if s:
+                if s > 500:
                     scored.append((-s, idx, (v, d, k)))
+                elif s:  # letters in order, or a typo: after the sentences that start with what's typed
+                    loose.append((-s, idx, (v, d, k)))
                 elif len(q) >= 3 and catalog.score(q, catalog.norm(d)):
                     weak.append((v, d, k))  # matched only through its description: after the sentences
-            scored.sort()
-            items = [x[2] for x in scored]
+            items = [x[2] for x in sorted(scored)]
+            loose = [x[2] for x in sorted(loose)]
         else:
             items = list(raw)
             if not words:
@@ -120,7 +123,7 @@ class Model:
         typed = " ".join(catalog.norm(w) for w in self.text.split())
         if typed:
             from . import grammar
-            sents = [(sf, d, "say") for sf, d in grammar.all_surfaces(self.cat) if catalog.norm(sf).startswith(typed)]
+            sents = [(sf, d, "say") for sf, d in grammar.surfaces(typed, self.cat)]
             if words and not path:  # inside a sentence: what can come next (deck names, levels…) first
                 nxt = [(w, d, "word") for w, d in grammar.next_words(words, cur, self.cat) if not w.startswith("<")]
                 items = nxt + sents
@@ -129,7 +132,7 @@ class Model:
                 items = items + [x for x in sents if x[0] not in have][:30]
         if cur and not (words and not path):
             have = {i[0] for i in items}
-            items += [x for x in locals().get("weak", []) if x[0] not in have]
+            items += [x for x in loose + weak if x[0] not in have]
         self.items = items
         self.sel = min(self.sel, max(0, len(items) - 1))
 

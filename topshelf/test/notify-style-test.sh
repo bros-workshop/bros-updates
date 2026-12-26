@@ -74,7 +74,7 @@ for caps in absent marker comment status; do
         if [ "$caps" = absent ]; then
             check "$t: no bros_* keys without the capability" '[[ "$out" != *bros_* ]]'
             if [ "$eff" = prism ] || [ "$eff" = prism_deck ]; then
-                check "$t: needs_native + notice, behaves like classic" '[[ "$plan" == *"\"needs_native\": true"* && "$plan" == *"\"effective\": \"classic\""* && "$plan" == *"Needs the BrOS Noctalia build"* ]] && [ "$out" = "$(gen - "$(deck_with '"'"'{"notify_style":"classic"}'"'"')")" ]'
+                check "$t: needs_native + notice, behaves like classic" '[[ "$plan" == *"\"needs_native\": true"* && "$plan" == *"\"effective\": \"classic\""* && "$plan" == *"Needs a BrOS update"* ]] && [ "$out" = "$(gen - "$(deck_with '"'"'{"notify_style":"classic"}'"'"')")" ]'
             fi
         else
             case "$eff" in
@@ -173,7 +173,7 @@ esac
 EOF
 chmod +x "$SB/bin/noctalia"
 facts=$(shelf get --studio-json 2>&1)
-check "notice + needs_native without the capability" '[[ "$facts" == *"\"notify_style_notice\": \"Needs the BrOS Noctalia build"* && "$facts" == *"\"notify_needs_native\": true"* ]]'
+check "notice + needs_native without the capability" '[[ "$facts" == *"\"notify_style_notice\": \"Needs a BrOS update"* && "$facts" == *"\"notify_needs_native\": true"* ]]'
 check "inherited island events have no notifications chip under prism" '[[ "$facts" == *inherited_island_events* ]] && ! grep -q "\"inherited_island_events\": \[[^]]*notifications" <<<"$facts"'
 check "no migration fact for a fresh HOME" '[[ "$facts" != *"\"notify_style\":"* ]]'
 facts=$(CAPS="$SB/caps-yes" shelf get --studio-json 2>&1)

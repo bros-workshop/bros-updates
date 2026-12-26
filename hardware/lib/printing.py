@@ -38,6 +38,9 @@ REASONS = {
     "toner-empty": "Out of toner", "connecting-to-device": "Connecting to the printer",
     "job-hold-until-specified": "On hold", "job-queued": "Waiting to print",
     "cups-remote-pending": "Waiting at the printer", "resources-are-not-ready": "Waiting for supplies",
+    "interlock-open": "Door open", "input-tray-missing": "Paper tray out", "output-tray-missing": "Output tray missing",
+    "marker-waste-full": "Waste container full", "fuser-over-temp": "Cooling down",
+    "account-info-needed": "Needs a sign-in", "document-unreadable": "Can’t read these pages",
 }
 
 
@@ -53,6 +56,12 @@ HELP = {
     "Out of toner": "Replace the empty toner cartridge.",
     "Printer offline": "Wake the printer and check its USB cable or Wi-Fi connection.",
     "Output tray full": "Remove the printed pages from the output tray.",
+    "Paper tray out": "Push the paper tray all the way in.",
+    "Output tray missing": "Put the output tray back to continue.",
+    "Waste container full": "Replace the printer’s waste ink or toner container.",
+    "Cooling down": "The printer is too hot. It’ll carry on by itself in a few minutes.",
+    "Needs a sign-in": "This printer wants a name, code or PIN that BrOS can’t send yet. Ask whoever looks after it.",
+    "Can’t read these pages": "The printer refused what it was sent. Turn it off and on, then print again.",
     "Printing paused": "Check the tray, then open Hardware to decide whether to print again.",
 }
 

@@ -5,15 +5,37 @@
     }
   },
   "wallpapers": {"group":"Look","role":"wallpaper","subtitle":"Background","icon":"wallpaper","aliases":["Wallpapers","LongBoard"],
+    "settingAliases": {
+      "wallpaper.deck": ["The deck's own art","This deck","pick a picture","choose a picture"],
+      "wallpaper.collection": ["Shipped with BrOS"],
+      "wallpaper.folders": ["Remove a registered folder"],
+      "wallpaper.add_folder": ["Yours"],
+      "wallpapers.mode": ["How many pictures","Across your desktops"],
+      "wallpapers.continuation": ["Infinite panel order"],
+      "wallpapers.variants": ["Variation order"],
+      "wallpaper.crossfade": ["Wallpaper crossfade"],
+      "noctalia.set_wallpaper": ["Let the Deck set the wallpaper","When you ride another Deck"],
+      "noctalia.wallpaper_fill": ["Picture fit"],
+      "noctalia.wallpaper_transition": ["Single-picture transitions"],
+      "live.wallpaper": ["Wallpaper motion","Live wallpaper"]
+    },
     "earlierHelp": {
-      "noctalia.set_wallpaper": "When this is off, riding a Deck keeps the wallpaper you have.",
-      "noctalia.wallpaper_fill": "Choose how Noctalia fits the picture to the output.",
-      "noctalia.wallpaper_transition": "Choose the effects Noctalia can use. Per-workspace panels use a fade."
+      "wallpaper.deck": "its picture, the panels of its sets, and the sets (shown as a cube corner)",
+      "wallpaper.folders": "Choose a folder to remove it from this library. Missing folders can also be removed. Yours",
+      "wallpaper.crossfade": "Wallpaper playback",
+      "wallpapers.mode": "one picture everywhere, one scene that continues across your desktops, or a different picture on each",
+      "wallpapers.continuation": "Move panels to change their desktop order.",
+      "wallpapers.variants": "Move panels to change their desktop order.",
+      "wallpapers.transition_ms": "Wallpaper playback",
+      "noctalia.set_wallpaper": "When this is off, riding to this Deck keeps the wallpaper you have. Wallpaper playback",
+      "noctalia.wallpaper_fill": "Choose how Noctalia fits the picture to the output. Wallpaper playback",
+      "noctalia.wallpaper_transition": "Choose the effects Noctalia can use. Per-workspace panels use a fade. Wallpaper playback"
     }
   },
   "windows": {"group":"Look","role":"window_style","subtitle":"Window style","icon":"windows","aliases":["Windows","LongBoard","glass","gaps"]},
   "appearance": {"group":"Look","role":"appearance","subtitle":"Text and icons","toggles":"DisplayLink cursor","icon":"brush","aliases":["Fonts and icons"],
     "earlierHelp": {
+      "fit.colors": "leave app colors to Noctalia",
       "fit.font_ui": "Compare the typefaces at the current point size.",
       "fit.font_ui_size": "Updates the samples in the font picker.",
       "fit.font_mono": "Compare the typefaces at the current point size.",
@@ -88,14 +110,16 @@
   },
   "bouncer": {"group":"Shell","role":"lock_screen","subtitle":"Lock screen","icon":"lock","aliases":["unlock text","lock screen look"],"settingAliases":{"slide_text":["unlock text","swipe text","unlock message","slider label"],"outputs":["monitor","per screen"]}},
   "password": {"group":"System","role":"lock_screen","subtitle":"Passwords","icon":"key","aliases":["lock screen","sign in","automatic login","swipe","lockout","restart"],"settingAliases":{"password.lock":["swipe unlock"],"password.login":["sign in","login"]}},
-  "power": {"group":"Shell","role":"power_menu","subtitle":"Shutdown","icon":"power","aliases":["Power menu"]},
+  "home-base": {"group":"System","role":"home_base","subtitle":"Swipe at home","icon":"home","aliases":["trusted wifi","home wifi","swipe unlock at home"]},
+  "power": {"group":"Shell","role":"power_menu","subtitle":"Shutdown","toggles":"After a restart","icon":"power","aliases":["Power menu"]},
   "boot": {"group":"Shell","role":"startup","subtitle":"Startup","toggles":"Startup timing","icon":"rocket","aliases":["Boot"],"settingAliases":{"dropin.handover":["keep splash frame","retain","finish splash"]},
     "earlierHelp": {
       "dropin.entrance": "Pick how BrOS reveals the desktop after sign-in.",
       "dropin.handover": "Keep the final splash frame visible until sign-in starts."
     }
   },
-  "boombox": {"group":"Sound","role":"sounds","subtitle":"Sounds","icon":"wave-sine"},
+  "boombox": {"group":"Sound","role":"sounds","subtitle":"Sounds","icon":"wave-sine",
+    "earlierHelp": {"volume-tick": "Noctalia volume sounds", "screenshot": "Default-named PNG saves, Noctalia screenshot sounds"}},
   "lingo": {"group":"System","role":"terminal","subtitle":"Terminal","icon":"terminal"},
   "saving": {"group":"System","role":"power_saving","subtitle":"Energy","icon":"bolt"},
   "arcade": {"group":"System","role":"game_settings","subtitle":"Games","toggles":"Game sound","icon":"device-gamepad-2",
@@ -126,13 +150,20 @@
   "walkthrough": {"group":"System","role":"tutorial","subtitle":"Tutorial","icon":"school","settingAliases":{"all":["the whole thing"]}},
   "welcome": {"group":"System","role":"first_run","subtitle":"First setup","icon":"route"},
   "studio": {"group":"System","role":"customization","subtitle":"Live changes","icon":"hanger","aliases":["try on","live changes"]},
-  "workspaces": {"group":"System","role":"workspaces","subtitle":"Desktop count","icon":"layers-subtract"},
-  "windows-files": {"group":"System","role":"file_access","subtitle":"Drive access","icon":"folder"},
+  "workspaces": {"group":"System","role":"workspaces","subtitle":"Desktop count","icon":"layers-subtract","settingAliases":{"count":["Workspace count","Desktop count"]},
+    "earlierHelp": {"count": "Extra workspaces stay open while they contain windows."}},
   "motion": {"group":"System","role":"calm","subtitle":"Calmer screen","icon":"wave-sine","aliases":["reduce motion","less animation","animations"]},
   "popups": {"group":"Shell","role":"popups","subtitle":"Where they show","icon":"message","aliases":["OSD","toasts"]},
+  "holidays": {"group":"Look","role":"holidays","subtitle":"Snow and fireworks","icon":"sparkles","aliases":["holidays","holiday","christmas","snow","let it snow","new year","new years eve","fireworks","special days"]},
+  "low-hp": {"group":"Shell","role":"low_hp","subtitle":"Critical Battery","icon":"heart","aliases":["battery","low battery","critical battery","HP","health","battery edges","red edges"]},
   "toggles": {"group":"System","role":"system_controls","subtitle":"System settings","icon":"tune"},
   "hardware": {"group":"System","role":"devices","subtitle":"Devices","icon":"monitor"},
+  "speakeasy": {"group":"System","role":"voice_typing","subtitle":"Talk to type","icon":"microphone","map":false,"aliases":["dictation","voice typing","speech to text"]},
+  "highfive": {"group":"System","role":"hand_control","subtitle":"Hand gestures","icon":"hand","map":false,"aliases":["hands","gestures","camera"]},
+  "peek": {"group":"System","role":"file_peek","subtitle":"Look at files","icon":"eye","map":false,"aliases":["quick look","preview files","space bar"]},
+  "reader": {"group":"System","role":"read_aloud","subtitle":"Spoken screen","icon":"message-circle","map":false,"aliases":["screen reader","accessibility"]},
   "backpack": {"group":"System","role":"backup","subtitle":"Your files","icon":"folder","aliases":["Backup"]},
   "clock": {"group":"System","role":"clock","subtitle":"Date and time","icon":"clock","aliases":["time","date","time zone","timezone"]},
+  "keyboard": {"group":"System","role":"keyboard","subtitle":"Layout","icon":"keyboard","aliases":["language","typing","letters"]},
   "privacy": {"group":"System","role":"privacy","subtitle":"Your data","icon":"shield","aliases":["Permissions","Network privacy","Data sharing","Sharing","Clipboard history","Forget the clipboard","Copy and paste"]}
 }

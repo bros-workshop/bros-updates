@@ -7,7 +7,8 @@
       "GPL-2.0-or-later",
       "MIT"
     ],
-    "source": "http://www.linuxprinting.org/foomatic.html"
+    "source": "http://www.linuxprinting.org/foomatic.html",
+    "is_source": true
   },
   "foomatic-db-ppds": {
     "filename": "foomatic-db-ppds-3:20260904-1-any.pkg.tar.zst",
@@ -29,7 +30,9 @@
       "MIT AND GPL-3.0-or-later",
       "Bison-exception-2.2"
     ],
-    "source": "https://gimp-print.sourceforge.io/"
+    "source": "https://gimp-print.sourceforge.io/",
+    "version": "5.3.5-1",
+    "recipe": "https://gitlab.archlinux.org/archlinux/packaging/packages/gutenprint/-/tree/5.3.5-1"
   },
   "hplip": {
     "filename": "hplip-2:3.26.6-2-x86_64.pkg.tar.zst",
@@ -46,6 +49,35 @@
       "LicenseRef-hplip",
       "python-ldap"
     ],
-    "source": "https://hplipopensource.com"
+    "source": "https://hplipopensource.com",
+    "version": "2:3.26.6-2",
+    "recipe": "https://gitlab.archlinux.org/archlinux/packaging/packages/hplip/-/tree/2-3.26.6-2",
+    "leave_out": [
+      "locatedriver",
+      "prnt/plugins/*.so",
+      "prnt/hpcups/libImageProcessor-*.so"
+    ]
+  },
+  "brlaser": {
+    "filename": "brlaser-6.2.8-1-x86_64.pkg.tar.zst",
+    "sha256": "d6c89d97af8dca2e5106d796753c2315cc6f916991a49e0fedac95dcd66aa16b",
+    "size": 1095717,
+    "licenses": [
+      "GPL-2.0-or-later"
+    ],
+    "source": "https://github.com/Owl-Maintain/brlaser",
+    "version": "6.2.8-1",
+    "recipe": "hardware/print/drivers/brlaser"
+  },
+  "epson-escpr": {
+    "filename": "epson-escpr-1.8.10-1-x86_64.pkg.tar.zst",
+    "sha256": "b4d95a5a96e31b6e1be33c8d416afbd95725720f4771910fe631d39efd64a2c2",
+    "size": 42394582,
+    "licenses": [
+      "GPL-2.0-or-later"
+    ],
+    "source": "https://support.epson.net/linux/Printer/LSB_distribution_pages/en/escpr.php",
+    "version": "1.8.10-1",
+    "recipe": "hardware/print/drivers/epson-escpr"
   }
 }

@@ -3,11 +3,11 @@ format = 1
 component = "dropin"
 title = "Drop In"
 group = "screens"
-summary = "the boot chain: boot menu → splash → login → entrance"
+summary = "the boot chain: startup menu → splash → login → entrance"
 headline = "From power button to desktop, one designed sequence."
 body = """
 **Drop In** themes everything between pressing the power button and seeing your desktop, in the deck's
-colors, around one motif — **the ring**: the boot menu (Limine) frames a big unlit ring; the splash
+colors, around one motif — **the ring**: the startup menu (Limine) frames a big unlit ring; the splash
 (Plymouth) draws it with a comet and plays a deck-selected **act** (Torus on a fresh installation). The login screen (SDDM) opens on the same
 ring; and the desktop **entrance** expands it as an iris and the desktop blooms through. Boot screens are
 system files, so applying them asks for sudo (`bro boot apply`); originals are backed up and restored.
@@ -75,6 +75,25 @@ safety = "read"
 hidden = true
 
 [[concept]]
+id = "startup-menu"
+title = "Startup menu"
+names = ["startup menu", "boot menu", "bootloader", "boot loader", "spare bros", "earlier versions"]
+summary = "the list of what this PC can start; Escape opens it"
+headline = "Tap Escape as the PC starts."
+body = """
+The **startup menu** lists what this PC can start: **BrOS**, **Windows** if it's here too, **Spare BrOS** (the same
+system on a steadier core) and **Earlier versions**, a list of days you can go back to.
+
+You rarely see it, because BrOS starts right away. To open it, tap **Escape** as the PC starts. It comes up by itself:
+
+- **When Windows is on this PC too.** It waits a few seconds, then starts BrOS.
+- **After a start that failed.** It tries BrOS once more after 10 seconds. After two in a row it goes back to the last
+  version that worked. To stay on that one, choose **Keep this copy** on the desktop.
+"""
+try = [["bro always skip the startup menu", "straight to BrOS, even beside Windows"], ["bro skip the startup menu", "back to how it was"], ["bro show the startup menu every time", "wait until you choose"]]
+see = ["bro boot", "bro update undo", "component:dropin"]
+
+[[concept]]
 id = "plymouth"
 title = "Plymouth"
 names = ["plymouth", "plymouthd"]
@@ -131,7 +150,7 @@ summary = "render the boot splash (real Plymouth) to images"
 say = ["put the deck on the boot screens", "update the boot screens", "apply the boot screens", "theme the boot screens", "make the boot match"]
 run = "boot apply"
 theme = "screens"
-summary = "boot menu, splash and login follow the deck (sudo)"
+summary = "startup menu, splash and login follow the deck (sudo)"
 
 [[phrase]]
 say = ["what boot animations are there", "list the boot animations", "show me the splash acts", "what splash acts are there"]
@@ -223,7 +242,7 @@ run = "boot set handover plain"
 theme = "screens"
 
 [[phrase]]
-say = ["call the boot menu {text}", "boot menu title {text}", "name the boot menu {text}"]
+say = ["call the startup menu {text}", "call the boot menu {text}", "startup menu title {text}", "boot menu title {text}", "name the startup menu {text}", "name the boot menu {text}"]
 run = "boot set limine.branding {text}"
 theme = "screens"
 
@@ -249,7 +268,7 @@ run = "boot set limine.timeout wait"
 theme = "screens"
 
 [[phrase]]
-say = ["boot menu resolution {word}", "boot menu at {word}"]
+say = ["startup menu resolution {word}", "boot menu resolution {word}", "startup menu at {word}", "boot menu at {word}"]
 run = "boot set limine.resolution {word}"
 theme = "screens"
 summary = "WxH, like 1920x1080"
@@ -370,16 +389,16 @@ theme = "screens"
 [[setting]]
 key = "dropin.limine.style"
 command = "boot set limine.style"
-summary = "choose the boot menu artwork"
+summary = "choose the startup menu artwork"
 values = ["neon", "minimal"]
 
 [[phrase]]
-say = ["use the neon boot menu"]
+say = ["use the neon startup menu", "use the neon boot menu"]
 run = "boot set limine.style neon"
 theme = "screens"
 
 [[phrase]]
-say = ["use the minimal boot menu"]
+say = ["use the minimal startup menu", "use the minimal boot menu"]
 run = "boot set limine.style minimal"
 theme = "screens"
 
@@ -390,28 +409,28 @@ summary = "show the BrOS wordmark on the Minimal menu"
 values = ["true", "false"]
 
 [[phrase]]
-say = ["set the minimal boot menu wordmark to true"]
+say = ["set the minimal startup menu wordmark to true", "set the minimal boot menu wordmark to true"]
 run = "boot set limine.wordmark true"
 theme = "screens"
 
 [[phrase]]
-say = ["set the minimal boot menu wordmark to false"]
+say = ["set the minimal startup menu wordmark to false", "set the minimal boot menu wordmark to false"]
 run = "boot set limine.wordmark false"
 theme = "screens"
 
 [[setting]]
 key = "dropin.limine.wallpaper"
 command = "boot set limine.wallpaper"
-summary = "show artwork on the boot menu"
+summary = "show artwork on the startup menu"
 values = ["true", "false"]
 
 [[phrase]]
-say = ["set the boot menu artwork to true"]
+say = ["set the startup menu artwork to true", "set the boot menu artwork to true"]
 run = "boot set limine.wallpaper true"
 theme = "screens"
 
 [[phrase]]
-say = ["set the boot menu artwork to false"]
+say = ["set the startup menu artwork to false", "set the boot menu artwork to false"]
 run = "boot set limine.wallpaper false"
 theme = "screens"
 

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Phone
+Comment=Photos, files and links between your phone and this PC
+Keywords=iPhone;Android;Photos;AirDrop;Send;Share;Transfer;QR;Mobile;
+Icon=phone
+Exec=bro phone
+Terminal=false
+Categories=Utility;Network;FileTransfer;

@@ -10,6 +10,7 @@ AbstractButton {
     required property var value
     readonly property bool playing:panel.audible===ref+JSON.stringify(value)
     width:30;height:30;hoverEnabled:true;activeFocusOnTab:true
+    HoverHandler {cursorShape:Qt.PointingHandCursor}
     Accessible.name:(playing?"Stop ":"Play ")+(panel.fields[ref]?.label||"")+" "+panel.label(ref,value)
     contentItem:Canvas {
         readonly property bool stop:play.playing

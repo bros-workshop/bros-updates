@@ -1,0 +1,88 @@
+# What the boot log says when a part of the start is ready: part, act, words (28 letters at most).
+# A name that ends in @ stands for every one of its kind. A part that isn't here shows its own name.
+# Acts: 0 hardware, 1 disks, 2 system, 3 network, 4 sign-in.
+systemd-udevd.service	0	Watching for devices
+systemd-udev-trigger.service	0	Hardware found
+systemd-udev-load-credentials.service	0	Device rules read
+systemd-modules-load.service	0	Extra drivers loaded
+kmod-static-nodes.service	0	Driver list ready
+modprobe@	0	Driver loaded
+systemd-vconsole-setup.service	0	Keyboard and font set
+systemd-battery-check.service	0	Enough battery to start
+systemd-bsod.service	0	Crash screen ready
+systemd-backlight@	0	Screen brightness restored
+systemd-rfkill.service	0	Radio switches restored
+lm_sensors.service	0	Heat sensors ready
+alsa-restore.service	0	Sound levels restored
+plymouth-start.service	0	This screen is up
+displaylink.service	0	Dock displays ready
+power-profiles-daemon.service	0	Power modes ready
+upower.service	0	Battery watched
+bolt.service	0	Thunderbolt guarded
+nvidia-persistenced.service	0	NVIDIA card kept ready
+bros-battery-sleep.service	0	Battery sleep ready
+hyprbro-boot-metrics.service	0	Gauges are live
+sysroot.mount	1	BrOS disk opened
+initrd-parse-etc.service	1	Disk list read
+overlayfs-setup.service	1	Root layer checked
+initrd-cleanup.service	1	Early start cleaned up
+initrd-udevadm-cleanup-db.service	1	Early device notes cleared
+plymouth-switch-root.service	1	Screen moved to the disk
+systemd-remount-fs.service	1	Disk ready for writing
+systemd-fsck-root.service	1	Main disk checked
+systemd-fsck@	1	Disk checked
+systemd-cryptsetup@	1	Disk unlocked
+systemd-zram-setup@	1	Compressed memory made
+dev-zram0.swap	1	Compressed memory on
+lvm2-monitor.service	1	Disk groups watched
+home.mount	1	Your files opened
+root.mount	1	Admin files opened
+srv.mount	1	Shared data opened
+tmp.mount	1	Scratch space ready
+var-cache.mount	1	App cache opened
+var-log.mount	1	Logs opened
+var-tmp.mount	1	Longer scratch space ready
+boot.mount	1	Startup files opened
+systemd-journal-flush.service	1	Log moved to disk
+udisks2.service	1	USB drives watched
+dev-hugepages.mount	2	Large memory pages ready
+dev-mqueue.mount	2	Message queue ready
+sys-fs-fuse-connections.mount	2	App file systems ready
+sys-kernel-config.mount	2	Kernel files ready
+sys-kernel-debug.mount	2	Kernel files ready
+sys-kernel-tracing.mount	2	Kernel files ready
+systemd-journald.service	2	Log is running
+systemd-sysctl.service	2	Kernel settings applied
+systemd-random-seed.service	2	Randomness restored
+systemd-boot-random-seed.service	2	Next randomness saved
+systemd-userdbd.service	2	User list ready
+systemd-userdb-load-credentials.service	2	User details loaded
+systemd-tmpfiles-setup-dev-early.service	2	First device files made
+systemd-tmpfiles-setup-dev.service	2	Device files made
+systemd-tmpfiles-setup.service	2	Working folders made
+systemd-oomd.service	2	Memory guard on
+systemd-update-utmp.service	2	Start written down
+plymouth-read-write.service	2	Screen can write to disk
+dbus-broker.service	2	Apps can talk
+dbus.service	2	Apps can talk
+ananicy-cpp.service	2	Priorities tuned
+limine-snapper-sync.service	2	Snapshots watched
+systemd-hostnamed.service	2	Computer name ready
+systemd-timedated.service	2	Clock settings ready
+cups.service	2	Printing ready
+bros-first-boot.service	2	First start prepared
+NetworkManager.service	3	Network running
+NetworkManager-dispatcher.service	3	Network helpers ready
+systemd-resolved.service	3	Web addresses ready
+systemd-timesyncd.service	3	Time check ready
+wpa_supplicant.service	3	Wi-Fi ready
+cachyos-iw-set-regdomain.service	3	Wi-Fi region set
+bluetooth.service	3	Bluetooth ready
+avahi-daemon.service	3	Nearby devices visible
+ufw.service	3	Firewall up
+sshd.service	3	Remote sign-in ready
+systemd-logind.service	4	Sign-in manager ready
+systemd-user-sessions.service	4	Sign-in is open
+polkit.service	4	Permissions ready
+bros-sign-in.service	4	Sign-in watched
+sddm.service	4	Sign-in screen starting

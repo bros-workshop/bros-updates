@@ -127,12 +127,12 @@ class Tidy(unittest.TestCase):
         films = [show / "clips/roulette.mp4", show / "score-86.opus"]
         for path in films:
             path.touch()
-        for name in (NOW, BEFORE):
+        for name, own in ((NOW, "score/cues.json"), (BEFORE, "boot.mp4")):
             self.assertTrue(self.store.tidy(locked=False))
             self.assertTrue(films[0].exists())
-            media = self.store.release / name / "showoff/media"
-            media.mkdir(parents=True)
-            (media / "boot.mp4").touch()
+            media = self.store.release / name / "showoff/media" / own
+            media.parent.mkdir(parents=True)
+            media.touch()
         (show / "clips/mine.mp4").touch()
         self.store.tidy(locked=False)
         self.assertEqual([str(path.relative_to(show)) for path in show.rglob("*")], ["clips", "clips/mine.mp4"])

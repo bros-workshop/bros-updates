@@ -527,7 +527,7 @@ class Contracts(unittest.TestCase):
         effect = add.review.effect
         self.assertTrue(effect.encrypted)
         self.assertFalse(effect.fixed_address or effect.shared or effect.sends_document or effect.changes_default)
-        self.assertRegex(effect.new_queue, "^Office-printer-[0-9a-f]{8}$")
+        self.assertRegex(effect.new_queue, "^Office-printer-bros-[0-9a-f]{24}$")
         added = self.accept(add)
         self.assertIs(added.proof, Proof.ADDED)
         self.assertEqual(b.spool.default, QUEUE)

@@ -81,7 +81,9 @@ Item {
                         readonly property string saved:directory.landing.summary(row.id)
                         objectName:"destination-"+(row.id||row.header)
                         Accessible.name:heading?row.header:[row.title,saved].filter(Boolean).join(", ")
+                        Accessible.role:heading?Accessible.Heading:Accessible.Button
                         enabled:!heading;hoverEnabled:!heading;activeFocusOnTab:!heading
+                        HoverHandler {cursorShape:Qt.PointingHandCursor}
                         y:index*height;width:band.width;height:directory.step;padding:0
                         onHoveredChanged:directory.pointed=hovered?row.id:""
                         onActiveFocusChanged:if(activeFocus){

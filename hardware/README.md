@@ -12,6 +12,10 @@ These modules are an internal workbench for the device page and local assistance
 
 Big Bro’s **See in Hardware** link requests the status view. That window reads connections and existing local queues. It leaves printer discovery, automatic setup and print actions out of the worker. Opening Hardware normally keeps its full controls.
 
+## USB drives
+
+`drives.py` is `bro eject` and the drive buttons in Hardware. It asks UDisks, with the calls and rights Files uses: unmount, then eject the media or switch the disk off. It never forces a drive closed. When one is busy, it names this person's programs that have a file open there. It leaves alone a drive the running system is mounted from. In Hardware a drive that isn't open yet is opened by the person in Files, because the first mount is their choice (`docs/decisions/drive-access.md`).
+
 ## Approval
 
 Each worker owns its outstanding review. Discard a review when leaving it, when the owner disconnects or when the selection changes. Confirmations are single use. After an error, show what the owner reports now. Never repeat a write automatically.

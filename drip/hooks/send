@@ -4,4 +4,4 @@
 # locked-in = no window effects at all (a game is running). Rewrites the fragment.
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_installed drip || exit 0   # self-guard (docs/COMPONENTS.md)
 export HYPRBRO_SEND_NOW="${1:-}"
-exec "$(dirname "$0")/install" --fragment
+exec bash "${0%/*}/install" --fragment

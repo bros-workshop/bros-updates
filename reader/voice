@@ -1,0 +1,5 @@
+#!/bin/sh
+# Orca starts its voice with this: speech-dispatcher from Read Aloud’s own folder, with that folder’s parts.
+kit=${BROS_READER:?}
+export LD_LIBRARY_PATH="$kit/usr/lib" SPEECHD_PLUGIN_DIR="$kit/usr/lib/speech-dispatcher" ESPEAK_DATA_PATH="$kit/usr/share"
+exec "$kit/usr/bin/speech-dispatcher" -C "$kit/etc/speech-dispatcher" -m "$SPEECHD_PLUGIN_DIR/speech-dispatcher-modules" "$@"

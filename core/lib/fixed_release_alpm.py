@@ -185,6 +185,16 @@ PACKAGE_SYSTEM_PATHS = {
         "usr/lib/tmpfiles.d/ostree-tmpfiles.conf",
     ),
 }
+# Pacman's own hooks and the loader's list of folders, as they are in the locked archives. BrOS never runs a hook or
+# an install script during an update: these only refresh caches that the programs rebuild for themselves.
+LIB32_SYSTEM_PATHS = {
+    "lib32-fontconfig": ("usr/share/libalpm/hooks/fontconfig-32.hook",),
+    "lib32-glib2": ("usr/share/libalpm/hooks/gio-querymodules-32.hook",
+                    "usr/share/libalpm/hooks/gio-remove-module-cache-32.hook"),
+    "lib32-glibc": ("etc/ld.so.conf.d/lib32-glibc.conf", "usr/share/libalpm/hooks/12-lib32-glibc-iconvconfig.hook",
+                    "usr/share/libalpm/hooks/12-lib32-glibc-remove-iconvconfig-cache.hook"),
+}
+LIB32_SCRIPTS = {"lib32-fontconfig", "libxcrypt-compat"}
 # These paths occur in the retained factory archives. Neither exception
 # authorizes unpacking a package into /etc during an update.
 HEADER_TREE = "usr/lib/modules/7.3.5-2-cachyos/"
@@ -506,7 +516,7 @@ class Transaction:
             plan[new] = old
         self.retirement_pacsaves.update(plan)
 
-    def check_paths(self, package, *, incoming, archive=None, retiring=False, allow_lib32=False, replacements=()):
+    def check_paths(self, package, *, incoming, archive=None, retiring=False, replacements=()):
         name = self.row(package)["name"]
         shell = name in {"noctalia", "bros-qoopa"}
         backups = [C.cast(entry, C.POINTER(Backup)).contents for entry in linked(self.pkg_get_backup(package))]
@@ -530,14 +540,15 @@ class Transaction:
                 and backups[0].name == b"etc/default/scx" and backups[0].hash in (None, b"(null)")
                 and "etc/default/scx" not in paths):
             backups = []
-        if (script and not printing and not mirror) or sorted(entry.name for entry in backups) != sorted(p.encode() for p in expected):
+        quiet = script and name in LIB32_SCRIPTS
+        if (script and not printing and not mirror and not quiet) or sorted(entry.name for entry in backups) != sorted(p.encode() for p in expected):
             raise ValueError(f"{name} carries an unsupported package script or configuration backup.")
         for entry in backups:
             if entry.name.decode() not in paths or not (incoming and greeter and entry.hash is None
                                                         or re.fullmatch(rb"[0-9a-f]{32}", entry.hash or b"")):
                 raise ValueError(f"{name} has invalid package configuration backup metadata.")
         links = {path for path, member in zip(paths, members) if incoming and stat.S_ISLNK(member.mode)}
-        library_paths = ("usr/lib/", "usr/lib32/") if allow_lib32 else ("usr/lib/",)
+        library_paths = ("usr/lib/", "usr/lib32/") if name.startswith("lib32-") else ("usr/lib/",)
         if links and archive is not None:
             with tarfile.open(archive, "r|zst") as package_tar:
                 checked_links = set()
@@ -571,7 +582,7 @@ class Transaction:
                 allowed = path == "usr/" or (path.startswith(("usr/bin/", "usr/include/", "usr/share/", *library_paths))
                     and not path.startswith(("usr/lib/modules/", "usr/lib/firmware/", "usr/lib/systemd/",
                                              "usr/lib/initcpio/", "usr/share/secureboot/", "usr/share/libalpm/")))
-                system_paths = PACKAGE_SYSTEM_PATHS.get(name, ())
+                system_paths = PACKAGE_SYSTEM_PATHS.get(name, ()) + LIB32_SYSTEM_PATHS.get(name, ())
                 if name == "linux-cachyos-headers" and (retiring or incoming):
                     # Only the locked build tree, vDSO debug files and source link.
                     # Never authorize a module, kernel image or depmod index.

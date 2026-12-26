@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#define FILM_BUFFER_COUNT 12  // bounded live lookahead for the Night Market walk
 #include "../../showoff/tools/film_frame.h"
 
 static GLuint fbo, fbo_tex;
@@ -217,6 +218,57 @@ enum preview_pose preview_pose_for(const char *key) {
     return POSE_IDLE;
 }
 
+// Locked out, for this many seconds or (0) for good.
+static void preview_lockout(struct locker *L, time_t now, int wait) {
+    struct ui *ui = &L->ui;
+    ui->cooldown_checked = now;
+    ui->cooldown_until = wait ? now + wait : -1;
+    ui->msg_kind = MSG_LOCKOUT;
+    text_expand(wait ? L->cfg.text[TX_COOLDOWN] : LOCKED_FOR_GOOD, ui->message, sizeof ui->message, 0, wait);
+}
+
+// How long this computer locks out for, as PAM is told. It only words the preview.
+int preview_wait(void) {
+    static const char *const files[] = {"/etc/security/faillock.conf", "/usr/share/pam/security/faillock.conf"};
+    int wait = 600;
+    char *conf = NULL;
+    for (int i = 0; i < 2 && !conf; i++) conf = read_file(files[i], 1 << 16, NULL);
+    char *save = NULL;
+    for (char *line = conf ? strtok_r(conf, "\n", &save) : NULL; line; line = strtok_r(NULL, "\n", &save)) {
+        char value[16];
+        if (sscanf(line, " unlock_time %*[= \t]%15[a-z0-9]", value) == 1) wait = !strcmp(value, "never") ? 0 : atoi(value);
+    }
+    free(conf);
+    return wait;
+}
+
+// Passwords and Home Base choose what the lock screen asks for, not how it looks, so there is no option to lay over the
+// saved ones. A value of theirs names a moment instead. Only a preview can be in one: the locker never comes here, never
+// reads its stdin, and asks its own files (swipe_enabled, home_ask) whether a swipe opens.
+bool preview_moment(struct locker *L, const char *key, const char *value) {
+    L->moment = MOMENT_NONE;
+    L->moment_n = 0;
+    if (!L->preview) return false;
+    if (!value) value = "";
+    if (!strcmp(key, "password.lock")) L->moment = !strcmp(value, "off") ? MOMENT_SWIPE : MOMENT_FIELD;
+    else if (!strcmp(key, "password.home-base")) L->moment = MOMENT_SWIPE;
+    else if (!strcmp(key, "home-base.connected") || !strcmp(key, "home-base.range")) L->moment = value[0] ? MOMENT_SWIPE : MOMENT_FIELD;
+    else if (!strcmp(key, "password.tries")) {
+        L->moment = MOMENT_GUESS;
+        L->moment_n = atoi(value);
+    } else if (!strcmp(key, "password.lockout")) {
+        static const struct { const char *said; int wait; } waits[] = {
+            {"10 seconds", 10}, {"one minute", 60}, {"five minutes", 300}, {"ten minutes", 600},
+        };
+        L->moment = MOMENT_WAIT;
+        L->moment_n = atoi(value);
+        for (size_t i = 0; i < sizeof waits / sizeof waits[0]; i++)
+            if (!strcmp(value, waits[i].said)) L->moment_n = waits[i].wait;
+    }
+    L->swipe = L->moment ? L->moment == MOMENT_SWIPE : swipe_enabled();
+    return L->moment != MOMENT_NONE;
+}
+
 // Puts the lock screen in the moment an option can be seen in: something playing, waiting notifications, a miss.
 // The stills and the live preview both use this, so they always show the same thing.
 void preview_stage(struct locker *L, const char *selected, enum preview_pose pose, double now) {
@@ -232,6 +284,9 @@ void preview_stage(struct locker *L, const char *selected, enum preview_pose pos
     ui->bat_pct = pose == POSE_NOTIFICATIONS ? 17 : 73;
     bool glint_pose = pose == POSE_GLINT || pose == POSE_GLINT_SETTLED;
     ui->notif_count = pose == POSE_NOTIFICATIONS || glint_pose ? 3 : 0;
+#ifdef BOUNCER_TEST_BUILD
+    if (getenv("BOUNCER_TEST_REMINDER")) ui->reminder = "Reminder";
+#endif
     if (glint_pose && cfg->notify_glint != NG_OFF) {
         // a critical arrival (it shows only with urgent), caught mid-flight (glint) or settled
         glint_arrive(&ui->glint, cfg->notify_glint, URG_CRITICAL, pose == POSE_GLINT ? now - GLINT_LEN * 0.42 : now - 2.0);
@@ -277,16 +332,13 @@ void preview_stage(struct locker *L, const char *selected, enum preview_pose pos
             ui->msg_kind = !strcmp(selected, "text.empty") ? MSG_HINT : MSG_ERROR;
         }
     }
-    if (!strcmp(selected, "text.cooldown")) {
-        ui->cooldown_checked = time(NULL);
-        ui->cooldown_until = ui->cooldown_checked + 30;
-        ui->msg_kind = MSG_LOCKOUT;
-        text_expand(cfg->text[TX_COOLDOWN], ui->message, sizeof ui->message, 0, 30);
-    }
+    if (!strcmp(selected, "text.cooldown")) preview_lockout(L, time(NULL), 30);
+    if (L->moment == MOMENT_WAIT) preview_lockout(L, time(NULL), L->moment_n);
 }
 
 // Whether that moment has glyphs in the password field.
 bool preview_typed(const struct locker *L, const char *selected, enum preview_pose pose) {
+    if (L->moment) return L->moment == MOMENT_FIELD;
     return pose == POSE_PASSWORD && (strncmp(selected, "text.", 5) || L->ui.authenticating || L->ui.caps);
 }
 
@@ -349,6 +401,8 @@ static cairo_surface_t *preview_frame(struct locker *L, struct output *o, const 
         ui->cooldown_checked = (time_t)L->wall_base;
         ui->cooldown_until = ui->cooldown_checked + 30;
     }
+    if (L->moment == MOMENT_WAIT || (L->moment == MOMENT_GUESS && L->moment_n))
+        preview_lockout(L, (time_t)L->wall_base, L->moment == MOMENT_WAIT ? L->moment_n : preview_wait());
     if (!strcmp(selected, "text.slide_effect") && cfg->slide_zalgo) {
         ui->word_canceled = false;
         ui->word_start = now - 0.55;
@@ -496,6 +550,7 @@ int render_preview_shot(struct locker *L, const char *path, int w, int h, enum p
     config_finish(&L->cfg);
     struct output preview = {0};
     if (!preview_setup(L, &preview, w, h)) return 1;
+    if (L->moment) pose = L->moment == MOMENT_SWIPE ? POSE_IDLE : L->moment == MOMENT_GUESS && !L->moment_n ? POSE_WRONG : POSE_PASSWORD;
     cairo_surface_t *still = preview_frame(L, &preview, key[0] ? key : NULL, pose);
     cairo_status_t status = cairo_surface_write_to_png(still, path);
     cairo_surface_destroy(still);
@@ -743,25 +798,53 @@ int rendertest_main(int argc, char **argv) {
         o->scn.quality = quality;
         o->scn.t0 = o->scn.intro_t0 = T0;
         bool unlock = !strcmp(only, "unlock"), slider = !strcmp(only, "slide-live");
+        // Show Off's continuous Night Market shot. The camera has its own
+        // speed, while the clock, rain on the glass and slider keep real time.
+        bool market = !strcmp(only, "nightmarket-live") && !strcmp(bgname, "nightmarket");
+        if (market) ui->bat_pct = 87;
         double base = T0 + 8.5;
         struct tm saturday = {.tm_year = 126, .tm_mon = 11, .tm_mday = 12, .tm_hour = 12,
                               .tm_min = 34, .tm_sec = 55, .tm_isdst = -1};
-        L->wall_base = mktime(&saturday) + .5;
+        L->wall_base = mktime(&saturday) + (market ? 0. : .5);
         L->wall_mono = base;
         ui->word_start = ui->last_input = base;
         ui_update_sprites(L, o, base);
         gl_upload_background(L->gl, o);
-        double t;
-        while (film_time(&t)) {
-            double now = (slider || unlock ? base : T0) + t;
+        double t, slide = -1.;
+        while (true) {
+            if (market) {
+                // Both clocks are supplied by the same continuous walk.
+                char line[64];
+                if (!fgets(line, sizeof line, stdin) || sscanf(line, "%lf %lf", &t, &slide) != 2 ||
+                    !isfinite(t) || !isfinite(slide) || t < 0 || t > 60 || slide > t) break;
+            } else if (!film_time(&t)) break;
+            double now = (market || slider || unlock ? base : T0) + t;
             struct scene_inputs in;
             sim_inputs(&in, now - T0);
+            if (market) {
+                // Look into the right-hand crossing on 51.1. At t=4 the
+                // center ray meets the shop line at z=18.9 (middle of bay 4):
+                // .212*79.73 - .94 - .78 + 2.49/.67. Walk at 2.5x.
+                o->scn.t0 = now - (69.73 + 2.5 * t);
+                double turn = fmax(0., 1. - fabs(t - 4.) / 2.);
+                o->scn.market_yaw = (atan(.67) + atan(.018 * 1.14)) * turn*turn*(3.-2.*turn);
+                in.pointer[0] = in.pointer[1] = 0;
+                // Tick on 49.3, then stay in the same displayed minute.
+                L->wall_mono = base + fmax(0., t - 4.);
+            }
             if (!scene_render(&o->scn, FW, FH, now, &in, &L->cfg)) return 1;
             glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-            if (!slider && !unlock) {
+            if (!market && !slider && !unlock) {
                 gl_draw_scene_only(L, o, now, FW, FH);
             } else {
-                if (unlock) {
+                if (market) {
+                    double k = fmin(1., fmax(0., slide));
+                    double start = now - slide;
+                    ui->knob = o->spr->lay.knob_travel / o->spr->lay.s * k*k*(3-2*k);
+                    if (k == 1.) ui->snap_t0 = start + 1.;
+                    if (slide >= 1.3) L->state = LS_UNLOCKING, ui->unlock_t0 = start + 1.3;
+                    if (slide >= 1.5) L->state = LS_REVEAL, ui->reveal_t0 = start + 1.5;
+                } else if (unlock) {
                     double k = fmin(1, fmax(0, (t-1.2)/.7));
                     ui->knob = o->spr->lay.knob_travel / o->spr->lay.s * k*k*(3-2*k);
                     if (k == 1) ui->snap_t0 = base + 1.9;

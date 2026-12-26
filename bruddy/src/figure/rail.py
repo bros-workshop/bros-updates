@@ -1,8 +1,12 @@
 """A divider is the zero plane. Keep the light, palms and soles on it."""
 from math import cos, exp, hypot, pi, sin
 
+from . import dismount, stance
 from .motion import board, distance, ease, mix, pose, setlimb, sit
 
+MOUNT = 1.03        # he hops on before the ride's own clock starts
+RIDE = MOUNT+dismount.DONE
+LEDGE = 400.        # his short ride along the top of a window, at 96 px
 NAMES = {"surface", "rail_sit", "balance", "line_hop", "crawl", "longboard", "climb_box", "slide", "stroll", "umbrella", "bounce"}
 
 
@@ -160,57 +164,60 @@ def crawl_progress(t, opt):
     return min(1, max(0, (hesitate(t, 1.41, .17)-1.18)/opt["run"]))
 
 
-def board_run(t):
-    # Build up speed on each push, coast, then drag the tail to rest.
-    def push(a, b):
-        u = min(1, max(0, (t-a)/(b-a)))
-        return (b-a)*u**3*(1-.5*u)+max(0, t-b)
-    return 56*push(.66, 1.28)+49*push(2.13, 2.61)-105*push(5.03, 6.15)
-
-
 def ride(t, opt, head, scale):
     # Plant the push foot in the same coordinates as the turning wheels.
-    clock = min(6.6, max(0, t-1.03))
-    v = board(clock, head, scale, 0)
-    gain = opt["length"]/board_run(6.6)
-    v[68] = gain*board_run(clock)
-    lean = sin(2*pi*min(1, max(0, (clock-2.75)/2.56)))
-    stop = ramp(clock, 5.04, 5.76)-ramp(clock, 6.13, 6.55)
-    v[4] += 10*lean-13*stop
-    v[9] += -.25*lean+.28*stop
-    v[12] -= 5*lean+4*stop
-    v[16] += 7*lean-10*stop
+    clock = t-MOUNT
+    path = dismount.Path(opt["length"], opt.get("girth", 10.7), opt.get("walk"), opt.get("still", False))
+    side = opt.get("side", 1)
+    if clock > dismount.BRAKE+.22:
+        v = pose(clock, 1, head, scale)     # nothing of the ride is left in the picture
+        dismount.off(v, clock, path, side, opt.get("girth", 10.7), opt.get("calm", False))
+        return v
+    v = board(max(0., clock), head, scale, 0, side)
+    run = path.board(max(0., clock))
+    v[68] = run
+    lean = sin(2*pi*min(1, max(0, (clock-2.75)/2.1)))
+    v[4] += 10*lean
+    v[9] += -.25*lean
+    v[12] -= 5*lean
+    v[16] += 7*lean
     v[82] -= .22*v[77]
     v[7] += .27*v[77]
     for i in (24, 44):
-        v[i] -= 5*lean+4*stop
-        v[i+12] += 7*lean-10*stop
-        v[i+16] += 8*lean-8*stop
+        v[i] -= 5*lean
+        v[i+12] += 7*lean
+        v[i+16] += 8*lean
         v[i+19] += 10*lean
         v[i+15] += (1 if i==24 else -1)*14*lean
-    v[53] += 7*stop
-    v[84] = .17*stop
     push = ramp(clock, .43, .65)-ramp(clock, 1.31, 1.63)
     push2 = ramp(clock, 1.9, 2.08)-ramp(clock, 2.46, 2.81)
+
     def adjust(at):
-        return gain*board_run(at)-distance(at)
+        return path.board(at)-distance(at)
     v[32] -= adjust(min(clock, 1.31))*push+(adjust(min(clock, 2.46))-adjust(2.08))*push2
-    load = ramp(t, .32, 1.01)-ramp(t, 7.17, 7.86)
-    v[69] = 1-1.34*(ramp(t, .46, .98)-ramp(t, 7.88, 8.33))
+    if clock > dismount.BRAKE-.12:
+        dismount.off(v, clock, path, side, opt.get("girth", 10.7), opt.get("calm", False))
+        return v
+    # He hops, and it comes down his back and out under both feet.
+    load = ramp(t, .34, .98)
+    away = 1-min(1, max(0, (t-.36)/.5))
+    dismount.show(v, *dismount.spine(.8, away), cut=dismount.UP if away else 0, short=float(away > 0))
     if load < 1:
         neutral = pose(0, 0, head, scale)
+        crouch = ramp(t, .16, .34)-ramp(t, .34, .48)
+        hop = ramp(t, .34, .54)-ramp(t, .72, .98)
         neutral[8] += .32*ramp(t, .04, .2)
         neutral[10] -= .24*ramp(t, .12, .31)
         v[4:64] = mix(neutral[4:64], v[4:64], load)
-        v[53] += 13*sin(pi*load)
-        v[49] += 9*sin(pi*load)
+        v[88:92] = mix(stance.STANDING, v[88:92], load) if load else [0]*4
+        for k in (5, 13, 17, 37, 57, 41, 61, 39, 59):
+            v[k] += 13*hop-4*crouch
+        for k in (29, 49):
+            v[k] += 17*hop-2*crouch
+        for k in (33, 53):
+            v[k] += 21*hop
         v[1] = v[66] = load
-        grab = ramp(t, 7.18, 7.82)
-        v[84] += 1.48*grab
-        v[85] = grab
-        v[63] = mix(v[63], 27, grab)
-        v[59] = mix(v[59], 34, grab)
-        if v[69] >= 1:
+        if away == 1:
             v[67] = 0
     return v
 
@@ -457,7 +464,7 @@ def plan(name, start, end, height):
         cycles = max(1, round(length/51))
         return cycles*.87+2.97, dict(run=cycles*.87, cycles=cycles, stride=length/cycles)
     if name == "longboard":
-        return 8.36, dict(length=length)
+        return RIDE, dict(length=length)
     if name in ("climb_box", "slide"):
         rise = max(1, abs(end[1]-start[1])*96/height-48)
         cycles = max(1, round(rise/65))
@@ -482,7 +489,7 @@ def position(name, t, opt, start, end, height):
     if name == "crawl":
         return tuple(mix(start, end, crawl_progress(t, opt)))
     if name == "longboard":
-        u = board_run(min(6.6,max(0,t-1.03)))/board_run(6.6)
+        u = dismount.Path(opt["length"]).middle(max(0, t-MOUNT))/opt["length"]
         x,y = mix(start,end,u)
         if "gap" in opt:
             arc = min(1,abs(u-opt["gap"])*opt["length"]/86)

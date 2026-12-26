@@ -1,0 +1,19 @@
+# BrOS phone door
+[Unit]
+Description=Knock to let a phone reach Phone (BrOS)
+# Nothing waits until somebody turned Phone on (door/switch).
+ConditionPathExists=/usr/lib/hyprbro/phone-door/on
+
+[Socket]
+ListenStream=/run/bros-phone-door.sock
+# Anyone may knock. The helper opens only for the person at the screen.
+SocketMode=0666
+# One line is served. Whoever waited behind it is hung up on when it ends.
+FlushPending=yes
+Backlog=4
+RemoveOnStop=yes
+# A limit here would switch the socket off for good. The service has a pause instead.
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=sockets.target

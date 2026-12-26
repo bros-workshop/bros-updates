@@ -473,6 +473,13 @@ path = "send settings"
 summary = "read the Power saving page's settings as JSON"
 safety = "read"
 
+[[command]]
+path = "send wear"
+summary = "try a power level on for Studio (plumbing)"
+safety = "changes"
+hidden = true
+body = "Studio's Energy page runs this while it is open. The level goes back when it ends."
+
 [[phrase]]
 say = ["show my power saving settings"]
 run = "send settings"

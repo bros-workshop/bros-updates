@@ -2,7 +2,7 @@
 
 One table, one gate. A machine keeps running the reader it already has, so a
 release must fit the smallest bound among the releases it can still update
-from. Used by the release preflight (core/test/test_update_drive_bundle.py).
+from. The whole release also has a budget of our own, because somebody downloads it. Used by the release preflight (core/test/test_update_drive_bundle.py).
 No root-run code imports this module, so frozen helpers never depend on it.
 """
 from contextlib import contextmanager
@@ -14,22 +14,19 @@ import re
 import subprocess
 
 MIB = 1024**2
-# Oldest release this one still updates from (core/update/route.json "minimum").
+# "minimum" in this file is the oldest release this one still updates from, and the first of RELEASES.
 ROUTE_FILE = "core/update/route.json"
 # Each signed release keeps the reader it shipped with.
-LEGACY = ("v2026.12.0", "v2026.12.1")
-MODERN = ("v2026.12.2", "v2026.12.3", "v2026.12.4")
-RELEASES = (*LEGACY, *MODERN)
+RELEASES = ("v2026.12.4", "v2026.12.5")
 LARGE_PACK = 4 * 1024**3 - 1
 NEXT = "next release"
 WARN_PERCENT = 75
-# The updaters of 12.0 and 12.1 refuse more than 268,435,456 bytes. 12.5 may come this close
-# because its new preview pictures need the room, and no larger media follows it.
-PACK_BUDGET = 267_000_000
+# Every updater from 12.4 on takes 4 GiB, so this is ours. It is there to catch a stray video or disk image, not to
+# hold back a Deck. What people wait for is the download from the release they have, and the cut prints that by
+# itself. 12.5 is 265,847,772 bytes whole. Raised from 320,000,000 on 2026-12-25 for three new Decks.
+PACK_BUDGET = 500_000_000
 TAG_RESERVE = 128 * 1024
-# Growth of the one-commit pack per release. Observed: 175.0 MB (2026-11-30),
-# 191.19 MB (12.0), 198.52 MB (12.1), 199.43 MB (12.2 candidate 30eb0962). The
-# 12.0 -> 12.1 step is the largest recent one, so it is the conservative estimate.
+# Growth of the one-commit pack in an ordinary release, the 12.0 to 12.1 step.
 GROWTH_PER_RELEASE = 7_330_000
 # Private preflight only. Packed 12.4 payload plus Halfpipe, Front Door,
 # seven Hypr libraries, the shell picture and policy files. The publisher
@@ -62,9 +59,9 @@ class Row:
 
 TABLE = (
     Row("one-commit pack (online update, root helper)",
-        {tag: 256 * MIB for tag in LEGACY} | {tag: LARGE_PACK for tag in MODERN},
+        {tag: LARGE_PACK for tag in RELEASES},
         budget=PACK_BUDGET),
-    Row("drive bundle (drive reader)", {tag: LARGE_PACK for tag in (*MODERN, NEXT)}),
+    Row("drive bundle (drive reader)", {tag: LARGE_PACK for tag in (*RELEASES, NEXT)}),
     Row("per-release notes (skipped silently when over)", {tag: 32 * 1024 for tag in RELEASES}),
     Row("route.json", {tag: 4096 for tag in RELEASES}),
     Row("display-names.json", {tag: 16 * 1024 for tag in RELEASES}),
@@ -119,12 +116,14 @@ def evaluate(measured, minimum):
     result = []
     for row in TABLE:
         limit, enforcer = row.enforcing(minimum)
+        if row.budget and row.budget < limit:
+            limit, enforcer = row.budget, "our budget"
         size = measured.get(row.artifact)
         if size is None:
             result.append((row.artifact, None, limit, None, enforcer, UNMEASURED.get(row.artifact, "not yet measured")))
             continue
         percent = 100 * size / limit
-        status = ("FAIL" if size >= (row.budget or limit)
+        status = ("FAIL" if size >= limit
                   else "WARN" if size >= limit * WARN_PERCENT // 100 else "ok")
         result.append((row.artifact, size, limit, percent, enforcer, status))
     return result

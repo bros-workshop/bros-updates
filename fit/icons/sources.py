@@ -11,6 +11,8 @@ import os
 import re
 import tempfile
 
+# Apps that bring their icon in their own folder. Steam's comes from Valve, never from BrOS.
+OWN_FILES = {"steam": ".local/share/Steam/public/steam_tray.ico"}
 SOURCE_THEMES = ["hicolor", "breeze", "AdwaitaLegacy", "Adwaita", "Papirus", "Papirus-Dark", "breeze-dark"]
 
 
@@ -149,10 +151,9 @@ class IconIndex:
             return None
         if os.path.isabs(name):
             return name if os.path.isfile(name) else None
-        cands = self.idx.get(name)
-        if not cands:
-            return None
-        cands = sorted(cands, key=lambda c: -c[0])
+        cands = sorted(self.idx.get(name, ()), key=lambda c: -c[0])
+        if name in OWN_FILES:
+            cands.append((0, os.path.expanduser("~/" + OWN_FILES[name])))
         for _score, p in cands:
             self.watch.add(p)  # includes higher-ranked broken links
             if os.path.isfile(p):
@@ -255,8 +256,8 @@ def load_source(path):
             a = bgra[..., 3:4]
             rgb = np.where(a > 0, bgra[..., [2, 1, 0]] / np.maximum(a, 1e-4), 0)
             return data, "image/svg+xml", np.dstack([rgb, a])
-        im = Image.open(path)
-        im = im.convert("RGBA")
+        with Image.open(path) as im:
+            im = im.convert("RGBA")
         buf = io.BytesIO()
         if max(im.size) > 256:
             im.thumbnail((256, 256), Image.LANCZOS)

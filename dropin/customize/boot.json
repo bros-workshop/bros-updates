@@ -33,7 +33,7 @@
   ],
   "sections": [
     {
-      "title": "Boot menu",
+      "title": "Startup menu",
       "options": [
         {
           "key": "dropin.limine.style",
@@ -50,7 +50,7 @@
               "value": "neon",
               "label": "Neon",
               "preview": {
-                "image": "{root}/dropin/customize/previews/neon.webp"
+                "image": "{root}/dropin/customize/previews/neon.png"
               },
               "pick": true
             },
@@ -58,7 +58,7 @@
               "value": "minimal",
               "label": "Minimal",
               "preview": {
-                "image": "{root}/dropin/customize/previews/minimal.webp"
+                "image": "{root}/dropin/customize/previews/minimal.png"
               }
             }
           ]
@@ -93,7 +93,7 @@
               "label": "4 seconds",
               "help": "Shows the menu, then starts BrOS.",
               "preview": {
-                "image": "{root}/dropin/customize/previews/startup-menu-4.png"
+                "image": "{root}/dropin/customize/previews/startup-menu-4.jpg"
               }
             },
             {
@@ -101,7 +101,7 @@
               "label": "10 seconds",
               "help": "Shows the menu, then starts BrOS.",
               "preview": {
-                "image": "{root}/dropin/customize/previews/startup-menu-10.png"
+                "image": "{root}/dropin/customize/previews/startup-menu-10.jpg"
               }
             },
             {
@@ -109,7 +109,7 @@
               "label": "Wait for me",
               "help": "Shows the menu until you choose.",
               "preview": {
-                "image": "{root}/dropin/customize/previews/startup-menu-wait.png"
+                "image": "{root}/dropin/customize/previews/startup-menu-wait.jpg"
               }
             }
           ]
@@ -181,21 +181,21 @@
               "value": "verbose",
               "label": "Terminal",
               "preview": {
-                "image": "{root}/dropin/customize/previews/verbose.webp"
+                "image": "{root}/dropin/customize/previews/verbose.png"
               }
             },
             {
               "value": "verbose-phosphor",
               "label": "Phosphor",
               "preview": {
-                "image": "{root}/dropin/customize/previews/verbose-phosphor.webp"
+                "image": "{root}/dropin/customize/previews/verbose-phosphor.png"
               }
             },
             {
               "value": "verbose-ledger",
               "label": "Ledger",
               "preview": {
-                "image": "{root}/dropin/customize/previews/verbose-ledger.webp"
+                "image": "{root}/dropin/customize/previews/verbose-ledger.png"
               }
             },
             {
@@ -369,10 +369,10 @@
         },
         {
           "key": "dropin.limine.branding",
-          "label": "Boot menu title",
+          "label": "Startup menu title",
           "type": "text",
           "default": "BrOS",
-          "help": "Choose the short title in the boot menu.",
+          "help": "Choose the short title at the top of the startup menu.",
           "placeholder": "BrOS",
           "max_bytes": 64,
           "preview": {
@@ -382,7 +382,7 @@
         {
           "key": "dropin.limine.resolution",
           "window": "toggles",
-          "label": "Boot menu resolution",
+          "label": "Startup menu resolution",
           "type": "text",
           "default": "auto",
           "help": "Enter a width and height, or use auto for your display.",
@@ -394,10 +394,10 @@
         },
         {
           "key": "dropin.limine.wallpaper",
-          "label": "Boot menu background",
+          "label": "Startup menu background",
           "type": "toggle",
           "default": true,
-          "help": "Show the BrOS artwork behind the boot entries.",
+          "help": "Show the BrOS artwork behind the entries. Without it the menu is plain text.",
           "preview": {
             "stage": "dropin/customize/MenuStage.qml"
           }

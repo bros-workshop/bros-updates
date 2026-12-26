@@ -139,7 +139,7 @@ plugged = true
 pick = "output"
 title = "Your turn: send the sound to the headset"
 body = "Same keys. Pick the headset and press Enter."
-text = "Under Outputs, make the headset the default."
+text = "Under Outputs, choose Use this beside the headset."
 done = "Much better. When you need it for real, it's the same trip: Hardware, your headset, Mixer."
 done_text = "That's the whole trip: Hardware, your headset, Mixer."
 

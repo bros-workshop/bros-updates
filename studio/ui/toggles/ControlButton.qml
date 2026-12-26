@@ -10,6 +10,10 @@ AbstractButton {
     implicitHeight: 40
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
+    // The chosen one of a row looks chosen. This says so.
+    Accessible.checkable: checkable || checked
+    Accessible.checked: checked
+    HoverHandler { cursorShape: Qt.PointingHandCursor }
     contentItem: Text {
         id: label
         text: button.text

@@ -21,8 +21,9 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from settings import (CONFIG_FILE, RELEASE_LINK, RUNTIME, SHELL_SOCKET, SOCKET, STATE,
-                      UI_FILE, WELCOME_MARKER, WELCOME_TICKET, cue, load, named_chime,
+                      UI_FILE, WELCOME_MARKER, WELCOME_TICKET, cue, load, long_version, named_chime,
                       preview_choice, set_value)
+import own_sound
 from boombox_cli import post
 from first_boot import sink_ready
 
@@ -76,6 +77,7 @@ class Desktop:
     native_screenshot = False
     cue_hooks = False
     charger_sound = None
+    low_hp = False
     on_battery = False
     visible = ["hyprbro-entrance", "bro-welcome"]
 
@@ -140,6 +142,8 @@ class Desktop:
             return b"'" + self.charger_sound + b"'\n"
         if request == b"config-get audio.enable_power_sounds":
             return b"true\n" if self.native_power else b"false\n"
+        if request == b"low-battery-settings":
+            return json.dumps({"on": True, "light": self.low_hp}).encode() + b"\n"
         if request == b"status":
             return b'{"bros_cue_hooks": 1}' if self.cue_hooks else b'{}'
         if request == b"config-get audio.enable_volume_sounds":
@@ -208,22 +212,24 @@ def monitor(stack):
     return onset
 
 
-def assert_pcm(capture, path, *, gain=.20):
+def assert_pcm(capture, path, *, gain=.20, slack=.75):
     """Match the original PCM, including each audible tail block, at the null sink."""
     with wave.open(str(path), "rb") as clip:
-        assert (clip.getframerate(), clip.getnchannels(), clip.getsampwidth()) == (24000, 1, 2)
+        rate = clip.getframerate()
+        assert rate in (24000, 48000) and (clip.getnchannels(), clip.getsampwidth()) == (1, 2)
         source = np.frombuffer(clip.readframes(clip.getnframes()), dtype="<i2").astype(float)
     recording = bytearray()
-    capture(len(source) / 24000 + .75, recording=recording)
+    capture(len(source) / rate + slack, recording=recording)
     signal = np.frombuffer(recording, dtype="<i2").astype(float)
     # The 48 kHz monitor can place the original 24 kHz frames on either phase.
     # Find the best alignment across both phases by FFT correlation.
-    assert len(signal) // 2 >= len(source), f"incomplete capture for {path.name}"
-    length = 1 << (len(signal) // 2 + len(source)).bit_length()
+    step, part = 48000 // rate, rate // 10
+    assert len(signal) // step >= len(source), f"incomplete capture for {path.name}"
+    length = 1 << (len(signal) // step + len(source)).bit_length()
     reference = np.fft.rfft(source, length).conj()
     best = -np.inf
-    for phase in (0, 1):
-        samples = signal[phase::2]
+    for phase in range(step):
+        samples = signal[phase::step]
         scores = np.fft.irfft(np.fft.rfft(samples, length) * reference)
         start = int(np.argmax(scores[:len(samples) - len(source) + 1]))
         if scores[start] > best:
@@ -233,8 +239,8 @@ def assert_pcm(capture, path, *, gain=.20):
     assert abs(measured_gain - gain) < gain * .04, (path.name, gain, measured_gain)
     similarities = []
     tail_end = 0
-    for offset in range(0, len(source), 2400):
-        ref = source[offset:offset + 2400]
+    for offset in range(0, len(source), part):
+        ref = source[offset:offset + part]
         block = aligned[offset:offset + len(ref)]
         level = np.linalg.norm(ref)
         if level / np.sqrt(len(ref)) < 12:
@@ -246,8 +252,77 @@ def assert_pcm(capture, path, *, gain=.20):
     assert similarities and min(similarities) > .94, (path.name, similarities)
     if path.name in {"jazz-entrance-welcome.wav", "jazz-curtain-up-welcome.wav"}:
         assert tail_end == len(source), (path.name, tail_end, len(source))
-    print(f"Null sink matched {path.name}: {len(source) / 24000:.3f} s, "
+    print(f"Null sink matched {path.name}: {len(source) / rate:.3f} s, "
           f"gain {measured_gain:.3f}, minimum block correlation {min(similarities):.3f}", flush=True)
+
+
+def assert_let_go(capture, fixture):
+    """The charger comes out while its long cue rings: that fades without a click and charger-out is heard."""
+    def pcm(path):
+        with wave.open(str(path), "rb") as clip:
+            return np.frombuffer(clip.readframes(clip.getnframes()), dtype="<i2").astype(float)
+
+    fixture.power(False)
+    assert capture(.65) is not None
+    recording = bytearray()
+    capture(.7, recording=recording)
+    out = len(recording) // 2
+    fixture.power(True)
+    capture(1.3, recording=recording)
+    signal = np.frombuffer(recording, dtype="<i2").astype(float)
+    source = pcm(cue("glass", "charger-out"))
+    whole = np.interp(np.arange(2 * len(source)) / 2, np.arange(len(source)), source)
+    scores = np.correlate(signal[out:], whole, "valid")
+    at = out + int(np.argmax(scores))
+    gain = scores.max() / np.dot(whole, whole)
+    assert .15 < gain < .25, gain
+    assert at - out < 48000 * .35, at - out
+    # What is left without charger-out: the tail, then its fade, then nothing.
+    before = signal[out - 9600:out]
+    between = signal[out:at]
+    assert np.abs(before).max() > 40, np.abs(before).max()
+    if len(between) > 1:
+        assert np.abs(np.diff(between)).max() <= 1.5 * np.abs(np.diff(before)).max() + 2
+    end = signal[at + len(whole) + 2400:at + len(whole) + 12000]
+    assert np.abs(end).max() <= 2, np.abs(end).max()
+    print(f"Charger out again: charger-out after {(at - out) / 48:.0f} ms at gain {gain:.3f}, "
+          f"silence after it, largest step {np.abs(np.diff(signal[out:out + 9600])).max():.0f}", flush=True)
+
+
+def assert_rings_on(capture, command, fixture):
+    """The charger cue is short, and rings on only while the Low HP edges are on screen."""
+    def unplug():
+        fixture.power(True)
+        assert capture(.65) is not None
+        capture(.45, drain=True)
+
+    fixture.power(False)
+    assert_pcm(capture, cue("glass", "charger-in"))
+    assert capture(.40) is None
+    unplug()
+    fixture.low_hp = True
+    fixture.power(False)
+    assert_pcm(capture, long_version(cue("glass", "charger-in")))
+    assert capture(.40) is None
+    unplug()
+    assert_let_go(capture, fixture)
+    # Another cue is heard over it, and a locked screen ends it.
+    fixture.power(False)
+    assert capture(.65) is not None
+    capture(.9, drain=True)
+    loud = bytearray()
+    command("@emit", "notification")
+    capture(.6, recording=loud)
+    assert np.abs(np.frombuffer(loud, dtype="<i2").astype(int)).max() > 400
+    fixture.lock(True)
+    capture(.75, drain=True)
+    assert capture(.40) is None
+    fixture.lock(False)
+    assert capture(.65) is not None
+    capture(.57, drain=True)
+    unplug()
+    fixture.low_hp = False
+    print("Charger cue: short without Low HP, rings on with it, under other cues, and ends with the lock.", flush=True)
 
 
 def measure_idle(process):
@@ -264,7 +339,7 @@ def cpu(pid):
     return int(fields[11]) + int(fields[12])
 
 
-def test(welcome_chime="pack", *, jazz_pack_default=False):
+def test(welcome_chime="pack", *, jazz_pack_default=False, charger=False):
     with contextlib.ExitStack() as stack:
         start(stack, ["pipewire"], "pipewire.log")
         wait_for(lambda: (RUNTIME / "pipewire-0").is_socket())
@@ -307,11 +382,11 @@ def test(welcome_chime="pack", *, jazz_pack_default=False):
         def command(*args, check=True):
             return subprocess.run([*bro, *args], env=bro_env, capture_output=True, text=True, check=check, timeout=12)
 
-        def audition(path, *args, gain=.20):
+        def audition(path, *args, gain=.20, slack=.75):
             # A preview lasts as long as its clip: drain the monitor while it plays.
             with subprocess.Popen([*bro, "preview", *args], env=bro_env, stdin=subprocess.DEVNULL,
                                   stderr=subprocess.PIPE, text=True) as player:
-                assert_pcm(capture, path, gain=gain)
+                assert_pcm(capture, path, gain=gain, slack=slack)
                 assert player.wait(timeout=8) == 0, player.stderr.read()
 
         def refused(reason, *args):
@@ -320,6 +395,13 @@ def test(welcome_chime="pack", *, jazz_pack_default=False):
             assert len(result.stderr.strip().splitlines()) == 1, result.stderr
             assert capture(.35) is None
 
+        if charger:
+            fixture.native_power, fixture.charger_sound = False, b"boombox"
+            fixture.power(True)
+            assert capture(.65) is not None
+            capture(.45, drain=True)
+            assert_rings_on(capture, command, fixture)
+            return
         if jazz_pack_default:
             preferences = load()
             assert (preferences["pack"], preferences["welcome_chime"], preferences["volume"]) == ("jazz", "pack", 20)
@@ -375,13 +457,23 @@ def test(welcome_chime="pack", *, jazz_pack_default=False):
 
             draft = Path.home() / "rentrée lock .wav"
             shutil.copyfile(lock, draft)
+            # What is heard is the copy Boombox makes of a person's own file: at the house level, with a soft end.
+            played = Path.home() / "lock-as-played.wav"
+            own_sound.convert(str(draft), "lock", played)
+
+            def audition_own(name=draft):
+                audition(played, "custom-lock", "--", str(name), slack=1.75)  # the copy is made first
             saved = (CONFIG_FILE.read_bytes(), UI_FILE.read_bytes())
             audition(cue("glass", "volume-tick"), "volume", "65", gain=.65)
             refused("Boombox volume is zero", "volume", "0")
-            audition(lock, "custom-lock", "--", f"~/{draft.name}")
+            audition_own(f"~/{draft.name}")
             assert command("preview", "volume", "101", check=False).returncode == 1
             assert command("preview", "custom-lock", "--", "~/missing.wav", check=False).returncode == 1
-            assert command("preview", "custom-window-open", "--", str(draft), check=False).returncode == 1
+            (Path.home() / "words.mp3").write_text("not a sound")
+            assert command("preview", "custom-lock", "--", "~/words.mp3", check=False).returncode == 1
+            start_of_it = Path.home() / "start-as-played.wav"  # too long for a window, so its first part plays
+            own_sound.convert(str(draft), "window-open", start_of_it)
+            audition(start_of_it, "custom-window-open", "--", str(draft), slack=1.75)
             assert (CONFIG_FILE.read_bytes(), UI_FILE.read_bytes()) == saved
 
             # A press on play is not an automatic cue. Nothing that quiets those quiets it:
@@ -391,20 +483,20 @@ def test(welcome_chime="pack", *, jazz_pack_default=False):
             capture(.57, drain=True)
             command("@emit", "notification")
             assert capture(.40) is None
-            audition(lock, "custom-lock", "--", str(draft))
+            audition_own()
             fixture.lock(False)
             assert capture(.65) is not None
             capture(.57, drain=True)
             fixture.dnd = True
-            audition(lock, "custom-lock", "--", str(draft))
+            audition_own()
             fixture.dnd = False
             (STATE / "send").write_text("locked-in\n")
-            audition(lock, "custom-lock", "--", str(draft))
+            audition_own()
             (STATE / "send").unlink()
             (STATE / "hold").mkdir()
             (STATE / "hold/boombox").touch()
             (STATE / "bailed").touch()
-            audition(lock, "custom-lock", "--", str(draft))
+            audition_own()
             (STATE / "hold/boombox").unlink()
             (STATE / "bailed").unlink()
             audition(cue("glass", "window-open"), "sound-window-open", "pack")
@@ -432,7 +524,7 @@ def test(welcome_chime="pack", *, jazz_pack_default=False):
             remember("1")
             command("@emit", "notification")
             assert capture(.45) is None, "the fixture did not remember the role mute"
-            audition(lock, "custom-lock", "--", str(draft))
+            audition_own()
             command("@emit", "notification")
             assert capture(.45) is None, "a preview rewrote the remembered role mute"
             remember("0")
@@ -557,6 +649,8 @@ def test(welcome_chime="pack", *, jazz_pack_default=False):
         fixture.power(True)
         assert capture(.65) is not None
         capture(.45, drain=True)
+        if welcome_chime == "pack":
+            assert_rings_on(capture, command, fixture)
         subprocess.run(["pactl", "set-sink-volume", "boombox-null", "65%"], check=True, timeout=2)
         assert capture(.85) is not None
         capture(.4, drain=True)
@@ -633,13 +727,13 @@ def test(welcome_chime="pack", *, jazz_pack_default=False):
         if welcome_chime == "pack":
             for saved_gain, args, path, gain in (
                 ("0", ("volume", "65"), cue("glass", "volume-tick"), .65),
-                ("20", ("custom-lock", "--", str(draft)), lock, .20),
+                ("20", ("custom-lock", "--", str(draft)), played, .20),
             ):
                 set_value("volume", saved_gain)
                 off = (CONFIG_FILE.read_bytes(), UI_FILE.read_bytes())
                 # The Off path plays synchronously. Keep draining the monitor during it.
                 with subprocess.Popen([*bro, "preview", *args], env=bro_env) as audition:
-                    assert_pcm(capture, path, gain=gain)
+                    assert_pcm(capture, path, gain=gain, slack=1.75)
                     assert audition.wait(timeout=5) == 0
                 assert not SOCKET.exists()
                 assert (CONFIG_FILE.read_bytes(), UI_FILE.read_bytes()) == off
@@ -650,6 +744,8 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["--jazz-pack-default"]:
             test(jazz_pack_default=True)
+        elif sys.argv[1:] == ["--charger"]:
+            test(charger=True)
         else:
             test(*sys.argv[1:])
     except Exception:

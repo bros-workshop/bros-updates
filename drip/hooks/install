@@ -46,13 +46,15 @@ optional_lines() {
 }
 
 write_fragment() {
-    local settings open close fire perapp ropen rclose optin palette smoke_theme level quality enabled tier nd maxfps scanlines sound sound_file blur_xray less_motion combo shatter_force shatter_reduced_motion
+    local settings open close fire perapp ropen rclose optin palette smoke_theme level quality enabled tier nd maxfps scanlines sound sound_file blur_xray less_motion combo shatter_force shatter_reduced_motion unravel eclipse silk silk_point pour pour_spots
     settings=$(python3 -B "$HYPRBRO_ROOT/core/lib/run.py" "$here/settings.py" fragment)
     # One pass over the validated settings. NUL separators preserve spaces
     # and line breaks in app rules and file names without evaluating shell text.
+    # Their number comes first, so the optional pairs after them are always found.
     local -a values
+    local -i named
     mapfile -d '' -t values < <(jq --raw-output0 '
-        .open, .close, (.fire | if type == "array" then join(" ") else . end),
+        [.open, .close, (.fire | if type == "array" then join(" ") else . end),
         .per_app, .random_open, .random_close, .glitch_opt_in, .neighbor_delay,
         .scanlines, .sound, .sound_file, .blur_xray,
         (if .combo == 2 or .combo == 3 then .combo else 1 end),
@@ -61,14 +63,20 @@ write_fragment() {
             else ({"calm":"0.0", "punchy":"0.5", "violent":"1.0"}[.] // "0.5") end),
         .less_motion, (.less_motion and .enabled), (if .less_motion then false else .enabled end),
         .max_fps, (.quality | if . == 1 then "1.0" else tostring end),
-        (.optional | keys[] as $k | $k, .[$k])
+        (if .unravel == "plain" then "plain" else "freestyle" end),
+        (if .eclipse == "steady" then "steady" else "changing" end),
+        (if .silk == "sleight" then "sleight" else "showtime" end),
+        (if .pour == "neat" then "neat" else "freestyle" end)] as $named
+        | ($named | length), $named[], (.optional | keys[] as $k | $k, .[$k])
     ' <<<"$settings")
-    [ "${#values[@]}" -ge 19 ] || return 1
+    [ "${#values[@]}" -gt 1 ] || return 1
+    named=${values[0]} values=("${values[@]:1}")
+    [ "${#values[@]}" -ge "$named" ] || return 1
     open=${values[0]} close=${values[1]} fire=${values[2]} perapp=${values[3]}
     ropen=${values[4]} rclose=${values[5]} optin=${values[6]} nd=${values[7]}
     scanlines=${values[8]} sound=${values[9]} sound_file=${values[10]} blur_xray=${values[11]}
     combo=${values[12]} shatter_force=${values[13]} less_motion=${values[14]}
-    shatter_reduced_motion=${values[15]} enabled=${values[16]} maxfps=${values[17]} quality=${values[18]}
+    shatter_reduced_motion=${values[15]} enabled=${values[16]} maxfps=${values[17]} quality=${values[18]} unravel=${values[19]} eclipse=${values[20]} silk=${values[21]} pour=${values[22]}
     if [ -z "$sound_file" ]; then
         sound_file="$data/drip/fwoosh-default.wav"
         if [ -f "$HOME/.local/share/hyprbro/drip/fwoosh.wav" ]; then
@@ -77,17 +85,25 @@ write_fragment() {
     fi
     palette=""
     smoke_theme=""
+    silk_point=""   # where silk comes from and goes, on a Deck whose picture has a wand, a hat or a sleeve
+    pour_spots=""
     if [ -f "$HYPRBRO_DECK" ]; then
-        { read -r palette; read -r smoke_theme; } < <(jq -r '
+        { read -r palette; read -r smoke_theme; read -r silk_point; read -r pour_spots; } < <(jq -r '
             ((.palette.rainbow // []) | map(select(type == "string")) | .[0:8] | join(" ")),
             ([.palette.muted,.palette.surface,.palette.accent] |
-            if all(.[]; type == "string" and test("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")) then map(.[0:7]) | join(" ") else "" end)
+            if all(.[]; type == "string" and test("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")) then map(.[0:7]) | join(" ") else "" end),
+            (.drip.silk_point? // [] | if type == "array" and length == 2 and all(.[]; type == "number" and . >= 0 and . <= 1)
+                then map(tostring) | join(" ") else "" end),
+            # where the light in the pictures is, while the Deck shows its own
+            (._resolved as $r | (.wallpapers.active // [.wallpaper]) as $on |
+             if ($r.dir // "") != "" and all($on[]; ($r.wallpaper_sources[.] // "") | startswith($r.dir + "/"))
+             then [(.drip.pour_spots // [])[:($on | length)][] | select(type == "array" and length == 4 and all(.[]; type == "number")) | .[]] | join(" ") else "" end)
             ' "$HYPRBRO_DECK" 2>/dev/null) || true
     fi
     [ -n "$palette" ] || palette="#ff4545 #ff922b #ffdf44 #45da72 #38d9de #5185ff #b669ff"
 
     level="${HYPRBRO_SEND_NOW:-}"   # set by hooks/send (the level being applied right now)
-    [ -n "$level" ] || level=$(cat "$HYPRBRO_STATE/send" 2>/dev/null || echo "$HYPRBRO_SEND")
+    [ -n "$level" ] || { read -r level <"$HYPRBRO_STATE/send"; } 2>/dev/null || [ -n "$level" ] || level=$HYPRBRO_SEND
     case "$level" in
         locked-in | chill)
             quality=$(awk -v q="$quality" 'BEGIN { print (q > 0.5 ? 0.5 : q) }')
@@ -131,6 +147,10 @@ if so then
         -- keys newer builds added: guarded, so this fragment also loads with an older hypr-drip
         if hl.get_config("plugin.drip.smoke_theme") ~= nil then hl.config({ plugin = { drip = { smoke_theme = $(lua_str "$smoke_theme") } } }) end
         if hl.get_config("plugin.drip.combo") ~= nil then hl.config({ plugin = { drip = { combo = $combo } } }) end
+        if hl.get_config("plugin.drip.unravel") ~= nil then hl.config({ plugin = { drip = { unravel = "$unravel" } } }) end
+        if hl.get_config("plugin.drip.eclipse") ~= nil then hl.config({ plugin = { drip = { eclipse = "$eclipse" } } }) end
+        if hl.get_config("plugin.drip.silk") ~= nil then hl.config({ plugin = { drip = { silk = "$silk", silk_point = "$silk_point" } } }) end
+        if hl.get_config("plugin.drip.pour") ~= nil then hl.config({ plugin = { drip = { pour = "$pour", pour_spots = "$pour_spots" } } }) end
         if hl.get_config("plugin.drip.shatter_force") ~= nil then hl.config({ plugin = { drip = { shatter_force = $shatter_force } } }) end
         if hl.get_config("plugin.drip.shatter_reduced_motion") ~= nil then hl.config({ plugin = { drip = { shatter_reduced_motion = $shatter_reduced_motion } } }) end
         if hl.get_config("plugin.drip.less_motion") ~= nil then hl.config({ plugin = { drip = { less_motion = $less_motion } } }) end
@@ -139,7 +159,7 @@ if so then
         if hl.get_config("plugin.drip.scanlines") ~= nil then hl.config({ plugin = { drip = { scanlines = $scanlines } } }) end
         if hl.get_config("plugin.drip.sound") ~= nil then hl.config({ plugin = { drip = { sound = $sound } } }) end
         if hl.get_config("plugin.drip.sound_file") ~= nil then hl.config({ plugin = { drip = { sound_file = $(lua_str "$sound_file") } } }) end
-$(optional_lines "${values[@]:19}")
+$(optional_lines "${values[@]:named}")
     end
 elseif HyprBro and HyprBro.status then
     HyprBro.status.plugins[#HyprBro.status.plugins + 1] = { comp = "drip", loaded = false, why = why }

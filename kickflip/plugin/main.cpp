@@ -289,6 +289,8 @@ namespace kickflip {
                         return IPC::Socket1::SResponse{"kickflip is not active\n"};
                     return IPC::Socket1::SResponse{g_kf->testCommand(args.substr(4)) + "\n"};
                 }
+                if (args.starts_with("hand "))
+                    return IPC::Socket1::SResponse{g_kf && isActive() ? g_kf->handCommand(args.substr(5)) : std::string{"no: the cube is off"}};
                 if (req.format == IPC::Socket1::FORMAT_JSON) {
                     if (!g_kf)
                         return IPC::Socket1::SResponse{std::format("{{\"version\": \"{}\", \"active\": false}}\n", KICKFLIP_VERSION)};

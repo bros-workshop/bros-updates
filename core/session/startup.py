@@ -1,14 +1,18 @@
 """One-shot notices for a verified recovery boot. No persistent helper."""
 import fcntl
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import time
 
 RESTORE = "/usr/bin/limine-snapper-restore"
-KEEP = Path(__file__).resolve().with_name("keep-copy")
+HOUSE = Path(__file__).resolve().parents[2]
+KEEP = Path(__file__).resolve().with_name("keep_copy.py")
 VOLATILE = "Changes to the system won’t stay after you restart."
+TRIED = Path("/sys/firmware/efi/efivars/BrOSStartTried-7c47ea23-0d54-46fb-b109-4c79a67cd616")
 
 
 def snapshot(cmdline, mountinfo):
@@ -66,6 +70,22 @@ def current():
     return snapshot(Path("/proc/cmdline").read_text(), Path("/proc/self/mountinfo").read_text())
 
 
+def went_back():
+    """The boot loader chose this copy by itself, because BrOS didn't start."""
+    try:
+        return TRIED.read_bytes()[4:] == b"\1"
+    except OSError:
+        return False
+
+
+def saved_copy(note, by_itself):
+    command = ["/usr/bin/python3", "-IB", str(KEEP)]
+    if by_itself:
+        return ("BrOS didn’t start last time, so it went back.", "This is the last version that worked. " + note,
+                "Keep this copy", command)
+    return "You’re using a saved copy of BrOS.", note, "Keep this copy", command
+
+
 def drive_full(paths, stat=os.statvfs):
     for path in paths:
         try:
@@ -77,13 +97,33 @@ def drive_full(paths, stat=os.statvfs):
     return False
 
 
+def out_of_step(release, record, request):
+    """The desktop is from another release than the system, and the start didn't take care of it: restore points made
+    before BrOS had that step. An unfinished update, Edge and the workbench are not this."""
+    try:
+        system = re.search(r"^BROS_VERSION=(\S+)$", release.read_text(), re.MULTILINE)
+        saved = json.loads(record.read_text())
+        current = saved["current"]
+        return bool(system and current.get("tag") and current["tag"] != "v" + system[1]
+                    and not saved.get("pending") and not current.get("fixed_desktop") and not request.exists())
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 if __name__ == "__main__":
+    state = Path(os.environ.get("HYPRBRO_STATE") or Path.home() / ".local/state/hyprbro")
+    if out_of_step(Path("/etc/hyprbro/bros-identity.conf"), state / "updates/releases.json",
+                   Path(f"/run/bros-promotion-login/{os.getuid()}/request.json")):
+        subprocess.Popen([HOUSE / "bin/bro", "update", "follow-system"], start_new_session=True)
     if drive_full(("/", Path.home())):
-        storage = Path(__file__).resolve().parents[2] / "bigbro/bin/bro-bigbro"
+        storage = HOUSE / "bigbro/bin/bro-bigbro"
         if os.access(storage, os.X_OK):
             offer("storage", "Your drive is full.", "Choose what to keep.", "Free up space",
                   [str(storage), "@storage"])
     note = current()
     if note and os.access(RESTORE, os.X_OK):
-        offer("snapshot", "You’re using a saved copy of BrOS.", note, "Keep this copy",
-              ["/usr/bin/kitty", "-e", str(KEEP)] if note == VOLATILE else [RESTORE])
+        offer("snapshot", *saved_copy(note, went_back()))
+    if Path("/sys/module/nvidia").exists():
+        sys.path.insert(0, str(HOUSE / "core/lib"))
+        import app_graphics
+        app_graphics.signin()

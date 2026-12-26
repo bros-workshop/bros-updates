@@ -101,6 +101,20 @@
               }
             },
             {
+              "value": "daybreak",
+              "label": "Daybreak",
+              "mark": "sunrise",
+              "color": "#ffd27a",
+              "help": "One bead of sun, a crown of light, and the shadow slides off the window.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-daybreak.jpg",
+                "loop": "{root}/drip/customize/previews/fx-daybreak.mp4",
+                "reel": "{root}/drip/customize/previews/fx-daybreak-reel.jpg",
+                "fps": 12,
+                "rest": 7
+              }
+            },
+            {
               "value": "spiral",
               "label": "Spiral",
               "mark": "spiral",
@@ -112,6 +126,34 @@
                 "reel": "{root}/drip/customize/previews/fx-spiral-reel.jpg",
                 "fps": 16,
                 "rest": 3
+              }
+            },
+            {
+              "value": "silk",
+              "label": "Silk",
+              "mark": "wand",
+              "color": "#ffb27a",
+              "help": "The window whips out of the air as a silk scarf and shakes itself flat.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-silk.jpg",
+                "loop": "{root}/drip/customize/previews/fx-silk.mp4",
+                "reel": "{root}/drip/customize/previews/fx-silk-reel.jpg",
+                "fps": 20,
+                "rest": 0
+              }
+            },
+            {
+              "value": "pour",
+              "label": "Pour",
+              "mark": "drop",
+              "color": "#ffb43a",
+              "help": "Folds of light pour out and slide into focus, never the same way twice in a row.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-pour.jpg",
+                "loop": "{root}/drip/customize/previews/fx-pour.mp4",
+                "reel": "{root}/drip/customize/previews/fx-pour-reel.jpg",
+                "fps": 14,
+                "rest": 20
               }
             },
             {
@@ -211,6 +253,62 @@
                 "fps": 16,
                 "rest": 11
               }
+            },
+            {
+              "value": "unravel",
+              "label": "Unravel",
+              "mark": "wave",
+              "color": "#ff9ec7",
+              "help": "The window comes undone stitch by stitch, in yarn dyed with its own colors.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-unravel.jpg",
+                "loop": "{root}/drip/customize/previews/fx-unravel.mp4",
+                "reel": "{root}/drip/customize/previews/fx-unravel-reel.jpg",
+                "fps": 14,
+                "rest": 30
+              }
+            },
+            {
+              "value": "eclipse",
+              "label": "Eclipse",
+              "mark": "eclipse",
+              "color": "#ffb02e",
+              "help": "The moon crosses the window, sunlight falls in crescents, and one last bead goes out.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-eclipse.jpg",
+                "loop": "{root}/drip/customize/previews/fx-eclipse.mp4",
+                "reel": "{root}/drip/customize/previews/fx-eclipse-reel.jpg",
+                "fps": 12,
+                "rest": 8
+              }
+            },
+            {
+              "value": "sleeve",
+              "label": "Sleeve",
+              "mark": "rabbit",
+              "color": "#9fb4ff",
+              "help": "The window turns to silk and goes like a scarf up a sleeve.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-sleeve.jpg",
+                "loop": "{root}/drip/customize/previews/fx-sleeve.mp4",
+                "reel": "{root}/drip/customize/previews/fx-sleeve-reel.jpg",
+                "fps": 20,
+                "rest": 0
+              }
+            },
+            {
+              "value": "nightcap",
+              "label": "Nightcap",
+              "mark": "flame",
+              "color": "#ffb43a",
+              "help": "The window folds up and gives its light back. Now and then it flies off as small moths.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-nightcap.jpg",
+                "loop": "{root}/drip/customize/previews/fx-nightcap.mp4",
+                "reel": "{root}/drip/customize/previews/fx-nightcap-reel.jpg",
+                "fps": 14,
+                "rest": 20
+              }
             }
           ],
           "help": "Pick one to see it play. With several, windows take turns.",
@@ -284,6 +382,142 @@
               "preview": {
                 "image": "{root}/drip/customize/previews/fx-combo-3.jpg",
                 "loop": "{root}/drip/customize/previews/fx-combo-3.webp"
+              }
+            }
+          ]
+        },
+        {
+          "key": "unravel",
+          "for": {"key": "close_pool", "value": "unravel"},
+          "label": "Unravel style",
+          "type": "choice",
+          "default": "freestyle",
+          "help": "Choose how the knitting comes undone.",
+          "choices": [
+            {
+              "value": "freestyle",
+              "label": "Freestyle",
+              "help": "Every window comes undone its own way.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-unravel.jpg",
+                "loop": "{root}/drip/customize/previews/fx-unravel.mp4",
+                "reel": "{root}/drip/customize/previews/fx-unravel-reel.jpg",
+                "fps": 14,
+                "rest": 30
+              }
+            },
+            {
+              "value": "plain",
+              "label": "Plain knit",
+              "help": "One corner thread, row by row, the same every time.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-unravel-plain.jpg",
+                "loop": "{root}/drip/customize/previews/fx-unravel-plain.mp4",
+                "reel": "{root}/drip/customize/previews/fx-unravel-plain-reel.jpg",
+                "fps": 16,
+                "rest": 12
+              }
+            }
+          ]
+        },
+        {
+          "key": "eclipse",
+          "for": {"key": "close_pool", "value": "eclipse"},
+          "label": "Eclipse style",
+          "type": "choice",
+          "default": "changing",
+          "help": "Choose how the moon crosses, for Eclipse and Daybreak both.",
+          "choices": [
+            {
+              "value": "changing",
+              "label": "Changing",
+              "help": "The light goes out in the corner by your pointer, and no two are alike.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-eclipse.jpg",
+                "loop": "{root}/drip/customize/previews/fx-eclipse.mp4",
+                "reel": "{root}/drip/customize/previews/fx-eclipse-reel.jpg",
+                "fps": 12,
+                "rest": 8
+              }
+            },
+            {
+              "value": "steady",
+              "label": "Steady",
+              "help": "The same quiet eclipse every time.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-eclipse-steady.jpg",
+                "loop": "{root}/drip/customize/previews/fx-eclipse-steady.mp4",
+                "reel": "{root}/drip/customize/previews/fx-eclipse-steady-reel.jpg",
+                "fps": 12,
+                "rest": 8
+              }
+            }
+          ]
+        },
+        {
+          "key": "silk",
+          "for": {"key": "close_pool", "value": "sleeve"},
+          "label": "Silk style",
+          "type": "choice",
+          "default": "showtime",
+          "help": "Choose how Silk opens windows and Sleeve closes them.",
+          "choices": [
+            {
+              "value": "showtime",
+              "label": "Showtime",
+              "help": "Another trick every time: a loop, a twirl, a string of scarves.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-sleeve.jpg",
+                "loop": "{root}/drip/customize/previews/fx-sleeve.mp4",
+                "reel": "{root}/drip/customize/previews/fx-sleeve-reel.jpg",
+                "fps": 20,
+                "rest": 0
+              }
+            },
+            {
+              "value": "sleight",
+              "label": "Sleight of hand",
+              "help": "One quiet pull, the same every time.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-sleeve-sleight.jpg",
+                "loop": "{root}/drip/customize/previews/fx-sleeve-sleight.mp4",
+                "reel": "{root}/drip/customize/previews/fx-sleeve-sleight-reel.jpg",
+                "fps": 20,
+                "rest": 0
+              }
+            }
+          ]
+        },
+        {
+          "key": "pour",
+          "for": {"key": "open_pool", "value": "pour"},
+          "label": "Pour style",
+          "type": "choice",
+          "default": "freestyle",
+          "help": "Choose how the light comes, and how it leaves with Nightcap.",
+          "choices": [
+            {
+              "value": "freestyle",
+              "label": "Freestyle",
+              "help": "A stream, a whirl, rings or slow honey, and what comes with it is a surprise.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-pour.jpg",
+                "loop": "{root}/drip/customize/previews/fx-pour.mp4",
+                "reel": "{root}/drip/customize/previews/fx-pour-reel.jpg",
+                "fps": 14,
+                "rest": 20
+              }
+            },
+            {
+              "value": "neat",
+              "label": "Neat",
+              "help": "One calm pour with nothing added, the same every time.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-pour-neat.jpg",
+                "loop": "{root}/drip/customize/previews/fx-pour-neat.mp4",
+                "reel": "{root}/drip/customize/previews/fx-pour-neat-reel.jpg",
+                "fps": 14,
+                "rest": 12
               }
             }
           ]
@@ -400,11 +634,13 @@
       ]
     },
     {
-      "title": "Weighted selection",
+      "title": "Mix",
       "options": [
         {
           "key": "weighted_open",
+          "aliases": ["Weighted selection"],
           "label": "Use weighted opening effects",
+          "short_label": "Weigh the openings",
           "type": "choice",
           "default": false,
           "help": "On uses the saved weights. Switching off selects the stock shuffle. Selecting pool chips switches to equal weights.",
@@ -427,6 +663,7 @@
         },
         {
           "key": "random_open",
+          "aliases": ["Weighted selection"],
           "for": {"key": "weighted_open", "value": true},
           "label": "Opening weights",
           "type": "text",
@@ -446,7 +683,9 @@
         },
         {
           "key": "weighted_close",
+          "aliases": ["Weighted selection"],
           "label": "Use weighted closing effects",
+          "short_label": "Weigh the closings",
           "type": "choice",
           "default": false,
           "help": "On uses the saved weights. Switching off selects the stock shuffle. Selecting pool chips switches to equal weights.",
@@ -469,6 +708,7 @@
         },
         {
           "key": "random_close",
+          "aliases": ["Weighted selection"],
           "for": {"key": "weighted_close", "value": true},
           "label": "Closing weights",
           "type": "text",
@@ -489,6 +729,7 @@
         {
           "key": "glitch_opt_in",
           "label": "Allow Glitch in weighted selections",
+          "short_label": "Let Glitch join in",
           "type": "choice",
           "default": false,
           "help": "Allows positively weighted Glitch effects in random openings and closings.",
@@ -508,15 +749,11 @@
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "title": "Per app",
-      "options": [
+        },
         {
           "key": "per_app",
           "label": "Apps with their own effects",
+          "short_label": "Per app",
           "help": "First match wins. Use class:REGEX or title:REGEX. A bare regex matches the class. Durations are seconds: 0 uses effect timing, or enter 0.15–10. A directional duration overrides the shared one.",
           "type": "map",
           "placeholder": "class:^kitty$ or title:^Build log$",
@@ -533,6 +770,9 @@
                 "glitch",
                 "spiral",
                 "smoke",
+                "daybreak",
+                "silk",
+                "pour",
                 "none",
                 "shuffle",
                 "random"
@@ -548,6 +788,10 @@
                 "glitch-out",
                 "shatter",
                 "slime",
+                "unravel",
+                "eclipse",
+                "sleeve",
+                "nightcap",
                 "none",
                 "shuffle",
                 "random"
@@ -906,6 +1150,7 @@
         {
           "key": "exclude_class",
           "label": "Excluded window classes",
+          "short_label": "Skip these apps",
           "type": "text",
           "default": "^(steam_app_.*|steam_proton|gamescope|.*\\.exe|hypr-search)$",
           "help": "Skip windows whose class matches this ECMAScript regex. Empty disables the class filter.",
@@ -918,6 +1163,7 @@
         {
           "key": "exclude_title",
           "label": "Excluded window titles",
+          "short_label": "Skip these titles",
           "type": "text",
           "default": "",
           "help": "Skip windows whose title matches this ECMAScript regex. Empty disables the title filter.",
@@ -951,6 +1197,7 @@
         {
           "key": "max_concurrent",
           "label": "Simultaneous effects per direction",
+          "short_label": "Effects at once",
           "type": "number",
           "default": 4,
           "help": "Openings and closings each have their own limit. Additional windows use Hyprland’s animation.",
@@ -1000,6 +1247,7 @@
         {
           "key": "blur",
           "label": "Frost behind closing windows",
+          "short_label": "Frost while closing",
           "type": "choice",
           "default": true,
           "help": "Keep background blur beneath the remaining translucent part of a closing window. The existing frost policy controls how Drip samples it. The glass sample illustrates a translucent area of the window.",
@@ -1048,6 +1296,7 @@
           "key": "keep_popin",
           "plays": "open",
           "label": "Keep Hyprland’s opening animation",
+          "short_label": "Keep the stock opening",
           "type": "choice",
           "default": false,
           "help": "Keep Hyprland’s position and size animation during Drip’s reveal. Less Motion uses its short fade.",

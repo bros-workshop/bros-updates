@@ -1,11 +1,13 @@
-"""Pipe Up: BrOS's own dialogs. Ask a person for a line of text or a secret, or show them a block of text.
+"""Pipe Up: BrOS's own dialogs. Ask a person for a line of text, a secret or a choice, or show them a block of text.
 
     import pipeup
     machine = pipeup.ask_line("Bro Signal", "Open a machine report", "Paste a machine ID from the maintainer inbox.")
     token = pipeup.ask_secret("Bro Signal", "Connect delivery", "Paste the fine-grained token.")
     pipeup.show_text("Bro Signal", "Report preview", text)
+    with pipeup.Wait("Steam", "Steam is being set up", "Getting Steam's starter from Valve.") as card:
+        card.say(progress=0.4, detail="8 of 20 MB")
 
-Each call blocks until the person answers. The asks return the text, or None when the person cancels (Escape, the
+Each ask blocks until the person answers. The asks return the text, or None when the person cancels (Escape, the
 Cancel button, or the compositor closing the card). Every call raises `Unavailable` with a sentence a person can read
 when the dialog cannot be shown (no Wayland session, no Quickshell, the window failing to start or dying); callers
 turn that into their terminal path.
@@ -18,6 +20,7 @@ log: the answer exists in the dialog's memory and in this pipe, nowhere else.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -68,12 +71,75 @@ def ask_secret(source, title, prompt, *, accept="Save", cancel="Cancel", pattern
                 mono=True)
 
 
+def ask_pick(source, title, prompt, choices):
+    """Ask for one of two or three things. `choices` is [(value, label), ...]: Enter takes the first, Escape the last.
+    Returns the value."""
+    choices = [{"value": str(value), "label": str(label)} for value, label in choices]
+    if len(choices) not in (2, 3):
+        raise ValueError("pipeup: a choice has two or three answers")
+    return _ask("pick", source, title, prompt, choices=choices) or choices[-1]["value"]
+
+
 def show_text(source, title, text, *, accept="Close"):
     """Show a block of text, read-only, selectable and copyable, until the person closes it."""
     text = str(text)
     if len(text) > TEXT_LIMIT:
         text = text[:TEXT_LIMIT] + "\n\n[Pipe Up showed the first 4 MiB of this text; the rest was left out.]\n"
     _run(_request("text", source, title, "", text=text, accept=accept, cancel=""))
+
+
+class Wait:
+    """A card for something that takes a moment. It stays until the caller leaves the `with` block, or the person
+    closes it. It doesn't hold the keyboard unless it shows a button that waits for an answer."""
+
+    def __init__(self, source, title, prompt, *, accept="", cancel="Not now"):
+        self._request = _request("wait", source, title, prompt, cancel=cancel, progress=-1, detail="", accept=accept)
+        self._pending = b""
+
+    def __enter__(self):
+        self._dialog = _dialog(self._request)
+        self._connection, self._process, _ = self._dialog.__enter__()
+        return self
+
+    def __exit__(self, *problem):
+        self._connection.close()        # the card fades out by itself
+        try:
+            self._process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
+        return self._dialog.__exit__(*problem)
+
+    def say(self, prompt=None, *, title=None, progress=None, detail=None, accept=None, cancel=None):
+        """Change the card. `progress` is 0 to 1, or -1 while there is nothing to count. `detail` is the short fact
+        beside the bar. `accept` names a button that waits for an answer, and "" takes it away. So does `cancel`."""
+        update = {"prompt": prompt, "title": title, "progress": progress, "detail": detail, "accept": accept, "cancel": cancel}
+        line = json.dumps({key: value for key, value in update.items() if value is not None}, ensure_ascii=False)
+        try:
+            self._connection.sendall(line.encode("utf-8", "replace") + b"\n")
+        except OSError:
+            pass                        # the card is gone; pressed() says so
+
+    def pressed(self, seconds=0):
+        """What the person chose since the last call: "accept", "cancel", or None. Waits up to `seconds` for it.
+        A card that went away counts as "cancel"."""
+        deadline = time.monotonic() + seconds
+        with selectors.DefaultSelector() as selector:
+            selector.register(self._connection, selectors.EVENT_READ)
+            while b"\n" not in self._pending:
+                if not selector.select(max(0, deadline - time.monotonic())):
+                    return None
+                try:
+                    chunk = self._connection.recv(4096)
+                except OSError:
+                    chunk = b""
+                if not chunk or len(self._pending) > ANSWER_LIMIT:
+                    return "cancel"
+                self._pending += chunk
+        line, _, self._pending = self._pending.partition(b"\n")
+        try:
+            return "accept" if json.loads(line).get("answer") == "accept" else "cancel"
+        except (ValueError, AttributeError):
+            return "cancel"
 
 
 def ticket(title, **fields):
@@ -193,11 +259,18 @@ def _no_core_dump():
 
 def _run(request):
     """Show one dialog. Returns the accepted text (a str, '' for the viewer) or None on cancel."""
+    with _dialog(request) as (connection, process, log_path):
+        return _finish(_receive(connection), process, log_path)
+
+
+@contextmanager
+def _dialog(request):
+    """Start the card, send it the request, and clean everything up afterwards."""
     runtime = _runtime_dir()
     _wayland(runtime)
     program = shutil.which("qs")
     if program is None:
-        raise Unavailable("Quickshell (qs) is not installed, so the dialog cannot be drawn.")
+        raise Unavailable("qs, which draws the dialog, is not installed.")
     payload = (json.dumps(request, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8", "replace")
     directory = tempfile.mkdtemp(prefix="pipeup-", dir=runtime)
     path = os.path.join(directory, "s")
@@ -220,8 +293,7 @@ def _run(request):
         # Connected: nobody else may reach this conversation, so the rendezvous point goes away now.
         _remove(path, directory)
         connection.sendall(payload)
-        answer = _receive(connection)
-        return _finish(answer, process, log_path)
+        yield connection, process, log_path
     finally:
         if connection is not None:
             connection.close()
@@ -322,12 +394,14 @@ def _finish(answer, process, log_path):
 # -------------------------------------------------------------------------------------------------- shell callers
 USAGE = """usage: pipeup line SOURCE TITLE PROMPT      prints the line; exit 1 when canceled
        pipeup secret SOURCE TITLE PROMPT    prints the secret to a pipe (never a terminal); exit 1 when canceled
+       pipeup pick SOURCE TITLE PROMPT VALUE=LABEL VALUE=LABEL [VALUE=LABEL]    prints the value that was picked
        pipeup text SOURCE TITLE < FILE      shows the text until closed
 exit 3 when the dialog cannot be shown (the reason is on stderr)"""
 
 
 def main(argv):
-    if len(argv) < 3 or argv[0] not in {"line", "secret", "text"} or len(argv) != (3 if argv[0] == "text" else 4):
+    sizes = {"line": (4,), "secret": (4,), "pick": (6, 7), "text": (3,)}
+    if not argv or len(argv) not in sizes.get(argv[0], ()) or argv[0] == "pick" and not all("=" in a for a in argv[4:]):
         print(USAGE, file=sys.stderr)
         return 2
     kind, source, title = argv[:3]
@@ -338,7 +412,10 @@ def main(argv):
         if kind == "text":
             show_text(source, title, sys.stdin.read())
             return 0
-        value = (ask_line if kind == "line" else ask_secret)(source, title, argv[3])
+        if kind == "pick":
+            value = ask_pick(source, title, argv[3], [arg.split("=", 1) for arg in argv[4:]])
+        else:
+            value = (ask_line if kind == "line" else ask_secret)(source, title, argv[3])
     except Unavailable as exc:
         print(f"pipeup: {exc}", file=sys.stderr)
         return 3

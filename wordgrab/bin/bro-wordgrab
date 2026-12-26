@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# bro-help: [word grab] copy the words out of anything on the screen
+set -euo pipefail
+export HYPRBRO_ROOT=${HYPRBRO_ROOT:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane || exit 3
+case "${1:-}" in
+    "") ;;
+    window) ;;
+    *) bro_die "Try: bro copy words off the screen, or bro copy the text in this window" ;;
+esac
+# HYPRBRO_NOCTALIA stands in for the shell in tests.
+shell=${HYPRBRO_NOCTALIA:-}
+[[ -n $shell ]] || { bro_live_ok && shell=noctalia; } || bro_die "There's no desktop here to read"
+if ! said=$(timeout 5 "$shell" msg screen-text "$@" 2>&1) || [[ $said == error:* ]]; then
+    case ${said,,} in
+        *locked*) bro_die "The screen is locked" ;;
+        *unknown*|*unrecognized*) bro_die "Word Grab came with the last update. Sign out and back in to use it" ;;
+        *"another capture"*) bro_die "Finish the screenshot that's open first" ;;
+        *focused*) bro_die "Click the window you want first" ;;
+        *) bro_die "The desktop didn't answer. Try again" ;;
+    esac
+fi

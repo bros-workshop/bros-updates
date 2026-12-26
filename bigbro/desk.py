@@ -14,6 +14,8 @@ import words as w
 
 ERRORS = (OSError, ReviewRequired, sqlite3.Error)
 OFF = {"stop using this desk setup", "turn off my desk setup", "turn off this desk setup"}
+FORGET = {f"{verb} {which} {what}" for verb in ("forget", "delete", "remove") for which in ("this", "my", "the", "this saved", "my saved")
+          for what in ("desk setup", "dock setup", "desk")} | {"forget this setup", "forget what you saved for this desk"}
 
 
 def intent(text):
@@ -21,6 +23,8 @@ def intent(text):
         return "desk.choices", {}
     if text in OFF:
         return "desk.enabled", dict(enabled=False)
+    if text in FORGET:
+        return "desk.forget", {}
     if text in {"turn on my desk setup", "use this desk setup again", "turn my desk setup back on"}:
         return "desk.enabled", dict(enabled=True)
     if re.fullmatch(r"(?:remember|save|keep|edit|change) (?:this|my|the) "
@@ -75,9 +79,14 @@ class Draft:
     sound: bool = False
     operation: str = "remember"
 
+    @property
+    def ability(self):
+        return {"remember": "desk.remember", "delete": "desk.forget"}.get(self.operation, "desk.enabled")
+
 
 @dataclass(frozen=True)
 class Return:
+    ability = "desk.restore"
     token: str
     draft: Draft
 
@@ -130,10 +139,13 @@ class Desks(Cards):
                         checklist=list(rows(view, previous)), choices=[
                             dict(id="desk-edit", text=w.DESK_EDIT, icon="monitor", footer=True),
                             dict(self.button(w.DESK_DISABLE if previous.enabled else w.DESK_ENABLE, switch, "power"),
-                                 footer=True)])
-        if name == "desk.enabled" and not previous:
+                                 footer=True),
+                            dict(self.button(w.DESK_FORGET, replace(draft, operation="delete"), "close"), footer=True)])
+        if name in ("desk.enabled", "desk.forget") and not previous:
             return dict(title=w.DESK_NONE, command=w.DESK_COMMAND,
                         choices=[dict(id="desk-edit", text=w.DESK_TITLE, icon="monitor")])
+        if name == "desk.forget":
+            return self.preview(replace(draft, operation="delete"))
         if name == "desk.enabled":
             if enabled == previous.enabled:
                 return self.plan("desk.status")
@@ -185,6 +197,8 @@ class Desks(Cards):
             return self.picker(replace(draft, places=(), sound=False))
         elif draft.operation == "enable":
             title, body = w.DESK_ENABLE, w.DESK_RETURN
+        elif draft.operation == "delete":
+            title, body = w.DESK_FORGET, w.DESK_OFF
         else:
             title, body = w.DESK_DISABLE, w.DESK_OFF
         return dict(title=title, body=body, command=w.DESK_COMMAND,
@@ -193,7 +207,8 @@ class Desks(Cards):
     def preview(self, item):
         if isinstance(item, Draft) and item.operation == "remember":
             return self.picker(item)
-        label = w.PUT_BACK if isinstance(item, Return) else (w.DESK_ENABLE if item.operation == "enable" else w.DESK_DISABLE)
+        label = w.PUT_BACK if isinstance(item, Return) else {
+            "enable": w.DESK_ENABLE, "disable": w.DESK_DISABLE, "delete": w.DESK_FORGET}[item.operation]
         return self.offer(item, **self.sample(item), confirm=label)
 
     def commit(self, item):
@@ -217,7 +232,7 @@ class Desks(Cards):
                     raise ReviewRequired()
                 rule = owner.confirm(receipt.token)
                 self.undo = Return(receipt.token, draft)
-                title = w.DESK_SAVED if rule.enabled else w.DESK_PAUSED
+                title = w.DESK_REMOVED if not rule else w.DESK_SAVED if rule.enabled else w.DESK_PAUSED
         except ERRORS:
             return self.retry(w.DESK_CHANGED, w.DESK_REFRESH)
         return dict(kind="result", title=title, eyebrow=w.VERIFIED, command=w.DESK_COMMAND,

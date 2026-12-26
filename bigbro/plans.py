@@ -24,6 +24,14 @@ class Power:
     stamp: int
     restore: bool = False
 
+    @property
+    def ability(self):
+        return "power.restore" if self.restore else "power.set"
+
+    @property
+    def guard(self):
+        return "lock" if self.restore and self.pin == "locked-in" else ""
+
     def current(self):
         if state.bail()["bailed"] or choice.current().held or self.stamp != power_stamp():
             return False

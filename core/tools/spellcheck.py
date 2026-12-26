@@ -23,7 +23,7 @@ SKIP_FILE = re.compile(r"\.(bak|orig|jsonl|svg|png|jpe?g|webp|mp4|so|o|bin|lock)
 # the OS's name is BrOS (capital B, capital OS); `bros` only in paths/identifiers, BROS_ in keys
 BRAND = re.compile(r"\b(brOS|BROS)\b")
 # Exact FAT labels, certificate filenames and fixture markers used by the installer.
-BOOT_LITERAL = re.compile(r"\bBROS(?:-START|-PC\.CER|\.CER|-INPLACE-COLD-BOOT-OK|-OZ-FIXTURE)\b")
+BOOT_LITERAL = re.compile(r"\bBROS(?:-START|-PC\.CER|\\?\.CER|-WINDOWS\.json|-WIFI\.KEY|-INPLACE-COLD-BOOT-OK|-OZ-FIXTURE)\b")
 IDENT = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+|[a-z]+(?:[A-Z][a-z0-9]+)+")
 
 

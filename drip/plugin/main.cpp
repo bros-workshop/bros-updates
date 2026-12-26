@@ -141,6 +141,7 @@ DRIP_NS_BEGIN
                         auto& FADE = W->presentation().alpha(Desktop::View::WINDOW_ALPHA_FADE);
                         if (FADE && FADE->value() < 1.F)
                             FADE->setValueAndWarp(1.F);
+                        g_burns->onSwipeClose();
                     }
                 }
             } catch (...) { goInert("exception in swipe-close hook"); }

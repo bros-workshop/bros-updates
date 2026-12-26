@@ -22,6 +22,8 @@ DRIP_NS_BEGIN namespace fx {
     void reportPreparedFire();
     std::string fireStatus();
     config::SFire fireForClose();
+    // An effect finished. When none is left, free what only a running one needs.
+    void rest();
     // Free GL objects (context must be current) and the library.
     void destroy();
     // Fill the per-frame constants every effect shares (palette, fire, quality) from the config.

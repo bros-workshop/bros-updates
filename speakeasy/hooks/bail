@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# speakeasy hooks/bail: the microphone closes now. The sign reads the key, and without the sign the ears hang up.
+[[ -n ${HYPRBRO_ROOT:-} ]] && . "$HYPRBRO_ROOT/core/lib/hooks.sh" && { bro_installed speakeasy || exit 0; }
+run=${XDG_RUNTIME_DIR:-/nowhere}
+if [[ -d $run ]]; then printf cancel 2>/dev/null >"$run/bro-speakeasy-key" || :; fi
+exit 0

@@ -10,7 +10,7 @@ fi
 case "$cmd" in
     set | get | reset | settings | behavior | locker)
         comp=$(dirname "$(dirname "$(readlink -f "$0")")")
-        exec python3 -I "$comp/lib/timings.py" "$bin" "$cmd" "$@" ;;
+        exec python3 -I "$comp/../core/lib/run.py" "$comp/lib/timings.py" "$bin" "$cmd" "$@" ;;
     status)
         out=$("$bin" status); rc=$?
         if [ "$rc" != 0 ]; then   # only "no-watcher" means it isn't running; anything else is shown as it is

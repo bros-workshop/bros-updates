@@ -79,7 +79,10 @@ Item {
             height: eyebrow.implicitHeight
             Text {
                 id: eyebrow
-                text: card.source.toUpperCase()
+                Accessible.role: Accessible.StaticText
+                Accessible.name: card.source
+                Accessible.ignored: card.source === ""
+                text: card.source === "BrOS" ? "BrOS" : card.source.toUpperCase()
                 font.family: Theme.fontHud
                 font.pixelSize: 12
                 font.letterSpacing: 2.4
@@ -88,6 +91,9 @@ Item {
             Text {
                 anchors.right: parent.right
                 anchors.baseline: eyebrow.baseline
+                Accessible.role: Accessible.StaticText
+                Accessible.name: card.meta
+                Accessible.ignored: card.meta === ""
                 text: card.meta.toUpperCase()
                 font.family: Theme.fontHud
                 font.pixelSize: 12
@@ -97,6 +103,8 @@ Item {
         }
         Text {
             width: parent.width
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
             text: card.title
             elide: Text.ElideRight
             font.family: Theme.fontUi

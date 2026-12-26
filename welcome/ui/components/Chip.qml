@@ -20,6 +20,11 @@ FocusScope {
     implicitHeight: small ? 32 : 40
     TextMetrics { id: boldW; font.family: Theme.fontUi; font.pixelSize: (chip.small ? 13 : 15) * Theme.ts; font.weight: Font.Bold; text: chip.text }
     activeFocusOnTab: enabled_
+    Accessible.role: Accessible.Button
+    Accessible.name: text + (pick ? ", BrOS pick" : "")
+    Accessible.checkable: selected
+    Accessible.checked: selected
+    Accessible.onPressAction: if (enabled_) clicked()
     opacity: enabled_ ? 1 : 0.38
 
     readonly property bool hot: selected || ma.containsMouse || activeFocus

@@ -18,6 +18,7 @@ FocusScope {
     readonly property string layoutKey:JSON.stringify(page.one_page||null)
     readonly property var layout:JSON.parse(layoutKey)||({groups:[]})
     readonly property bool bar:layout.stage==="TopShelf"
+    readonly property var sections:bar?layout.groups.filter(g=>g.piece).concat(layout.groups.filter(g=>!g.piece)):layout.groups
     readonly property bool beside:width>=780&&width/Math.max(1,height)>1.12
     readonly property int gap:beside?16:10
     readonly property real stageWidth:beside?Math.round(width*(bar?.43:width>1500?.56:.53)):width
@@ -59,11 +60,13 @@ FocusScope {
     readonly property var fitting:app.fitting
     readonly property bool tries:fitting.on
     readonly property bool trying:tries&&fitting.wearing&&!fitting.atOnce
+    readonly property var editor:barLoader.item
     readonly property string outfit:{
+        if(bar&&fitting.picked[fitting.picked.length-1]==="bar")return editor?.outfit||"your bar"
         const keys=fitting.picked.filter(k=>fitting.worn[k])
         if(keys.length!==1)return keys.length+" settings"
         const name=fields[keys[0]]?.label||"",now=label(keys[0],value(keys[0]))
-        return name===now?name:name+" "+now
+        return name===now?name:name+(String(now).includes(" ")?": ":" ")+now
     }
     // The last thing touched. The stage stays on it.
     property string last:""
@@ -118,7 +121,9 @@ FocusScope {
     property var drafts:({})
     property var queue:[]
     property var sending:null
-    property var trail:[]
+    // What Undo steps back through. It waits while another page is open.
+    readonly property var trail:app.trails[page.id]||[]
+    function track(list){app.trails=Object.assign({},app.trails,{[page.id]:list})}
     function value(ref) {
         if(drafts[ref]!==undefined)return drafts[ref]
         // What is tried on is asked here, so a moving slider does not build every control's field again.
@@ -133,7 +138,7 @@ FocusScope {
         const choice=(field.choices||[]).find(c=>c.value===v)
         if(choice)return String(choice.label??choice.value)
         if(typeof v==="boolean")return v?"On":"Off"
-        return String(v??"")+(field.unit?" "+field.unit:"")
+        return String(v??"")+(field.unit==="%"?"%":field.unit?" "+field.unit:"")
     }
     function hold(ref,v) {
         const next=Object.assign({},drafts)
@@ -154,7 +159,7 @@ FocusScope {
         if(!back){
             const owner=resolve(ref),prior=app.snapshot(owner.page,owner.option)
             const first=drafts[ref]===undefined||prior.value===now
-            trail=trail.concat([{ref:ref,value:now,reset:first&&app.undoUsesReset(owner.option,prior)}]).slice(-40)
+            track(trail.concat([{ref:ref,value:now,reset:first&&app.undoUsesReset(owner.option,prior)}]).slice(-40))
         }
         // A profile can change the inherited value while this page is open.
         hold(ref,bar&&back?.reset?undefined:v)
@@ -163,11 +168,36 @@ FocusScope {
     }
     // A moving slider.
     function drag(ref,v){tries&&!plays.includes(ref)?wear(ref,v):hold(ref,v)}
+    function headerFocus(){
+        const first=trying?putBack:backButton.visible?backButton:actions
+        first.forceActiveFocus(Qt.TabFocusReason)
+    }
+    function popupButton(button){
+        if(!menu.visible&&!resetShelf.visible)return false
+        const arrows=["up","down","left","right"]
+        if(resetShelf.visible){
+            if(button==="b")resetShelf.close()
+            else if(button==="a")(clear.activeFocus?clear:cancel).click()
+            else if(arrows.includes(button))(clear.activeFocus?cancel:clear).forceActiveFocus(Qt.TabFocusReason)
+        }else if(button==="b")menu.close()
+        else if(button==="a")menu.itemAt(menu.currentIndex)?.click()
+        else if(arrows.includes(button)){
+            const step=button==="up"||button==="left"?-1:1
+            let i=menu.currentIndex
+            for(let n=0;n<menu.count;n++){
+                i=(i+menu.count+step)%menu.count
+                const item=menu.itemAt(i)
+                if(item.visible&&item.enabled){menu.currentIndex=i;item.forceActiveFocus(Qt.TabFocusReason);break}
+            }
+        }
+        return true
+    }
     function undo() {
+        if(bar&&fitting.bar){fitting.piece({op:"undo"});return}
         if(tries){trying?fitting.putBack():fitting.undo();return}
         if(!trail.length)return
         const last=trail[trail.length-1]
-        trail=trail.slice(0,-1)
+        track(trail.slice(0,-1))
         reveal(last.ref)
         set(last.ref,last.value,last)
     }
@@ -179,7 +209,7 @@ FocusScope {
             return
         }
         const previous=value(ref)
-        trail=trail.concat([{ref:ref,value:previous,reset:false}]).slice(-40)
+        track(trail.concat([{ref:ref,value:previous,reset:false}]).slice(-40))
         hold(ref,undefined)
         queue=queue.concat([{ref:ref,op:"unset"}])
         pump()
@@ -208,7 +238,7 @@ FocusScope {
             if(owner&&app.pending[app.rowId(owner.page,owner.option)])return
             if(owner&&app.errors[app.rowId(owner.page,owner.option)]){
                 if(!queue.some(j=>j.ref===sending.ref))hold(sending.ref,undefined)
-                trail=trail.filter(t=>t.ref!==sending.ref)
+                track(trail.filter(t=>t.ref!==sending.ref))
             }
             sending=null
         }
@@ -235,7 +265,7 @@ FocusScope {
         function onDefaultsRestored(pageId){
             if(!panel.bar||pageId!==panel.page.id)return
             // Old individual edits cannot undo a reset of the whole page.
-            panel.trail=[]
+            panel.track([])
             panel.drafts={}
             panel.requested=""
             panel.lit=""
@@ -336,6 +366,8 @@ FocusScope {
         return null
     }
     function reveal(ref,focus) {
+        if(bar&&!editor?.bar&&(!fitting.answered||fitting.live))return false
+        if(editor&&editor.reveal(ref,focus))return true
         const item=cell(ref)
         if(!item)return false
         if(bar&&tapped?.ref!==ref)tapped=null
@@ -376,6 +408,7 @@ FocusScope {
     }
 
     Keys.onPressed:event=>{
+        if(editor&&editor.key(event.key,event.modifiers)){event.accepted=true;return}
         if(event.modifiers&Qt.ControlModifier&&event.key===Qt.Key_Z)undo()
         else if(event.key===Qt.Key_PageDown||event.key===Qt.Key_PageUp){
             glide.stop()
@@ -386,17 +419,27 @@ FocusScope {
     }
 
     Item {
-        id:head;width:parent.width;height:44
+        id:head;width:parent.width;height:panel.bar?38:44
         A.Chip {
             // The window's own "‹ Toggles" already goes back there.
-            id:backButton;visible:!!panel.host&&!(panel.host.toggles&&panel.host.backLabel==="Toggles");y:5;width:visible?(panel.bar&&panel.host.backLabel==="All controls"?112:panel.beside?92:84):0
+            id:backButton;visible:!!panel.host&&!(panel.host.toggles&&panel.host.backLabel==="Toggles");y:panel.bar?2:5;width:visible?(panel.bar&&panel.host.backLabel==="All controls"?112:panel.bar?76:panel.beside?92:84):0
             text:"‹ "+(panel.host?.backLabel||"Back")
             onClicked:panel.host.back()
         }
-        A.Mark {id:badge;x:backButton.visible?backButton.width+4:0;y:0;width:44;height:width;name:panel.page.id||""}
+        A.Mark {id:badge;x:backButton.visible?backButton.width+(panel.bar?10:4):0;y:panel.bar?2:0;width:panel.bar?34:44;height:width;name:panel.page.id||""}
         A.Label {
-            id:title;x:badge.x+badge.width+2;height:44;font.pixelSize:22;font.weight:Font.DemiBold
+            id:title;x:badge.x+badge.width+(panel.bar?10:2);height:head.height;font.pixelSize:panel.bar?21:22;font.weight:Font.DemiBold
             text:Nav.pageTitle(panel.page);width:Math.min(implicitWidth,tools.x-x-8)
+        }
+        Rectangle {
+            visible:panel.bar&&!!panel.fitting.bar&&width>48
+            x:title.x+title.width+10;y:7;height:24;width:Math.max(0,Math.min(from.implicitWidth+20,tools.x-x-6))
+            radius:12;color:"#1450d8df";border.color:"#4450d8df"
+            A.Label {
+                id:from;anchors.centerIn:parent;width:parent.width-14
+                text:(panel.fitting.bar?.name||"")+(panel.fitting.bar?.changed?", changed":"")
+                font.pixelSize:13;color:panel.glow;font.weight:Font.DemiBold
+            }
         }
         Row {
             visible:!panel.bar&&panel.beside&&scroll.contentHeight>scroll.height&&width<tools.x-x-20
@@ -412,35 +455,19 @@ FocusScope {
             }
         }
         Row {
-            id:tools;anchors.right:parent.right;y:5;spacing:6
+            id:tools;anchors.right:parent.right;y:panel.bar?2:5;spacing:panel.bar?8:6
             A.Chip {
-                visible:panel.bar
-                width:Math.min(154,head.width-420)
-                text:(panel.layout.groups[panel.section]?.title||"Sections")+"  ▾"
-                Accessible.name:"Jump to section"
-                onClicked:sections.open()
-                Menu {
-                    id:sections;y:parent.height;width:190;padding:5
-                    background:Rectangle {radius:7;color:"#101f33";border.color:"#477286"}
-                    Repeater {
-                        model:panel.bar?panel.layout.groups.length:0
-                        MenuItem {
-                            required property int index
-                            id:sectionItem
-                            text:panel.layout.groups[index].title
-                            height:32
-                            contentItem:A.Label {
-                                text:sectionItem.text;leftPadding:8;font.pixelSize:14
-                                color:sectionItem.index===panel.section?panel.glow:"#eef6ff"
-                            }
-                            background:Rectangle {radius:5;color:sectionItem.highlighted?"#29465e":"transparent"}
-                            onTriggered:panel.jump(index)
-                        }
-                    }
-                }
+                visible:panel.bar&&!!panel.fitting.bar?.changed
+                text:head.width<880?"Go back":"Go back to "+(panel.fitting.bar?.name||"")
+                width:Math.min(220,implicitWidth)
+                onClicked:panel.editor.act({op:"back"})
             }
             A.Chip {
-                width:74;text:"Undo";enabled:panel.tries?!panel.trying&&panel.fitting.kept.length>0:panel.trail.length>0
+                visible:panel.bar;text:"Save as…";enabled:!!panel.fitting.bar
+                onClicked:panel.editor.saveAs()
+            }
+            A.Chip {
+                width:panel.bar?58:74;text:"Undo";enabled:panel.bar&&panel.fitting.bar?panel.fitting.bar.undo||panel.trying:panel.tries?!panel.trying&&panel.fitting.kept.length>0:panel.trail.length>0
                 hint:panel.trail.length&&!panel.tries?(panel.fields[panel.trail[panel.trail.length-1].ref]?.label||"")+" back to "+panel.label(panel.trail[panel.trail.length-1].ref,panel.trail[panel.trail.length-1].value):""
                 onClicked:panel.undo()
             }
@@ -450,6 +477,10 @@ FocusScope {
                 onClicked:menu.open()
                 Menu {
                     id:menu;y:parent.height
+                    MenuItem {
+                        text:"Use the Deck’s bar";visible:panel.bar;height:visible?implicitHeight:0
+                        onTriggered:panel.editor.act({op:"deck"})
+                    }
                     MenuItem {
                         text:panel.page.reset_label||"Machine defaults…"
                         onTriggered:panel.bar?resetShelf.open():panel.defaultsRequested()
@@ -474,16 +505,13 @@ FocusScope {
         id:resetShelf
         parent:Overlay.overlay
         anchors.centerIn:parent
-        width:Math.min(454,parent.width-40);padding:22
+        width:Math.min(466,parent.width-40);padding:28
         modal:true;dim:true;focus:true
         closePolicy:Popup.CloseOnEscape
         Overlay.modal: Rectangle {color:"#bb030917"}
         onOpened:cancel.forceActiveFocus(Qt.TabFocusReason)
         onClosed:actions.forceActiveFocus(Qt.TabFocusReason)
-        background:Rectangle {
-            color:"#0c1b30";radius:10;border.color:panel.glow
-            A.Prism {anchors.fill:parent;anchors.margins:2;edge:panel.glow;beam:true}
-        }
+        background:A.Prism {edge:panel.glow;body:"#0c1b30";beam:true;rays:0;calm:panel.app.calm}
         contentItem:Column {
             spacing:14
             Row {
@@ -535,11 +563,11 @@ FocusScope {
 
     Item {
         id:theater
-        y:52;width:panel.stageWidth
+        y:panel.bar?48:52;width:panel.stageWidth;visible:!panel.bar
         height:panel.beside?parent.height-y:panel.bar?Math.min(142,(parent.height-y)*.21):Math.max(188,Math.min(width*.62,(parent.height-y)*.46,panel.layout.max_stage_height||Infinity))
         Loader {
             id:stageLoader;anchors.fill:parent
-            active:panel.visible&&!!panel.layout.stage
+            active:!panel.bar&&panel.visible&&!!panel.layout.stage
             source:panel.layout.stage?"../stages/"+panel.layout.stage+".qml":""
             onLoaded:item.panel=panel
         }
@@ -547,7 +575,7 @@ FocusScope {
     Flickable {
         id:scroll
         // Room at the edge keeps the arrival light whole.
-        x:(panel.beside?theater.width+panel.gap:0)-8;y:panel.beside?theater.y:theater.y+theater.height+8
+        x:panel.bar?0:(panel.beside?theater.width+panel.gap:0)-8;y:panel.bar?48:panel.beside?theater.y:theater.y+theater.height+8
         width:parent.width-x;height:parent.height-y-(strip.visible?strip.height+6:0);topMargin:0
         contentWidth:width;contentHeight:column.height
         // Stop at a complete row below the fixed header on short screens.
@@ -563,15 +591,21 @@ FocusScope {
             }
             return 18
         }
-        clip:true;boundsBehavior:Flickable.StopAtBounds
+        interactive:!panel.editor?.hand;clip:true;boundsBehavior:Flickable.StopAtBounds
         onContentYChanged:panel.locate()
         onHeightChanged:panel.locate()
         onContentHeightChanged:if(panel.bar)Qt.callLater(panel.locate)
         ScrollBar.vertical:ScrollBar {policy:scroll.contentHeight>scroll.height?ScrollBar.AlwaysOn:ScrollBar.AlwaysOff;width:8
+            background:Rectangle {color:panel.bar?"#182b3d":"transparent";radius:3}
             contentItem:Rectangle {implicitWidth:4;radius:3;color:parent.pressed||parent.hovered?"#79a9bd":"#35566c"}}
         NumberAnimation {id:glide;target:scroll;property:"contentY";duration:280;easing.type:Easing.OutCubic}
         Column {
-            id:column;x:8;width:scroll.width-24;spacing:panel.beside?20:16
+            id:column;x:panel.bar?0:8;width:scroll.width-(panel.bar?12:24);spacing:panel.beside?20:16
+            Loader {
+                id:barLoader;width:parent.width;active:panel.bar;visible:active
+                property var owner:panel
+                sourceComponent:BarEditor {panel:barLoader.owner;viewport:scroll}
+            }
             Row {
                 visible:!!panel.unread;spacing:10;width:parent.width;height:visible?34:0
                 A.Label {width:parent.width-100;height:34;text:panel.unread;color:"#ffa3a0";font.pixelSize:13}
@@ -582,7 +616,11 @@ FocusScope {
                 model:panel.layout.groups.length
                 Group {
                     required property int index
-                    width:column.width;panel_:panel;spec:panel.layout.groups[index]
+                    readonly property var group:panel.sections[index]
+                    readonly property bool picked:!group.piece||group.piece===panel.editor?.section
+                    visible:picked&&spec.controls.length>0
+                    width:column.width;panel_:panel
+                    spec:!panel.bar?group:Object.assign({},group,{controls:group.controls.filter(k=>!["profile","meter_layout"].includes(k))})
                 }
             }
         }
@@ -591,7 +629,7 @@ FocusScope {
     Rectangle {
         id:strip
         visible:panel.trying
-        x:scroll.x+8;y:parent.height-height;width:parent.width-x;height:55;radius:9
+        x:panel.bar?0:scroll.x+8;y:parent.height-height;width:parent.width-x;height:panel.bar?50:55;radius:9
         gradient:Gradient {
             orientation:Gradient.Horizontal
             GradientStop {position:0;color:Qt.alpha(panel.glow,.26)}
@@ -603,13 +641,13 @@ FocusScope {
         }
         Row {
             id:choose;anchors.right:parent.right;anchors.rightMargin:10;anchors.verticalCenter:parent.verticalCenter;spacing:7
-            A.Chip {objectName:"put-back";height:37;width:98;size:14;text:"Put back";onClicked:panel.fitting.putBack()}
+            A.Chip {id:putBack;objectName:"put-back";height:37;width:98;size:14;text:"Put back";onClicked:panel.fitting.putBack()}
             A.Chip {objectName:"keep";height:37;width:92;size:14;primary:true;accent:panel.glow;text:"Keep";onClicked:panel.fitting.keep()}
         }
     }
     // The edge of the scroll fades into the page.
     Rectangle {
-        x:scroll.x;width:scroll.width-12;height:22;anchors.bottom:scroll.bottom;visible:!panel.bar&&!scroll.atYEnd
+        x:scroll.x;width:scroll.width-12;height:22;anchors.bottom:scroll.bottom;visible:!scroll.atYEnd
         gradient:Gradient {GradientStop {position:0;color:Qt.alpha(panel.backdrop,0)} GradientStop {position:1;color:panel.backdrop}}
     }
 }

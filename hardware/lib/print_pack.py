@@ -12,7 +12,16 @@ FILTER = Path("/usr/lib/cups/filter")
 # CUPS ships this description itself, so office printers that speak PostScript
 # print over legacy USB without the optional driver pack.
 GENERIC_PS = Path("/usr/share/cups/drv/sample.drv")
-POSTSCRIPT = {"postscript", "postscript2", "postscript3", "postscript level 3", "ps", "br-script"}
+# A driver's own filter, the box BrOS runs it in (core/pin/print_filter.py) and its place in the pack.
+BOXED = {"hp": ("hpcups", "bros-hp", "hpcups"),
+         "brlaser": ("rastertobrlaser", "bros-brlaser", "filters/rastertobrlaser"),
+         "epson": ("epson-escpr-wrapper", "bros-epson", "filters/epson-escpr-wrapper")}
+# Every way a printer writes PostScript in its own ID. Xerox's Phasers say Adobe, and thirteen Samsungs say PS3.
+POSTSCRIPT = {"postscript", "postscript2", "postscript3", "postscript level 3", "ps", "ps3", "br-script",
+              "adobe postscript 3", "adobe level 3 postscript"}
+# The laser language after PCL 5. The pack has a filter for it, because CUPS only writes PCL 5.
+PCL6, PCL5 = {"pclxl", "pcl6", "pcl 6 emulation"}, {"pcl5e", "pcl5c", "pcl5ce"}
+PCL6_FILTER, PCL6_BLACK = "filters/rastertopclxl", "bros/pcl6.ppd"
 
 
 def identity(device):
@@ -26,6 +35,12 @@ def identity(device):
             fields[key] = value.strip()
     if fields.get("mfg") and fields.get("mdl"):
         return fields["mfg"] + "\0" + fields["mdl"]
+
+
+def paper():
+    """Letter or A4, whichever this PC's region prints on."""
+    height = subprocess.run(["locale", "height"], timeout=5, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+    return b"Letter" if height.strip() == b"279" else b"A4"
 
 
 class Pack:
@@ -51,16 +66,19 @@ class Pack:
 
     def match(self, device, filters=FILTER):
         entries = self.ids.get(identity(device), [])
-        for kind in ("ps", "hp", "gutenprint"):
+        for kind in ("ps", "hp", "gutenprint", "brlaser", "epson", "pcl6"):
             names = {name for family, name in entries if family == kind}
             if len(names) != 1:
                 continue
             name = names.pop()
             if kind == "ps" and (filters / "pdftops").is_file() and commands(device) & POSTSCRIPT:
                 return kind, name
-            if kind == "hp" and (filters / "bros-hp").is_file() and (self.root / "hpcups").is_file():
-                return kind, name
+            if kind in BOXED and (filters / BOXED[kind][1]).is_file() and (self.root / BOXED[kind][2]).is_file():
+                # Two of brlaser's printers also speak PostScript, which does more for them.
+                return None if kind == "brlaser" and commands(device) & POSTSCRIPT else (kind, name)
             if kind == "gutenprint" and (filters / "rastertogutenprint.5.3").is_file():
+                return kind, name
+            if kind == "pcl6" and commands(device) & PCL6 and (self.root / PCL6_FILTER).is_file():
                 return kind, name
 
     def setup(self, name, uri, match, active):
@@ -72,12 +90,18 @@ class Pack:
                 command += ["-o", "pdftops-renderer-default=pdftops"]
             if kind == "generic-ps":
                 command += ["-m", "drv:///sample.drv/generic.ppd"]
+            elif kind == "generic-pcl":
+                command += ["-m", "drv:///sample.drv/generpcl.ppd", "-o", "Resolution=600dpi", "-o", "PageSize=" + paper().decode()]
             elif kind == "gutenprint":
                 command += ["-m", "gutenprint.5.3://"+path+"/expert"]
             else:
                 body = self.restore(path)
-                if kind == "hp":
-                    body = body.replace(b" 0 hpcups\"", b" 0 bros-hp\"")
+                if kind in BOXED:
+                    body = body.replace(f' {BOXED[kind][0]}"'.encode(), f' {BOXED[kind][1]}"'.encode())
+                # Most descriptions start on A4 and some of Epson's on photo paper. The printer would then wait for that paper.
+                size = paper()
+                if re.search(rb"(?m)^\*PageSize " + size + rb"\b", body):
+                    command += ["-o", "PageSize=" + size.decode()]
                 ppd.write(body)
                 ppd.flush()
                 command += ["-P", ppd.name]
@@ -90,11 +114,15 @@ def commands(device):
                                                  device.casefold()) for part in value.split(",")}
 
 
-def generic(device, filters=FILTER, description=GENERIC_PS):
-    """A printer that names PostScript in its own ID gets CUPS's generic description."""
-    if (identity(device) and commands(device) & POSTSCRIPT
-            and (filters / "pdftops").is_file() and description.is_file()):
+def generic(device, filters=FILTER, description=GENERIC_PS, pack=None):
+    """A printer nobody listed still names its languages in its own ID. The best one BrOS can write decides."""
+    said = commands(device) if identity(device) else set()
+    if said & POSTSCRIPT and (filters / "pdftops").is_file() and description.is_file():
         return "generic-ps", None
+    if said & PCL6 and pack and PCL6_BLACK in pack.files and (pack.root / PCL6_FILTER).is_file():
+        return "pcl6", PCL6_BLACK
+    if said & PCL5 and (filters / "rastertohp").is_file() and description.is_file():
+        return "generic-pcl", None
 
 
 def connect(api, active, root=ROOT, *, report=None, fallback=False):
@@ -119,7 +147,7 @@ def connect(api, active, root=ROOT, *, report=None, fallback=False):
             device = row.get("device-id", "")
             match = pack.match(device) if available else None
             if not match and fallback:
-                match = generic(device)
+                match = generic(device, pack=pack if available else None)
             if not match:
                 if report:
                     report(uri, row, None)

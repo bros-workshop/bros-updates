@@ -173,7 +173,7 @@ what = "Paints whatever follows your pointer: swirling plasma, falling code, fir
 [[process]]
 match = ["rain", "bro-rain"]
 name = "Rain Check"
-what = "Makes it rain on your wallpaper. Hackerman gets green code and Gamer Girl gets cherry blossoms."
+what = "Makes it rain on your wallpaper. Hackerman gets green code, Gamer Girl gets cherry blossoms, Totality's crown sways in the wind, Abracadabro's rabbit watches your pointer, and Moonshine's moth comes alive."
 
 [[process]]
 match = ["bro-longboard", "bro-wallpaper"]
@@ -219,7 +219,7 @@ what = "Plays the opening shot when you sign in: the ring grows and your desktop
 [[process]]
 match = ["bro-dropin", "bro-boot"]
 name = "Drop In"
-what = "Looks after the startup show, from the boot menu and splash to the sign-in screen."
+what = "Looks after the startup show, from the startup menu and splash to the sign-in screen."
 
 [[process]]
 match = ["boot-metrics", "hyprbro-boot-metrics", "hyprbro-boot-me"]
@@ -1315,7 +1315,7 @@ what = "Creates and unlocks drives that need a password."
 [[process]]
 match = ["chwd", "cachyos-hello", "cachyos-kernel-manager", "cachyos-kernel-", "cachyos-pi"]
 name = "Driver and Kernel Crew"
-what = "Pick drivers, kernels and packages. They come from CachyOS, the Linux system under BrOS."
+what = "Pick drivers, kernels and packages. They come from the Linux system under BrOS."
 plural = true
 
 # ---- Kernel threads ----

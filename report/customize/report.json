@@ -1,6 +1,11 @@
 {
   "contract": 1,
   "id": "report",
+  "action_page": {
+    "sign": "signal", "color": "#ef87bb", "side": "#8f7bff", "title": "Tell us what went wrong",
+    "detail": "Reports stay on this computer until you send one.", "lamps": [1, 0, 0],
+    "cards": ["ticket", "tickets", "ticket_connect"]
+  },
   "window": "toggles",
   "title": "Bro Signal",
   "icon": "antenna-bars-4",
@@ -12,6 +17,8 @@
       "options": [
         {
           "key": "ticket",
+          "mark": "ticket",
+          "button": "Start a report",
           "type": "action",
           "label": "Report a problem",
           "help": "Describe what happened, choose screenshots, and review your ticket. You can save or export it offline.",
@@ -20,6 +27,8 @@
         },
         {
           "key": "tickets",
+          "mark": "log",
+          "button": "Open",
           "type": "action",
           "label": "My tickets",
           "help": "Check delivery and replies to your saved tickets, or export them to a USB drive.",
@@ -28,9 +37,12 @@
         },
         {
           "key": "ticket_connect",
+          "mark": "link",
+          "button": "Connect",
           "type": "action",
           "label": "Connect ticket delivery",
-          "help": "Connect your own private ticket repository with the credential the developer gave you.",
+          "help": "Paste the key you were given, so tickets can be sent from this PC.",
+          "aliases": ["Connect your own private ticket repository with the credential the developer gave you."],
           "argv": ["bro", "ticket", "connect"],
           "preview": "none: The credential is entered in a masked dialog."
         }
@@ -41,9 +53,11 @@
       "options": [
         {
           "key": "preview",
+          "button": "Read it",
           "type": "action",
           "label": "Read the local preview",
-          "help": "Review the device’s version, hardware, installed components, command misses, health checks, and crash summaries. Reports use a random machine ID.",
+          "help": "See exactly what a report holds: your BrOS version, hardware, installed parts, commands BrOS didn’t understand, health checks and crash summaries. Reports use a random machine ID.",
+          "aliases": ["Review the device’s version, hardware, installed components, command misses, health checks, and crash summaries. Reports use a random machine ID."],
           "argv": ["bro", "signal", "preview", "--dialog"],
           "preview": {"image": "{root}/report/customize/previews/report.webp"}
         },
@@ -53,9 +67,10 @@
           "type": "choice",
           "label": "Report permission",
           "default": "off",
-          "help": "Once connected, allow reports to this device’s private bros-workshop GitHub issues repository about once a week, plus at most one crash report per day.",
+          "help": "Once connected, a report goes out about once a week, plus at most one crash report a day. They go to this PC’s private bros-workshop repository on GitHub.",
+          "aliases": ["Once connected, allow reports to this device’s private bros-workshop GitHub issues repository about once a week, plus at most one crash report per day."],
           "set": ["bro", "signal", "{value}"],
-          "confirm": "Apply this report permission? Turning it on allows future delivery to this device’s private bros-workshop issues repository when connected.",
+          "confirm": "Change report permission? On lets reports go to this PC’s private bros-workshop repository on GitHub once connected.",
           "choices": [
             {"value": "off", "label": "Keep reports off", "preview": "none: No report is sent while permission is off."},
             {"value": "on", "label": "Allow reports", "opt_in": true, "preview": {"image": "{root}/report/customize/previews/report.webp"}}
@@ -101,19 +116,23 @@
         },
         {
           "key": "connect",
+          "button": "Connect",
           "type": "action",
           "label": "Connect delivery",
-          "help": "Connect using a fine-grained GitHub token restricted to this device’s private issues repository. The token is stored in your keyring.",
+          "help": "Paste the GitHub key you were given. It only reaches this PC’s private repository, and it’s kept with your saved passwords.",
+          "aliases": ["Connect using a fine-grained GitHub token restricted to this device’s private issues repository. The token is stored in your keyring."],
           "argv": ["bro", "signal", "connect", "--dialog"],
           "preview": "none: The connection is a delivery prerequisite."
         },
         {
           "key": "now",
+          "button": "Send now",
           "type": "action",
           "label": "Send a report now",
-          "help": "Request delivery of a report immediately. Requires permission and a working connection.",
+          "help": "Send one now. Needs report permission and a working connection.",
+          "aliases": ["Request delivery of a report immediately. Requires permission and a working connection."],
           "argv": ["bro", "signal", "now"],
-          "confirm": "Send the current report to this device’s private bros-workshop issues repository?",
+          "confirm": "Send the current report to this PC’s private bros-workshop repository on GitHub?",
           "preview": {"image": "{root}/report/customize/previews/report.webp"}
         }
       ]
@@ -124,6 +143,7 @@
       "options": [
         {
           "key": "list",
+          "button": "Open the list",
           "type": "action",
           "label": "List reporting devices",
           "help": "Uses your GitHub CLI sign-in to list reporting devices in private bros-workshop repositories.",
@@ -132,6 +152,7 @@
         },
         {
           "key": "show",
+          "button": "Read one",
           "type": "action",
           "label": "Read a machine summary",
           "help": "Enter a machine ID from the inbox. Uses your GitHub CLI sign-in.",

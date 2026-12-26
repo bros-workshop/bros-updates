@@ -1,11 +1,14 @@
 """Guarded disposable filesystem fixtures. No hardware enumeration."""
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 
+from dataclasses import replace
+import fcntl
 import os
 from pathlib import Path
 import sys
+import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from t_backup import BackupCase
@@ -68,6 +71,58 @@ class TestPack(BackupCase):
                 self.assertEqual((saved / "School/Essay").read_text(), value)
                 self.assertTrue(any(p.name == "HEAD" and p.read_text() == "local work" for p in restored))
         self.assertEqual(self.changed.read_text(), "Even newer")
+
+    def test_a_folder_with_too_many_files_does_not_stop_the_rest(self):
+        for i in range(30):
+            (self.school / f"note {i}").write_text("x")
+        with patch.object(usb, "MAX_ENTRIES", 25):
+            plan = b.review(self.pack, self.group)
+            self.assertEqual((plan.large, plan.skipped), (["School"], ["School"]))
+            self.assertFalse(plan.select(["School"]))
+            self.assertTrue(plan.select(["Documents"]))
+            saved = b.save(plan, self.group, True, 10000000)[0]
+            self.assertEqual(set(saved.files), set(plan.files))
+            self.assertEqual(b.choices(), self.group)            # the folder comes back once it fits
+        # Each folder fits and both together don't: the page opens, and only that backup is refused.
+        both = b.review(self.pack, self.group)
+        self.assertFalse(both.large)
+        with patch.object(usb, "MAX_ENTRIES", len(both.files) - 1), self.assertRaisesRegex(b.Refused, "limit"):
+            b.save(both, self.group, True, 10000000)
+
+    def test_a_linked_folder_is_left_out_by_name(self):
+        import backpack_screen as screen
+        big = self.home / "big disk/Pictures"
+        big.mkdir(parents=True)
+        (big / "Cat").write_text("Cat")
+        (self.home / "Pictures").symlink_to(big)
+        groups = [*self.group, "Pictures"]
+        plan = b.review(self.pack, groups)
+        # School/link leads to Documents, which is in the backup itself.
+        self.assertEqual(plan.linked(groups), {"Pictures": big})
+        self.assertEqual(plan.linked(self.group), {})
+        self.assertEqual(plan.linked(["School"]), {"School/link": self.docs})
+        self.assertNotIn("Pictures/Cat", plan.files)
+        said = screen.left_out(plan.linked(groups))
+        self.assertIn(f"Pictures is a link to {big}", said)
+        many = screen.left_out(dict.fromkeys(["A", "B", "C", "D", "E"], big))
+        self.assertIn("A, B, C and 2 more are links", many)
+        self.assertIn("A and B are links", screen.left_out(dict.fromkeys(["A", "B"], big)))
+
+    def test_names_from_a_mac_and_emoji_are_kept(self):
+        names = ["Screenshot at 3.45.12\u202fPM", "Prix\u00a0: 10", "Family \U0001f468\u200d\U0001f469\u200d\U0001f467", "New \U0001fbff"]
+        for name in names:
+            (self.school / name).write_text(name)
+        odd = ["Two\nlines", "Bell\a", os.fsdecode(b"Old \xff")]
+        for name in odd:
+            (self.school / name).write_text("odd")
+        snap = self.backup()
+        for name in names:
+            self.assertIn("School/" + name, snap.files)
+        self.assertFalse([p for p in snap.files if p.removeprefix("School/") in odd])
+        self.assertEqual(self.versions(), [snap])
+        (self.school / names[0]).unlink()
+        copy, = b.restore(self.pack, self.vault, snap, ["School/" + names[0]], True, original={"School/" + names[0]})
+        self.assertEqual(copy.read_text(), names[0])
 
     def test_a_file_the_drive_cannot_take_does_not_stop_the_rest(self):
         (self.school / "game.mkv").write_bytes(b"x" * 5000)
@@ -297,7 +352,9 @@ class TestPack(BackupCase):
         from lingo import grammar
         import session
         for phrase, arg in (("back up my files", []), ("get back a file I deleted", ["restore"]),
-                            ("when was my last backup", ["status"])):
+                            ("when was my last backup", ["status"]), ("set up a backup drive", []),
+                            ("change my backpack drive", []), ("undelete a file", ["restore"]),
+                            ("show my backups", ["restore"]), ("is my backup ok", ["status"])):
             matches, state = grammar.resolve(phrase.lower(), cat=session.sentences(), fuzzy=False)
             self.assertEqual(state, "ok", phrase)
             self.assertEqual(list(matches[0].argv), ["backpack", *arg])
@@ -365,6 +422,128 @@ class TestPack(BackupCase):
         self.assertEqual(self.versions(), [latest, second, first])
         self.assertFalse(d.saved()["incomplete"])
 
+    def test_one_close_is_enough_while_backpack_works(self):
+        import backpack_screen as screen
+        for ends in ("found", b.Refused("stop")):
+            window = MagicMock(active=False, leaving=False)
+            window.stop.is_set.return_value = False
+
+            def work():
+                self.assertTrue(screen.Window.close_request(window), "a copy ends safely first")
+                window.stop.set.assert_called_once_with()
+                if isinstance(ends, Exception):
+                    raise ends
+                return ends
+
+            with patch.object(screen, "button"), patch.object(screen.threading, "Thread", 
+                    side_effect=lambda target, daemon: MagicMock(start=target)), \
+                    patch.object(screen.GLib, "idle_add", side_effect=lambda call, *args: call(*args)):
+                screen.Window.job(window, "Looking for your drive", work, window.next_page)
+            window.destroy.assert_called_once_with()
+            window.next_page.assert_not_called()
+            window.failed.assert_not_called()
+
+    def test_a_drive_it_cannot_use_says_why_and_what_to_do(self):
+        from hardware.lib import drives
+        self.assertEqual(d.others([self.pack]), [])
+        for fs, why in (("fuseblk", "eject it once in Windows"), ("ntfs", "exFAT"), ("hfsplus", "this format (hfsplus)")):
+            self.table[self.usb] = fs
+            self.assertEqual(list(d.available()), [])
+            (name, said), = d.others([])
+            self.assertEqual(name, "Vacation")
+            self.assertIn(why, said)
+        self.table[self.usb] = "ntfs3"
+        pack, = d.available()
+        self.assertEqual(d.others([pack]), [], "the usual Windows driver is accepted")
+        with patch.object(d, "identity", side_effect=b.Refused("drive")):
+            self.assertEqual(list(d.available()), [])
+            self.assertIn("no serial number", d.others([])[0][1])
+        self.mounts.clear()
+        volume = drives.Volume("v", "Photos", (), format="ntfs")
+        closed = drives.Drive("d", "Photos", "", frozenset(), frozenset(), (volume,), True, True)
+        with patch.object(drives, "connect", return_value=MagicMock()), patch.object(drives, "read", return_value=[closed]):
+            self.assertEqual(d.others([]), [("Photos", d.CLOSED_WINDOWS)])
+
+    def test_connecting_the_drive_it_asked_for_is_enough(self):
+        import backpack_screen as screen
+        parts = {name: MagicMock() for name in ("Gtk", "GLib", "button", "col", "box", "header", "scroll", "text")}
+        with patch.multiple(screen, **parts):
+            parts["GLib"].idle_add.side_effect = lambda call, *args: call(*args)
+            for packs, asks in (([], 1), ([self.pack], 0)):
+                parts["GLib"].io_add_watch.reset_mock()
+                window = MagicMock(mount_watch=None)
+                for name in ("stop_watch", "watch_mounts"):
+                    setattr(window, name, getattr(screen.Window, name).__get__(window))
+                screen.Window.choose_drive(window, packs, [("Old stick", "Why")], "restore")
+                self.assertEqual(parts["GLib"].io_add_watch.call_count, asks)
+                if asks:
+                    mounted = parts["GLib"].io_add_watch.call_args.args[-1]
+                    mounted()
+                    mounted()                               # one drive can change the list twice
+                    window.open.assert_called_once_with("restore")
+                    self.assertIsNone(window.mount_watch)
+
+    def test_adding_a_folder_keeps_the_other_choices(self):
+        import backpack_screen as screen
+        (Path.home() / "Zines").mkdir(exist_ok=True)
+
+        class Choice:
+            def __init__(self, value):
+                self.value = value
+                self.get_active = self.get_value = lambda: self.value
+                self.set_active = self.set_value = lambda new: setattr(self, "value", new)
+                self.update = lambda: None
+
+        class Page:
+            """Starts like the real one: checks on, a tenth of the drive for older versions."""
+            def __init__(self, plan, groups, *_):
+                self.options, self.groups = dict.fromkeys(groups), lambda: list(groups)
+                self.check, self.limit = Choice(True), Choice(12.0)
+
+        with patch.multiple(screen, Gtk=MagicMock(), Backup=Page):
+            screen.Gtk.Dialog.return_value.run.return_value = screen.Gtk.ResponseType.OK
+            screen.Gtk.ComboBoxText.return_value.get_active_text.return_value = "Zines"
+            window = MagicMock(review=Page(None, ["Documents"]))
+            window.review.check.value, window.review.limit.value = False, 60.0
+            window.job.side_effect = lambda title, work, shown, **_: shown(MagicMock())
+            window.plan = screen.Window.plan.__get__(window)
+            screen.Window.add_folder(window, self.pack, None)
+        self.assertEqual(window.review.groups(), ["Documents", "Zines"])
+        self.assertEqual((window.review.check.value, window.review.limit.value), (False, 60.0),
+                         "older versions would go early")
+
+    def test_asking_again_brings_the_open_window_forward(self):
+        import subprocess
+        run = self.home / "run"
+        stub = self.home / "stub"
+        run.mkdir()
+        stub.mkdir()
+        log = self.home / "asked"
+        (stub / "hyprctl").write_text("#!/usr/bin/bash\ncase $* in *clients*) echo '[{\"pid\":1,\"address\":\"0x1\"},"
+                                      "{\"pid\":4321,\"address\":\"0xabc\"}]';; *) echo \"$*\" >> %s;; esac\n" % log)
+        (stub / "python3").write_text("#!/usr/bin/bash\ncase $* in *backpack_screen.py*) echo opened >> %s;; "
+                                      "*) exec /usr/bin/python3 \"$@\";; esac\n" % log)
+        for tool in stub.iterdir():
+            tool.chmod(0o755)
+        lock = run / "bros-backpack.lock"
+        env = dict(os.environ, HYPRBRO_NO_LIVE="0", HYPRBRO_ROOT=str(Path(b.__file__).resolve().parents[1]),
+                   XDG_RUNTIME_DIR=str(run), PATH=f"{stub}:{os.environ['PATH']}", HYPRLAND_INSTANCE_SIGNATURE="test")
+        script = Path(b.__file__).with_name("bin") / "bro-backpack"
+
+        def ask(word):
+            subprocess.run([str(script), word], env=env, check=True, timeout=20)
+            text = log.read_text() if log.exists() else ""
+            log.unlink(missing_ok=True)
+            return text
+
+        with lock.open("w") as held:
+            held.write("4321\n")
+            held.flush()
+            fcntl.flock(held, fcntl.LOCK_EX)
+            self.assertIn('hl.dsp.focus({ window = "address:0xabc" })', ask("backup"))
+            self.assertEqual(ask("offer"), "", "an open Backpack does not offer itself again")
+        self.assertEqual(ask("offer"), "opened\n")
+
     def test_existing_file_appears_during_publication(self):
         first = self.backup()
         self.changed.unlink()
@@ -430,6 +609,30 @@ class TestPack(BackupCase):
             with self.assertRaises(OSError):
                 d.serial_for(node)
 
+    def test_what_its_page_says(self):
+        said = d.page()
+        self.assertEqual((said["title"], said["warn"], said["lamps"]), ("No backup yet", False, [1, 1]))
+        self.assertRegex(said["detail"], r"^[0-9.]+ [GT]B USB drive, plugged in$")
+        self.assertEqual(said["hide"], [])
+        self.backup()
+        said = d.page()
+        self.assertEqual((said["title"], said["hide"]), ("Last backup today", []))
+        day = 86400 * 10 ** 9
+        for age, words in ((1, "yesterday"), (3, "3 days ago")):
+            self.assertEqual(d.ago(time.time_ns() - age * day), words)
+        self.changed.write_text("again")
+        self.backup(check=False)
+        said = d.page()
+        self.assertTrue(said["warn"])
+        self.assertIn("wasn’t checked", said["title"])
+        with patch.object(d, "available", return_value=iter(())):
+            said = d.page()
+        self.assertEqual((said["detail"], said["lamps"]), ("Plug in your Backpack drive to back up", [1, 0]))
+        d.stop()
+        said = d.page()
+        self.assertEqual((said["title"], said["warn"], said["hide"]), ("No Backpack in use", False, ["stop"]))
+        self.assertRegex(said["detail"], r"plugged in\. It holds earlier backups$")
+
     def test_offer_once_per_insertion_and_no_silent_copy(self):
         with patch.object(d.subprocess, "run") as notice:
             d.offer()
@@ -442,6 +645,12 @@ class TestPack(BackupCase):
                 d.offer()
                 self.assertEqual(notice.call_count, 2)
         self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_a_full_backpack_still_speaks_up(self):
+        full = replace(self.pack, disk=replace(self.pack.disk, free=0))
+        with patch.object(d.subprocess, "run") as notice, patch.object(d, "available", return_value=[full]):
+            d.offer()
+        self.assertEqual(notice.call_count, 1, "backups would stop without a word")
 
 
 if __name__ == "__main__":

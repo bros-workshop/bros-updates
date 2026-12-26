@@ -219,6 +219,18 @@ class Adapter(unittest.TestCase):
         with self.assertRaises(ValueError):
             setup.real(root, good, os.getuid())  # not mounted
 
+    def test_real_view_knows_which_steam_this_pc_has(self):
+        data = {"synthetic": False, "owner": os.getuid(), "profile": "Sam", "uuids": ["0123456789ABCDEF"],
+                "letters": {"C": "Windows"}, "steam_account": None, "readonly": False}
+        found = object()
+        with tempfile.TemporaryDirectory() as home, patch.object(setup.Path, "home", return_value=Path(home)), \
+                patch.object(setup.os.path, "ismount", return_value=True), \
+                patch.object(setup, "windows_device", return_value=[0, 1, "ntfs3", 5]), \
+                patch.object(setup, "home_device", return_value=["a", "btrfs", 256]), \
+                patch("move_in_steam.library", return_value=found) as library:
+            self.assertIs(setup.real(Path(home), data, os.getuid()).steam_library, found)
+            library.assert_called_once_with(Path(home))
+
     def client(self, temp, body):
         """A WindowsDrive whose pkexec is a shell script. Every start leaves a line in the log."""
         temp = Path(temp)
@@ -265,15 +277,22 @@ class Adapter(unittest.TestCase):
                     held.scan()
                 self.assertFalse(held.running)
         with tempfile.TemporaryDirectory() as temp:  # Move In closed while the password window is up.
-            held, starts = self.client(temp, "exec sleep 60")
+            held, starts = self.client(temp, "exec sleep 15")
             failed = []
             asking = threading.Thread(target=lambda: failed.append(self.assertRaises(setup.NoPassword, held.scan)))
-            asking.start()
-            while not Path(temp, "starts").exists():
-                time.sleep(.01)
-            began = time.monotonic()
-            held.close()
-            asking.join(10)
+            start = subprocess.Popen
+
+            def slowly(*args, **options):  # The window can be up before Move In hears that it started.
+                proc = start(*args, **options)
+                time.sleep(.3)
+                return proc
+            with patch.object(setup.subprocess, "Popen", slowly):
+                asking.start()
+                while not Path(temp, "starts").exists():
+                    time.sleep(.01)
+                began = time.monotonic()
+                held.close()
+                asking.join(10)
             self.assertEqual(len(failed), 1)
             self.assertLess(time.monotonic() - began, 5)
 

@@ -24,7 +24,7 @@ elif args == ["shelf", "get", "--studio-json"]:
 elif args[:1] == ["bigbro"] and args[1:] in (["backup"], ["brightness"], ["desk"]):
     print("Opened in the test fixture.")
 elif args == ["bigbro", "get"]:
-    print(json.dumps(dict(voice=False, hey_bro=False, t3_aloud=False, check_every_file=True,
+    print(json.dumps(dict(voice=False, hey_bro=False, t3_aloud=False, do_it=True, check_every_file=True,
                           wake_phrase="Hey Bro") | saved))
 elif args[:3] == ["bigbro", "set", "wake_phrase"]:
     sys.path.insert(0, os.environ["HYPRBRO_ROOT"] + "/bigbro")
@@ -37,7 +37,7 @@ elif args[:3] == ["bigbro", "set", "wake_phrase"]:
 elif args[:2] == ["bigbro", "set"]:
     if args[2] == "hey_bro" and not (Path.home() / "attempt").exists():
         (Path.home() / "attempt").touch()
-        sys.exit("Listening for “Hey Bro” is off. Install the local wake model and prepare the voice kit first.")
+        sys.exit("Big Bro can’t listen for “Hey Bro” until the full speech kit is here. To get it: bro get the full speech kit")
     saved[args[2]] = json.loads(args[3])
     path.write_text(json.dumps(saved))
 elif args[:2] == ["bigbro", "unset"]:

@@ -42,7 +42,7 @@ def build_parser():
     trial.add_argument("name", nargs="?")
     sample = sub.add_parser("preview", help="audition a choice without applying it")
     sample.add_argument("key", choices=("pack", *CHIME_KEYS, *SOUND_KEYS, *DRAFT_KEYS))
-    sample.add_argument("value", help="choice name, master volume percent, or WAV path")
+    sample.add_argument("value", help="choice name, master volume percent, or a sound file")
     add = sub.add_parser("add", help="import a local directory of WAV cues")
     add.add_argument("directory", type=Path)
     return parser
@@ -192,7 +192,7 @@ def sound_choices(event):
             value = f"{name}:{event}" if name in {"pack", "custom"} else name
             rows.append({"value": value, "label": entry["label"]})
     if event in data["custom"]:
-        rows.append({"value": "custom", "label": "Custom WAV"})
+        rows.append({"value": "custom", "label": "Your own sound"})
     current = source_name(data, event)
     if all(row["value"] != current for row in rows):
         rows.append({"value": current, "label": current})
@@ -270,7 +270,7 @@ def main(argv):
         value = data.get(args.key, data["events"].get(args.key)) if args.key else data
         print(value if args.key else json.dumps(value, indent=2))
     elif args.move == "set":
-        data = set_value(args.key, args.value)
+        data = set_value(args.key, args.value, tell=print)
         service_for(data)
         if args.key in bruddy_foley.DEFAULTS:
             label = bruddy_foley.DESKTOP_PET + (" sounds" if args.key == "bruddy-level" else " " + args.key[7:])

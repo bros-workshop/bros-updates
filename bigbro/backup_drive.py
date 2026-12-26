@@ -177,6 +177,7 @@ def incompatible(name, size, fs):
 
 @dataclass(frozen=True)
 class Plan:
+    ability = "backup.run"
     folder: str
     drive: Drive
     fingerprint: str

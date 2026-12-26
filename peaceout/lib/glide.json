@@ -1,0 +1,16 @@
+{
+  "about": "How returning windows come in. glide.py takes one entrance a morning, Studio's preview one a loop. across and down: how far off its place a window starts, in parts of its display. size: how large it starts. ms and curve: the way in. often: how likely.",
+  "entrances": [
+    {"name": "from the sides", "across": 0.15, "down": 0.0, "size": 100, "ms": 560, "curve": [0.16, 1, 0.3, 1], "often": 4},
+    {"name": "around the middle", "across": 0.09, "down": 0.12, "size": 100, "ms": 620, "curve": [0.2, 0.9, 0.2, 1], "often": 3, "turn": true},
+    {"name": "set down", "across": 0.012, "down": -0.03, "size": 107, "ms": 460, "curve": [0.3, 1.35, 0.5, 1], "often": 2},
+    {"name": "the whole way", "across": 0.5, "down": 0.0, "size": 100, "ms": 780, "curve": [0.12, 0.85, 0.2, 1], "often": 1}
+  ],
+  "edges": [
+    {"until": 5, "colors": ["7f8cff", "c58bff"], "tempo": 1.25},
+    {"until": 11, "colors": ["ffd27a", "ff8f6b"], "tempo": 0.92},
+    {"until": 17, "colors": ["fff1c9", "8fd6ff"], "tempo": 1.0},
+    {"until": 21, "colors": ["ff9a5c", "ff5f8f"], "tempo": 1.1},
+    {"until": 24, "colors": ["7f8cff", "c58bff"], "tempo": 1.25}
+  ]
+}

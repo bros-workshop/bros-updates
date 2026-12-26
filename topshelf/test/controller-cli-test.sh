@@ -136,6 +136,20 @@ reset; run layout away swap both > /dev/null; has "set bt:77:77:77:77:77:77 swap
 reset; run @panel unlink bt:aa:bb:cc:00:00:01 usb:1d6b:0bb0:SER_7 >/dev/null; has "unlink bt:aa:bb:cc:00:00:01 usb:1d6b:0bb0:SER_7" "$(calls)"
 refuse @panel unlink bt:aa:bb:cc:00:00:01 usb:1d6b:0bb0:SER_8
 reset; run @panel undo bt:aa:bb:cc:00:00:01 >/dev/null; has "undo bt:aa:bb:cc:00:00:01" "$(calls)"
+# the same pad with its layout kept under the cable: Bluetooth's Button layout opens that one row, not "isn't connected"
+echo '{"version":1,"all":null,"controllers":{"usb:1d6b:0bb0:SER_7":{"layout":"swap-ab","name":"BrOS test pad","aliases":["bt:aa:bb:cc:00:00:01"],"previous":"native"}}}' > "$root/var/lib/bros-controller-layouts/current/controller-layouts.json"
+panel=$(run @panel)
+python3 -I - "$panel" "$comp/plugin/lib/controller.luau" <<'PY' | lua -
+import json, re, sys
+rows = json.loads(sys.argv[1])["controllers"]
+source = open(sys.argv[2], encoding="utf-8").read()
+print(re.search(r"local function owner\(.*?\nend\n", source, re.S)[0])
+print("local rows = {%s}" % ",".join("{key=%s,aliases={%s}}" % (json.dumps(r["key"]), ",".join(map(json.dumps, r["aliases"]))) for r in rows))
+print('assert(owner(rows, "bt:aa:bb:cc:00:00:01").key == "usb:1d6b:0bb0:SER_7", "the linked pad was not found")')
+print('assert(owner(rows, "usb:1d6b:0bb0:SER_7").key == "usb:1d6b:0bb0:SER_7")')
+print('assert(owner(rows, "bt:00:00:00:00:00:09") == nil and owner(nil, "x") == nil)')
+assert "local row = owner(data.controllers, selected)\n          if row then selected = row.key" in source
+PY
 # link: a connected pad with no setting joins a saved one
 echo '{"version":1,"all":null,"controllers":{"bt:aa:bb:cc:00:00:01":{"layout":"swap-ab","name":"BrOS test pad","aliases":[],"previous":"native"}}}' > "$root/var/lib/bros-controller-layouts/current/controller-layouts.json"
 reset; run link wired test pad to bluetooth test pad > /dev/null; [ "$(calls)" = "--disable-internal-agent /usr/lib/hyprbro/controller-layout link bt:aa:bb:cc:00:00:01 usb:1d6b:0bb0:SER_7" ] || fail "call: $(calls)"

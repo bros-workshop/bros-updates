@@ -21,7 +21,7 @@ fi
 
 if [[ ${1:-} == --uninstall ]]; then
     make -s -C "$comp" uninstall PREFIX="$lib" || true
-    rm -f -- "$lib/stagehand" "$lib/presenter" "$lib/headless.so"
+    rm -f -- "$lib/stagehand" "$lib/presenter" "$lib/headless.so" "$lib/attract.so"
     rmdir -- "$lib" 2>/dev/null || true
     exit 0
 fi

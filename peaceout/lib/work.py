@@ -1,9 +1,13 @@
-"""Shared sign-in choice and the per-compositor stop gate."""
+"""The sign-in choice, the record of open windows and the marks that go with it. All of it stays on this computer."""
 from contextlib import contextmanager
 import fcntl
+import json
 import os
 from pathlib import Path
+import socket
 import tempfile
+
+import desk
 
 
 def config():
@@ -12,11 +16,11 @@ def config():
 
 
 def mode():
+    """always, unless the person said otherwise. An older "ask" means always too: nothing asks at sign-in anymore."""
     try:
-        value = config().read_text().strip()
-        return value if value in ("always", "fresh") else "ask"
+        return "fresh" if config().read_text().strip() == "fresh" else "always"
     except (OSError, UnicodeError):
-        return "ask"
+        return "always"
 
 
 def state():
@@ -54,23 +58,89 @@ def locked():
 
 
 def choose(value):
-    if value not in ("ask", "always", "fresh"):
-        raise ValueError("Choose always, ask or fresh.")
+    """on, off, or fresh for the next sign-in only."""
     with locked() as folder:
-        atomic(config(), (value + "\n").encode())
         if value == "fresh":
-            atomic(folder/"windows", b"[]")
+            (folder/"skip").touch(mode=0o600)
+            return
+        if value not in ("on", "off"):
+            raise ValueError("Choose on, off or fresh.")
+        atomic(config(), b"always\n" if value == "on" else b"fresh\n")
+        (folder/"skip").unlink(missing_ok=True)
+        if value == "off":
+            (folder/"windows").unlink(missing_ok=True)
 
 
+# ------------------------------------------------------------------------------------------------ this desktop
 def runtime():
     return Path(os.environ["XDG_RUNTIME_DIR"])/"hypr"/os.environ["HYPRLAND_INSTANCE_SIGNATURE"]
 
 
+def boot():
+    return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+
+
+def ask(request):
+    """One question to Halfpipe, without starting a program."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as ipc:
+        ipc.settimeout(10)  # sign-in is a busy moment
+        ipc.connect(str(runtime()/".socket.sock"))
+        ipc.sendall(request.encode())
+        with ipc.makefile("rb") as answer:
+            return answer.read().decode(errors="replace")
+
+
+def look(*names):
+    return [json.loads(ask("j/" + name)) for name in names]
+
+
+def frozen():
+    return (runtime()/".bros-frozen").exists()
+
+
 def freeze(on):
+    """Stop remembering while everything closes. "left" outlives the desktop and says it was meant to end."""
     if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         return
-    flag = runtime()/".bros-frozen"
-    if on:
-        flag.touch(mode=0o600)
-    else:
-        flag.unlink(missing_ok=True)
+    for flag in (runtime()/".bros-frozen", state()/"left"):
+        if on:
+            flag.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            flag.touch(mode=0o600)
+        else:
+            flag.unlink(missing_ok=True)
+
+
+# ------------------------------------------------------------------------------------------------ the record
+def load(folder):
+    try:
+        return desk.check(json.loads((folder/"windows").read_bytes()))
+    except (OSError, ValueError):
+        return None
+
+
+def opening():
+    """What was being started when the desktop stopped: a list of app ids, or None if nothing was."""
+    try:
+        apps = json.loads((state()/"opening").read_bytes())
+        return [app for app in apps if isinstance(app, str) and desk.APP.fullmatch(app)]
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def claim():
+    """Once per desktop: the record to bring back, and what was opening if the desktop stopped on its own last time."""
+    with locked() as folder:
+        stamp = runtime()/".bros-reopened"
+        if stamp.exists() or frozen():
+            return None, None
+        stamp.touch(mode=0o600, exist_ok=False)
+        record, stopped = load(folder), opening()
+        if mode() == "fresh" or (folder/"skip").exists():
+            record = None
+        if record and stopped is None and not (folder/"left").exists() and record.get("boot") == boot():
+            stopped = []  # same start of the computer, and nobody asked the desktop to end
+        for name in ("left", "opening", "skip"):
+            (folder/name).unlink(missing_ok=True)
+        return record, stopped if record else None

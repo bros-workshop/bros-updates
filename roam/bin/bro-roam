@@ -6,4 +6,4 @@ export HYPRBRO_ROOT=${HYPRBRO_ROOT:-$(dirname "$comp")}
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
 bro_env_sane || exit 3
 if [[ $# == 1 && $1 == daemon ]]; then exec python3 -IB "$HYPRBRO_ROOT/core/lib/run.py" "$comp/watch.py"; fi
-exec python -B "$comp/roam.py" "$@"
+exec python -B "$HYPRBRO_ROOT/core/lib/run.py" "$comp/roam.py" "$@"

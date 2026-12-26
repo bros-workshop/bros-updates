@@ -215,6 +215,12 @@ def check_desktop_candidate(private, stage_fd, candidate, journal, anchor=ANCHOR
             actual["transition"] in {expected["transition"], hashlib.sha256().hexdigest()},
             "This release changes files that require a new system generation.")
 
+
+# The oldest release a new one updates from: route.json tells the desktop, minimum_base tells root. Only the updaters
+# of 12.0 and 12.1 get this far without having read route.json. The publisher checks that all three agree.
+OLDEST_BASE = "v2026.12.4"
+
+
 def validate_successor(previous, pending, manifest):
     """Admit newer signed generations from a supported, root-recorded base."""
     active = previous["authorization"]
@@ -226,7 +232,7 @@ def validate_successor(previous, pending, manifest):
 
     require(previous["phase"] == "active"
             and active["channel"] == pending["channel"] == "stable"
-            and type(minimum) is int and 1 <= minimum <= active["sequence"]
+            and type(minimum) is int and minimum >= 1
             and pending["commit"] != active["commit"]
             and type(pending["sequence"]) is int and pending["sequence"] > active["sequence"]
             and manifest.get("sequence") == pending["sequence"]
@@ -234,8 +240,13 @@ def validate_successor(previous, pending, manifest):
             and pending.get("factory") == active.get("factory")
             and version(pending["tag"]) > version(active["tag"]),
             "This update does not match your installed BrOS release.")
+    require(minimum <= active["sequence"],
+            f"BrOS {pending['tag']} needs BrOS {OLDEST_BASE} or newer. "
+            f"Run bro update --to {OLDEST_BASE}, then run bro update again.")
     require(retirement_names(manifest).issuperset(previous.get("retirements", ())),
             "This release would reintroduce retired factory packages.")
+    require(set(included_groups(manifest)).issuperset(previous.get("included_groups", ())),
+            "This release would take Steam's parts away again.")
 
 
 def ahead_inventory(actual, target):
@@ -281,6 +292,9 @@ def compatible_replacements(transaction, locked):
     })
 
 
+TWIN_LIBRARY = "lib32-glibc"
+
+
 def generation_delta(before, after, *, repairs=(), header_change=False, halfpipe=False):
     """Derive the only permitted transaction from complete package inventories."""
     changed = {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
@@ -302,6 +316,12 @@ def generation_delta(before, after, *, repairs=(), header_change=False, halfpipe
         swaps.update(COMPOSITOR)
     if header_change and (HEADERS in before) != (HEADERS in after):
         swaps.add(HEADERS)
+    # Steam's 32-bit programs need the C library's 32-bit twin on a PC that had none. Changing one that is
+    # there stays refused, and so does a twin of another build.
+    if TWIN_LIBRARY in after and TWIN_LIBRARY not in before:
+        require(after.get("glibc", ("",))[0] == after[TWIN_LIBRARY][0] == before.get("glibc", ("",))[0],
+                "The 32-bit C library does not match the one on this PC.")
+        swaps.add(TWIN_LIBRARY)
     require(not any((SYSTEM_FOUNDATION.match(name) and name not in swaps)
                     or (name in COMPOSITOR and name not in swaps
                         and not (name in repairs and name in before and name in after)) for name in changed),
@@ -347,6 +367,32 @@ def retirement_names(manifest):
             and all(isinstance(name, str) and name in NATIVE_RETIREMENTS for name in names)
             and len(names) == len(set(names)), "Invalid signed native package retirements.")
     return set(names)
+
+
+# A group every PC gets once a release includes it, whatever its factory profile says, less the packages BrOS
+# has its own answer for. Steam starts with installer/apps/steam, and Valve's closed files are never in a release.
+INCLUDED_GROUPS = {"steam": frozenset({"steam"})}
+
+
+def included_groups(manifest):
+    names = manifest.get("included_groups", [])
+    require(type(names) is list and all(isinstance(name, str) and name in INCLUDED_GROUPS for name in names)
+            and len(names) == len(set(names)) and (not names or manifest.get("root_hooks") is True),
+            "Invalid signed package groups.")
+    return names
+
+
+def included_names(lock, manifest):
+    """The packages a release brings to every PC because of its included groups."""
+    return {name for group in included_groups(manifest) for name in lock["groups"][group]
+            if name not in INCLUDED_GROUPS[group]}
+
+
+DRIVER, DRIVER_32 = "nvidia-utils", "lib32-nvidia-utils"
+
+
+def upstream_version(row):
+    return row["version"].rpartition("-")[0]
 
 
 def package_blob(row):
@@ -397,7 +443,7 @@ def select_manifest(manifest, selected, factory=None):
         require(not use_lexar, "Lexar Welcome requires a signed profile matrix.")
         return manifest
     optional = {"lexar_welcome", "minimum_base", "additions", "additional_packages", "restore_catalog",
-                "root_hooks", "retirements", "house_packages"} & manifest.keys()
+                "root_hooks", "retirements", "house_packages", "included_groups"} & manifest.keys()
     shape(manifest, {"format", "sequence", "revision", "lock", "qoopa", "profiles"} | optional,
           "fixed-release profile manifest")
     require(isinstance(selected, list) and all(isinstance(group, str) for group in selected)
@@ -415,6 +461,8 @@ def select_manifest(manifest, selected, factory=None):
         result["retirements"] = sorted(retirement_names(manifest))
     if "house_packages" in optional:
         result["house_packages"] = house_rows(manifest)
+    if "included_groups" in optional:
+        result["included_groups"] = included_groups(manifest)
     if "minimum_base" in optional:
         result["minimum_base"] = manifest["minimum_base"]
     if "additions" in optional:
@@ -515,7 +563,7 @@ def read_manifest(manifest, pending, stage_fd, private):
     supplement = {"lexar_welcome"} if use_lexar else set()
     shape(manifest, {"format", "sequence", "revision", "selected", "lock", "qoopa", "databases"}
           | supplement | ({"minimum_base", "additions", "root_hooks", "supplemental_packages",
-                           "restore_catalog", "retirements", "house_packages"} & manifest.keys()),
+                           "restore_catalog", "retirements", "house_packages", "included_groups"} & manifest.keys()),
           "fixed-release manifest")
     require(manifest["format"] == FORMAT and type(manifest["sequence"]) is int
             and manifest["sequence"] == pending["sequence"]
@@ -550,11 +598,13 @@ def closure(lock, manifest):
             and not retired.intersection(manifest.get("supplemental_packages", {})),
             "Native retirements must refer only to factory packages outside signed additions.")
     rows = {}
-    for group in ["base", *manifest["selected"]]:
+    included = included_groups(manifest)
+    replaced = {"noctalia"}.union(*(INCLUDED_GROUPS[group] for group in included))
+    for group in dict.fromkeys(["base", *manifest["selected"], *included]):
         for name, key in lock["groups"][group].items():
             row = lock["packages"][key]
             require(name not in rows or rows[name] == row, f"Conflicting bytes for {name}.")
-            if name != "noctalia":
+            if name not in replaced:
                 rows[name] = row
     for name in manifest.get("additions", ()):
         require(name not in {"noctalia", "bros-qoopa"}, "Invalid additional shell package.")
@@ -586,6 +636,11 @@ def closure(lock, manifest):
         "filename": f"bros-qoopa-{qoopa['version']}-x86_64.pkg.tar.zst",
     }
     validate_repository_rows(rows, houses=installed_houses)
+    # Every 32-bit game draws through the driver's 32-bit twin. The two only work together at one version.
+    if included and (DRIVER in rows or DRIVER_32 in rows):
+        require(DRIVER in rows and DRIVER_32 in rows
+                and upstream_version(rows[DRIVER]) == upstream_version(rows[DRIVER_32]),
+                f"{DRIVER} and {DRIVER_32} must be in one release at the same driver version.")
     restore_catalog(manifest, rows)
     return rows
 
@@ -750,7 +805,7 @@ def inspect_payload(payload, package, database, *, stock="noctalia"):
     for field, key in (("pkgname", "name"), ("pkgver", "version"), ("arch", "arch")):
         require(fields.get(field) == [package[key]], f"BrOS package identity differs in {field}.")
     # A house build keeps the stock release it replaces and may carry its own
-    # package release, as bros-limine 12.11.1-3 provides limine=12.11.1-1.
+    # package release, as bros-limine 12.11.1-6 provides limine=12.11.1-1.
     provides = fields.get("provides") or []
     if stock == "sddm":
         require(package["name"] == "bros-sign-in" and provides == ["sddm=0.21.0-6", "display-manager"]

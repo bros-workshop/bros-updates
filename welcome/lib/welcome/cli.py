@@ -32,6 +32,7 @@ from . import env, runner, state
 
 sys.path.insert(0, str(env.WELCOME_DIR.parent / "core/lib"))
 from product_names import TUTORIAL_GUIDE, guide_value
+from quick_args import Parser
 
 
 def _say(s: str = "") -> None:
@@ -39,7 +40,7 @@ def _say(s: str = "") -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="bro welcome", description="Welcome: the guided first run of BrOS")
+    p = Parser(prog="bro welcome", description="Welcome: the guided first run of BrOS")
     p.add_argument("--chapter", help="open at this chapter (deck, glass, cube, lock, apps, moves…)")
     p.add_argument("--route", choices=state.PREFERENCES["route"], help="which tour")
     p.add_argument("--guide", type=guide_value, choices=state.PREFERENCES["guide"], metavar="GUIDE",
@@ -193,10 +194,10 @@ def cmd_open(a) -> int:
     qs = runner.which("qs") or runner.which("quickshell")
     if not qs or not os.environ.get("WAYLAND_DISPLAY"):
         if sys.stdin.isatty() and sys.stdout.isatty():
-            _say("welcome: no Quickshell (or no Wayland session here) — here's the walk-through in the terminal.")
+            _say("welcome: no window can open here — here's the walk-through in the terminal.")
             from . import text
             return text.main(st)
-        _say("welcome: the window needs a BrOS desktop session with Quickshell. Open it in the terminal with `bro welcome --text`.")
+        _say("welcome: the window needs a BrOS desktop session. Open it in the terminal with `bro welcome --text`.")
         return 2
     lock = open(env.wstate() / "ui.lock", "w")
     try:
@@ -348,7 +349,7 @@ def cmd_apps(a) -> int:
         _say(f"{b['title']}  — {b.get('blurb', '')}")
         for it in b["items"]:
             star = "★" if it.get("pick") else " "
-            inst = "installed" if it["installed"] else f"{it.get('size_mb', '?')} MB, {it['where']}"
+            inst = "installed" if it["installed"] else f"{it['size_mb']} MB, {it['where']}" if "size_mb" in it else it["where"]
             _say(f"  {star} {it['id']:14} {it['name']:20} {inst}")
     _say(f"(backend: {res['backend']})")
     return 0

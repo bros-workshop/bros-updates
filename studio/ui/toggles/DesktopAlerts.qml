@@ -92,8 +92,9 @@ FocusScope {
         textFormat:Text.PlainText
         font.family:"Inter"; font.pixelSize:14; color:"#c1d1e6"
         wrapMode:Text.Wrap
+        Accessible.role:Accessible.StaticText; Accessible.name:text
     }
-    component Heading: Copy { font.pixelSize:21; font.weight:Font.DemiBold; color:"#f4f8ff" }
+    component Heading: Copy { font.pixelSize:21; font.weight:Font.DemiBold; color:"#f4f8ff"; Accessible.role:Accessible.Heading }
     component Box: Pane {
         property color tint: page.mint
         padding:page.slim?16:22
@@ -113,12 +114,13 @@ FocusScope {
         property color tint:page.mint
         Layout.fillWidth:true;implicitHeight:Math.max(42,labels.implicitHeight+8)
         hoverEnabled:true
+        HoverHandler {cursorShape:Qt.PointingHandCursor}
         contentItem:RowLayout {
             spacing:12
             ColumnLayout {
                 id:labels;spacing:3;Layout.fillWidth:true
-                Copy {text:sw.text;color:"#eff7ff";font.pixelSize:15;font.weight:Font.Medium}
-                Copy {text:sw.detail;visible:!!text;font.pixelSize:13}
+                Copy {Accessible.ignored:true;text:sw.text;color:"#eff7ff";font.pixelSize:15;font.weight:Font.Medium}
+                Copy {Accessible.ignored:true;text:sw.detail;visible:!!text;font.pixelSize:13}
             }
             Rectangle {
                 implicitWidth:46;implicitHeight:25;radius:13
@@ -132,7 +134,9 @@ FocusScope {
         }
         opacity:enabled?1:0.55
         Accessible.role:Accessible.CheckBox
+        Accessible.checkable:true
         Accessible.checked:checked
+        Accessible.description:detail
         Keys.onReturnPressed:click()
     }
     component Setting: Choice {
@@ -169,7 +173,7 @@ FocusScope {
                 }
             }
         }
-        Copy {visible:!!text;text:page.warning;color:page.peach}
+        Copy {visible:!!text;text:page.warning;color:page.peach; onTextChanged:if (text) Accessible.announce(text)}
         Flickable {
             id:scroll
             Layout.fillWidth:true;Layout.fillHeight:true;clip:true
@@ -191,7 +195,7 @@ FocusScope {
                                 "Saved data could not be unlocked. Restore your "+(page.saved.fileKey?"key file":"original encryption key")+" and try again.":
                                 "History is only available for this session. Check your encryption key and try again.")
                         }
-                        Heading {visible:page.confirmReset;text:"Delete saved data?"}
+                        Heading {visible:page.confirmReset;text:"Delete saved data?";onVisibleChanged:if (visible) Accessible.announce(text)}
                         Copy {
                             visible:page.confirmReset
                             text:"This permanently deletes notification history and its images, saved clipboard history and cached calendar events. "+
@@ -279,7 +283,7 @@ FocusScope {
                                         required property int index
                                         required property var modelData
                                         Layout.fillWidth:true;spacing:6
-                                        Copy {Layout.fillWidth:false;Layout.preferredWidth:29;Layout.minimumWidth:29;color:page.sky;text:String(index+1).padStart(2,"0");font.bold:true}
+                                        Copy {Layout.fillWidth:false;Layout.preferredWidth:29;Layout.minimumWidth:29;color:page.sky;Accessible.ignored:true;text:String(index+1).padStart(2,"0");font.bold:true}
                                         ColumnLayout {
                                             Layout.fillWidth:true;spacing:3
                                             Copy {
@@ -290,9 +294,9 @@ FocusScope {
                                             Copy {font.pixelSize:12;text:!modelData.enabled?"Paused":
                                                 [modelData.popup?"Popup":"",modelData.history?"History":"",modelData.sound?"Sound":"",modelData.quiet?"Through quiet time":""].filter(x=>x).join("  ·  ") || "Silent, no history"}
                                         }
-                                        ControlButton {text:"↑";textSize:18;Accessible.name:"Move rule up";enabled:index>0;onClicked:page.ruleAction("up",index)}
-                                        ControlButton {text:"↓";textSize:18;Accessible.name:"Move rule down";enabled:index<page.rules.length-1;onClicked:page.ruleAction("down",index)}
-                                        ControlButton {text:"Edit";onClicked:page.edit(index)}
+                                        ControlButton {text:"↑";textSize:18;Accessible.name:"Move "+page.ruleLabel(modelData)+" up";enabled:index>0;onClicked:page.ruleAction("up",index)}
+                                        ControlButton {text:"↓";textSize:18;Accessible.name:"Move "+page.ruleLabel(modelData)+" down";enabled:index<page.rules.length-1;onClicked:page.ruleAction("down",index)}
+                                        ControlButton {text:"Edit";Accessible.name:"Edit "+page.ruleLabel(modelData);onClicked:page.edit(index)}
                                     }
                                 }
                             }
@@ -387,7 +391,7 @@ FocusScope {
                                             width:32;height:32;sourceSize:Qt.size(64,64)
                                             source:Quickshell.iconPath(parent.modelData.icon)
                                         }
-                                        Copy {visible:!page.saved.grid;anchors.verticalCenter:parent.verticalCenter;width:82;text:parent.modelData.title}
+                                        Copy {Accessible.ignored:true;visible:!page.saved.grid;anchors.verticalCenter:parent.verticalCenter;width:82;text:parent.modelData.title}
                                     }
                                 }
                             }

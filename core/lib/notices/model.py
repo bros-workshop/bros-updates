@@ -1,5 +1,5 @@
 """The wire format, diagnostic log, and copy used by the desktop notices."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 import fcntl
 import json
@@ -13,9 +13,6 @@ LOG_LIMIT = 256 * 1024
 BASE_SECONDS = {"good": 6, "warn": 10, "bad": 10}
 LEVELS = {"info": "good", "warning": "warn", "error": "bad",
           "good": "good", "warn": "warn", "bad": "bad"}
-LOCATION = re.compile(r"((?:[~/]|[.]{0,2}/)?[^\s:'\"()]+\.(?:lua|conf)):(?:\s*line\s*)?(\d+)", re.I)
-LOCATION_AT = re.compile(r"in file (.+?\.(?:lua|conf))\s+at line\s+(\d+)", re.I)
-
 MISSING_FILE = re.compile(r"file(?:notfounderror| not found)|no such file|missing file", re.I)
 MISSING_PATH = re.compile(
     r"(?:no such file(?: or directory)?|file not found|missing file)\s*:\s*"
@@ -65,6 +62,11 @@ class Event:
     source: str
     severity: str
     raw: str
+    # The compositor words its own messages and sends the words along (src/notification/Words.cpp in Halfpipe).
+    title: str = ""
+    step: str = ""
+    detail: str = ""
+    who: str = ""  # BrOS for a person's settings, Halfpipe for the compositor itself
 
     @classmethod
     def load(cls, packet):
@@ -78,10 +80,18 @@ class Event:
             raise ValueError("notice packet fields")
         if len(data["source"]) > 80 or data["severity"] not in LEVELS:
             raise ValueError("notice packet source or severity")
-        return cls(data["source"], data["severity"], data["raw"])
+        words = {key: data.get(key) or "" for key in ("title", "step", "detail", "who")}
+        if not all(isinstance(text, str) and len(text) <= 400 for text in words.values()):
+            raise ValueError("notice packet words")
+        # A file's name can hold anything. One odd letter must not cost the message.
+        words = {key: "".join(letter if letter.isprintable() else " " for letter in text) for key, text in words.items()}
+        return cls(data["source"], data["severity"], data["raw"], **words)
+
+    def fields(self):
+        return {key: value for key, value in vars(self).items() if value}
 
     def packet(self):
-        return json.dumps(vars(self), ensure_ascii=False).encode("utf-8")
+        return json.dumps(self.fields(), ensure_ascii=False).encode("utf-8")
 
 
 class DiagnosticLog:
@@ -90,7 +100,7 @@ class DiagnosticLog:
 
     def append(self, event):
         line = (json.dumps({"time": datetime.now().astimezone().isoformat(timespec="seconds"),
-                            **vars(event)}, ensure_ascii=False) + "\n").encode("utf-8")
+                            **event.fields()}, ensure_ascii=False) + "\n").encode("utf-8")
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
         lock = os.open(self.path.with_suffix(".lock"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
@@ -122,12 +132,22 @@ class Card:
     step: str
     detail: str = ""
     job: str = ""
+    opens: str = ""  # "doctor": a click shows the Doctor's answer instead of the log
+
+
+def clickable(card):
+    """The same card where a click works: nobody has to type a command to read more."""
+    step, command = card.step, r"^Run bro (doctor|notices log) (?=(?:to|for) )"
+    if found := re.match(command, step):
+        return replace(card, step=re.sub(command, "Click ", step), opens="doctor" if found[1] == "doctor" else card.opens)
+    return card
 
 
 def source_label(source):
     return {
-        "hyprland": "Hyprland", "hyprland-config": "Hyprland", "bro": "BrOS",
-        "doctor": "BrOS Doctor", "noctalia": "Noctalia", "kickflip": "Kickflip",
+        # a person's settings are BrOS's, the compositor itself is Halfpipe
+        "hyprland": "Halfpipe", "hyprland-config": "BrOS", "bro": "BrOS",
+        "doctor": "BrOS Doctor", "noctalia": "Top Shelf", "kickflip": "Kickflip",
         "preview": "BrOS", "shortcuts": "Shortcuts", "sign-in": "Sign-in",
     }.get(source.casefold(), "BrOS")
 
@@ -171,51 +191,14 @@ def friendly(event):
         if severity in ("good", "warn") and plain_summary(title) and plain_summary(step):
             return Card(severity, "Big Bro", title, step, job=match[1])
     if source == "reopen" and plain_summary(raw):
-        return Card(severity, "Reopen my work", raw, "")
+        return Card(severity, "Your apps", raw, "")
     if source.startswith("hyprland"):
-        if "invalid monitor / monitor doesn't exist" in low:
-            return Card("bad", label, "No screen that way, bro.",
-                        "Use Super + Ctrl + Shift + Left or Right to move it one desktop.")
-        if any(message in low for message in ("no such monitor", "monitor not found", "invalid monitor",
-                                              "monitor doesn't exist", "monitor doesn’t exist")):
-            return Card("bad", label, "No screen that way, bro.", "Choose a connected display in Display Settings.")
-        if "config piece(s) failed and were skipped" in low:
-            return Card("bad", "BrOS Doctor", "Some desktop settings were skipped",
-                        "Run bro doctor to find the files that need attention.")
-        if "hyprbro plugins are sitting this session out" in low:
-            return Card("warn", "BrOS Doctor", "Desktop plugins paused after a crash",
-                        "Log out and back in to try them again.")
-        if "hyprland got updated to" in low:
-            return Card("warn", "BrOS Doctor", "Your desktop plugins need a matching build",
-                        "Run bro doctor to check the installed versions.")
-        if "start-hyprland" in low:
-            return Card(severity, label, "Hyprland started without its watchdog",
-                        "Start your next session with start-hyprland.")
-        plugin_failed = "plugin" in low and any(
-            word in low for word in ("fail", "cannot", "could not", "missing", "error", "not loaded")
-        )
-        missing_file = MISSING_FILE.search(raw) or "not exist" in low
-        location = LOCATION_AT.search(raw) or LOCATION.search(raw)
-        if source == "hyprland-config" or location:
-            detail = f"{display_path(location[1])}:{location[2]}" if location else missing_detail(raw)
-            if plugin_failed:
-                title = "A desktop plugin didn’t load"
-                step = "Check the plugin entry and reload."
-            elif missing_file:
-                title = "Hyprland couldn’t find a file"
-                step = "Check the file path and reload."
-            else:
-                title = "Hold up, bro. Hyprland couldn’t read a setting."
-                step = "Fix the line and reload."
-            return Card("bad", label, title, step + " Stuck? Press Super + Ctrl + Alt + B to bail.", detail)
-        if plugin_failed:
-            return Card(severity, label, "A desktop plugin didn’t load", "Run bro doctor to see which plugin needs attention.")
-        if missing_file:
-            return Card(severity, label, "Hyprland couldn’t find a file",
-                        "Run bro doctor to check what’s missing.", missing_detail(raw))
+        if event.title:
+            return Card(severity, event.who or label, event.title, event.step, event.detail)
         if severity == "good" and (summary := plain_summary(raw)):
             return Card(severity, label, summary, "")
-        return Card(severity, label, "Hyprland needs a look" if severity != "good" else "Hyprland update",
+        # logged before the words came along
+        return Card(severity, label, "Halfpipe needs a look" if severity != "good" else "Halfpipe update",
                     "Run bro notices log for details.")
     if source == "doctor":
         if "system drive is nearly full" in low or "not enough disk space" in low:
@@ -225,21 +208,22 @@ def friendly(event):
         if "plugin disabled" in low:
             who = low.split("\n", 1)[0]
             if "hyprbro/topshelf" in who or "top shelf" in who:
-                return Card(severity, label, "Noctalia paused Top Shelf",
+                return Card(severity, label, "Top Shelf paused its panels",
                             "Run bro doctor to check what happened.")
-            return Card(severity, label, "Noctalia paused a desktop component",
+            return Card(severity, label, "Top Shelf paused one of its parts",
                         "Run bro notices log for details.")
         if "graphics" in low:
-            return Card(severity, label, "Noctalia couldn’t recover its graphics",
-                        "Log out and back in to restart your desktop shell.")
-        return Card(severity, label, "Noctalia needs a look", "Run bro notices log for details.")
+            return Card(severity, label, "Top Shelf couldn’t recover its graphics",
+                        "Log out and back in to bring it back.")
+        return Card(severity, label, "Top Shelf needs a look", "Run bro notices log for details.")
     if source == "kickflip" and raw == "window-moved":
         return Card(severity, label, "Your window moved one desktop over",
                     "Press Super + Shift + Left to carry it back.")
     if source == "sign-in":
         outcomes = {
             "retried": ("Sign-in worked on the second try", "BrOS restarted the sign-in screen for you."),
-            "previous": ("BrOS started a previous system", "Sign-in stalled twice. This recovery is for one boot."),
+            "previous": ("Sign-in stalled. BrOS started an earlier copy.",
+                         "For this one boot. Restart to go back to your usual system."),
             "manual": ("Sign-in is working again", "BrOS couldn’t start sign-in on your last try."),
             "interrupted": ("Sign-in is working now", "The last startup ended before BrOS could confirm sign-in."),
         }

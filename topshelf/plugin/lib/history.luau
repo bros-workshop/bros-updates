@@ -103,4 +103,21 @@ function M.net(window, mode, rx, tx)
   return { flow(rx, down), flow(tx, up) }
 end
 
+-- Traffic on one scale for everybody, in 20 steps: 10 KB/s is nothing, 1 MB/s is past half, 20 MB/s is full. Under
+-- M.QUIET it is a computer talking to itself, 0. Ten 12-second peaks, then now. -1 where nothing was seen.
+M.QUIET = 20e3
+function M.traffic(window, rx, tx)
+  local function share(rate) return math.min(1, math.log(rate / 1e4) / math.log(2000)) end
+  local function step(rate) return rate < M.QUIET and 0 or math.max(1, level(share(rate), 20)) end
+  local function five(rate) return rate and rate >= M.QUIET and math.max(1, math.ceil(share(rate) * 5)) or 0 end
+  local out = { down = {}, up = {}, five = { down = five(rx), up = five(tx) } }
+  for i = 1, 10 do
+    local b = window[#window + i - 10]
+    local seen = b and b.count > 0
+    out.down[i], out.up[i] = seen and step(b.peak) or -1, seen and step(b.up) or -1
+  end
+  out.down[11], out.up[11] = step(rx or 0), step(tx or 0)
+  return out
+end
+
 return M

@@ -8,25 +8,139 @@ import json
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import wave
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import daemon
+import desktop
+import own_sound
+import settings
 from boombox_cli import preview
 from daemon import Watcher
 from events import CHIMES, EVENTS, MEDLEY, PACKS, RECORDED_PACKS
 from first_boot import Arrival, consume, eligible
 from sources import volume_changed
-from settings import CONFIG_FILE, GOOD_CONFIG, STATE, PlaybackSettings, config_status, cue, import_pack, load, named_chime, pack_directory, pack_medley, pack_preview, preview_choice, selected, set_value, validate_wav
+from settings import CONFIG_FILE, GOOD_CONFIG, STATE, PlaybackSettings, config_status, cue, import_pack, load, long_version, named_chime, pack_directory, pack_medley, pack_preview, preview_choice, selected, set_value, validate_wav
+from tools.long_tail import GONE, ring_on
 from tools.render import RATE, join_cues, synth, true_peak
 
 import numpy as np
+
+
+class OwnSoundTests(unittest.TestCase):
+    """Any ordinary sound file becomes a cue at the level of the house sounds. Nothing here plays."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.folder.cleanup)
+        # 30 quiet seconds with a loud hit at 7.3 that rings out.
+        at = np.arange(30 * 44100) / 44100
+        song = .02 * np.sin(2 * np.pi * 220 * at) + np.where(at >= 7.3, .7 * np.exp(-.8 * (at - 7.3)), 0) * np.sin(2 * np.pi * 330 * at)
+        cls.song = cls.write("song.wav", song)
+
+    def tearDown(self):
+        CONFIG_FILE.unlink(missing_ok=True)
+
+    @classmethod
+    def write(cls, name, samples, rate=44100):
+        path = Path(cls.folder.name, name)
+        with wave.open(str(path), "wb") as clip:
+            clip.setnchannels(1), clip.setsampwidth(2), clip.setframerate(rate)
+            clip.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
+        return path
+
+    @classmethod
+    def encode(cls, source, name, *options):
+        path = Path(cls.folder.name, name)
+        subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", source, *options, path], check=True)
+        return path
+
+    def cue(self, value, event):
+        made = Path(self.folder.name, "cue.wav")
+        note = own_sound.convert(str(value), event, made)
+        validate_wav(made, event)
+        with wave.open(str(made), "rb") as clip:
+            samples = np.frombuffer(clip.readframes(clip.getnframes()), "<i2").reshape(-1, clip.getnchannels())[:, 0] / 32768
+        return samples, note, own_sound.loudness(made)
+
+    def test_every_ordinary_kind_plays_the_picked_part_and_ends_in_silence(self):
+        for name, options in (("song.mp3", ("-q:a", "5")), ("song.m4a", ("-c:a", "aac")), ("song.ogg", ()), ("song.flac", ()),
+                              ("song.opus", ("-c:a", "libopus")), ("floats.wav", ("-c:a", "pcm_f32le"))):
+            with self.subTest(name):
+                samples, note, level = self.cue(f"{self.encode(self.song, name, *options)}#t=7.2", "login")
+                self.assertIsNone(note)
+                self.assertAlmostEqual(np.argmax(abs(samples) > .05) / 48000, .1, delta=.03)
+                self.assertLess(abs(samples[-48:]).max(), .002)
+                self.assertAlmostEqual(level, own_sound.house("login"), delta=1.5)
+
+    def test_quiet_and_loud_files_land_at_the_level_of_the_house_sounds(self):
+        at = np.arange(44100) / 44100
+        for loudness in (.004, .99):
+            for event in ("notification", "window-open"):
+                _, _, level = self.cue(self.write("tone.wav", loudness * np.sin(2 * np.pi * 440 * at)), event)
+                self.assertAlmostEqual(level, own_sound.house(event), delta=1.5)
+
+    def test_a_long_file_starts_at_its_loud_part_and_the_command_says_it_takes_the_first(self):
+        song = self.encode(self.song, "song.mp3")
+        look = own_sound.look(str(song), "login")
+        self.assertTrue(look["cut"])
+        self.assertAlmostEqual(look["from"], 7.3, delta=.05)
+        self.assertEqual((look["limit"], len(look["outline"])), (2.5, round(look["seconds"] * 100)))
+        self.assertEqual([own_sound.picked(look, start)["from"] for start in (12.5, None)], [12.5, look["from"]])
+        self.assertAlmostEqual(own_sound.picked(look, 29.9)["from"], look["seconds"] - 2.5)
+        said = []
+        set_value("custom-login", str(song), tell=said.append)
+        self.assertEqual(said, ["song.mp3 is 30.0 seconds long, so its first 2.5 seconds play. "
+                                "Open Sounds in Toggles to pick another part."])
+
+    def test_a_short_file_plays_whole_without_the_silence_around_it(self):
+        silence = np.zeros(22050)
+        hit = .5 * np.sin(2 * np.pi * 440 * np.arange(8820) / 44100)
+        path = self.encode(self.write("ding.wav", np.concatenate((silence, hit, silence))), "ding.mp3")
+        self.assertFalse(own_sound.look(str(path), "screenshot")["cut"])
+        samples, note, _ = self.cue(path, "screenshot")
+        self.assertIsNone(note)
+        self.assertAlmostEqual(len(samples) / 48000, .22, delta=.04)
+
+    def test_the_kept_copy_outlives_the_file_and_comes_back_with_undo(self):
+        song = self.encode(self.song, "gone.mp3")
+        first, second = f"{song}#t=7.2", f"{song}#t=9"
+        set_value("pack", "glass")
+        set_value("custom-lock", first)
+        kept = selected(load(), "lock")
+        set_value("custom-lock", second)
+        song.unlink()
+        self.assertEqual(selected(load(), "lock").parent, kept.parent)
+        self.assertEqual(settings.look_at_sound(second, "lock")["name"], "gone.mp3")
+        set_value("custom-lock", first)
+        self.assertEqual((load()["custom"]["lock"], selected(load(), "lock")), (first, kept))
+        with self.assertRaisesRegex(ValueError, "gone.mp3 is not there any more"):
+            set_value("custom-lock", f"{song}#t=11")
+
+    def test_files_that_are_not_sound_are_refused_in_words(self):
+        folder = Path(self.folder.name)
+        (folder / "notes.mp3").write_text("not a song\n" * 40)
+        # A playlist must not lead ffmpeg to other files or to the network.
+        (folder / "list.mp3").write_text(f"#EXTM3U\n#EXT-X-TARGETDURATION:9\n#EXTINF:9,\nfile://{self.song}\n#EXT-X-ENDLIST\n")
+        (folder / "list.ogg").write_text(f"ffconcat version 1.0\nfile '{self.song}'\n")
+        with open(folder / "huge.mp3", "wb") as huge:
+            huge.truncate(own_sound.LARGEST + 1)
+        self.write("silent.wav", np.zeros(44100))
+        for name, reason in (("notes.mp3", "no sound that plays here"), ("list.mp3", "no sound that plays here"),
+                             ("list.ogg", "no sound that plays here"), ("huge.mp3", "too big"),
+                             ("silent.wav", "has no sound in it"), ("missing.mp3", "not there any more")):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, f"{name}.* ?{reason}"):
+                own_sound.convert(str(folder / name), "notification", folder / "cue.wav")
 
 
 class StartupTests(unittest.TestCase):
@@ -82,6 +196,29 @@ class SettingsTests(unittest.TestCase):
                 with wave.open(str(pack_medley(pack)), "rb") as clip:
                     self.assertEqual(clip.readframes(clip.getnframes()), join_cues([medley[e] for e in MEDLEY], .20).tobytes())
 
+    def test_charger_rings_on(self):
+        def pcm(path):
+            with wave.open(str(path), "rb") as clip:
+                self.assertEqual((clip.getsampwidth(), clip.getframerate()), (2, RATE))
+                data = np.frombuffer(clip.readframes(clip.getnframes()), dtype="<i2")
+                return data.reshape(-1, 2) if clip.getnchannels() == 2 else data
+
+        for pack in PACKS:
+            with self.subTest(pack=pack):
+                short, long = pcm(cue(pack, "charger-in")), pcm(long_version(cue(pack, "charger-in")))
+                np.testing.assert_array_equal(long, ring_on(pack, short, true_peak))
+                self.assertEqual((len(long), long.ndim), (round(GONE * RATE), short.ndim))
+                start = round(.45 * len(short))
+                np.testing.assert_array_equal(long[:start], short[:start])
+                self.assertLess(true_peak(long / 32768), 10 ** (-6 / 20))
+                # Only ever quieter after the cue itself, and silent at the end.
+                tail = long[len(short):].astype(float)
+                quarters = [np.mean(tail[i:i + RATE // 4] ** 2) for i in range(0, len(tail) - RATE // 4, RATE // 4)]
+                self.assertEqual(quarters, sorted(quarters, reverse=True))
+                self.assertLessEqual(np.abs(long[-RATE // 100:]).max(), 1)
+        self.assertIsNone(long_version(cue("glass", "charger-out")))
+        self.assertIsNone(long_version(Path.home() / "charger-in.wav"))
+
     def test_named_chimes_and_independent_sound_source(self):
         for event in ("welcome", "login"):
             self.assertEqual(len({named_chime(name, event).read_bytes() for name in CHIMES}), len(CHIMES))
@@ -103,10 +240,12 @@ class SettingsTests(unittest.TestCase):
         local = Path.home() / "local cue.wav"
         local.write_bytes(cue("crt", "lock").read_bytes())
         set_value("custom-lock", str(local))
-        self.assertEqual(selected(load(), "lock"), local)
+        kept = selected(load(), "lock")
+        self.assertEqual(kept.parent, settings.OWN_SOUNDS)
         set_value("lock", "off")
-        self.assertEqual(preview_choice(load(), "sound-lock", "custom"), local)
         local.unlink()
+        self.assertEqual(preview_choice(load(), "sound-lock", "custom"), kept)
+        kept.unlink()
         self.assertIsNone(preview_choice(load(), "sound-lock", "custom"))
         set_value("sound-lock", "default")
         self.assertEqual(preview_choice(load(), "sound-lock", "pack"), cue("glass", "lock"))
@@ -196,10 +335,14 @@ class SettingsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             import_pack(source)
         # Its folder deleted while it plays: glass takes over and every setting still works.
+        set_value("sound-lock", "demo")
+        set_value("unlock", "demo:lock")
         set_value("pack", "demo")
         shutil.rmtree(pack_directory("demo"))
         self.assertEqual(load()["pack"], "glass")
         self.assertIn("demo (its folder is gone", config_status()[1])
+        for event in ("lock", "unlock"):
+            self.assertEqual(selected(load(), event), cue("glass", event))
         set_value("volume", "30")
         set_value("enabled", "off")
         self.assertEqual((load()["pack"], load()["volume"]), ("off", 30))
@@ -232,6 +375,49 @@ class PolicyTests(unittest.TestCase):
             self.assertEqual([call.args[0] for call in play.call_args_list],
                              ["lock", "unlock", "charger-out", "low-battery", "charger-in",
                               "sleep", "shutdown", "reboot"])
+
+    def test_charger_out_again_lets_the_long_cue_go(self):
+        watch = Watcher.__new__(Watcher)
+        watch.ac = False
+        watch.cooldown = 99.0
+        watch.long = long = Mock()
+        with patch.object(watch, "play") as play:
+            watch.power_change("", ("", {"OnBattery": True}, ()))
+            long.let_go.assert_called_once()
+            self.assertEqual((watch.long, watch.cooldown), (None, 0.0))
+            play.assert_called_once_with("charger-out")
+
+    def test_long_cue_reaches_the_player_whole_or_fades(self):
+        from daemon import GLib, LongCue
+        path = long_version(cue("glass", "charger-in"))
+        with wave.open(str(path), "rb") as clip:
+            source = np.frombuffer(clip.readframes(clip.getnframes()), dtype="<i2").astype(int)
+        with tempfile.TemporaryDirectory() as temporary:
+            heard = Path(temporary) / "heard"
+            player = Path(temporary) / "pw-play"
+            # Takes 24,000 samples, waits, and takes the rest.
+            player.write_text(f'#!/bin/sh\n/usr/bin/head -c 48000 > "{heard}"\n/usr/bin/sleep .4\n/usr/bin/cat >> "{heard}"\n')
+            player.chmod(0o755)
+            with patch.dict(os.environ, PATH=temporary):
+                for out_again in (False, True):
+                    heard.unlink(missing_ok=True)      # or the second round takes the first one's for its own
+                    loop = GLib.MainLoop()
+                    long = LongCue(path, 20, lambda _cue: loop.quit())
+                    if out_again:
+                        GLib.timeout_add(20, lambda: heard.exists() and heard.stat().st_size >= 48000
+                                         and long.let_go() or not long.fading)
+                    loop.run()
+                    self.assertEqual((long.writer, long.limit), (None, None))
+                    got = np.frombuffer(heard.read_bytes(), dtype="<i2").astype(int)
+                    if not out_again:
+                        np.testing.assert_array_equal(got, source)
+                        continue
+                    # Whole up to where it was let go, then down to nothing in an eighth of a second, with no step.
+                    np.testing.assert_array_equal(got[:24000], source[:24000])
+                    self.assertLess(len(got), 24000 + RATE * .35)
+                    self.assertLessEqual(np.abs(got[-10:]).max(), 2)
+                    rest = np.abs(np.diff(got[23900:]))
+                    self.assertLessEqual(rest.max(), np.abs(np.diff(source[23900:len(got)])).max() + 2)
 
     def test_policy_gates_avoid_player_and_dnd(self):
         watch = Watcher.__new__(Watcher)
@@ -378,6 +564,31 @@ class ShellSourcesTests(unittest.TestCase):
         self.assertFalse(volume_changed(last, last))
         self.assertFalse(volume_changed(None, last))
         self.assertTrue(volume_changed(last, (5, "main", False, (99, 99))))
+
+    def test_a_charger_waits_for_a_busy_shell(self):
+        """The shell draws the Low HP edges as the charger goes in or out, and its first answer comes late."""
+        answers = {b"config-get audio.enable_sounds": b"true", b"notification-dnd-status": b"off"}
+        # Far apart on purpose, for a busy PC: a volume sound gives up after 70 ms, a charger waits longer than either shell.
+        for event, waits, late in (("power", True, .09), ("volume", False, 1)):
+            with self.subTest(event), tempfile.TemporaryDirectory(dir="/tmp") as temporary, socket.socket(
+                socket.AF_UNIX, socket.SOCK_STREAM
+            ) as shell, patch("desktop.RUNTIME", Path(temporary)), patch("desktop.CHARGER_PATIENCE", 3):
+                (Path(temporary) / "hyprland.lock").write_text("1\nwayland-9\n")
+                shell.bind(f"{temporary}/noctalia-wayland-9.sock")
+                shell.listen()
+
+                def serve(shell=shell, late=late):  # its own socket: a slow first thread must not answer the second round
+                    with contextlib.suppress(OSError):
+                        time.sleep(late)
+                        while True:
+                            with shell.accept()[0] as request:
+                                request.sendall(answers.get(request.recv(200), b"false"))
+
+                server = threading.Thread(target=serve, daemon=True)
+                server.start()
+                self.assertIs(desktop.shell_sound(Path(temporary), event), not waits)
+                if waits:
+                    self.assertTrue(desktop.dnd_clear(Path(temporary), desktop.CHARGER_PATIENCE))
 
 
 if __name__ == "__main__":

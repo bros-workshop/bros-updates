@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# bro-help: pick the Wi-Fi networks where you swipe to unlock in place of typing your password
+set -euo pipefail
+self=$(readlink -f "${BASH_SOURCE[0]}")
+comp=$(dirname "$(dirname "$self")")
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$comp")}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bouncer="$HYPRBRO_LIB/bouncer/bouncer"
+[[ -x $bouncer ]] || bouncer="$comp/build/bouncer"
+picked() { jq -c --arg rule "$1" '[.networks[] | select(.rule == $rule)][0].uuid // ""'; }
+case "${1:-list}" in
+    list) exec "$bouncer" home-base list ;;
+    read) exec "$bouncer" home-base read ;;
+    networks) "$bouncer" home-base read | jq -c '[.networks[] | select(.why == null) | {value: .uuid, label: .name}]' ;;
+    get)
+        if [[ $# == 2 && ( $2 == connected || $2 == range ) ]]; then
+            "$bouncer" home-base read | jq -r --arg rule "$2" '[.networks[] | select(.rule == $rule).name] | join(", ") | if . == "" then "none" else . end'
+            exit 0
+        fi
+        [[ $# == 1 ]] || exit 64
+        facts=$("$bouncer" home-base read)
+        jq -nc --argjson connected "$(picked connected <<<"$facts")" --argjson range "$(picked range <<<"$facts")" \
+            '{"home-base.connected": $connected, "home-base.range": $range}' ;;
+    set)
+        [[ $# -ge 3 ]] || exit 64
+        bro_env_sane || exit 3
+        exec "$bouncer" home-base "$@" ;;
+    clear)
+        bro_env_sane || exit 3
+        exec "$bouncer" home-base clear ;;
+    -h|--help)
+        printf '%s\n' 'bro make this my home base' 'bro what is my home base' "bro don't ask for my password on Grind Box 5G" 'bro turn off home base' ;;
+    *) exit 64 ;;
+esac

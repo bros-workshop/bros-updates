@@ -12,7 +12,7 @@ export TMPDIR_TESTS="$HOME/.cache/hyprbro/tmp/core"
 mkdir -p "$TMPDIR_TESTS"
 unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
 names=("$@")
-[ ${#names[@]} -gt 0 ] || names=(loader dispatch registry reload identity release release_store update packages daily bail spot hypr install saved_history staged_build_torn health pin usb fixed_release privacy privacy_cmd clock contacts signin drivebundle shortcuts lid shellcheck spelling)
+[ ${#names[@]} -gt 0 ] || names=(loader dispatch registry reload switch identity release release_store update update_finish packages daily bail spot hypr install saved_history staged_build_torn health pin usb fixed_release privacy privacy_cmd clock keyboard contacts signin drivebundle shortcuts lid shellcheck spelling)
 if [ "$#" -eq 0 ] && [ -f "$repo/outline/Makefile" ]; then names+=(install_paths); fi
 failed=()
 for n in "${names[@]}"; do
@@ -23,6 +23,7 @@ for n in "${names[@]}"; do
             rm -rf "$t" ;;
         install_paths) python3 -IB "$repo/tools/test/t_install_paths.py" || failed+=("$n") ;;
         clock) python3 -IB "$here/t_clock.py" && python3 -IB "$here/t_clock_form.py" || failed+=("$n") ;;
+        keyboard) python3 -IB "$here/t_keyboard.py" || failed+=("$n") ;;
         contacts) HYPRBRO_NO_LIVE=1 python3 -IB "$here/quiet/test_contacts.py" || failed+=("$n") ;;
         release_store) python3 -IB "$here/test_release_store.py" || failed+=("$n") ;;
         saved_history) python3 -IB "$here/t_saved_history.py" || failed+=("$n") ;;
@@ -36,6 +37,7 @@ for n in "${names[@]}"; do
             python3 -IB "$repo/hypr/test/t_shortcut_overlay.py" || failed+=("$n")
             python3 -IB "$repo/hypr/test/t_shortcut_editions_overlay.py" || failed+=("$n")
             python3 -IB "$repo/hypr/test/t_shortcut_overlay_reset.py" || failed+=("$n")
+            python3 -IB "$repo/hypr/test/t_search_prefix.py" || failed+=("$n")
             rm -rf "$t" ;;
         lid) lua5.4 "$repo/hypr/test/t_lid.lua" "$repo" || failed+=("$n") ;;
         shellcheck)

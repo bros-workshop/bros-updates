@@ -34,6 +34,24 @@ Calendar reads local folders of .ics files. BrOS leaves saved online accounts on
 
 Big Bro runs on this computer. Speech is turned into words here, the wake phrase is matched here, and his voice is made here. No audio is saved. **Listen for “Hey Bro”** starts off. With it off, the microphone opens when you hold Super+B, tap it, click the microphone in his window, or start the ten-second microphone test. After a tap or a click he keeps listening for a follow-up until eight quiet seconds pass. With it on, words close to the phrase can wake him too. A message you dictate for T3 Code goes to that thread’s AI provider only after you approve it.
 
+Speak Easy types what you say while you hold **Super+E**. The microphone opens after its sign is on the screen and closes when you let go, after a minute at most. The sound stays in memory and is gone once the words are typed. The words go into the box you’re in and nowhere else: not to a file, not to the clipboard.
+
+## The camera
+
+High Five reads your hand on this computer. No picture is saved or sent. It starts off. **An open palm stops Big Bro** opens the camera while he talks. **Turn the cube by hand** opens it until a minute passes without a raised hand. Top Shelf shows **Camera** the whole time, and one click on it turns the camera off. The camera also goes off when you lock the screen, when the PC sleeps and when another app opens it.
+
+## Your phone
+
+**Phone** is off until you turn it on. Until then it opens no port, and no helper of its own is in this PC. Turning it on takes your password once and puts in a small firewall helper. `bro turn off phone` shuts everything at once, and your password takes the helper out again.
+
+It sends photos, files, links and text between your phone and this PC over your own network. None of it goes over the internet. The PC listens on port 2767 while the Phone window is open and until a running transfer is done. Five minutes without a phone, and it stops until you click. The firewall opens for that port only while Phone listens, and only for your own network. Everything on the way is encrypted with a key that only the code on your screen holds. The page your phone opens is not, so on a Wi-Fi without a password Phone shows no code until you say so. A phone you chose to remember keeps its key in `~/.local/state/hyprbro/phone/`, readable only by your account. `bro forget my phone` removes it. Small pictures of what the window shows are kept in `~/.cache/hyprbro/phone/`.
+
+Your phone's notices are off until you turn them on. An iPhone sends them over Bluetooth. While they are on and no iPhone is connected, this PC announces itself to Bluetooth devices nearby. An Android phone sends them over your Wi-Fi through its KDE Connect app. While those are on, this PC asks the network for KDE Connect, and tells the phone's address this PC's name. BrOS writes no log of them. They go into the desktop's notification history like any other notice.
+
+## The screen
+
+Word Grab reads the words in the part of the screen you drag over, on this computer. The picture stays in memory, the program that reads it can’t reach the network, and both are gone when you’re done. The words you pick go to the clipboard. It doesn’t work while the screen is locked, and a window that hides itself from screenshots stays hidden from it.
+
 ## Search and media
 
 * The inline web overview sends the query to DuckDuckGo. If it returns no results, Wikipedia can supply a fallback. If the Claude command-line app is available and signed in, automatic overviews can send the query and up to six top results to Claude for a summary. Set `overview = "snippet"` in `~/.config/hypr/search.toml` to use result text instead.
@@ -51,9 +69,10 @@ On the USB installer, the time service waits until you choose it there.
 ## Wi-Fi, apps, updates and installation
 
 * BrOS turns off NetworkManager's recurring Arch Linux connectivity probe by default. On a connected open network, choose **Check for sign-in** or say `bro sign in to this network`. Each check requests `http://ping.archlinux.org/nm-check.txt` once. Plain HTTP lets a hotel or café intercept the probe. If the network answers instead, the browser can make separate requests to show its sign-in page. Check the address before entering information. A failed probe alone cannot establish that every service is offline.
-* Opening Apps can add Flathub for your account and refresh its catalog if missing or more than a day old. Installing or updating an app requests files from the selected repository.
-* Checking for releases contacts GitHub. Daily checks are off by default. On the edge channel, viewing status can refresh the stable comparison at most once every 15 minutes. Applying a release can fetch packages from Arch and CachyOS archives. Offline media can provide local files. Show Off can fetch its pinned archive from GitHub.
-* The installer can ask KDE to estimate the time zone. The USB installer can check CachyOS availability and use package mirrors. A Steam profile can start Steam during account setup, which may contact Valve.
+* Opening Apps can add Flathub for your account and refresh its catalog if missing or more than a day old. Installing or updating an app requests files from the selected repository. When a BrOS update changes the NVIDIA driver and your Flathub apps need matching graphics files, the update asks Flathub for their size and downloads them.
+* Turning on **Read Aloud** downloads its voice from archive.archlinux.org. While it’s on, an update that needs a newer voice downloads that too, at the next sign-in. Everything it reads stays on this computer.
+* Checking for releases contacts GitHub. Daily checks are off by default. On the edge channel, viewing status can refresh the stable comparison at most once every 15 minutes. Applying a release can fetch packages from Arch and CachyOS archives. Offline media can provide local files. Show Off uses only the media shipped with BrOS.
+* The installer can ask KDE to estimate the time zone. The USB installer can check CachyOS availability and use package mirrors. At the first session after setup, BrOS starts Steam early in the background. Steam's first start fetches its starter from Valve, or from the Arch Linux Archive if Valve no longer has that version, and then its client from Valve.
 * BrOS disables the stock mirror ranking timer and installs Firefox policies that limit telemetry, sponsored content and suggestions. Existing policies, local edits and custom timer links can change that behavior. Firefox can still use services such as Safe Browsing.
 
 ## Support and reports

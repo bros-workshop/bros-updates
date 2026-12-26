@@ -306,7 +306,7 @@ def deck_choices(m: dict) -> tuple[list, object]:
         items = json.loads(r.out) if r.ok else []
     except ValueError:
         items = []
-    order = ["golden-era", "vaporwave", "hellfire", "hyperborea", "hackerman", "gamergirl", "business"]
+    order = ["golden-era", "vaporwave", "hellfire", "hyperborea", "hackerman", "gamergirl", "totality", "abracadabro", "moonshine", "business"]
     items.sort(key=lambda d: (order.index(d["name"]) if d.get("name") in order else 99, d.get("name", "")))
     for d in items:
         if d.get("error"):
@@ -334,10 +334,16 @@ def qt_webp() -> bool:
     return bool(glob.glob("/usr/lib/qt6/plugins/imageformats/*webp*.so"))
 
 
+def fits(m: dict) -> bool:
+    """Is this option about something the PC has? One about a battery isn't drawn on a desktop PC."""
+    need = m.get("needs") or {}
+    return ("rig" not in need or bool(env.rig_get(need["rig"], True))) and ("windows" not in need or env.windows_here())
+
+
 def availability(m: dict, caps: dict | None = None) -> tuple[bool, str]:
     need = m.get("needs") or {}
-    if "rig" in need and not env.rig_get(need["rig"], True):
-        return False, "not on this machine"
+    if not fits(m):
+        return False, "not on this PC"
     if "tier_not" in need and env.rig_get("tier") == need["tier_not"]:
         return False, "skipped on a light rig"
     if "command" in need and not command_exists(need["command"]):
@@ -415,7 +421,7 @@ def resolve_chapter(cid: str, st: dict, data: dict | None = None, *, only=None) 
              "step": m.get("step"), "unit": m.get("unit"), "opt_in": bool(m.get("opt_in")),
              "confirm": m.get("confirm", ""), "try": bool(m.get("try") or m.get("page_try") or m.get("try_action")) and not m.get("no_try"),
              "try_action": m.get("try_action"), "when": m.get("when"), "ab": m.get("ab"),
-             "text": m.get("text"), "replay": m.get("replay"), "has_then": bool(m.get("then")),
+             "text": m.get("text"), "replay": m.get("replay"),
              "preview_live": bool(m.get("preview")), "inline": bool(m.get("inline")),
              "tab": opt.get("tab"), "cols": m.get("cols"), "ratio": m.get("ratio"), "footer": bool(m.get("footer")),
              "span": m.get("span"), "show_sub": m.get("show_sub", True), "try_label": m.get("try_label", ""),
@@ -424,7 +430,7 @@ def resolve_chapter(cid: str, st: dict, data: dict | None = None, *, only=None) 
 
     # Skip the getters of hidden options. The rest ask their owners side by side: Sounds alone runs a hundred commands,
     # and one after another they left Next looking dead for 20 seconds.
-    shown = [opt for opt in ch.get("options", []) if only is None or opt["id"] in only]
+    shown = [opt for opt in ch.get("options", []) if (only is None or opt["id"] in only) and fits(merged(opt))]
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         opts = list(pool.map(resolve, shown))
     return {"id": ch["id"], "kicker": ch.get("kicker", ""), "stage": ch.get("stage", "desktop"),

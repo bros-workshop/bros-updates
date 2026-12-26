@@ -1,0 +1,9 @@
+{
+  "name": "peek",
+  "title": "Quick Peek",
+  "description": "Press Space on a file in Files and see it at once, large, over everything. What reads the file runs in a box without network or home folder and is gone when the peek closes.",
+  "order": 74,
+  "pacman": ["wayland", "wayland-protocols", "libxkbcommon", "cairo", "pango", "json-c", "bubblewrap", "libseccomp", "libjpeg-turbo", "libpng", "librsvg", "libraw", "ffmpeg", "poppler-glib", "libarchive", "md4c", "expat", "freetype2", "bat", "libpulse", "dolphin", "kio", "kcoreaddons", "qt6-base", "xdg-utils", "gcc", "make", "pkgconf"],
+  "aur": [],
+  "optional": true
+}

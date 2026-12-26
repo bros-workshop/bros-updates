@@ -13,6 +13,7 @@ FocusScope {
     id: f
     readonly property string text: input.text
     property bool wrong: false
+    property string label: "Password"
     readonly property bool revealed: eye.held
     signal submit()
     implicitHeight: slot.implicitHeight
@@ -58,6 +59,10 @@ FocusScope {
                 anchors.fill: parent
                 verticalAlignment: TextInput.AlignVCenter
                 focus: true
+                Accessible.role: Accessible.EditableText
+                Accessible.passwordEdit: true
+                Accessible.name: f.label
+                Accessible.description: f.label      // Qt never passes on a password box's name, only this
                 echoMode: f.revealed ? TextInput.Normal : TextInput.Password
                 passwordMaskDelay: 0
                 font.family: Theme.fontMono
@@ -164,6 +169,10 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             width: 38; height: 34
             activeFocusOnTab: true
+            Accessible.role: Accessible.Button
+            Accessible.name: "Hold to show what you typed"
+            Accessible.checkable: held
+            Accessible.checked: held
             property bool keyHeld: false
             readonly property bool held: hold.pressed || keyHeld
             onActiveFocusChanged: if (!activeFocus) keyHeld = false

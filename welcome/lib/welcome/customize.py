@@ -79,7 +79,8 @@ class Places:
         owner, _, name = (self.get(page_id, key)[2].get("see") or "" if key else "").partition(".")
         if owner.startswith("@"):
             return "toggles", owner[1:], ""
-        if owner in self.pages:
+        # The page it names can be the one that borrows it: then this is the place.
+        if owner in self.pages and (owner, name) != (page_id, key):
             return self.place(owner, name)
         if key:
             if (page_id, key) in self.moved:

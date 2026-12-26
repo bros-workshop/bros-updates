@@ -10,8 +10,8 @@ W=${1:-${TMPDIR:-/var/tmp}/dropin-t-boot-hash}
 mkdir -p "$W"; W=$(readlink -f "$W")
 rm -rf "${W:?}/src" "$W/home"; mkdir -p "$W/src" "$W/home"/{.config,.cache,.local/share,.local/state}
 (cd "$dropin" && cp --parents lib/ringart.py lib/dropin_common.py lib/brandart.py plymouth/gen_plymouth.py \
-    plymouth/hyprbro.script.in plymouth/boot-metrics plymouth/hyprbro-boot-metrics.service \
-    limine/gen_limine.py limine/limlayout.py limine/limfont.py limine/limscene.py greeter/gen_greeter.py \
+    plymouth/hyprbro.script.in plymouth/console.py plymouth/units.tsv plymouth/boot-metrics plymouth/hyprbro-boot-metrics.service \
+    limine/gen_limine.py limine/limlayout.py limine/limfont.py limine/limscene.py limine/limlook.py greeter/gen_greeter.py \
     greeter/theme/Main.qml greeter/theme/Glass.qml greeter/theme/HexButton.qml greeter/theme/metadata.desktop \
     "$W/src/") || exit 1
 printf '{"name":"t","palette":{"bg":"#0b0d12"}}\n' > "$W/deck.json"
@@ -51,6 +51,7 @@ sedit greeter/theme/HexButton.qml 's/height: r \* 1.732/height: r * 1.8/';      
 sedit greeter/theme/metadata.desktop 's/MainScript=Main.qml/MainScript=Other.qml/';     expect diff "greeter startup script"
 sedit lib/ringart.py 's/^KEY_BLOOM = 0.35/KEY_BLOOM = 0.36/';                         expect diff "code change (KEY_BLOOM)"
 sedit plymouth/gen_plymouth.py 's/"peace out, BrOS."/"peace out."/';                   expect diff "string literal change"
+sedit limine/limlook.py 's/^RING, /RING , /;s/^CUT = 16/CUT = 18/';                    expect diff "drawn menu's corner cut"
 printf '{"name":"t","palette":{"bg":"#101010"}}\n' > "$W/deck2.json"
 now=$(hash "$W/deck2.json"); [ "$now" != "$base" ] && ok "deck palette change ($now)" || bad "deck change not seen"
 echo "$fails failure(s)"

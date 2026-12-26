@@ -128,6 +128,8 @@ SPECS = {
     "hellfire": None,        # flame and cyan face read on every page
     "zalgo": None,           # its colored rim and big eyes carry it
     "business": None,
+    "abracadabro": None,     # persimmon and midnight silk read on every page
+    "moonshine": None,       # lit wings on a dark page, a dark ball on a bright one
     "hyperborea": dict(side="light", zone="right", reach=1.5, sigma=2.6, cap=0.68, tint=(0.22, 0.30, 0.40)),
     "vaporwave": dict(side="light", zone="top", reach=0.8, sigma=1.8, cap=0.60, tint=(0.30, 0.15, 0.20)),
     "gamergirl": dict(side="dark", zone="bottom", reach=0.8, sigma=2.0, cap=0.40, tint=(0.95, 0.88, 0.84)),

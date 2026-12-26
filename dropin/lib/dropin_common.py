@@ -88,7 +88,7 @@ def load_deck(path=None, *, include_local=True):
         "name": deck.get("name", "default"),
         "title": deck.get("title"),
         "palette": pal,
-        "motif": deck.get("motif", "ring") if deck.get("motif") in ("ring", "star", "flame", "grid", "blossom") else "ring",
+        "motif": deck.get("motif", "ring") if deck.get("motif") in ("ring", "star", "flame", "grid", "blossom", "eclipse", "moth") else "ring",
         "dropin": dropin,
         "mono_family": re.sub(r"\s+\d+(\.\d+)?$", "", str(mono)).strip() or "monospace",
         "font_family": re.sub(r"\s+\d+(\.\d+)?$", "", str(font)).strip() or "Noto Sans",
@@ -244,9 +244,9 @@ def boot_hash(deck_path=None, rig_path=None):
                          "name": d["name"], "title": d["title"], "font": d["font_family"], "mono": d["mono_family"], "panel": panel_size(rig_path)}, sort_keys=True).encode())
     for rel in ("ringart.py", "dropin_common.py", "brandart.py", "bros-sign-in.service",
                 "signin_check.py", "recovery.py", "boot_target.py", "sign-in-displays.conf", "../plymouth/gen_plymouth.py",
-                "../plymouth/hyprbro.script.in", "../plymouth/boot-metrics",
+                "../plymouth/hyprbro.script.in", "../plymouth/console.py", "../plymouth/units.tsv", "../plymouth/boot-metrics",
                 "../plymouth/hyprbro-boot-metrics.service", "../limine/gen_limine.py", "../limine/limlayout.py",
-                "../limine/limfont.py", "../limine/limscene.py", "../greeter/gen_greeter.py",
+                "../limine/limfont.py", "../limine/limscene.py", "../limine/limlook.py", "../greeter/gen_greeter.py",
                 "../greeter/theme/Main.qml", "../greeter/theme/Glass.qml",
                 "../greeter/theme/HexButton.qml", "../greeter/theme/metadata.desktop"):
         p = os.path.join(here, rel)

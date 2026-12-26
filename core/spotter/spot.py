@@ -10,7 +10,6 @@
              the machine CAN have (a dock unplugged right now still counts), now.* what is there this second.
 Schema: core/RIG.md. Tier thresholds are in tier() below and documented there.
 """
-import argparse
 import glob
 import json
 import os
@@ -22,6 +21,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
 import roles  # noqa: E402
+from quick_args import Parser  # noqa: E402
 
 SPOTTER_VERSION = "1"
 ROOT = "/"
@@ -624,7 +624,7 @@ def merge(base, over):
 
 def main():
     global ROOT, LIVE
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = Parser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", default="/")
     ap.add_argument("--out")
     ap.add_argument("--no-live", action="store_true")

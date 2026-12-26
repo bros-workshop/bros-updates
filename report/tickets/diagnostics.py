@@ -76,7 +76,7 @@ def collect(category):
     config = Path(os.environ.get("HYPRBRO_CONFIG") or
                   Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "hyprbro")
     hardware = _hardware(config)
-    hardware = {key: hardware[key] for key in ("cpu", "gpus") if key in hardware}
+    hardware = {key: hardware[key] for key in ("cpu", "gpus", "sound") if key in hardware}
     version = command([ROOT / "bin/bro", "--version"], limit=512, timeout=4)
     doctor = command([ROOT / "bin/bro", "doctor"], limit=22_000, timeout=35)
     flags = ["--since=-2h", "--no-pager", "--quiet", "-o", "cat", "-n", "30"]

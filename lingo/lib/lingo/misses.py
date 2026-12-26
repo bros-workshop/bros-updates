@@ -104,8 +104,8 @@ def _command_words(words, rows, *, guesses):
 
 
 def _literal_words(cat):
-    return ({word for phrase in cat.of_kind("phrase") for pattern in phrase.get("_toks", [])
-             for kind, alternatives, _ in pattern if kind == "lit"
+    return ({word for phrase in grammar.phrases(cat) for pattern in phrase.patterns
+             for kind, alternatives, _ in pattern.toks if kind == "lit"
              for alt in alternatives for word in alt.split()} | grammar.FILLER)
 
 

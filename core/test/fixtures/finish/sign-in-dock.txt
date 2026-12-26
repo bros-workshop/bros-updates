@@ -1,0 +1,15 @@
+core/pin/printing.py
+core/whats-new/pending/sign-in-dock.toml
+core/whats-new/pending/soft-reset-dock.toml
+dropin/NOTES.md
+dropin/REVIEW.md
+dropin/hooks/install-root
+dropin/lib/dropin_common.py
+dropin/lib/sign-in-displays.conf
+dropin/test/t_handover.sh
+hardware/test/test_print_backend.py
+peaceout/SOFT-RESTART.md
+peaceout/hooks/install-root
+peaceout/root/bros-soft-reset-devices.conf
+peaceout/test/t_soft_restart.py
+tools/public-manifest.tsv

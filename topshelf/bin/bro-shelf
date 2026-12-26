@@ -13,7 +13,15 @@
 # bro shelf colors deck|heat|accent [METER]   whole bar, or one meter (cpu gpu ram temp disk swap net watts)
 # bro shelf viz on|off              LED spectrum next to the media widget (full-send only; still when silent)
 # bro shelf profile cockpit|hud|island|arcade|neon
-# bro shelf timer 25m [label]|off   island timer      bro shelf demo volume|media|notify|...   show a card
+# bro shelf pieces [--json]         what is on the bar, side by side   bro shelf bars   the ones saved by name
+# bro shelf move PART left|middle|right     or: move PART before|after PART   swap PART PART
+# bro shelf add PART [LOOK] | remove PART | look PART LOOK
+# bro shelf save NAME | use NAME | forget NAME      a bar of your own, by name
+# bro shelf back [NAME]             the bar as it was before you changed it   bro shelf deck   the Deck's own bar
+# bro shelf undo                    one change back
+# bro shelf timer 25m [label]       a timer that rings, also after the bar starts again (reminders/)
+# bro shelf timer                   the ones running   bro shelf timer off [label|all]   cancel
+# bro shelf demo volume|media|notify|...   show a card
 # bro shelf try notification        send one real, transient test notification through Noctalia (no history)
 #                                   --or-demo: the island's demo card instead unless the Prism toast owns them
 # bro bar send-panel                open the battery’s Send controls
@@ -28,10 +36,10 @@ export HYPRBRO_COMPONENT=topshelf
 
 edit() { # python op key [value]
     ts_guard
-    python3 -I - "$TS_LOCAL" "$TS_COMP/tools/gen-noctalia.py" "$HYPRBRO_DECK" "$@" <<'PY'
-import hashlib, json, os, runpy, sys
+    python3 -I - "$TS_LOCAL" "$TS_COMP/tools/gen-noctalia.py" "$HYPRBRO_DECK" "$TS_STATE/bar-undo.json" "$@" <<'PY'
+import copy, hashlib, json, os, runpy, sys
 from pathlib import Path
-path, generator, deck, op, key, *args = sys.argv[1:]
+path, generator, deck, past, op, key, *args = sys.argv[1:]
 val = None
 if args:
     try:
@@ -39,7 +47,9 @@ if args:
     except ValueError:
         val = args[0]
 owner = runpy.run_path(generator)
+shelf, past, before, kept = owner["shelf_bar"](), Path(past), {}, []
 def change(d):
+    before.update(copy.deepcopy(d))
     # A reviewed change must still match the saved choice (including absence) and the Deck.
     if expected := os.getenv("HYPRBRO_SHELF_EXPECTED"):
         prior = [d[key]] if key in d else []
@@ -47,11 +57,15 @@ def change(d):
         if json.dumps(actual) != expected:
             print("bro shelf: the Deck or saved choice changed. Review it again.", file=sys.stderr)
             sys.exit(75)  # No write. A caller must leave the newer choice alone.
-    owner["change_local"](d, op, key, val)
+    if op in ("set", "unset") and shelf.reverts(past, d, key, [] if op == "unset" else [val]):
+        kept.append(shelf.undo(past, d))
+    else:
+        owner["change_local"](d, op, key, val)
 try:
     d = owner["edit_local"](Path(path), change)
 except ValueError as error:
     sys.exit(f"bro shelf: {error}")
+past.write_text(json.dumps(kept[0])) if kept else shelf.remember(past, before, d)      # for bro shelf undo
 if sys.stdout.isatty():  # a person asked for one thing; programs still read the whole file
     now = d.get(key, "back to the Deck's")
     now = {True: "on", False: "off"}.get(now, now) if isinstance(now, bool) else now
@@ -101,6 +115,18 @@ ts_try_notification() {
     echo "sent: Prism check${id:+ (id $id)}"
 }
 
+# pieces WORD...: what is where on the bar (lib/shelfbar.py), then rebuild it
+pieces() {
+    local -a ts_args
+    ts_generator_args
+    local rc=0
+    [ "$1" = pieces ] || [ "$1" = bars ] || ts_guard
+    bro_py "$TS_COMP/lib/shelfbar.py" "$TS_COMP/tools/gen-noctalia.py" "$TS_LOCAL" "$TS_STATE/bar-undo.json" "$@" -- "${ts_args[@]}" || rc=$?
+    [ "$rc" != 3 ] || return 0      # nothing had to change
+    [ "$rc" = 0 ] || return "$rc"
+    TS_SAVED=1 "$TS_COMP/hooks/deck" "$HYPRBRO_DECK"
+}
+
 cmd="${1:-show}"; [ $# -gt 0 ] && shift
 case "$cmd" in
     show) cat "$TS_LOCAL" 2>/dev/null || echo "{}  (no local options; the deck decides)" ;;
@@ -136,8 +162,7 @@ if key not in ("--json", "--studio-json") and key not in generator["PLUGIN_PREF_
     sys.exit(f"bro shelf: unknown readable preference {key!r}")
 deck = generator["load_json"](sys.argv[3])
 local = generator["load_json"](sys.argv[4])
-ts = dict(deck.get("topshelf") or {})
-ts.update({k: v for k, v in local.items() if not k.startswith("_")})
+ts = generator["over_deck"](deck.get("topshelf"), {k: v for k, v in local.items() if not k.startswith("_")})
 if key in prism_keys:
     print(json.dumps(generator["prism_preferences"](ts)[key]))
     sys.exit()
@@ -150,7 +175,7 @@ except (OSError, subprocess.SubprocessError, ValueError):
 if key == "--studio-json":
     values.update(generator["prism_preferences"](ts))
     if sys.argv[7] != "1":
-        values["prism_controls_notice"] = "Saved for Prism. Applying these controls requires the BrOS Noctalia build with Prism controls."
+        values["prism_controls_notice"] = "Saved for Prism. These controls need a BrOS update before they show."
     profile = ts.get("profile", "cockpit")
     for name, default in generator["LAYOUT_DEFAULTS"].get(profile, {}).items():
         values[name] = ts.get(name, default)
@@ -161,6 +186,8 @@ if key == "--studio-json":
     if sys.argv[7] == "1" and plan["effective"] not in ("prism", "prism_deck"):
         values["prism_controls_notice"] = "Select a Prism notification style to see these settings in use."
     values["notify_style_notice"] = plan["notice"]
+    values["clock_pm_notice"] = generator["clock_dot_note"](generator["clock_shown"](
+        profile, {**generator["LAYOUT_DEFAULTS"].get(profile, {}), **ts}, generator["load_base"](sys.argv[6]), deck.get("topshelf") or {}))
     values["notify_needs_native"] = plan["needs_native"]
     values["notify_effective"] = plan["effective"]
     if plan["source"] == "migrated":
@@ -172,7 +199,10 @@ PYPREFS
     clock) # what the clock on the bar says, for Toggles and bro clock
         bro_py "$TS_COMP/tools/gen-noctalia.py" --deck "$HYPRBRO_DECK" --local "$TS_LOCAL" --rig "$HYPRBRO_RIG" \
             --base "$TS_NOCT_CONFIG" --clock ;;
-    set) [ $# -eq 2 ] || bro_die "usage: bro shelf set KEY VALUE"; edit set "$1" "$2" ;;
+    set) [ $# -eq 2 ] || bro_die "usage: bro shelf set KEY VALUE"; edit set "$1" "$2"
+        [ "$1 $2" != "clock_pm dot" ] || [ ! -t 1 ] || "$self" clock | python3 -I -c '
+import json, sys
+if note := json.load(sys.stdin)["dot_note"]: print(note)' ;;
     unset) [ $# -eq 1 ] || bro_die "usage: bro shelf unset KEY"; edit unset "$1" ;;
     skin) [ $# -eq 1 ] || bro_die "usage: bro shelf skin SKIN"; edit set battery_skin "$1" ;;
     hearts) [ $# -eq 1 ] || bro_die "usage: bro shelf hearts three|five"; edit hearts battery_hearts "$1" ;;
@@ -181,11 +211,18 @@ PYPREFS
         if [ -n "${2:-}" ]; then edit merge meter_color_overrides "{\"$2\": \"$1\"}"; else edit set meter_colors "$1"; fi ;;
     viz) case "${1:-}" in on) edit set viz true ;; off) edit set viz false ;; *) bro_die "usage: bro shelf viz on|off" ;; esac ;;
     profile) case "${1:-}" in cockpit | hud | island | arcade | neon) edit set profile "$1" ;; *) bro_die "profiles: cockpit hud island arcade neon" ;; esac ;;
-    timer) [[ ${1:-} == off || ${1:-} =~ ^[0-9]+(:[0-9][0-9]|[smh])?$ ]] || bro_die "usage: bro bar timer 25m [label], or bro bar timer off"
-        ts_live || bro_die "Top Shelf is not running"
-        if [ "$1" = off ]; then set -- off; what=timer-cancel; else what=timer; fi
-        noctalia msg plugin "$TS_ID:pulse" all "$what" "$*" >/dev/null || bro_die "Top Shelf didn't answer"
-        echo "timer: $*" ;;
+    move) [ $# -ge 2 ] || bro_die "usage: bro shelf move PART left|middle|right, or before|after PART"; pieces move "$@" ;;
+    join | apart) [ $# -eq 1 ] || bro_die "usage: bro shelf $cmd PART"; pieces "$cmd" "$1" ;;
+    swap) [ $# -eq 2 ] || bro_die "usage: bro shelf swap PART PART"; pieces swap "$@" ;;
+    add) [ $# -ge 1 ] || bro_die "usage: bro shelf add PART [LOOK]"; pieces add "$@" ;;
+    remove) [ $# -eq 1 ] || bro_die "usage: bro shelf remove PART"; pieces remove "$1" ;;
+    look) [ $# -ge 2 ] || bro_die "usage: bro shelf look PART LOOK"; pieces look "$@" ;;
+    back) pieces back "$@" ;;
+    deck) pieces deck ;;
+    undo) pieces undo ;;
+    save | use | forget) [ $# -ge 1 ] || bro_die "usage: bro shelf $cmd NAME"; pieces "$cmd" "$@" ;;
+    pieces | bars) pieces "$cmd" "$@" ;;
+    timer) exec "$HYPRBRO_ROOT/reminders/bin/bro-remind" @timer "$@" ;;
     send-panel)
         [ "$#" -eq 0 ] || bro_die "usage: bro bar send-panel"
         ts_live || bro_die "Top Shelf is not running"

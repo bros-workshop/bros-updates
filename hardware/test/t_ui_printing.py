@@ -163,7 +163,7 @@ class PrintUI(unittest.TestCase):
         self.assertEqual(self.state["checked"]["label"], "Studio Color 200")
         review = self.pick("printer.add")
         self.assertEqual(review["choice"]["subject"], "Studio Color 200")
-        self.assertRegex(review["effect"]["new_queue"], r"^Studio-Color-200-[a-f0-9]{8}$")
+        self.assertRegex(review["effect"]["new_queue"], r"^Studio-Color-200-bros-[a-f0-9]{24}$")
         self.assertNotIn("private-name", json.dumps(review))
 
     def test_explicit_setup(self):
@@ -200,6 +200,9 @@ class PrintUI(unittest.TestCase):
         worker.parent.mkdir()
         worker.write_text(f"import sys\nsys.path.insert(0, {str(ROOT / 'hardware/test')!r})\n"
                           "from t_ui_printing import serve\nserve()\n")
+        starter = root / "core/lib/run.py"
+        starter.parent.mkdir(parents=True)
+        shutil.copyfile(ROOT / "core/lib/run.py", starter)
         shell = root / "shell.qml"
         shutil.copyfile(Path(__file__).with_name("t_ui_printing.qml"), shell)
         env = {**os.environ, "HYPRBRO_ROOT": str(root), "QT_QPA_PLATFORM": "offscreen",

@@ -1,4 +1,5 @@
 """Personal backups. Publish one immutable index after all file and directory flushes."""
+from collections import Counter
 from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass, field, replace
 import errno
@@ -12,6 +13,7 @@ import re
 import secrets
 import stat
 import time
+from unicodedata import category
 
 import backup_drive as usb
 from backup_drive import Refused, stamp
@@ -22,6 +24,7 @@ import local_copy as copier
 DEFAULT = (*usb.FOLDERS[:-1], "BrOS settings")
 SETTINGS = (".config/hyprbro/deck-overrides.json", ".config/hyprbro/bigbro.json",
             ".config/hyprbro/topshelf.json", ".local/state/hyprbro/deck.json",
+            ".local/share/hyprbro/reminders.json",
             ".config/kdeglobals", ".config/dolphinrc", ".config/gtk-3.0/settings.ini")
 SKIP = {".cache", "steamapps", "SteamLibrary", ".steam", ".ssh", ".gnupg", "node_modules"}
 PREFIX = "BrOS Backups "
@@ -41,7 +44,10 @@ def require(ok, reason="changed"):
 
 
 def valid(path):
-    return (isinstance(path, str) and path.isprintable() and len(path) <= 4096
+    # A Mac's screenshot names and some emoji hold spaces and joiners Python calls unprintable. They are ordinary names.
+    # Control characters, line breaks and names that are not text stay out.
+    return (isinstance(path, str) and len(path) <= 4096
+            and (path.isprintable() or not any(category(c) in ("Cc", "Cs", "Zl", "Zp") for c in path))
             and all(p not in ("", ".", "..") for p in path.split("/")))
 
 
@@ -90,15 +96,16 @@ def choices():
 
 
 def scan(pack, groups, progress=lambda *_: None):
-    """Only local descendants. Keep .git, skip caches, links, nested mounts and game payloads."""
-    files, skipped = {}, []
+    """Only local descendants. Keep .git, skip caches, links, nested mounts and game payloads.
+    A folder with too many files for one backup is left out whole, and the others go on."""
+    files, skipped, large = {}, [], []
     table = usb.home.mounts()
-    visited = 0
+    visited = first = 0
 
     def visit(parent, name, path, depth):
         nonlocal visited
         visited += 1
-        require(visited <= usb.MAX_ENTRIES and depth < 48, "limit")
+        require(visited - first <= usb.MAX_ENTRIES and depth < 48, "limit")
         if visited % 128 == 0:
             progress("count", visited)
         if name in SKIP or not valid(path) or Path.home() / path in table:
@@ -131,6 +138,7 @@ def scan(pack, groups, progress=lambda *_: None):
         mount = usb.mount_id(base)
         for group in groups:
             require(valid(group) and not group.startswith(".") and "/" not in group and group not in SKIP)
+            first, kept, left = visited, len(files), len(skipped)
             for path in SETTINGS if group == DEFAULT[-1] else (group,):
                 parts = path.split("/")
                 try:
@@ -140,9 +148,30 @@ def scan(pack, groups, progress=lambda *_: None):
                     if path not in SETTINGS:
                         skipped.append(path)
                     continue
-                with folder(base, parts[:-1], mount) as parent:
-                    visit(parent, parts[-1], path, 0)
-    return files, skipped
+                try:
+                    with folder(base, parts[:-1], mount) as parent:
+                        visit(parent, parts[-1], path, 0)
+                except Refused as exc:
+                    if exc.args != ("limit",):
+                        raise
+                    for found in list(files)[kept:]:
+                        del files[found]
+                    skipped[left:] = [group]
+                    large.append(group)
+    return files, skipped, large
+
+
+def links(skipped):
+    """The folders among them that are links, and where each one leads."""
+    found = {}
+    for path in skipped:
+        here = Path.home() / path
+        try:
+            if here.is_symlink() and here.is_dir():
+                found[path] = here.resolve()
+        except (OSError, RuntimeError):
+            continue
+    return found
 
 
 @dataclass
@@ -279,6 +308,10 @@ def prune(root, snaps, limit, block, key, *, ready=None):
         checkpoints(root, key, None)
     for snap in reversed(snaps[keep:]):
         copier.publish(root, snap.name, "retired-" + snap.name)
+    sweep(root, key, live)
+
+
+def sweep(root, key, live):
     # A cut after retiring a date can leave extra data. Only authenticated old
     # indexes authorize cleanup, and never an object used by a surviving date.
     entries = set(names(root))
@@ -310,9 +343,18 @@ def pair(pack):
         os.mkdir(vault, 0o700, dir_fd=volume)
         os.fsync(volume)
         pack.match(volume)
-        drives.remember(key=pack.key, vault=vault, auth=secrets.token_hex(32),
-                        label=pack.disk.path.name, limit=pack.capacity // 10,
-                        good=None, last=None, incomplete=False, folders=list(DEFAULT))
+        drives.use(pack.key, vault=vault, auth=secrets.token_hex(32),
+                   label=pack.disk.path.name, limit=pack.capacity // 10,
+                   good=None, last=None, incomplete=False, folders=list(DEFAULT))
+
+
+def again(pack):
+    """An earlier drive goes on with the backups it holds. False when they are gone from it."""
+    record = drives.earlier(pack.key)
+    if not record or record["vault"] not in vaults(pack):
+        return False
+    drives.use(pack.key)
+    return True
 
 
 @dataclass
@@ -363,6 +405,14 @@ class Review:
     vault_inode: int = 0
     free: int | None = None
     auth_id: bytes = field(default=b"", repr=False)
+    links: dict = field(default_factory=dict)
+    large: list = field(default_factory=list)       # folders with too many files for one backup
+
+    def linked(self, groups):
+        """Folders in the selection that lead outside it: their files are in no copy."""
+        kept = [Path.home() / g for g in groups if g not in self.links]
+        return {p: there for p, there in self.links.items()
+                if p.split("/")[0] in groups and not any(there.is_relative_to(k) for k in kept)}
 
     def select(self, groups):
         return {p: st for p, st in self.files.items()
@@ -393,7 +443,7 @@ def review(pack, groups, progress=lambda *_: None, rates=None, *, approval=None)
         require(vault == approval.vault and hashlib.sha256(key).digest() == approval.auth_id, "drive")
         # A reconnect continues only the reviewed paths. Do not walk fresh
         # downloads or directories that arrived during the interruption.
-        files, skipped = {}, approval.skipped
+        files, skipped, large = {}, approval.skipped, approval.large
         with home(pack) as base:
             for i, path in enumerate(approval.select(groups)):
                 if i % 128 == 0:
@@ -402,7 +452,7 @@ def review(pack, groups, progress=lambda *_: None, rates=None, *, approval=None)
                     if src is not None:
                         files[path] = list(stamp(os.fstat(src)))
     else:
-        files, skipped = scan(pack, groups, progress)
+        files, skipped, large = scan(pack, groups, progress)
     with pack.pin() as volume, folder(volume, [vault], pack.disk.mount) as root:
         fcntl.flock(root, fcntl.LOCK_EX | fcntl.LOCK_NB)
         rows = history(root, key)
@@ -422,7 +472,7 @@ def review(pack, groups, progress=lambda *_: None, rates=None, *, approval=None)
             rates = measure(pack, root, sample)
         inode = os.fstat(root).st_ino
     return Review(pack, vault, previous, files, skipped, rates, usb.preference(), ready, inode, free,
-                  hashlib.sha256(key).digest())
+                  hashlib.sha256(key).digest(), approval.links if approval else links(skipped), large)
 
 
 def transfer(source, dest, checking, progress):
@@ -515,6 +565,7 @@ def save(plan, groups, checked, limit, progress=lambda *_: None):
     require(0 <= limit <= pack.capacity and type(checked) is bool)
     files = plan.select(groups)
     require(files, "empty")
+    require(len(files) <= usb.MAX_ENTRIES, "limit")
     disk = pack.disk
     with pack.pin() as volume, folder(volume, [vault], disk.mount) as root, home(pack) as base:
         fcntl.flock(root, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -606,7 +657,68 @@ def location(base, path, row, trusted):
 
 def auth(pack, vault):
     cfg = drives.saved()
-    return account(pack)[1] if cfg.get("key") == pack.key and cfg.get("vault") == vault else None
+    for record in (cfg if cfg.get("key") == pack.key else {}, cfg.get("past", {}).get(pack.key, {})):
+        if record.get("vault") == vault and re.fullmatch(PREFIX + "[a-f0-9]{16}", vault):
+            return bytes.fromhex(record["auth"])
+
+
+@dataclass(frozen=True)
+class Kept:
+    """What deleting the backups on an earlier drive would take away."""
+    vault: str
+    dates: tuple
+    size: int
+    only: int  # files that are in these backups and no longer on this computer
+
+
+def kept(pack):
+    record = drives.earlier(pack.key)
+    require(record, "drive")
+    if record["vault"] not in vaults(pack):
+        drives.forget(pack.key)     # Someone already deleted the folder.
+        return None
+    snaps = indexes(pack, record["vault"], auth(pack, record["vault"]))
+    size = sum(s.size for s in snaps) + sum({r["id"]: r["stamp"][3] for s in snaps for r in s.files.values()}.values())
+    with home(pack) as base:
+        paths = {p: r for s in snaps for p, r in s.files.items()}
+        only = sum(location(base, p, r, True) == "Deleted or moved" for p, r in paths.items())
+    return Kept(record["vault"], tuple(s.date for s in snaps), size, only)
+
+
+def erase(pack, progress=lambda *_: None):
+    """Only on a drive that was let go, only what this computer signed, oldest date first.
+
+    A stop or a pulled cable between two dates leaves the later ones whole. Returns how many
+    other files kept the folder from going too."""
+    record = drives.earlier(pack.key)
+    require(record and drives.saved().get("key") != pack.key, "drive")
+    vault = record["vault"]
+    key = auth(pack, vault)
+    with pack.pin() as volume:
+        with folder(volume, [vault], pack.disk.mount) as root:
+            fcntl.flock(root, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            snaps = history(root, key)
+            checkpoints(root, key, None)  # A backup that never finished has signed records of its own.
+            uses = Counter(r["id"] for s in snaps for r in s.files.values())
+            for i, snap in enumerate(reversed(snaps)):
+                progress("date", (i + 1, len(snaps), snap.date))
+                pack.match(volume)
+                uses.subtract(r["id"] for r in snap.files.values())
+                copier.publish(root, snap.name, "retired-" + snap.name)
+                sweep(root, key, {ident for ident, n in uses.items() if n})
+            progress("last", None)
+            sweep(root, key, ())
+            for name in names(root):
+                if re.fullmatch("(?:pending|speed)-[0-9a-f]{32}", name):
+                    os.unlink(name, dir_fd=root)
+            os.fsync(root)
+            left = len(names(root))
+        pack.match(volume)
+        if not left:
+            os.rmdir(vault, dir_fd=volume)
+            os.fsync(volume)
+    drives.forget(pack.key)
+    return left
 
 
 def recovery_name(base, snap):

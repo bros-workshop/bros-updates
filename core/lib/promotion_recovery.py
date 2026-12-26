@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -25,13 +26,38 @@ LOGIN_SERVICE = "bros-promotion-login.service"
 LOGIN_TIMER = "bros-promotion-login.timer"
 LOGIN_SCRIPT = "bros-promotion-login.py"
 JOURNAL_STOPPED = "d93fb3c9c24d451a97cea615ce59c00b"
+# The sign-in check keeps the boot loader's record. An older system's own check knows less of it, and Keep this copy
+# runs in one, so this release's comes along: root owns it, and the restore point taken next holds it.
+START_CHECK = "dropin/lib/signin_check.py"
+RUNTIME_FILES = ("core/lib", START_CHECK, "dropin/lib/boot_target.py", "dropin/lib/recovery.py")
+IDENTITY = Path("/usr/local/lib/hyprbro/boot_identity.py")
+KEPT_HOOK = Path("/etc/boot/hooks/post.d/96-bros-kept")
+KEPT = f"""#!/bin/sh
+# Keep this copy worked. Whatever stopped the last start is over with, and the next one is an ordinary start.
+[ "$(cat /run/lock/limine-snapper-restore.lock 2>/dev/null)" = restored ] || exit 0
+exec /usr/bin/python3 -IB {STATE}/promotion-runtime/{START_CHECK} kept
+"""
+# An older desktop's Keep this copy starts the restore tool, which opens a terminal. For somebody signed in, a newer
+# release's own dialog comes first. It runs as that person, like the tool, and asks for the password itself.
+RESTORE = Path("/usr/bin/limine-snapper-restore")
+CARD = """#!/bin/sh
+if [ $# = 0 ] && [ "$(id -u)" != 0 ]; then
+    for card in "$HOME"/.local/lib/hyprbro/release/*/core/session/keep_copy.py; do
+        [ -f "$card" ] && exec /usr/bin/python3 -IB "$card"
+    done
+fi
+exec "$0.tool" "$@"
+"""
 ENV = {"PATH": "/usr/bin", "HOME": "/", "LC_ALL": "C.UTF-8", "GIT_CONFIG_GLOBAL": "/dev/null",
        "GIT_CONFIG_NOSYSTEM": "1", "GIT_NO_REPLACE_OBJECTS": "1", "GIT_NO_LAZY_FETCH": "1"}
 BOOT = f"""[Unit]
 Description=Recover an interrupted BrOS update
 After=local-fs.target
 Before={LEGACY_UNIT} plymouth-quit.service display-manager.service
-ConditionPathExists={STATE}/promotion.json
+# An unfinished update, a restore point (the restore points themselves are not part of one), or the start after it.
+ConditionPathExists=|{STATE}/promotion.json
+ConditionDirectoryNotEmpty=|!/.snapshots
+ConditionPathExistsGlob=|/home/*/.local/state/hyprbro/updates/follow.json
 
 [Service]
 Type=oneshot
@@ -92,7 +118,7 @@ def install_boot_runtime(work, commit, state):
     with tempfile.TemporaryDirectory(dir=state) as directory:
         staged = Path(directory) / "runtime"
         staged.mkdir(mode=0o700)
-        archive = git(work, "archive", commit, "core/lib")
+        archive = git(work, "archive", commit, *RUNTIME_FILES)
         with tarfile.open(fileobj=io.BytesIO(archive)) as stream:
             stream.extractall(staged, filter="data")
         for directory_path, dirs, files in os.walk(staged):
@@ -120,6 +146,16 @@ def install_boot_runtime(work, commit, state):
     atomic(units / UNIT, BOOT.encode(), 0o644)
     subprocess.run(["/usr/bin/systemctl", "enable", UNIT], env=ENV, check=True)
     subprocess.run(["/usr/bin/sync", "-f", "--", units], env=ENV, check=True)
+
+
+def count_first_start(state, number):
+    """The update put its loader in. A record makes that loader count the first start already, and names the restore
+    point to go back to. Some firmware takes no more records. The update is good without one."""
+    try:
+        subprocess.run(["/usr/bin/python3", "-IB", state / "promotion-runtime" / START_CHECK, "updated", number],
+                       env=ENV, check=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        print("This PC does not let BrOS count its starts.", flush=True)
 
 
 def account_command(account, *command, root=None, **options):
@@ -398,45 +434,77 @@ def startup_screen():
         pass
 
 
-def never_signed_in(boot, account):
-    """That start ended in order, and its journal holds nothing of this account: nobody tried the desktop."""
+def never_signed_in(boot, account, began=0):
+    """That start ended in order, and its journal holds nothing of this account: nobody tried the desktop.
+
+    A Soft Reset shares its journal with the desktop before it. Only what came after BEGAN counts."""
     def entry(match):
-        return subprocess.run(["/usr/bin/journalctl", f"--boot={boot.replace('-', '')}", "--quiet", "--lines=1",
-                               "--output=cat", match], env=ENV, capture_output=True, timeout=5).stdout
+        line = subprocess.run(["/usr/bin/journalctl", f"--boot={boot.replace('-', '')}", "--quiet", "--lines=1",
+                               "--output=json", "--output-fields=_UID", match],
+                              env=ENV, capture_output=True, timeout=5).stdout
+        return bool(line) and int(json.loads(line)["__MONOTONIC_TIMESTAMP"]) >= began
 
     try:
-        return bool(entry(f"MESSAGE_ID={JOURNAL_STOPPED}")) and not entry(f"_UID={account.pw_uid}")
-    except (OSError, subprocess.TimeoutExpired):
+        return entry(f"MESSAGE_ID={JOURNAL_STOPPED}") and not entry(f"_UID={account.pw_uid}")
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        return False
+
+
+def this_start(tried):
+    """The kernel keeps one identity through a Soft Reset, so systemd's count tells those starts apart."""
+    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    try:
+        count = subprocess.run(["/usr/bin/systemctl", "show", "--property=SoftRebootsCount", "--value"],
+                               env=ENV, capture_output=True, check=True, timeout=5).stdout.decode().strip()
+        require(count.isdecimal(), "No count of Soft Resets.")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        # Never go back to the old release on a guess. The next full start can tell.
+        if tried and tried.partition("/")[0] == boot:
+            return tried
+        count = "0"
+    return f"{boot}/{count}"
+
+
+def challenge(trial):
+    return f"{trial['fork']} {trial['boot']}".encode()
+
+
+def confirmed(account, trial):
+    """The desktop answered this trial's own start."""
+    receipt = Path(account.pw_dir) / ".local/state/hyprbro/updates/halfpipe-ready"
+    try:
+        return account_command(account, "/usr/bin/head", "-c", "128", "--", receipt,
+                               capture_output=True, timeout=5).stdout == challenge(trial)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
         return False
 
 
 def session_trial(state, account, marker):
-    """Give the updated compositor one boot to reach a real graphical login."""
+    """Give the updated compositor one start, full or soft, to reach a real graphical login."""
     from fixed_release_apply import atomic, record
 
     trial = marker["session_trial"]
-    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
-    if trial.get("boot") not in (None, boot) and "untried" not in trial and never_signed_in(trial["boot"], account):
-        # Shut down at the sign-in screen. That says nothing about the compositor, so it gets one more start.
-        trial["untried"] = trial.pop("boot")
+    tried = trial.get("boot")
+    start = this_start(tried)
+    if tried not in (None, start):
+        if confirmed(account, trial):
+            clear(state)
+            return
+        boot = tried.partition("/")[0]
+        if start.partition("/")[0] == boot:
+            # Another Soft Reset before anyone confirmed the desktop. Only a full start goes back.
+            del trial["boot"]
+        elif "untried" not in trial and never_signed_in(boot, account, trial.get("began", 0)):
+            # Shut down at the sign-in screen. That says nothing about the compositor, so it gets one more start.
+            trial["untried"] = trial.pop("boot")
     if "boot" not in trial:
-        trial["boot"] = boot
+        trial.update(boot=start, began=time.monotonic_ns() // 1000)
         record(state / "promotion.json", marker)
         # The previous release installed this update, and with it its own unit.
         atomic(UNITS / UNIT, BOOT.encode(), 0o644)
-    challenge = f"{trial['fork']} {trial['boot']}".encode()
-    if trial["boot"] == boot:
+    if trial["boot"] == start:
         directory = public_directory(public_directory(LOGIN_ROOT) / str(marker["uid"]))
-        atomic(directory / "halfpipe", challenge, 0o644)
-        return
-    receipt = Path(account.pw_dir) / ".local/state/hyprbro/updates/halfpipe-ready"
-    try:
-        answer = account_command(account, "/usr/bin/head", "-c", "128", "--", receipt,
-                                 capture_output=True, timeout=5).stdout
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-        answer = b""
-    if answer == challenge:
-        clear(state)
+        atomic(directory / "halfpipe", challenge(trial), 0o644)
         return
     stage = Path(account.pw_dir) / ".local/lib/hyprbro/release" / marker["commit"]
     desktop_recovery(state, account, stage, "retry-halfpipe-desktop", marker["snapshot"],
@@ -444,10 +512,102 @@ def session_trial(state, account, marker):
     return desktop_state(account)
 
 
+def may_soft_reset(state=STATE):
+    """The update is in and only a start is left, which a Soft Reset can be: the first one, or the one after the
+    new desktop answered. An update that did not finish, an undo and an unanswered start all wait for a full restart."""
+    from fixed_release_recovery import read
+
+    marker = read(state / "promotion.json")
+    trial = marker.get("session_trial")
+    if not trial or marker["undo"]:
+        return False
+    account = pwd.getpwuid(marker["uid"])
+    journal = read(state / "journal.json")
+    return (journal["phase"] == "active" and coherent(*desktop_state(account), journal, marker)
+            and ("boot" not in trial or confirmed(account, trial)))
+
+
+def follow_system(state, armed):
+    """Bring every desktop to the release of the system this start chose, before anyone signs in.
+
+    A restore point from before an update holds the older system, and /home is the same in both. True when a session
+    has files to put in place. A PC that cannot do it here still starts: the session looks again by itself."""
+    from fixed_release_recovery import read
+    from root_guard import require_persistent_root
+
+    journal = read(state / "journal.json")
+    system = journal["authorization"]
+    if journal["phase"] not in {"active", "restored"}:
+        return False
+    waiting = False
+    for account in pwd.getpwall():
+        home = Path(account.pw_dir)
+        updates = home / ".local/state/hyprbro/updates"
+        if not 1000 <= account.pw_uid < 60000 or not (updates / "releases.json").is_file():
+            continue
+        try:
+            desktop, _, _ = desktop_state(account)
+            pending = desktop.get("pending") or {}
+            # A recorded promotion finishes its own update. A desktop without a release tag has no system to follow.
+            if armed and pending and not pending.get("follow") or (
+                    not pending and (desktop.get("current") or {}).get("tag") in (None, system["tag"])
+                    and not (updates / "follow.json").exists()):
+                continue
+            desktop_recovery(state, account, home / ".local/lib/hyprbro/release/current", "follow-system",
+                             system["tag"], system["commit"])
+            desktop, active, head = desktop_state(account)
+            pending = desktop.get("pending") or {}
+            if not pending.get("follow"):
+                try:
+                    require_persistent_root()
+                except RuntimeError:
+                    continue
+            left = pending.get("fixed_undo") or pending.get("generation_request")
+            if not left or pending["old"].get("commit") != head or not head.startswith(active):
+                continue
+            require(all(OID.fullmatch(value) for value in (left["commit"], system["commit"]))
+                    and TAG.fullmatch(left["tag"]) and re.fullmatch(r"[1-9][0-9]{0,9}", pending["snapshot"]),
+                    "The desktop record names no release to follow.")
+            publish_login(state, {"uid": account.pw_uid, "snapshot": pending["snapshot"], "commit": left["commit"],
+                                  "tag": left["tag"], "predecessor": head, "undo": "fixed_undo" in pending,
+                                  "system_before": system["commit"]}, ready=True)
+            waiting = True
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+            print(f"The desktop of {account.pw_uid} keeps its release for now: {error}", file=sys.stderr, flush=True)
+    return waiting
+
+
+def ready_to_keep(state):
+    """A saved copy started from the menu brings the older desktop with it, and that one's own Keep this copy. An older
+    startup partition check refuses a saved copy, and an older button leaves the count of failed starts behind. So the
+    copy that runs gets this release's check, a last step for the restore, and its dialog. All of it is in memory only:
+    the next restart forgets it, and what Keep this copy puts back is the restore point itself."""
+    from fixed_release_apply import atomic
+
+    root = subprocess.run(["/usr/bin/findmnt", "-nro", "FSTYPE", "--mountpoint", "/"], env=ENV,
+                          capture_output=True, text=True, timeout=10).stdout.strip()
+    if root == "overlay" and IDENTITY.is_file() and KEPT_HOOK.parent.is_dir():
+        atomic(IDENTITY, (state / "promotion-runtime/core/lib/boot_identity.py").read_bytes(), 0o644)
+        atomic(KEPT_HOOK, KEPT.encode(), 0o755)
+        tool = RESTORE.with_name(RESTORE.name + ".tool")
+        if RESTORE.is_file() and not tool.exists():
+            atomic(tool, RESTORE.read_bytes(), 0o755)
+            atomic(RESTORE, CARD.encode(), 0o755)
+
+
 def recover_boot(state=STATE):
     from fixed_release_recovery import active_evidence, read, recover
 
+    try:
+        ready_to_keep(state)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"Keep this copy stays as this copy has it: {error}", file=sys.stderr, flush=True)
     path = state / "promotion.json"
+    try:
+        if follow_system(state, path.exists()):
+            return
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"BrOS could not compare the desktop with the system: {error}", file=sys.stderr, flush=True)
     if not path.exists():
         return
     marker = read(path)
@@ -524,6 +684,8 @@ if __name__ == "__main__":
             complete(STATE)
         elif sys.argv[1:] == ["complete-undo"]:
             complete(STATE, undo_uid=int(os.environ.get("SUDO_UID", "0")))
+        elif sys.argv[1:] == ["may-soft-reset"]:
+            sys.exit(0 if may_soft_reset() else 1)
         elif sys.argv[1:] == ["boot-failed"]:
             boot_failed()
         elif len(sys.argv) == 1:

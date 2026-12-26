@@ -71,7 +71,7 @@ for k, v in re.findall(r"\{ \"([a-z_.]+)\", ([^ }]+) \}", sys.stdin.read()):
 }
 
 run "$BL" --home "$SB" ride golden-era --only longboard send >"$OUT/ride.log" 2>&1
-grep -q "Noctalia not reachable\|not sent" "$OUT/ride.log" && ! grep -q "noctalia msg .*: ok" "$OUT/ride.log" \
+grep -q "bar not reachable\|not sent" "$OUT/ride.log" && ! grep -q "noctalia msg .*: ok" "$OUT/ride.log" \
     && ok "rides here send no Noctalia IPC (no Noctalia on the nested display)" || no "a ride talked to a Noctalia: $(grep -i noctalia "$OUT/ride.log" | head -2)"
 echo "== levels applied live (deck golden-era)"
 run "$BS" --home "$SB" full-send --force >"$OUT/l1.log" 2>&1

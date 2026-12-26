@@ -178,10 +178,25 @@ hl.bind(mainMod .. " + A", hl.dsp.exec_cmd(noctCall .. "panel-toggle control-cen
 ---- WORKSPACES & MONITORS ----
 -------------------------------
 
--- Focus on monitors
-hl.bind(mainMod .. " + " .. digitCode(1), hl.dsp.focus({ monitor = MONITOR1 }), { action = "monitor.focus.1" })
-hl.bind(mainMod .. " + " .. digitCode(2), hl.dsp.focus({ monitor = MONITOR2 }), { action = "monitor.focus.2" })
-hl.bind(mainMod .. " + " .. digitCode(3), hl.dsp.focus({ monitor = MONITOR3 }), { action = "monitor.focus.3" })
+-- Focus on monitors: the one named in MONITOR1..3, or else the first, second or third from the left. With one monitor,
+-- or without that one, workspace N instead, like SUPER + SHIFT + N.
+local function goToMonitor(n)
+    return function()
+        local name, there = _G["MONITOR" .. n], nil
+        if type(name) == "string" and name ~= "" then
+            there = hl.get_monitor(name)
+        else
+            local all = hl.get_monitors()
+            table.sort(all, function(a, b) return a.x < b.x or a.x == b.x and a.y < b.y end)
+            there = all[2] and all[n]
+        end
+        hl.dispatch(hl.dsp.focus(there and { monitor = there.name } or { workspace = "m~" .. n }))
+    end
+end
+for n = 1, 3 do
+    hl.bind(mainMod .. " + " .. digitCode(n), goToMonitor(n),
+        { description = "Go to monitor " .. n .. ", or workspace " .. n .. " without it", action = "monitor.focus." .. n })
+end
 
 -- Focus on workspace number
 -- Absolute

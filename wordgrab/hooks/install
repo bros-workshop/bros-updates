@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# wordgrab hooks/install [--uninstall]: the reader, its network and its keys. No service: the shell starts it for one picture.
+set -euo pipefail
+. "${HYPRBRO_ROOT:?}/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=wordgrab
+bro_env_sane || exit 3
+here=$HYPRBRO_ROOT/wordgrab lib=$HYPRBRO_LIB/wordgrab
+if [[ ${1:-} == --uninstall ]]; then
+    bro_unput_all
+    exit 0
+fi
+if ! bro_dry_run; then
+    digest=$(cd "$here" && sha256sum Makefile engine/* models/* | sha256sum)
+    if [[ $(cat "$lib/source" 2>/dev/null || :) != "$digest" ]] || ! "$here/hooks/doctor" >/dev/null; then
+        # The release carries the reader ready to run. Only when that one is older than its source, or doesn't fit this PC,
+        # does this PC build its own.
+        dir="" program=$here/prebuilt/wordgrab
+        if [[ $(cat "$here/prebuilt/source" 2>/dev/null || :) != "$(cd "$here" && sha256sum Makefile engine/* | sha256sum)" ]] ||
+            ! "$here/hooks/doctor" "$program" "$here/models/letters.net" >/dev/null; then
+            dir=$(bro_build_dir wordgrab)
+            make -s -j4 -C "$here" BUILD="$dir" build
+            program=$dir/wordgrab
+        fi
+        bro_put "$program" "$lib/wordgrab" 0755
+        bro_put "$here/models/letters.net" "$lib/letters.net"
+        printf '%s\n' "$digest" | bro_put_text "$lib/source"
+        [[ -z $dir ]] || bro_build_done "$dir"
+    fi
+fi
+bro_fragment 97 wordgrab <"$here/hyprland/wordgrab.lua"

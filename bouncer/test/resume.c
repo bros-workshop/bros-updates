@@ -147,7 +147,7 @@ int main(int argc, char **argv) {
     wl_list_insert(&L.outputs, &secondary.link);
     assert(refresh_lockout(&L) == 0);
     assert(strstr(L.ui.message, "0:17"));
-    finish_gesture(&L);
+    finish_gesture(&L, true);
     assert(L.state == LS_LOCKED && L.ui.cooldown_until);
     ui_update_sprites(&L, &main, now_s());
     ui_update_sprites(&L, &secondary, now_s());
@@ -156,15 +156,15 @@ int main(int argc, char **argv) {
     expect_wake(&L, 9, "You can try again now.");
     assert(L.ui.cooldown_until == 0);
     assert(set_swipe(false));  // revoked while locked
-    finish_gesture(&L);
+    finish_gesture(&L, true);
     assert(L.state == LS_LOCKED && L.ui.mode == UM_PASSWORD);
     leave_password_mode(&L);
     assert(set_swipe(true));
     L.ui.authenticating = true;
-    finish_gesture(&L);
+    finish_gesture(&L, true);
     assert(L.state == LS_LOCKED);
     L.ui.authenticating = false;
-    finish_gesture(&L);
+    finish_gesture(&L, true);
     assert(L.state == LS_UNLOCKING && L.ui.gems.fuse_t0 > 0);
     ui_free_sprites(main.spr);
     ui_free_sprites(secondary.spr);

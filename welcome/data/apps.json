@@ -1,6 +1,24 @@
 {
   "version": 1,
   "about": "Welcome offers Steam from the active BrOS release and the user-owned Craft suite. Open Apps for Flathub.",
+  "from_windows": {"id": "from-windows", "title": "From your Windows PC", "blurb": "apps you had there", "multi": true, "glyph": "apps", "items": [
+    {"id": "discord", "name": "Discord", "blurb": "talk with friends", "icon": "com.discordapp.Discord", "flathub": "com.discordapp.Discord", "glyph": "brand-discord"},
+    {"id": "spotify", "name": "Spotify", "blurb": "music and podcasts", "icon": "com.spotify.Client", "flathub": "com.spotify.Client", "glyph": "brand-spotify"},
+    {"id": "heroic", "name": "Heroic Games Launcher", "blurb": "your Epic and GOG games", "icon": "com.heroicgameslauncher.hgl", "flathub": "com.heroicgameslauncher.hgl", "glyph": "device-gamepad-2"},
+    {"id": "prism", "name": "Prism Launcher", "blurb": "Minecraft, with your Microsoft account", "icon": "org.prismlauncher.PrismLauncher", "flathub": "org.prismlauncher.PrismLauncher", "glyph": "cube"},
+    {"id": "obs", "name": "OBS Studio", "blurb": "record or stream your screen", "icon": "com.obsproject.Studio", "flathub": "com.obsproject.Studio", "glyph": "camera"},
+    {"id": "vlc", "name": "VLC", "blurb": "videos and music", "icon": "org.videolan.VLC", "flathub": "org.videolan.VLC", "glyph": "movie"},
+    {"id": "chrome", "name": "Google Chrome", "blurb": "browse the web", "icon": "com.google.Chrome", "flathub": "com.google.Chrome", "glyph": "brand-chrome"},
+    {"id": "brave", "name": "Brave", "blurb": "browse the web", "icon": "com.brave.Browser", "flathub": "com.brave.Browser", "glyph": "shield"},
+    {"id": "signal", "name": "Signal", "blurb": "private messages and calls", "icon": "org.signal.Signal", "flathub": "org.signal.Signal", "glyph": "message-lock"},
+    {"id": "telegram", "name": "Telegram", "blurb": "messages and calls", "icon": "org.telegram.desktop", "flathub": "org.telegram.desktop", "glyph": "brand-telegram"},
+    {"id": "slack", "name": "Slack", "blurb": "messages for work", "icon": "com.slack.Slack", "flathub": "com.slack.Slack", "glyph": "messages"},
+    {"id": "zoom", "name": "Zoom", "blurb": "video meetings", "icon": "us.zoom.Zoom", "flathub": "us.zoom.Zoom", "glyph": "video"},
+    {"id": "krita", "name": "Krita", "blurb": "draw and paint", "icon": "org.kde.krita", "flathub": "org.kde.krita", "glyph": "brush"},
+    {"id": "gimp", "name": "GIMP", "blurb": "edit photos", "icon": "org.gimp.GIMP", "flathub": "org.gimp.GIMP", "glyph": "photo-edit"},
+    {"id": "blender", "name": "Blender", "blurb": "3D models and animation", "icon": "org.blender.Blender", "flathub": "org.blender.Blender", "glyph": "3d-cube-sphere"},
+    {"id": "audacity", "name": "Audacity", "blurb": "record and edit sound", "icon": "org.audacityteam.Audacity", "flathub": "org.audacityteam.Audacity", "glyph": "wave-sine"}
+  ]},
   "bundles": [
     {"id": "gaming", "title": "Gaming", "blurb": "Your games library", "multi": true, "glyph": "device-gamepad-2", "items": [
       {"id": "steam", "name": "Steam", "blurb": "your games library; Proton runs Windows games", "icon": "steam", "glyph": "brand-steam", "source": "release", "steam": true}

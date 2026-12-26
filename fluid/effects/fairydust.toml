@@ -1,0 +1,123 @@
+# Fairy dust: the user-facing manifest (fluid/EFFECTS.md). The C side is fairydust.c.
+name = "fairydust"
+title = "Fairy dust"
+blurb = "fine gold powder shakes off the pointer, hangs in the air, drifts on a breath and settles"
+decks = ["moonshine"]
+cost = "less than half of the plasma's graphics work while it hangs; nothing once it has settled"
+preview = "mouse-fairydust"
+preview_frame = 78
+
+[[param]]
+name = "amount"
+label = "Dust"
+help = "how much powder shakes off your pointer"
+type = "num"
+default = 0.6
+min = 0.1
+max = 1.0
+step = 0.05
+more = ["more", "thicker"]
+less = ["less", "finer"]
+
+[[param]]
+name = "hang"
+label = "Hang time"
+help = "how long the powder stays in the air before it is gone"
+type = "num"
+default = 3.2
+min = 1.0
+max = 6.0
+step = 0.2
+unit = "s"
+more = ["more", "longer"]
+less = ["less", "shorter"]
+
+[[param]]
+name = "glow"
+label = "Glow"
+help = "the soft light where the powder is thick"
+type = "num"
+default = 0.6
+min = 0.0
+max = 1.0
+step = 0.05
+more = ["more", "brighter"]
+less = ["less", "dimmer"]
+
+[[param]]
+name = "breeze"
+label = "Breeze"
+help = "how much the air carries it about (0 = still air, it only sinks)"
+type = "num"
+default = 0.5
+min = 0.0
+max = 1.0
+step = 0.05
+more = ["more", "windier"]
+less = ["less", "calmer"]
+
+[[param]]
+name = "click"
+label = "When you click"
+help = "what a click on the desktop does to the powder"
+type = "choice"
+default = "surprise"
+choices = [
+  ["surprise", "Surprise", "a soft puff, and once in a while the puff opens as a moth"],
+  ["puff", "Puff", "a soft puff every time"],
+  ["moth", "Moth", "the powder opens as a moth every time, beats its wings and falls"],
+  ["off", "Nothing", "clicks leave the powder alone"],
+]
+
+[[param]]
+name = "palette"
+label = "Color"
+help = "what the powder is made of"
+type = "choice"
+default = "gold"
+choices = [
+  ["gold", "Gold", "warm gold that turns pale where it catches the light"],
+  ["rose", "Rose gold", "a blush of pink in the gold"],
+  ["copper", "Copper", "deep red copper with bright sparks"],
+  ["deck", "Deck colors", "your Deck's accent, whichever Deck you ride"],
+]
+
+[[param]]
+name = "colors"
+type = "colors"
+hidden = true
+help = "the powder in shadow, turned to you, and catching the light (bro writes them from [palettes])"
+
+[palettes.gold]
+colors = ["9e5e1a", "ffb847", "fff2c7"]
+[palettes.rose]
+colors = ["8f4238", "ff9c86", "ffeadf"]
+[palettes.copper]
+colors = ["7a2c12", "f0743a", "ffe0bd"]
+[palettes.deck]
+colors = ["dim:accent", "accent", "mix:accent:ffffff"]
+
+[[preset]]
+name = "wingbeat"
+label = "Wingbeat"
+help = "the house look: a gold cloud behind every stroke"
+pick = true
+settings = {}
+
+[[preset]]
+name = "whisper"
+label = "Whisper"
+help = "a pinch of powder that is soon gone, and quiet clicks"
+settings = { amount = 0.2, hang = 2.0, glow = 0.3, click = "off" }
+
+[[preset]]
+name = "still"
+label = "Still air"
+help = "fine powder that hangs where you left it and slowly sinks"
+settings = { amount = 0.45, hang = 5.0, breeze = 0.1, glow = 0.45 }
+
+[[preset]]
+name = "treasure"
+label = "Treasure"
+help = "as much gold as the air can hold, with a deep glow"
+settings = { amount = 1.0, hang = 4.4, glow = 0.9, breeze = 0.6 }

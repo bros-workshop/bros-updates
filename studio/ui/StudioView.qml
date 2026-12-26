@@ -44,12 +44,12 @@ FocusScope {
     // Every other page lists its settings beside the editor.
     readonly property var siblings: {
         studio.revision
-        return editing && !paged && !focusEditor.grouped ? Routes.index(studio.pages,"",studio.page.id) : []
+        return editing && !paged && !focusEditor.grouped ? Routes.index(studio.pages,"",studio.page.id).filter(r=>Nav.listed(r,studio.option.key)) : []
     }
     readonly property bool listed: siblings.length > 1
     readonly property bool listBeside: listed && width >= 1000
     readonly property int listWidth: listBeside ? 226 : 0
-    readonly property int listHeight: listed && !listBeside ? (list.parted ? 86 : 44) : 0
+    readonly property int listHeight: listed && !listBeside ? (list.parted && list.count ? 86 : 44) : 0
     readonly property int detailX: listWidth
     readonly property string backLabel: overviewKey ? Nav.info(studio.page)[2] || "Back"
         : ({index:"Results",directory:"All controls"})[origin] || (toggles ? "Toggles" : "Studio")
@@ -72,7 +72,7 @@ FocusScope {
     readonly property var info: Nav.info(studio.page)
     readonly property var entries: {
         studio.revision
-        return visible && mode === "index" ? Routes.index(studio.pages,find.text,category,studio.elsewhere,desktopSettings) : []
+        return visible && mode === "index" ? Routes.index(studio.pages,find.text,category,studio.elsewhere,desktopSettings,studio.absent) : []
     }
     onSearchingChanged: if(searching) refreshRequested()
     // A shelf command can change the saved layout while Studio is open.
@@ -95,7 +95,7 @@ FocusScope {
     function away(row) {return !!row?.page?.window&&(row.page.window!==product.toLowerCase()||!!row.page.own_editor)}
     function open(row) {
         if (!row || writing) return
-        if (row.link) {launch(row.link.args);return}
+        if (row.link) {if(row.link.args)launch(row.link.args);return}
         if (away(row)) {launch([row.page.window,row.page.id].concat(row.whole?[]:row.setting.key));return}
         if (studio.spin) {studio.finishSpin(false,()=>open(row));return}
         const p=studio.pages.find(x=>x.id===row.page.id)
@@ -109,7 +109,8 @@ FocusScope {
             priorPage=category
             priorSelection=index.selection
         }
-        single=wasSingle||!!row.single
+        // The release notes are a page to read, from the list of details too.
+        single=(wasSingle||!!row.single)&&!(p.id==="updates"&&o.key==="notes")
         overviewKey=wasSingle?overview:editing&&focusEditor.grouped&&studio.page.id===p.id?studio.option.key:""
         expanded=false
         mode="edit"
@@ -122,10 +123,12 @@ FocusScope {
             if(p.after_try?.status)studio.recover(p)
         }
         focusEditor.reset()
-        shell.forceActiveFocus()
+        if(p.one_page&&onePage.item)onePage.item.forceActiveFocus()
+        else shell.forceActiveFocus()
         if(p.one_page&&!row.featured&&!row.whole){
-            if(onePage.item)onePage.item.arrival=o.key
-            else arrival=o.key
+            const target=row.piece?"@piece:"+row.piece:o.key
+            if(onePage.item)onePage.item.arrival=target
+            else arrival=target
         }
     }
     // A name in the menu opens the page itself.
@@ -215,6 +218,7 @@ FocusScope {
             const key=overviewKey
             single=false;overviewKey=""
             select(key)
+            overviewKey=""
             return
         }
         if(editing && origin==="index"){

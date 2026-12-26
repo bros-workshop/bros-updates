@@ -35,6 +35,12 @@ FocusScope {
     implicitWidth: 200
     implicitHeight: pic.height + 9 + labels.implicitHeight + 6
     activeFocusOnTab: enabled_
+    Accessible.role: Accessible.RadioButton
+    Accessible.name: title + (pick ? ", BrOS pick" : "")
+    Accessible.description: sub
+    Accessible.checkable: true
+    Accessible.checked: selected
+    Accessible.onPressAction: if (enabled_) clicked()
     opacity: enabled_ ? 1 : 0.4
     readonly property bool hot: selected || ma.containsMouse || activeFocus
 
@@ -176,6 +182,9 @@ FocusScope {
         }
         Rectangle {
             id: tryBtn
+            Accessible.role: Accessible.Button
+            Accessible.name: tile.tryText + ", " + tile.title
+            Accessible.onPressAction: tile.tried()
             visible: tile.tryable && (ma.containsMouse || tryMa.containsMouse || tile.activeFocus)
             anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 8
             width: tryRow.implicitWidth + 16; height: 26

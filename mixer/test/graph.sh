@@ -63,7 +63,10 @@ cleanup() {
   rmdir -- "$rt" 2>/dev/null || rm -rf -- "$rt"
 }
 trap cleanup EXIT
-mkdir -p "$sandbox/config/pipewire/pipewire.conf.d" "$sandbox/state/hyprbro" "$sandbox/bin"
+mkdir -p "$sandbox/config/pipewire/pipewire.conf.d" "$sandbox/state/hyprbro" "$sandbox/bin" \
+  "$sandbox/config/wireplumber/wireplumber.conf.d" "$sandbox/data/wireplumber/scripts/bros"
+cp mixer/wireplumber/bros-*.conf "$sandbox/config/wireplumber/wireplumber.conf.d/"
+cp mixer/wireplumber/*.lua "$sandbox/data/wireplumber/scripts/bros/"
 cat > "$sandbox/config/pipewire/pipewire.conf.d/50-mixer-test.conf" <<'CONF'
 context.properties = {
   default.clock.rate = 48000

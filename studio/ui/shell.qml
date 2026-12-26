@@ -19,6 +19,8 @@ ShellRoot {
     readonly property var windowed: Quickshell.env("STUDIO_SURFACE") ? ["--window", Quickshell.env("STUDIO_SURFACE")] : []
     property var pages: []
     property var elsewhere: []
+    // Pages for hardware this PC doesn't have. A search says so.
+    property var absent: []
     property var page: ({})
     property var option: ({})
     property var choice: ({})
@@ -48,7 +50,10 @@ ShellRoot {
     property string status: ""
     property var spin: null
     property var spinJob: null
+    property int tries: 0
     property var history: ({})
+    // The one-scroll pages' Undo steps, by page.
+    property var trails: ({})
     property bool closing: false
     property bool home: !Quickshell.env("STUDIO_PAGE")
     readonly property bool showroom: home && !search.filtering
@@ -235,16 +240,17 @@ ShellRoot {
         if (job?.running)
             job.signal(15);
     }
-    function audition() {
+    // A stage with its own Play button passes what it shows.
+    function audition(shownThere) {
         if (playingSound) {
             stopAudition();
             return;
         }
-        if (!canPlaySound)
+        if (!canPlaySound && shownThere === undefined)
             return;
         const p = page, o = option;
         hoverChoice = null;
-        const value = soundVolume ? soundLevel : o.sound_control ? soundValue : choice.value ?? null;
+        const value = shownThere !== undefined ? shownThere : soundVolume ? soundLevel : o.sound_control ? soundValue : choice.value ?? null;
         mark(p, o, "");
         // The owner may still be starting or draining after the nominal WAV duration.
         const job = run(["audition", p.id, o.key, JSON.stringify(value)], r => {
@@ -263,7 +269,7 @@ ShellRoot {
     }
     function run(args, callback) {
         const job = processComponent.createObject(app, {
-            command: ["python3", "-IB", rootPath + "/studio/model.py"].concat(args),
+            command: ["python3", "-IB", rootPath + "/core/lib/run.py", rootPath + "/studio/model.py"].concat(args),
             reply: callback
         });
         job.running = true;
@@ -320,7 +326,12 @@ ShellRoot {
         view.forceLayout();
         restoreScroll(view, view.positions[view.shownKey] || [0, 0]);
     }
+    // The setting somebody asked for, when it is a part of the one that opened.
+    property string sought: ""
     function choose(p, o, v, draft = false) {
+        const lead = o.opens && options(p).find(x => x.key === o.opens);
+        if (lead) { sought = o.key; o = lead; v = v ?? o.current; }
+        else if (page.id !== p.id || option.key !== o.key) sought = "";
         if (auditionJob)
             stopAudition();
         choiceDraft = draft;
@@ -369,8 +380,10 @@ ShellRoot {
             recover(p);
     }
     function recover(p) {
+        const before = tries;
         run(["preview-status", p.id], r => {
-            if (page.id !== p.id || spin)
+            // The answer is old when something was tried on since it was asked for.
+            if (page.id !== p.id || spin || tries !== before)
                 return;
             if (r.preview_active)
                 spin = {
@@ -455,10 +468,18 @@ ShellRoot {
     function filled(p, reply) {
         const fresh = Object.assign({}, p, {
             fact_error: reply.fact_error || reply.error || "",
+            state: reply.state || null,
             facts_pending: false
         });
         for (const o of options(fresh))
             if (reply.values?.[o.key]) Object.assign(o, reply.values[o.key]);
+        // The page's words name the key this desktop has, not the one it shipped with.
+        if (reply.key && reply.key !== p.key) {
+            fresh.key = reply.key;
+            for (const o of options(fresh))
+                for (const text of ["label", "card_help", "help"])
+                    if (o[text]) o[text] = o[text].replace(p.key, reply.key);
+        }
         return fresh;
     }
     // Any installed page, whichever window its settings are in.
@@ -496,6 +517,7 @@ ShellRoot {
             const unread = p => Object.assign(p, {facts_pending: !!p.reads});
             pages = (r.pages || []).map(unread);
             elsewhere = (r.elsewhere || []).map(unread);
+            absent = r.absent || [];
             for (const p of pages) { fitting.carry(p); fitting.redress(p); }
             palette = r.palette || {};
             face = r.font || "Inter";
@@ -506,7 +528,7 @@ ShellRoot {
                 status = "Page unavailable: " + wanted;
             const k = init ? Quickshell.env("STUDIO_KEY") || Quickshell.env("STUDIO_TEST_KEY") : key;
             choose(p, options(p).find(o => o.key === k) || firstOption(p), init ? testValue() : value);
-            if (init && k && wanted === p.id && option.key !== k)
+            if (init && k && wanted === p.id && option.key !== k && sought !== k)
                 status = "Setting unavailable: " + k;
             if (init && p.after_try?.status)
                 recover(p);
@@ -536,7 +558,8 @@ ShellRoot {
             for (const o of options(p)) {
                 const id = rowId(p, o), featured = featuredProviders.indexOf(p.id + "." + o.key);
                 const wanted = search.filtering || adaptiveView.searching || (showroom ? featured >= 0 : p.id === page.id);
-                if (!o.choices_from || !wanted || o.providerDone || loadingChoices[id])
+                // A shelf of another setting has nothing of its own to read.
+                if (!o.choices_from || o.opens || !wanted || o.providerDone || loadingChoices[id])
                     continue;
                 const priority = p.id === page.id && o.key === option.key ? -2 : featured < 0 ? 100 : featured;
                 queue.push({
@@ -661,6 +684,11 @@ ShellRoot {
         const arcade = p.id === "arcade" && ["set", "unset"].includes(op);
         const gameSounds = arcade && o.key === "arcade.sound";
         const singleSound = arcade && ["arcade.survivors.sound", "arcade.cartridges.sound"].includes(o.key);
+        // A button that opens another page is a move. Waiting for that window would hold this one.
+        if (op === "action" && o.argv?.[0] === "bro" && ["studio", "toggles"].includes(o.argv[1])) {
+            adaptiveView.launch(o.argv.slice(1));
+            return;
+        }
         stopAudition();
         const ride = p.id === "longboard" && o.key === "name" && op === "set";
         const prior = snapshot(p, o);
@@ -804,6 +832,7 @@ ShellRoot {
             return;
         const p = page, o = option, v = choice.value === undefined ? o.current : choice.value;
         hoverChoice = null;
+        tries++;
         spin = {
             p: p,
             o: o,
@@ -886,6 +915,9 @@ ShellRoot {
     }
     Component.onCompleted: load(true)
     component Caption: Text {
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
+        Accessible.ignored: { if (!text) return true; for (let p = parent; p; p = p.parent) if (p instanceof AbstractButton) return true; return false }  // a control says its own
         color: app.dim
         font.family: app.face
         font.pixelSize: 12
@@ -894,6 +926,7 @@ ShellRoot {
     }
     component ButtonFace: Button {
         id: btn
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
         property bool picked: false
         property bool emphatic: false
         property bool previewed: false
@@ -1764,7 +1797,7 @@ ShellRoot {
                                             : soundVolume ? "Volume tick at " + soundLevel + "% of its reference level"
                                             : soundPreview.cue_name ? "Previewing " + soundPreview.cue_name + " from this folder."
                                             : option.sound_control === "custom" && !option.draft_audition && soundPreview.image && soundValue !== option.current
-                                                ? "Keep this WAV path to audition the cue." : shown.help || option.help || ""
+                                                ? "Save this sound to hear it." : shown.help || option.help || ""
                                         ToolTip.visible: helpHover.hovered && truncated
                                         ToolTip.text: text
                                         HoverHandler {
@@ -2205,6 +2238,7 @@ ShellRoot {
                         Label { text: fieldEditor.field.label; color: app.ink }
                         ComboBox {
                             id: fieldInput
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
                             Accessible.name: fieldEditor.field.label
                             model: (fieldEditor.field.choices || []).map(String)
                             currentIndex: model.indexOf(String(fieldEditor.saved))

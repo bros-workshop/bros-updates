@@ -72,7 +72,16 @@ struct fx_input {
     // Moments on the same clock as `t`, 0 = never or not known (no feed): the last mouse button press, the last key
     // press (the time only: never which key), and the last window that opened. For accents; never rely on them.
     double last_click, last_key, last_window;
+    const char *output;  // this output's name
+    // Visible windows on this output, buffer pixels, as old as over_window. For things that come to rest on an edge.
+    const float (*windows)[4];
+    int nwindows;
 };
+
+// A light an effect has in the air: buffer pixels from the top left, how bright (0 to 1), and its radius when it is a soft
+// glow instead of a point (0).
+struct fx_light { float x, y, glow, soft; };
+#define FX_LIGHTS_MAX 64
 
 // Support of the nontransparent front and nonneutral pass pixels for one drawn frame, in buffer
 // pixels from the top left. The slot reports the union with the preceding frame to erase its trail.
@@ -193,10 +202,14 @@ struct fx_pass {
     float bleed;          // maximum source displacement along either axis, in logical px, per stage
                           // (including split and any block taps, excluding texture filtering).
                           // Default -1 uses the pass ranges. Zero means the pass reads only the same pixel.
+    float fine;           // 0, or 1 + who when fx_fine_supported(): draw_distort() writes offsets of 12 bits an axis over the smooth
+                          // range (round(off / range * 2047) + 2048: the high eight in red and green, the low four of x and of y in
+                          // blue), and one `who` holds for all of them. For a bend that must keep a straight edge clean.
     int idle_glass_fps;   // maximum cached blur refresh rate while idling. Zero leaves the normal policy in charge.
 };
 __attribute__((unused)) static void fx_pass_defaults(struct fx_pass *p);
 __attribute__((unused)) static void fx_pass_describe(const struct fx_pass *p);
+__attribute__((unused)) static bool fx_fine_supported(void);  // Outline reads fx_pass.fine
 
 // Slot entry points used by the patched cursor-fluid.c (defined in slot.c).
 struct output;
@@ -218,6 +231,13 @@ static void fx_heat_redraw(float px);  // an effect with draw_distort says how f
 static void fx_note_windows(const struct winfo *w, int n);  // called by refresh_clients()
 
 // Helpers for effects (defined in slot.c).
+// Tell a living wallpaper (rain/LIVING.md) where the lights are, so it can mirror them. Once a drawn frame; n = 0 at the end.
+__attribute__((unused)) static void fx_lights(const struct fx_input *in, const struct fx_light *lights, int n);
+// Where the sun in the living wallpaper on this output is, if it has one (rain/LIVING.md): x and y 0 to 1 across the output, the
+// radius in heights of it. CF_SUN="X Y RADIUS" names one for fxbook.
+__attribute__((unused)) static bool fx_sun(const struct fx_input *in, float sun[3]);
+// What the bar and other panels keep for themselves at each edge, logical px: left, top, right, bottom. Asks Hyprland: once a wake.
+__attribute__((unused)) static void fx_edges(const struct fx_input *in, float edges[4]);
 __attribute__((unused)) static bool fx_data_path(const char *file, char *out, size_t outsz);  // data file next to the binary
 __attribute__((unused)) static GLuint fx_program(const char *vs_src, const char *fs_src);       // compile + link (exits on error)
 // Programs an effect links itself: kept for the daemon's life, by the address of the two sources (0 = not linked yet).

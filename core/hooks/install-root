@@ -18,29 +18,12 @@ set -euo pipefail
 : "${HYPRBRO_ROOT:?}" "${HYPRBRO_USER:?}"
 [ "$(id -u)" = 0 ] || { echo "core install-root: must run as root" >&2; exit 1; }
 /usr/bin/python3 -IB "$HYPRBRO_ROOT/core/lib/root_guard.py" || exit 1
-# Only a signed first-transition tree carries this marker. Keep all boot
-# branding and existing pacman integration in place during its root transaction.
+# A signed release changes the system through its own verified updater, never through this hook alone.
 if [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ] && [ "${1:-}" != --uninstall ] &&
     [ "${BROS_VERIFIED_SYSTEM_INSTALL:-0}" != 1 ]; then
-    if [ "${HYPRBRO_DRY_RUN:-0}" = 1 ]; then
-        exit 0
-    fi
-    if [ -x /usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py ]; then
-        exec /usr/bin/env -i PATH=/usr/bin LC_ALL=C SUDO_UID="${SUDO_UID:-}" \
-            /usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py --prepare-legacy
-    fi
-    umask 077
-    work=$(/usr/bin/mktemp -d /run/bros-fixed-release.XXXXXXXX)
-    trap '/usr/bin/rm -rf -- "$work"' EXIT
-    for source in core/hooks/install-root core/libexec/bro-fixed-release-bootstrap.py; do
-        /usr/bin/cp --no-dereference -- "$HYPRBRO_ROOT/$source" "$work/"
-        target="$work/${source##*/}"
-        [ -f "$target" ] && [ ! -L "$target" ] || exit 1
-    done
-    /usr/bin/env -i PATH=/usr/bin LC_ALL=C SUDO_UID="${SUDO_UID:-}" \
-        /usr/bin/python3 -I "$work/bro-fixed-release-bootstrap.py" "$work" "$HYPRBRO_ROOT" \
-        "$HYPRBRO_STATE" "$HYPRBRO_CONFIG" "$HYPRBRO_LIB"
-    exit
+    [ "${HYPRBRO_DRY_RUN:-0}" != 1 ] || exit 0
+    echo "This needs BrOS v2026.12.4 or newer. Run bro update --to v2026.12.4 first, or install BrOS from its USB stick." >&2
+    exit 1
 fi
 B=/var/lib/hyprbro/backup/core
 HOOK=/etc/pacman.d/hooks/90-hyprbro-rebuild.hook

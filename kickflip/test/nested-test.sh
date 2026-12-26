@@ -59,7 +59,7 @@ kset() { hc eval "hl.config({ plugin = { kickflip = { $1 } } })" >/dev/null; }
 
 start_nested() { # [extra plugin settings as a Lua table literal]
     "${SBX[@]}" env -u HYPRLAND_INSTANCE_SIGNATURE HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_TARGET=1 \
-        KICKFLIP_SO="$SO" KF_PERSIST="${KF_PERSIST:-4}" HYPRDRIP_FRAME_LOG="${HYPRDRIP_FRAME_LOG:-}" KICKFLIP_TEST=1 HYPRBRO_SENTINEL=off HYPRBRO_KICKFLIP_SENTINEL=off HYPRBRO_KICKFLIP_STATE_DIR="$SANDBOX/state" HYPRBRO_STATE="$SANDBOX/state" HYPR_BURN_SENTINEL=off \
+        KICKFLIP_SO="$SO" GLIBC_TUNABLES="${KF_TUNABLES:-}" KF_PERSIST="${KF_PERSIST:-4}" HYPRDRIP_FRAME_LOG="${HYPRDRIP_FRAME_LOG:-}" KICKFLIP_TEST=1 HYPRBRO_SENTINEL=off HYPRBRO_KICKFLIP_SENTINEL=off HYPRBRO_KICKFLIP_STATE_DIR="$SANDBOX/state" HYPRBRO_STATE="$SANDBOX/state" HYPR_BURN_SENTINEL=off \
         KICKFLIP_EXTRA="${1:-}" HYPRBRO_HYPR="$SANDBOX/.config/hypr" HYPRBRO_GUARD=off HYPRBRO_NO_LIVE=1 \
         nice -n 10 Hyprland -c "$CFG" >"$OUT/hyprland.stdout" 2>&1 &
     NPID=$!
@@ -803,10 +803,10 @@ PY
 sc_dripfaces() { # a window closed right before a switch: Drip's burn keeps playing on the face that turns away
                  # (DRIP_SO = the drip build under test; the score counts bright fire pixels in the cube frames)
     [ -n "${DRIP_SO:-}" ] && [ -f "$DRIP_SO" ] || { res drip-faces "FAIL (set DRIP_SO to a drip build)"; return; }
-    local pdir="$SANDBOX/plugins"; mkdir -p "$pdir"; rm -f "$pdir"/*.so
-    cp -f "$DRIP_SO" "$pdir/drip-under-test.so"
-    log "load drip: $(hc plugin load "$pdir/drip-under-test.so" 2>&1)"; sleep 0.8
-    hc eval 'hl.config({ plugin = { drip = { close = "burn", random_close = false, close_duration = 3.0, open = "none" } } })' 2>&1 | head -1
+    local got; got=$(hc plugin load "$DRIP_SO" 2>&1); log "load drip: $got" # from its own place: Halfpipe takes no copy
+    [ "$got" = ok ] || { res drip-faces "FAIL (drip did not load: $got)"; return; }
+    sleep 0.8
+    hc eval 'hl.config({ plugin = { drip = { close = "burn", close_duration = 3.0, open = "none" } } })' 2>&1 | head -1
     setup_ws
     dsp 'hl.dsp.focus({ workspace = 1 })'; open_term kfBurn 1; sleep 1.2
     dump_on drip-faces
@@ -828,6 +828,12 @@ for f in fr:
 print(f"{sum(vals) / max(len(vals), 1):.2f}")
 PY
     log "detail in the closed window's region on the turning face: $(cat "$OUT/fire-score.txt")"
+    # Drip says when it draws a burn into the picture of a face (mode 2). On a busy PC the log gets there after the turn.
+    for _ in $(seq 1 50); do
+        got=$(grep -ac 'burn pass HKICK mode 2 ws 1 selected [1-9]' "${XDG_RUNTIME_DIR}/hypr/$NSIG/hyprland.log")
+        [ "$got" -gt 0 ] && break; sleep 0.1
+    done
+    if [ "$got" -gt 0 ]; then res drip-faces "ok (the burn is on the turning face in $got pictures)"; else res drip-faces "FAIL (no burn on the turning face)"; fi
     strip drip-faces 2
 }
 
@@ -1149,6 +1155,42 @@ sc_multimon() { # two outputs: only one turns; remove a monitor mid-flip
     dump_on after; dsp 'hl.dsp.focus({ workspace = 2 })'; wait_idle; dump_off
     status multimon
     strip m2 2; strip after 2
+}
+
+sc_strays() { # what a turn must live with: its desktop goes to another display, a wallpaper that cannot be read
+    hc output create headless HKICK2 >/dev/null
+    for _ in $(seq 1 50); do hc monitors 2>/dev/null | grep -q "^Monitor HKICK2" && break; sleep 0.1; done
+    setup_ws
+    dsp 'hl.dsp.focus({ monitor = "HKICK" })'
+    # From desktop 3 the hand brings desktop 2 round, and that one leaves for the other display before the hand lets go.
+    # A time past now counts as now.
+    local round said
+    for round in 1 2 3; do
+        dsp 'hl.dsp.focus({ workspace = 3 })'; wait_idle
+        said=$(kf hand pick 1e9); [ "$said" = ok ] || res stray-pick "FAIL ($said)"
+        kf hand move 1e9 0.5 >/dev/null; sleep 0.05; kf hand move 1e9 1.0 >/dev/null; sleep 0.05
+        dsp 'hl.dsp.workspace.move({ workspace = 2, monitor = "HKICK2" })'
+        said=$(kf hand drop 1e9 1.0)
+        alive >/dev/null || { res stray-desktop "FAIL (the compositor died in round $round)"; return 1; }
+        wait_idle
+        dsp 'hl.dsp.focus({ monitor = "HKICK" })'
+        expect_ws "stray-desktop-$round" 3
+        kf | grep -a "moved to another monitor" >/dev/null || res "stray-end-$round" "FAIL (the turn ended another way: $(kf | grep -a 'aborted on\|settled on' | tail -1))"
+        dsp 'hl.dsp.workspace.move({ workspace = 2, monitor = "HKICK" })'; sleep 0.3
+    done
+    alive || return 1
+
+    # A picture that is damaged and one that is gone: the display comes to rest on the wallpaper program's own.
+    printf 'not a picture' > "$OUT/damaged.jpg"
+    kset "enabled = false, wallpapers = \"$WALLPAPER;$OUT/damaged.jpg;$OUT/gone.jpg\", wallpaper_layers = \"^(kf-test-wallpaper)$\""
+    local frames want
+    for want in 2 3 1; do # the good picture last, when it is surely read
+        dsp "hl.dsp.focus({ workspace = $want })"; sleep 1.5
+        kset 'debug = 3'; sleep 0.3; dump_on "rest-$want"; sleep 2; dump_off; kset 'debug = 0'
+        frames=$(find "$OUT/frames/rest-$want" -name 'frame-*' | wc -l)
+        if [ "$frames" -le 6 ]; then res "rest-$want" "ok ($frames frames in 2 s)"; else res "rest-$want" "FAIL ($frames frames in 2 s)"; fi
+    done
+    alive
 }
 
 sc_hidpi() { # 1920x1080 @ 1.5 like the laptop panel
@@ -1577,6 +1619,8 @@ for s in "${SCENARIOS[@]}"; do
     fi
     if [[ "$s" == emptyfaces ]]; then
         KF_PERSIST=3 KF_FAKE_PLASMA=1 start_nested ""
+    elif [[ "$s" == strays ]]; then
+        KF_TUNABLES=glibc.malloc.perturb=85 start_nested "" # freed memory gets junk, so nobody reads it by luck
     else
         start_nested ""
     fi

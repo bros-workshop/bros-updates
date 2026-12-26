@@ -43,7 +43,7 @@ id = "startup"
 title = "Starting up"
 color = 0
 homes = [
-  { id = "boot", path = "/boot", nick = "kernel and boot menu", glyph = "rocket" },
+  { id = "boot", path = "/boot", nick = "kernel and startup menu", glyph = "rocket" },
   { id = "snapshots", path = "/.snapshots", nick = "the time machine", glyph = "clock", needs = "/.snapshots" },
 ]
 

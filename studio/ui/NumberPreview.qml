@@ -14,7 +14,7 @@ Item {
     readonly property real fraction: high > low ? Math.max(0, Math.min(1, (candidate - low) / (high - low))) : 0
     readonly property string key: "" + (option.key || "")
     readonly property string kind: illustration()
-    readonly property bool workspaceCount: studio.page.id === "workspaces" && key === "count" && kind === "count"
+    readonly property bool workspaceCount: key === "workspaces.count" && kind === "count"
     readonly property string valueText: Nav.amount(option, candidate)
     // A stage may have a program draw part of it: {command, say, on, place}, the place in our own units.
     readonly property var live: {
@@ -134,7 +134,7 @@ Item {
             font.family: studio.face
             font.pixelSize: 13
         }
-        Text {
+        Text { Accessible.ignored: true
             anchors.right: parent.right
             anchors.rightMargin: 16
             anchors.bottom: parent.bottom

@@ -143,6 +143,28 @@ class Keep(unittest.TestCase):
         self.assertEqual(levels.level_for(c, "send", "chill", "chill"), "full-send")
 
 
+class Effects(unittest.TestCase):
+    """The Energy page says what each level does to each effect."""
+    def at(self, conf, level, plevel="full-send", **more):
+        return {e["key"]: e["at"][level]["now"] for e in levels.effects(conf, plevel, **more)}
+
+    def test_levels_and_keep_rules(self):
+        self.assertEqual(set(self.at(cfg(), "full-send").values()), {"full"})
+        chill = self.at(cfg(chill={"keep": ["fluid"]}), "chill")
+        self.assertEqual((chill["fluid"], chill["drip"], chill["rain"], chill["boombox"]), ("full", "lighter", "paused", "full"))
+        self.assertEqual(self.at(cfg(), "chill", skip_saver=True)["zone"], "paused")
+        game = cfg(**{"locked-in": {"keep": ["drip"]}})
+        self.assertEqual(self.at(game, "locked-in")["drip"], "full")
+        self.assertEqual(self.at(game, "locked-in", plevel="chill")["drip"], "lighter", "a game keeps the level around it")
+        self.assertEqual(set(self.at(cfg(chill={"keep": ["*"]}), "chill").values()), {"full"})
+
+    def test_each_named_effect_answers_to_a_level(self):
+        root = LIB.parents[1]
+        for comp in set(levels.STEPS) - {"hypr", "peaceout"}:
+            self.assertTrue((root / comp / "hooks/send").is_file(), comp)
+        self.assertIn("BRO_LOCKEDIN", (root / "peaceout/src/ui.c").read_text())
+
+
 class Config(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -251,6 +273,9 @@ class Games(unittest.TestCase):
         r = detect.find_games([], self.g, env_check=lambda p: False, gamemode_clients=2)
         self.assertEqual(r[0]["class"], "(gamemode)")
 
+    def test_zone_can_find_the_window(self):
+        self.assertEqual(self.find([client("steam_app_1", address="0x5a")])[0]["address"], "0x5a")
+
     def test_unmapped_ignored(self):
         self.assertEqual(self.find([client("steam_app_1", mapped=False)]), [])
 
@@ -268,6 +293,12 @@ class Power(unittest.TestCase):
     def test_laptop_battery(self):
         r = self.tree({"ADP0": {"type": "Mains", "online": "0"}, "BAT0": {"type": "Battery", "status": "Discharging"}})
         self.assertIs(detect.sysfs_on_ac(r)[0], False)
+
+    def test_how_full(self):
+        bat = {"type": "Battery", "status": "Discharging"}
+        self.assertEqual(detect.battery(self.tree({"BAT0": {**bat, "capacity": "71"}, "BAT1": {**bat, "capacity": "74"},
+                                                   "mouse": {**bat, "scope": "Device", "capacity": "3"}})), 72)
+        self.assertIsNone(detect.battery(self.tree({"ADP0": {"type": "Mains", "online": "1"}})))
 
     def test_laptop_ac(self):
         r = self.tree({"ADP0": {"type": "Mains", "online": "1"}, "BAT0": {"type": "Battery", "status": "Charging"}})

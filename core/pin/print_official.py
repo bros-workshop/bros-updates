@@ -103,6 +103,8 @@ def configure(api, name, data, *, admin=subprocess.run):
     directive = b'*cupsFilter: "application/vnd.cups-raster 0 hpcups"'
     if ppd.count(directive) != 1:
         raise ValueError
+    # hpcups 3.26.6 takes pure black out of an RGBW page and never sends it to these models. Plain RGB arrives whole.
+    ppd = ppd.replace(b"/cupsColorSpace 17/", b"/cupsColorSpace 1/")
     with tempfile.TemporaryDirectory(dir=HOME) as stage:
         temp = Path(stage)
         for item, body, mode in (("uri", uri.encode(), 0o600), ("hpcups", binary, 0o755),

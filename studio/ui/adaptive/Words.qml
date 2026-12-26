@@ -10,7 +10,8 @@ Column {
     readonly property var opt:editorView.opt
     readonly property var value:editorView.adjustment??opt.current??""
     readonly property var preset:editorView.choices.find(c=>c.value===words.value)
-    readonly property string text:preset?"":String(value)
+    // The stage picks the part of a song, so the field holds the file alone.
+    readonly property string text:preset?"":opt.picker==="sound"?String(value).replace(/#t=[\d.]+$/,""):String(value)
     function say(value){editorView.adjustment=value===(opt.current??"")?undefined:value}
     spacing:9
     Row {
@@ -33,7 +34,7 @@ Column {
                 function onTextChanged(){if(field.text!==words.text)field.text=words.text}
             }
         }
-        Chip {id:browse;visible:words.opt.picker==="image";width:92;height:41;text:"Browse…";onClicked:files.open()}
+        Chip {id:browse;visible:["image","sound"].includes(words.opt.picker);width:92;height:41;text:"Browse…";onClicked:files.open()}
     }
     Flow {
         width:parent.width;spacing:6;visible:words.editorView.choices.length>0
@@ -52,7 +53,7 @@ Column {
     }
     Dialogs.FileDialog {
         id:files
-        nameFilters:["Images (*.png *.jpg *.jpeg *.webp *.avif *.bmp)","All files (*)"]
+        nameFilters:[words.opt.picker==="sound"?Nav.sounds:"Images (*.png *.jpg *.jpeg *.webp *.avif *.bmp)","All files (*)"]
         onAccepted:words.say(decodeURIComponent(selectedFile.toString().replace(/^file:\/\//,"")))
     }
 }

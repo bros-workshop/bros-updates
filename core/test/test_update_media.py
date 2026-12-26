@@ -2,7 +2,6 @@
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 from contextlib import ExitStack, contextmanager, redirect_stdout
 import errno
-import hashlib
 from io import StringIO
 import json
 import os
@@ -16,11 +15,9 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "core/lib"))
-sys.path.insert(0, str(ROOT / "showoff/lib"))
 import update
 import fixed_release_trust as trust
 import update_media as media
-from showoff import assets
 
 
 class UpdateMedia(unittest.TestCase):
@@ -58,7 +55,7 @@ class UpdateMedia(unittest.TestCase):
             "RELEASE": self.scratch / "release", "STATUS": self.state / "status.json",
             "CONFIG": self.settings.parent, "ready": lambda **kw: ("old-id", self.old),
             "active_commit": lambda: self.old, "active_version": lambda: "v2026.12.1",
-            "reconcile_legacy_components": lambda record: None, "fixed_runtime_present": lambda: True,
+            "fixed_runtime_present": lambda: True,
             "installed_components": lambda: ["core", "showoff"],
         }.items():
             self.enterContext(patch.object(update, name, value))
@@ -143,10 +140,9 @@ class UpdateMedia(unittest.TestCase):
         running = {"tag": "v2026.12.1", "commit": self.old}
         completed = []
 
-        def apply_hop(_config, plan, step, _staging):
-            _, release, archive = step
+        def apply_hop(_config, plan, step):
+            _, release = step
             self.assertEqual(plan["offline"], offline)
-            self.assertIsNone(archive)
             running.update(tag=release["tag"], commit=release["commit"])
             completed.append(release["commit"])
 
@@ -156,7 +152,7 @@ class UpdateMedia(unittest.TestCase):
                 if interrupt_event:
                     return 1
             plan = update.read(update.route_file(), None)
-            apply_hop(self.config, plan, update.next_route_hop(plan), None)
+            apply_hop(self.config, plan, update.next_route_hop(plan))
             return 0
 
         first_failure = [True]
@@ -202,6 +198,13 @@ class UpdateMedia(unittest.TestCase):
             update.report(config, quiet=False)
         self.assertIn("Update available: 1.69 (v2026.12.2)", output.getvalue())
         status = update.read(update.STATUS, {})
+        self.assertIsNone(status["graphics"])
+        graphics = {"bytes": 300_000_000, "note": "Includes new graphics files for Steam, about 300 MB."}
+        with patch.object(update.app_graphics, "offer", return_value=graphics), redirect_stdout(StringIO()) as output:
+            update.report(config, quiet=False)
+        self.assertIn(graphics["note"], output.getvalue())
+        self.assertGreaterEqual(update.read(update.STATUS, {})["download_bytes"], 300_000_000)
+        self.assertEqual(update.read(update.STATUS, {})["graphics"], graphics["note"])
         self.assertEqual((status["tag"], status["display_name"]), (tag, "1.69"))
 
     def test_stick_route_resumes_without_drive_or_another_confirmation(self):
@@ -217,7 +220,7 @@ class UpdateMedia(unittest.TestCase):
         self.assertEqual(self.git(self.client, "for-each-ref", update.REF), "")
         self.assertEqual(list(self.state.glob("media-*")), [])
 
-    def test_newest_signed_bundle_reaches_generation_with_local_archive(self):
+    def test_newest_signed_bundle_reaches_generation_with_tracked_media(self):
         self.config |= {"source": update.PUBLIC_STABLE, "auto": True}
         update.save(self.settings, self.config)
         self.source_before = self.settings.read_bytes()
@@ -225,12 +228,9 @@ class UpdateMedia(unittest.TestCase):
         old_tag, newest = "v2026.12.2", "v2026.12.10"
         self.commit(old_tag)
         self.publish(old_tag)
-        pin = self.publisher / media.ASSET_PIN
-        pin.parent.mkdir()
-        digest = hashlib.sha256(b"clips").hexdigest()
-        archive = f"showoff-assets-{digest[:12]}.tar"
-        pin.write_text(f"{digest}  5  https://github.com/bros-workshop/bros-updates/releases/download/{newest}/{archive}\n")
-        (self.other / archive).write_bytes(b"clips")
+        score = self.publisher / "showoff/media/score.opus"
+        score.parent.mkdir(parents=True)
+        score.write_bytes(b"music")
         manifest = self.publisher / "core/update/fixed-release.json"
         manifest.parent.mkdir(parents=True)
         manifest.write_text('{"minimum_base": "fixture"}')
@@ -254,10 +254,8 @@ class UpdateMedia(unittest.TestCase):
         def install(ident, components, *, user_only, extra):
             self.assertEqual((ident, components, user_only), ("new-id", ["core", "showoff"], True))
             self.assertEqual(extra["HYPRBRO_UPDATE_MEDIA"], "1")
-            staged = Path(extra["HYPRBRO_SHOWOFF_ARCHIVE"])
-            self.assertEqual(staged.read_bytes(), b"clips")
-            self.assertTrue(staged.is_relative_to(self.state))
-            self.assertEqual(staged.parent.stat().st_mode & 0o777, 0o700)
+            self.assertFalse(any(key.startswith("HYPRBRO_SHOWOFF") for key in extra))
+            self.assertEqual(self.git(update.REPO, "show", f"{commit}:showoff/media/score.opus"), "music")
             # Once authorized the install can finish with the drive removed.
             shutil.rmtree(self.other)
 
@@ -297,8 +295,8 @@ class UpdateMedia(unittest.TestCase):
         (self.publisher / update.SOURCE_MIGRATION_FILE).write_text(json.dumps({"from": before, "to": after}))
         self.commit(tag)
         self.publish(tag)
-        with ExitStack() as staging, redirect_stdout(StringIO()):
-            candidate, _ = update.media_candidate(self.config, staging)
+        with redirect_stdout(StringIO()):
+            candidate = update.media_candidate(self.config)
         return candidate
 
     def test_source_move_replays_after_the_config_write_and_undoes_one_hop_at_a_time(self):
@@ -370,10 +368,9 @@ class UpdateMedia(unittest.TestCase):
         config = self.config | {"source": str(self.publisher)}
         ordinary = self.local_transport(config, tag)
         cached = (self.state / "verified.json").read_bytes()
-        with ExitStack() as staging, redirect_stdout(StringIO()):
-            candidate, archive = update.media_candidate(self.config, staging)
+        with redirect_stdout(StringIO()):
+            candidate = update.media_candidate(self.config)
         self.assertEqual(candidate, ordinary)
-        self.assertIsNone(archive)
         self.assertEqual((self.state / "verified.json").read_bytes(), cached)
 
     def test_bad_highest_does_not_install_signed_lower_version(self):
@@ -435,23 +432,6 @@ class UpdateMedia(unittest.TestCase):
         with path.open("ab") as out:
             out.write(b"trailing")
         self.assert_refused("outside its Git pack|complete, valid pack")
-
-    def test_bad_optional_archive_is_never_passed_to_install(self):
-        tag = "v2026.12.2"
-        pin = self.publisher / media.ASSET_PIN
-        pin.parent.mkdir()
-        digest = hashlib.sha256(b"clips").hexdigest()
-        archive = f"showoff-assets-{digest[:12]}.tar"
-        pin.write_text(f"{digest}  5  https://example.invalid/{archive}\n")
-        (self.drive / archive).write_bytes(b"wrong")
-        self.commit(tag)
-        self.publish(tag)
-        with ExitStack() as staging, redirect_stdout(StringIO()) as message:
-            candidate, ready = update.media_candidate(self.config, staging)
-            self.assertEqual(candidate["tag"], tag)
-            self.assertIsNone(ready)
-            self.assertEqual(list(self.state.glob("media-assets-*/*.tar")), [])
-        self.assertIn("couldn't verify the Show Off clips", message.getvalue())
 
     def test_empty_media_and_explicit_target_use_normal_transport(self):
         with self.assertRaisesRegex(AssertionError, "network used"):
@@ -648,35 +628,6 @@ class ShowOffMedia(unittest.TestCase):
             subprocess.run(["bash", hook], env=env | {"HYPRBRO_SHOWOFF_ARCHIVE": str(staged)},
                            check=True, text=True, capture_output=True)
             self.assertEqual(calls.read_text().splitlines(), [checked])
-
-    def test_failed_archive_and_new_manifest_leave_previous_reel_in_place(self):
-        with tempfile.TemporaryDirectory(prefix="showoff-media-test-") as tmp:
-            data = Path(tmp)
-            old_manifest = data / "old-manifest"
-            new_manifest = data / "new-manifest"
-            legacy = data / "hyprbro/showoff"
-            legacy.mkdir(parents=True)
-            (legacy / "clip").write_text("previous clip")
-            source = data / "source"
-            source.mkdir()
-            (source / "clip").write_text("new clip")
-            assets.write_manifest(legacy, old_manifest)
-            assets.write_manifest(source, new_manifest)
-            archive = data / "clips.tar"
-            assets.pack(source, archive, manifest_path=new_manifest)
-            bad = data / "bad.tar"
-            bad.write_bytes(b"truncated")
-            with patch.dict(os.environ, {"XDG_DATA_HOME": str(data)}, clear=True):
-                with patch.object(assets, "MANIFEST", new_manifest):
-                    with self.assertRaises(assets.Bad):
-                        assets.unpack_media(bad)
-                    self.assertEqual(assets.root(), legacy)
-                    assets.unpack_media(archive)
-                    self.assertEqual((assets.root() / "clip").read_text(), "new clip")
-                    self.assertEqual(assets.check(manifest_path=new_manifest), [])
-                with patch.object(assets, "MANIFEST", old_manifest):
-                    self.assertEqual(assets.root(), legacy)
-                    self.assertEqual((assets.root() / "clip").read_text(), "previous clip")
 
 
 if __name__ == "__main__":

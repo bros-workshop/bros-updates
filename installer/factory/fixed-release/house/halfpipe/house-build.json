@@ -15,24 +15,24 @@
       "usr/bin/Hyprland": "x86-64-baseline",
       "usr/bin/hyprctl": "x86-64-baseline",
       "usr/bin/start-hyprland": "x86-64-baseline",
-      "usr/lib/bros-halfpipe/073d5df71799bfd2707c04da29d466964192d743/hypr-bruddy.so": "x86-64-baseline",
-      "usr/lib/bros-halfpipe/073d5df71799bfd2707c04da29d466964192d743/hypr-drip.so": "x86-64-baseline",
-      "usr/lib/bros-halfpipe/073d5df71799bfd2707c04da29d466964192d743/hypr-kickflip.so": "x86-64-baseline",
-      "usr/lib/bros-halfpipe/073d5df71799bfd2707c04da29d466964192d743/hypr-notices.so": "x86-64-baseline",
-      "usr/lib/bros-halfpipe/073d5df71799bfd2707c04da29d466964192d743/hypr-outline.so": "x86-64-baseline",
-      "usr/lib/bros-halfpipe/073d5df71799bfd2707c04da29d466964192d743/hypr-pacer.so": "x86-64-baseline",
-      "usr/lib/bros-halfpipe/073d5df71799bfd2707c04da29d466964192d743/hypr-showoff-mixer.so": "x86-64-baseline"
+      "usr/lib/bros-halfpipe/b7289e21d119279a0632fa1ca510c4bdf0b88dd8/hypr-bruddy.so": "x86-64-baseline",
+      "usr/lib/bros-halfpipe/b7289e21d119279a0632fa1ca510c4bdf0b88dd8/hypr-drip.so": "x86-64-baseline",
+      "usr/lib/bros-halfpipe/b7289e21d119279a0632fa1ca510c4bdf0b88dd8/hypr-kickflip.so": "x86-64-baseline",
+      "usr/lib/bros-halfpipe/b7289e21d119279a0632fa1ca510c4bdf0b88dd8/hypr-notices.so": "x86-64-baseline",
+      "usr/lib/bros-halfpipe/b7289e21d119279a0632fa1ca510c4bdf0b88dd8/hypr-outline.so": "x86-64-baseline",
+      "usr/lib/bros-halfpipe/b7289e21d119279a0632fa1ca510c4bdf0b88dd8/hypr-pacer.so": "x86-64-baseline",
+      "usr/lib/bros-halfpipe/b7289e21d119279a0632fa1ca510c4bdf0b88dd8/hypr-showoff-mixer.so": "x86-64-baseline"
     },
     "logs": [
       {
         "name": "build-1.log",
-        "sha256": "54962839722330bb8e45942b33db25417a48027d586aa5d86f26b7642f4e3025",
-        "size": 316493
+        "sha256": "481b7c512c41e8c058d4291e43cfb93c62cf3c1b7c42858a77f735ad10eb9932",
+        "size": 330272
       },
       {
         "name": "build-2.log",
-        "sha256": "ec7e9965f0bb8a48710455e1e502aaf3b5f48acfc791b33e933b778f66b2e32d",
-        "size": 316493
+        "sha256": "875cd4242e3eeac291158ca3e2a7a80c7f562f597caf36a65dd1bfeb19bb71b5",
+        "size": 330272
       }
     ]
   },
@@ -55,7 +55,7 @@
     "name": "halfpipe",
     "role": "compositor"
   },
-  "fork_commit": "073d5df71799bfd2707c04da29d466964192d743",
+  "fork_commit": "b7289e21d119279a0632fa1ca510c4bdf0b88dd8",
   "format": 2,
   "metadata": {
     "conflicts": [
@@ -120,38 +120,38 @@
   },
   "packages": [
     {
-      "name": "bros-halfpipe-0.57.2-3-x86_64.pkg.tar.zst",
-      "sha256": "e259c29f5c58caf78b6c634d4448c3e863e10088b0cb75c6f5cf2ce75b60c7e3",
+      "name": "bros-halfpipe-0.57.2-8-x86_64.pkg.tar.zst",
+      "sha256": "cb1cb71d1d1423bd6ddc6081519e347d1e5c70107d8a673fc42b0050d4042123",
       "ship": true,
-      "size": 7390046
+      "size": 7757746
     },
     {
-      "name": "bros-halfpipe-devel-0.57.2-3-x86_64.pkg.tar.zst",
-      "sha256": "b00dad7bc7ee30e8b51b0c667f132bf8485c9d4392f77061ed31cc03f2ea73c0",
+      "name": "bros-halfpipe-devel-0.57.2-8-x86_64.pkg.tar.zst",
+      "sha256": "be39c8dc1eaf8464994adf9bd5be02fec8ac4376ceca5381bbc213b455e7ceb3",
       "ship": false,
-      "size": 346050
+      "size": 368388
     }
   ],
   "pinned_files": {
-    "usr/bin/Hyprland": "7cd4a404368f4fa60f4f2c6fd9147f7dbc06fd633d8187ab86b6d9292ed136f2",
-    "usr/bin/hyprctl": "79852fe42168c1d9a04f84037de3187d7430a6aa0e39fc799ce476729bca1e94",
+    "usr/bin/Hyprland": "ad2897c2a212094eda5f2a1cd9c083e95f6b4690a8320df0c119f71344b4b16f",
+    "usr/bin/hyprctl": "dccbd77b5302d2fdbdd6926d5eb88c2eba588823717cc4ae3078f6ccd8f2ccff",
     "usr/bin/start-hyprland": "0b6c4bc3e1f6f10444901c7981813d01ae86ae0e5bd425e1d5bb87a0fe4c5f92",
-    "usr/lib/bros-halfpipe/073d5df71799bfd2707c04da29d466964192d743/hypr-bruddy.so": "1508c081af5e0ccacb3ad548572584df60067f84472dba8d2c17e068aec0e968",
-    "usr/lib/bros-halfpipe/073d5df71799bfd2707c04da29d466964192d743/hypr-drip.so": "b5c9d6920eb267c95fc752f60e69bef09e06054a0c3456a87be43b62df2cf2f0",
-    "usr/lib/bros-halfpipe/073d5df71799bfd2707c04da29d466964192d743/hypr-kickflip.so": "e2148e48058d809883ea3cc9295057e7dd5bcad5bebaf79cc47a1c9afc5d20ac",
-    "usr/lib/bros-halfpipe/073d5df71799bfd2707c04da29d466964192d743/hypr-notices.so": "6edb69c748ab791eebe40f1eb90d37b76662ce3376783b58d36ae3f916b7804d",
-    "usr/lib/bros-halfpipe/073d5df71799bfd2707c04da29d466964192d743/hypr-outline.so": "aaf3e9640b37e601c9a29167690ad57f6bfd633b0b659ac010397531befa02bd",
-    "usr/lib/bros-halfpipe/073d5df71799bfd2707c04da29d466964192d743/hypr-pacer.so": "1670a9959b57ac139a5406416ec2eb234bb4c0381c088d25b97928874e305d49",
-    "usr/lib/bros-halfpipe/073d5df71799bfd2707c04da29d466964192d743/hypr-showoff-mixer.so": "2c325174d28cc612271ab8849fcc9b78c6025b7152086d431e96675ec9f91fbe"
+    "usr/lib/bros-halfpipe/b7289e21d119279a0632fa1ca510c4bdf0b88dd8/hypr-bruddy.so": "4c0eea6fc08be7ea578c4f20e68201353a37cd849182227791ec535d056d92ee",
+    "usr/lib/bros-halfpipe/b7289e21d119279a0632fa1ca510c4bdf0b88dd8/hypr-drip.so": "0f55e8d394ab390a65919106859dea22fd49bacc99fe78adb50fb89f057d74f5",
+    "usr/lib/bros-halfpipe/b7289e21d119279a0632fa1ca510c4bdf0b88dd8/hypr-kickflip.so": "55084565db8ec2519cd02ba4ec67833944924c9b66bfe4e29e49ff15eaea9e72",
+    "usr/lib/bros-halfpipe/b7289e21d119279a0632fa1ca510c4bdf0b88dd8/hypr-notices.so": "5484ab8d02d824b886d6427866d095bca1ead97a76d90746dcb071806c275fb5",
+    "usr/lib/bros-halfpipe/b7289e21d119279a0632fa1ca510c4bdf0b88dd8/hypr-outline.so": "0b437b98815b278a070041e494810cf7cd0a827f4275aa78c67ea86297634a19",
+    "usr/lib/bros-halfpipe/b7289e21d119279a0632fa1ca510c4bdf0b88dd8/hypr-pacer.so": "5eb032b5eaeeb15000078110037f812f81c0cd2282ab4c3ab036b32538a22c55",
+    "usr/lib/bros-halfpipe/b7289e21d119279a0632fa1ca510c4bdf0b88dd8/hypr-showoff-mixer.so": "6b4037429eb45186513ab8667db1d60c45ef7be3ca714c42655f72d716d6c2d8"
   },
   "reproduced": true,
-  "ship": "bros-halfpipe-0.57.2-3-x86_64.pkg.tar.zst",
+  "ship": "bros-halfpipe-0.57.2-8-x86_64.pkg.tar.zst",
   "source": {
-    "name": "halfpipe-073d5df71799-source.tar.gz",
-    "sha256": "55eb42a8db9cd0f73144c361d3c95ed6fbf749a78754a75895dfc5ce21bf5869",
-    "size": 10727528
+    "name": "halfpipe-b7289e21d119-source.tar.gz",
+    "sha256": "d6e0bef8afaebd1f298d8936d998564f26f54c3c5527fdd04f12b5cc8ad6a495",
+    "size": 11057642
   },
-  "source_date_epoch": 1798111348,
+  "source_date_epoch": 1798263544,
   "stock": {
     "arch": "x86_64",
     "name": "hyprland",

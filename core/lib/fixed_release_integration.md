@@ -1,33 +1,8 @@
 # Fixed-release transition hook contract
 
-The first freeze uses the existing protocol-1 stable updater. The legacy
-controller authorizes the candidate tag and creates its Snapper checkpoint.
-Its candidate core root hook copies the hook and bootstrap into a private
-root directory. The bootstrap copies a checkout-only bundle from the
-controller's shallow Git ref and verifies it using the root-owned
-`/etc/skel/.config/hyprbro/updates/allowed_signers` and the pinned field
-fingerprint `SHA256:p+Oq1wmk2O2q7QEQlfxt47inRU8NRDkmRlkiPbUaVnA`. It compares
-both launched files with the authenticated Git objects. This initial sudo
-launch is the one-time trust boundary on the legacy desktop.
-
-The authenticated bootstrap checks the signed predecessor list, the actual
-Noctalia inventory against the signed profiles for that exact predecessor and the pre-update
-Snapper checkpoint. It copies the chosen lock, package and repository
-databases out of the signed Git tree. It verifies the immutable stage before
-installing the authenticated verifier and recovery tools in
-`/usr/lib/bros/fixed-release`. The final staged desktop refresh then calls the
-installed bootstrap to commit packages through the root-owned verifier. The
-ordinary core root modifications are skipped during this transition.
-
-A root service waits for the legacy controller to exit and compares the
-actual active release and legacy completion record with the authorized tag,
-candidate and predecessor. A boot service performs the same check after a
-restart. An interrupted package transaction is restored from the protected
-checkpoint. The desktop updater owns restoration of its managed desktop files
-and release pointer. The root recovery evidence survives restoration of the
-older desktop and discovery when the old success record has no snapshot
-number. The legacy mutable package installer refuses new package batches
-after provisioning.
+The installer sets up a new PC with this transaction, and every later update
+goes through it too. PCs from before v2026.12.0 moved over with a helper that
+v2026.12.5 was the last release to carry.
 
 The helper uses x86-64, libalpm 16, Python 3.11 or later, Git with SSH
 signature support, ssh-keygen, zstd, pacman-conf, systemd and coreutils sync.
@@ -45,7 +20,7 @@ included automatically. Review and commit the generated `core/update`
 overlay to the clean public candidate before signing. It contains the
 manifest, exact predecessor list, eight database profiles, the supplemental
 Lexar Welcome `extra` databases, lock and Qoopa archive. For the five
-qualified public predecessors, the bootstrap checks the exact root-owned
+qualified public predecessors, the installer checks the exact root-owned
 installer bundle and its two revision markers under
 `/var/lib/bros-install/media`. The retained oz5 bundle selects the regular
 profile. The retained signed Lexar bundle at
@@ -59,8 +34,7 @@ selection. For standalone qualification of this stage, pass
 `assemble --factory lexar --predecessor FULL_PUBLIC_COMMIT`. Use
 `--factory oz5` with an exact public commit to rehearse the oz5 factory lineage. The updater reads this data from the same signed Git checkout and
 does not need a second download of the bundle. Review public redistribution
-rights and the packed checkout size against the bootstrap's 256 MiB bundle bound
-before signing.
+rights before signing.
 
 The Arch CacheServer URLs share the supplied literal date. CachyOS uses its
 historical archive and generic package mirror as caches. Every Server stays
@@ -95,8 +69,8 @@ Create this authorization from root-verified transition identity, host profile
 and recovery evidence. A user-controlled version, worktree, tag name or
 profile list cannot establish policy. Serialize creation and removal of
 `pending.json` with `apply.lock` and leave it in place during invocation and
-any same-authorization retry. The legacy handoff retains this authorization
-with its journal for discovery and explicit undo.
+any same-authorization retry. The journal retains this authorization
+for discovery and explicit undo.
 
 Qualify the root, boot/ESP, managed desktop and package DB rollback layout in
 the hook, including separate mounts. Quiesce scheduled package operations and
@@ -230,9 +204,7 @@ original update UID.
   using the snapshot and old commit from a pending desktop update.
 
 Status 3 means no matching checkpoint. Authorization and integrity errors
-stop the update. The root supervisor can also recover its own recorded
-checkpoint directly after a failed legacy update.
-The helper serializes with apply and only adopts a stale lock when its inode
+stop the update. The helper serializes with apply and only adopts a stale lock when its inode
 was pinned by the checkpoint, after scanning running processes for libalpm.
 An unidentified lock requires administrator diagnosis. Keep package and mirror
 writers quiesced through system and desktop recovery.
@@ -243,24 +215,7 @@ resume the same operation and verify the restored files and inventory. Active
 undo refuses if the recorded installed DB or active pacman.conf has changed.
 The generation directory remains available for diagnosis. The user updater
 restores the recorded release pointer and managed desktop files as the user
-after root recovery. The legacy protocol-1 controller reinstalls desktop files after a reported
-failure. If its process or its host stops, the authenticated root service
-checks for a committed legacy desktop record and restores interrupted
-package changes. The desktop controller can then complete managed-file
-recovery through its ordinary undo path.
-
-The signed migration can report desktop service problems during the legacy
-controller's final refresh. The legacy updater must still receive a successful
-refresh result so it can save its completion record and let the root service
-commit. Its final success line is fixed in the installed legacy updater and
-may follow a service warning. Native apply and undo check service readiness
-after the transaction commits and before printing their own success lines.
-
-If a desktop attempt ends before the package journal exists, a new legacy
-update may reuse the identical authenticated stage with a fresh Snapper
-checkpoint. Reauthorization after a package rollback requires an
-independently approved supervisor procedure. The package journal blocks
-another application.
+after root recovery.
 
 ## Stable desktop updates after the freeze
 

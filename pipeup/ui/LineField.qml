@@ -6,6 +6,7 @@ FocusScope {
     id: f
     property alias text: input.text
     property string placeholder: ""
+    property string label: ""
     property bool mono: false
     property bool wrong: false
     signal submit()
@@ -23,6 +24,8 @@ FocusScope {
             verticalAlignment: TextInput.AlignVCenter
             focus: true
             clip: true
+            Accessible.name: f.label || f.placeholder
+            Accessible.description: f.label ? f.placeholder : ""
             font.family: f.mono ? Theme.fontMono : Theme.fontUi
             font.pixelSize: f.mono ? 15 : 16
             color: Theme.fg

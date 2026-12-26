@@ -55,6 +55,7 @@ def shown(clock):
 
 @dataclass(frozen=True)
 class Change:
+    ability = "barclock.write"
     before: Clock
     after: Clock
 

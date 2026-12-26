@@ -26,8 +26,15 @@ safety = "read"
 examples = [["bro remember this desk setup", "review the choices for this desk"]]
 
 [[phrase]]
-say = ["remember this desk setup", "remember this desk setup for the next time i dock", "remember this setup", "remember this desk", "save this desk setup", "show me my desk setup", "check my desk setup"]
+say = ["remember this desk setup", "remember this desk setup for the next time i dock", "remember this setup", "remember this desk", "save this desk setup", "show me my desk setup", "check my desk setup", "forget this|my desk setup", "forget this desk"]
 run = "bigbro desk"
+
+[[command]]
+path = "bigbro kit"
+summary = "see what @investigator needs to hear you, and get it"
+body = "Shows the full speech kit's size and one button to get it. If it's already here, he says so."
+safety = "read"
+say = ["let @investigator hear me", "help @investigator hear me", "why can't @investigator hear me"]
 
 [[command]]
 path = "bigbro windows"
@@ -179,21 +186,21 @@ run = "bigbro backup downloads"
 path = "bigbro get"
 summary = "read Big Bro’s voice and file checking preferences"
 safety = "read"
-args = [{name = "KEY", optional = true, values = ["voice", "hey_bro", "t3_aloud", "check_every_file", "wake_phrase"]}]
+args = [{name = "KEY", optional = true, values = ["voice", "do_it", "hey_bro", "t3_aloud", "check_every_file", "wake_phrase"]}]
 examples = [["bro is Check every file on", "see the current choice"]]
 
 [[command]]
 path = "bigbro set"
 summary = "choose voice, wake phrase and file checking preferences"
 safety = "changes"
-args = [{name = "KEY", values = ["voice", "hey_bro", "t3_aloud", "check_every_file", "wake_phrase"]}, {name = "VALUE", summary = "on or off, or the words that wake Big Bro"}]
+args = [{name = "KEY", values = ["voice", "do_it", "hey_bro", "t3_aloud", "check_every_file", "wake_phrase"]}, {name = "VALUE", summary = "on or off, or the words that wake Big Bro"}]
 examples = [["bro turn on Check every file", "read each file back and repair damage"], ["bro turn off Check every file", "check file sizes only on future copies"], ["bro set wake phrase to Hey Computer", "wake Big Bro with your own words"]]
 
 [[command]]
 path = "bigbro unset"
 summary = "restore Big Bro’s voice or file checking defaults"
 safety = "changes"
-args = [{name = "KEY", optional = true, values = ["voice", "hey_bro", "t3_aloud", "check_every_file", "wake_phrase"]}]
+args = [{name = "KEY", optional = true, values = ["voice", "do_it", "hey_bro", "t3_aloud", "check_every_file", "wake_phrase"]}]
 
 [[setting]]
 key = "bigbro.wake_phrase"
@@ -202,15 +209,15 @@ command = "bigbro set wake_phrase"
 schema = {type = "string", default = "Hey Bro"}
 
 [[phrase]]
-say = ["set wake phrase|word to {spoken}", "set wake phrase|word {spoken}", "change wake phrase|word to {spoken}", "make the wake phrase|word {spoken}", "use {spoken} as wake phrase|word", "wake @investigator with {spoken}", "call yourself {spoken}"]
+say = ["set (your) wake phrase|word to {spoken}", "set (your) wake phrase|word {spoken}", "change (your) wake phrase|word to {spoken}", "make the wake phrase|word {spoken}", "make your wake phrase|word {spoken}", "use {spoken} as (your) wake phrase|word", "wake @investigator with {spoken}", "call yourself {spoken}"]
 run = "bigbro set wake_phrase {spoken}"
 
 [[phrase]]
-say = ["what is my wake phrase", "get|show the wake phrase|word", "what is the wake phrase|word", "what do I say to wake @investigator"]
+say = ["what is my|your wake phrase|word", "get|show the wake phrase|word", "get|show your wake phrase|word", "what is the wake phrase|word", "what do I say to wake @investigator|you"]
 run = "bigbro get wake_phrase"
 
 [[phrase]]
-say = ["reset wake phrase", "reset wake word"]
+say = ["reset (your) wake phrase|word"]
 run = "bigbro unset wake_phrase"
 
 [[setting]]
@@ -279,6 +286,29 @@ say = ["tell {text}"]
 run = "bigbro t3 tell {text}"
 
 [[setting]]
+key = "bigbro.do_it"
+summary = "start clear, safe requests as soon as you say them"
+command = "bigbro set do_it"
+values = ["on", "off"]
+schema = {type = "boolean", default = true}
+
+[[phrase]]
+say = ["do it when i say it", "do things when|as_soon_as i say them", "turn on do it when i say it", "start things when i say them"]
+run = "bigbro set do_it on"
+
+[[phrase]]
+say = ["wait for enter when i talk", "stop doing things when i say them", "turn off do it when i say it", "wait for enter|a_key|me before you do anything", "check with me before you do anything", "ask before you do anything"]
+run = "bigbro set do_it off"
+
+[[phrase]]
+say = ["do you do it when i say it", "is do it when i say it on"]
+run = "bigbro get do_it"
+
+[[phrase]]
+say = ["reset do it when i say it"]
+run = "bigbro unset do_it"
+
+[[setting]]
 key = "bigbro.hey_bro"
 summary = "listen locally for your wake phrase"
 command = "bigbro set hey_bro"
@@ -343,17 +373,22 @@ summary = "back up personal files or restore an earlier version"
 body = "Choose a mounted USB drive in Backpack. Review your folders, checks and space for older versions. Restore files by date. Existing files stay in place."
 safety = "read"
 validate = {kind="source", files=["bigbro/bin/bro-backpack"], subs="none"}
-args = [{name = "ACTION", optional = true, values = ["backup", "restore", "status", "offer"]}]
-examples = [["bro back up my files", "review the next backup"], ["bro get back a file I deleted", "restore a copy by date"], ["bro when was my last backup", "see the last verified backup"]]
+args = [{name = "ACTION", optional = true, values = ["backup", "restore", "stop", "status", "offer"]}]
+flags = [{name = "--json", summary = "with status, for Toggles: the same as JSON", hidden = true}]
+examples = [["bro back up my files", "review the next backup"], ["bro get back a file I deleted", "restore a copy by date"], ["bro when was my last backup", "see the last verified backup"], ["bro stop using my backpack", "let the drive go and keep the backups on it"]]
 
 [[phrase]]
-say = ["back up my files", "backup my files", "back up my personal files", "open my backpack", "change my backup folders", "change my backup space limit"]
+say = ["stop using my backpack (drive)", "stop using my backup drive", "forget my backpack (drive)", "forget my backup drive", "turn off my|the backpack", "stop asking me to back up", "stop asking me to back up my files"]
+run = "backpack stop"
+
+[[phrase]]
+say = ["back up my files", "backup my files", "back up my personal files", "open my backpack", "change my backup folders", "change my backup space limit", "set up my backpack", "set up a backup drive", "change my backpack drive", "use a different backpack drive"]
 run = "backpack"
 
 [[phrase]]
-say = ["get back a file I deleted", "restore my files", "restore a file", "recover a deleted file", "get my files back"]
+say = ["get back a file I deleted", "restore my files", "restore a file", "recover a deleted file", "get my files back", "undelete a file", "restore a backup", "show my backups"]
 run = "backpack restore"
 
 [[phrase]]
-say = ["when was my last backup", "show my last backup", "when did I last back up my files"]
+say = ["when was my last backup", "show my last backup", "when did I last back up my files", "is my backup ok"]
 run = "backpack status"

@@ -12,7 +12,7 @@ say = [
   "it's on sale, can I run it or not",
   "should I bother downloading this",
 ]
-near = { "I bought it and it won't open" = "game-wont-start", "find me a free game" = "none", "should I get a better laptop for games" = "should-i-replace-it", "can I get this program on here" = "none" }
+near = { "I bought it and it won't open" = "game-wont-start", "find me a free game" = "none", "should I get a better laptop for games" = "should-i-replace-it", "can I get this program on here" = "none", "can I get Photoshop on here" = "none" }
 abilities = ["storage.home"]
 missing = ["game.needs"]
 do = [

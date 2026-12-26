@@ -49,6 +49,11 @@ history.record(net, 144000, 50000, 500000)
 local flow = history.net(net, "layout", 25000, 100000)
 assert(#flow == 22 and flow[8] == 20 and flow[9] == -1 and flow[10] == 10 and flow[11] == 5)
 assert(flow[19] == 0 and flow[20] == -1 and flow[21] == 20 and flow[22] == 4)
+-- One scale for everybody: a computer talking to itself is 0, 20 MB/s and more is full.
+local flows = history.traffic(net, 19999, 25e6)
+assert(flows.down[11] == 0 and flows.five.down == 0 and flows.up[11] == 20 and flows.five.up == 5)
+assert(flows.down[7] == -1 and flows.down[8] == 6 and flows.up[8] == 0 and flows.down[9] == -1 and flows.up[10] == 10)
+assert(history.traffic(net, 2.1e5, 1.8e6).five.down == 3 and history.traffic({}, nil, nil).up[11] == 0)
 -- A new bucket is the moment to keep the past. A line that starts now draws it.
 local kept = {}
 assert(history.record(kept, 0, 0.2, 5) and not history.record(kept, 2000, 0.4, 7) and history.record(kept, 12000, 1))

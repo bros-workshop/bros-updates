@@ -126,7 +126,7 @@ def sample(name, elapsed):
     return pose(keys[-1][1]), keys[-1][2]
 
 
-PASTIMES = {"board": 7.1, "sack": 6., "idle": 4.}
+PASTIMES = {"board": 11.98, "sack": 6., "idle": 4.}
 
 
 def motion_length(name, start, end, height):
@@ -155,9 +155,10 @@ def held_base(pose):
 def travel(name, elapsed, start, end, height=72, base=None):
     """base: the pose he holds. Only overlay clips use it (they play over whatever he holds)."""
     if name in PASTIMES:
-        from figure.motion import distance
-        progress = distance(elapsed)/distance(PASTIMES[name]) if name == "board" else 0
-        return pose("neutral"), (start[0]+(end[0]-start[0])*progress, start[1])
+        if name == "board":
+            from figure import rail
+            return pose("neutral"), rail.position("longboard", elapsed, dict(length=rail.LEDGE), start, end, height)
+        return pose("neutral"), start
     if name == "camp_idle":
         body, _ = authored.travel("camp_ponder", max(0, elapsed-.35), start, end, height, BODY, pose("neutral"))
         weight = ease(elapsed/.35)*(1-ease((elapsed-3.55)/.40))

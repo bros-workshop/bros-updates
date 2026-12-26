@@ -62,6 +62,7 @@ struct ui {
     double exit_t0, close_t0, last_poll;
     char banner[300];
     bool forced;
+    const struct item *held;   // an app blocks this one and the person has been asked: the same pick again goes ahead
     const struct item *act;
     struct text tx[64];
     int ntx;
@@ -83,7 +84,7 @@ struct ui {
     bool dirty;
     int rc;
     // round 3: the dial (light + rotation follow the pointer)
-    bool reopen;
+    bool reopen, fresh;        // apps come back after a restart; not the next time
     bool fancy;                // off: chill, plain/bailed, `hover = "simple"`
     bool ptr_in, key_mode;     // pointer over the menu output / last input was a key
     double ptr_ang, ptr_r;     // pointer angle (turns, 0 = 12 o'clock, clockwise) and radius (in S)
@@ -581,6 +582,7 @@ static void select_item(struct ui *u, int k) {
         if (u->fancy && u->now - u->t0 > 0.6) u->scv[u->I.order[k]] += 3.2;   // the entrance's spring pop, small
     }
     u->sel = k;
+    if (u->held) u->held = NULL, u->banner[0] = 0;   // the question was about the other tile
     u->beam_t0 = u->now;
     u->countdown = false;
     u->hold_ptr = false;
@@ -728,6 +730,12 @@ static bool dial_moving(struct ui *u) {
         if (fabs(u->tiltv[k][0]) + fabs(u->tiltv[k][1]) + fabs(u->leanv[k]) > 0.01) return true;
     }
     return false;
+}
+
+// Restart, Soft Reset, Shut down and Log out bring the apps back. N, or a click on the line, starts fresh once.
+static bool leaving(const struct ui *u) {
+    const struct item *it = u->sel >= 0 && u->sel < u->I.n ? &u->I.it[u->I.order[u->sel]] : NULL;
+    return u->reopen && it && !it->disabled && !u->banner[0] && (it->destructive || it->act == A_SOFT);
 }
 
 // draw the menu into the current framebuffer (w x h buffer px, scale = buffer px per logical px)
@@ -917,11 +925,13 @@ static void draw_menu(struct ui *u, int w, int h, double dt) {
         text_at(u, wl, "Medium", .017f * S, u->deck.warn, cx, .07f * h, (float)w, (float)h, ta, (int)(w * .9f));
     }
     char st[200];
-    if (u->reopen && selected && !selected->disabled && !u->banner[0] && (soft || selected->act == A_REBOOT))
-        snprintf(st, sizeof st, "%sSupported apps will come back at sign-in.", soft ? "Wi-Fi drops for a few seconds. " : "");
+    bool back = leaving(u);
+    if (back) snprintf(st, sizeof st, "%s%s", soft ? "Wi-Fi drops for a few seconds. " : "",
+                       u->fresh ? "Starting fresh next time. N brings your apps back." : "Your apps come back. N starts fresh.");
     else if (soft && !selected->disabled) snprintf(st, sizeof st, "Wi-Fi drops for a few seconds.");
     else peace_state_line(st, sizeof st);
-    text_at(u, st, "Medium", .0145f * S, u->deck.muted, cx, h - .036f * S, (float)w, (float)h, ta * .9f, (int)(w * .9f));
+    text_at(u, st, "Medium", (back ? .016f : .0145f) * S, back ? u->deck.fg : u->deck.muted, cx, h - .036f * S, (float)w, (float)h,
+            ta * .9f, (int)(w * .9f));
     char hints[400];
     size_t o = 0;
     for (int k = 0; k < u->I.n && o < sizeof hints - 64; k++) {
@@ -1142,6 +1152,12 @@ static void on_ptr(struct bro_app *a, enum bro_ptr_ev ev, struct bro_out *o, dou
             u->ptr_down = true;
             u->ptr_item = k;
             if (k < 0) {
+                struct bro_out *mo = &u->app.outs[u->mo];
+                double Ls = mo->lw < mo->lh ? mo->lw : mo->lh;
+                if (leaving(u) && fabs(u->ptr_y - (mo->lh - .036 * Ls)) < .016 * Ls && fabs(u->ptr_x - mo->lw * .5) < .32 * Ls) {
+                    u->fresh = !u->fresh;
+                    return;
+                }
                 start_exit(u);   // click on the glass = stay
                 return;
             }
@@ -1202,6 +1218,10 @@ static void on_key(struct bro_app *a, uint32_t sym, uint32_t cp, bool pressed, u
     }
     if (cp >= 'A' && cp <= 'Z') cp += 32;
     if (sym == XKB_KEY_d) cp = 'p';   // "down" also means shut down
+    if (cp == 'n' && leaving(u)) {
+        u->fresh = !u->fresh;
+        return;
+    }
     for (int k = 0; k < n; k++)
         if (u->I.it[u->I.order[k]].key == (char)cp) {
             if (k == u->sel && u->countdown) {
@@ -1224,6 +1244,26 @@ static void refused(const struct item *it) {
     const char *msg = it->warn[0] ? it->warn : "Peace Out: the system refused - nothing happened";
     LOGI("refused %s: %s", it->id, msg);
     notify(msg);
+}
+
+// An app blocks this one. Say which, and ask once.
+static void ask_anyway(struct ui *u, const struct item *it) {
+    u->held = it;
+    u->act = NULL;   // the next pick may be another tile
+    u->hold = 0;
+    snprintf(u->banner, sizeof u->banner, "%.200s. Confirm again to %s anyway.", it->warn,
+             it->act == A_SLEEP ? "sleep" : it->act == A_SHUTDOWN ? "shut down" : "restart");
+    LOGI("asking about %s: %s", it->id, u->banner);
+    u->dirty = true;
+}
+
+// logind may ask for a password now, so the menu gets out of the way first (keyboard focus!).
+static void act_directly(struct ui *u, bool force) {
+    if (u->mo >= 0) destroy_out(u, u->mo);
+    wl_display_flush(u->app.dpy);
+    u->rc = peace_run_action(u->act, force) == 0 ? 0 : 1;
+    if (u->rc && (u->act->destructive || u->act->act == A_SLEEP) && u->act->act != A_SOFT) refused(u->act);
+    u->state = ST_DONE;
 }
 
 // map the send-off overlays (first frame = the capture) and start the clock + the watchdog
@@ -1306,6 +1346,20 @@ static bool show_follow(struct ui *u) {
     return heard >= 0;
 }
 
+// Nothing is left open. If the app that held this back went with the rest, it is an ordinary send-off.
+static void apps_closed(struct ui *u) {
+    if (item_held(u->act)) {
+        item_recheck(&u->I, u->act->act);
+        bool held = item_held(u->act);
+        if (held || strcmp(u->act->can, "yes")) {
+            LOGI("%s is %s: asking the system directly", u->act->id, held ? "still held" : u->act->can);
+            act_directly(u, held);
+            return;
+        }
+    }
+    begin_sendoff(u);
+}
+
 static void confirm(struct ui *u) {
     const struct item *it = u->I.n > 0 && u->sel >= 0 ? &u->I.it[u->I.order[u->sel]] : NULL;
     // A direct request already has a target. Never replace it with the
@@ -1318,30 +1372,27 @@ static void confirm(struct ui *u) {
         show_pick(u);
         return;
     }
-    if (u->act->act == A_SLEEP && !strcmp(u->act->can, "yes") && !u->act->warn[0]) {
+    bool held = item_held(u->act);
+    if (held && u->held != u->act && !u->o->force) {
+        ask_anyway(u, u->act);
+        return;
+    }
+    if (u->act->act == A_SLEEP && !strcmp(u->act->can, "yes") && !held) {
         // sleep: the screens switch off with "sweet dreams, BrOS." (no apps closed), then Suspend; the overlay
         // stays black until the machine is asleep and steps aside on resume (the lock is up by then)
         begin_sendoff(u);
         return;
     }
+    if (u->reopen && (u->act->destructive || u->act->act == A_SOFT)) peace_start_fresh(u->fresh);
     if (!u->act->destructive || u->act->act == A_SOFT) {
-        // lock / sleep / soft restart (inhibited or needs polkit): get out of the way first (keyboard focus!), then act
-        if (u->mo >= 0) destroy_out(u, u->mo);
-        wl_display_flush(u->app.dpy);
-        u->rc = peace_run_action(u->act, false) == 0 ? 0 : 1;
-        if (u->rc && u->act->act == A_SLEEP) refused(u->act);
-        u->state = ST_DONE;
+        act_directly(u, held);   // lock / sleep / soft restart
         return;
     }
     peace_freeze(true);
-    // blocked / needs authentication: no show - polkit may need the keyboard
-    if (strcmp(u->act->can, "yes") || (u->act->warn[0] && u->act->act != A_LOGOUT)) {
-        LOGI("%s is %s%s: asking the system directly", u->act->id, u->act->can, u->act->warn[0] ? " (inhibited)" : "");
-        if (u->mo >= 0) destroy_out(u, u->mo);
-        wl_display_flush(u->app.dpy);
-        u->rc = peace_run_action(u->act, u->forced) == 0 ? 0 : 1;
-        if (u->rc) refused(u->act);
-        u->state = ST_DONE;
+    // needs authentication: no show - polkit may need the keyboard
+    if (!held && strcmp(u->act->can, "yes")) {
+        LOGI("%s is %s: asking the system directly", u->act->id, u->act->can);
+        act_directly(u, u->forced);
         return;
     }
     int nw = u->o->close_apps && !u->forced ? hypr_windows(NULL, 0) : 0;
@@ -1353,7 +1404,7 @@ static void confirm(struct ui *u) {
         u->last_poll = u->now;
         return;
     }
-    begin_sendoff(u);
+    apps_closed(u);
 }
 
 // ------------------------------------------------------------------------------------------ main loop
@@ -1463,7 +1514,7 @@ static int direct_action(struct items *items, const char *id) {
         [A_REBOOT] = "This computer can’t restart right now.",
         [A_SOFT] = "Soft Reset isn’t available. Choose Restart instead.",
         [A_WINDOWS] = "BrOS couldn’t find Windows on this computer.",
-        [A_BOOTMENU] = "This computer can’t open the boot menu from BrOS.",
+        [A_BOOTMENU] = "This computer can’t open the startup menu from BrOS.",
         [A_FIRMWARE] = "This computer can’t open firmware settings from BrOS.",
         [A_LOGOUT] = "BrOS can’t sign you out right now.",
         [A_LOCK] = "BrOS can’t lock the screen right now.",
@@ -1513,8 +1564,9 @@ int peace_menu_main(struct peace_opts *opts) {
     char path[1100];
     snprintf(path, sizeof path, "%s/reopen", bro_config_dir());
     char *choice = bro_read_file(path, NULL);
-    u->reopen = choice && !strcmp(choice, "always\n");
+    u->reopen = !choice || strcmp(choice, "fresh\n");
     free(choice);
+    u->fresh = peace_fresh_next();
     u->fancy = !u->plain && u->level != BRO_CHILL && peace_hover_fancy();
     LOGD("hover: %s", u->fancy ? "dial (round 3)" : "simple");
     if (peace_test_mode() && getenv("PEACEOUT_DEMO_SWEEP")) u->demo_rps = atof(getenv("PEACEOUT_DEMO_SWEEP"));
@@ -1523,13 +1575,15 @@ int peace_menu_main(struct peace_opts *opts) {
         items_detect(&u->I);
     }
     u->sel = 0;
-    if (opts->only_action && !strcmp(opts->only_action, "logout") && !opts->force && u->I.it[A_LOGOUT].warn[0]) {
-        // A direct sign-out normally skips the menu. Show the same warning and confirmation
-        // as a selection in Peace Out, before asking any apps to close.
-        LOGW("%s", u->I.it[A_LOGOUT].warn);
+    const struct item *direct = opts->only_action && !opts->force ? items_find(&u->I, opts->only_action) : NULL;
+    if (direct && (item_held(direct) || (direct->act == A_LOGOUT && direct->warn[0]))) {
+        // A direct request normally skips the menu. When an app holds it back, show the same warning and
+        // confirmation as a selection in Peace Out, before asking any apps to close.
+        LOGW("%s", direct->warn);
         opts->only_action = NULL;
         for (int k = 0; k < u->I.n; k++)
-            if (u->I.order[k] == A_LOGOUT) u->sel = k;
+            if (u->I.order[k] == (int)direct->act) u->sel = k;
+        if (item_held(direct)) ask_anyway(u, direct);
         u->key_mode = true;
     }
     for (int k = 0; k < u->I.n; k++) u->sc[u->I.order[k]] = 1;
@@ -1664,7 +1718,7 @@ int peace_menu_main(struct peace_opts *opts) {
                 u->last_poll = u->now;
                 char who[160];
                 int nw = hypr_windows(who, sizeof who);
-                if (nw <= 0) begin_sendoff(u);
+                if (nw <= 0) apps_closed(u);
                 else if (u->now - u->close_t0 > u->o->close_timeout) {
                     peace_freeze(false);
                     LOGI("holdout: %d window(s) still open (%s)", nw, who);
@@ -1835,6 +1889,7 @@ int peace_render_main(int argc, char **argv) {
     u->fancy = peace_hover_fancy();
     bro_deck_load(&u->deck, NULL);
     u->level = BRO_FULL;
+    u->reopen = true;
     items_init(&u->I);
     setenv("PEACEOUT_TEST", "1", 0);
     if (!getenv("PEACEOUT_TEST_WINDOWS")) setenv("PEACEOUT_TEST_WINDOWS", "auto-windows", 0);
@@ -1949,6 +2004,11 @@ int peace_render_main(int argc, char **argv) {
     u->sel = 0;
     u->beam_t0 = base + 0.5;
     for (double tt = base + 0.5; tt <= base + 0.8; tt += 1.0 / 120) u->now = tt, draw_menu(u, W, H, 1.0 / 120);
+    u->fresh = true;
+    draw_menu(u, W, H, 0.0);
+    snprintf(path, sizeof path, "%s/menu-fresh.png", out);
+    dump(&f, blurred, W, H, path);
+    u->fresh = false;
     u->hold_ptr = true;
     for (double h = 0; h <= 0.72; h += 1.0 / 120) {
         u->hold = h / 0.75;

@@ -1,0 +1,33 @@
+{
+  "contract": 1,
+  "id": "peek",
+  "window": "toggles",
+  "title": "Quick Peek",
+  "icon": "eye",
+  "order": 86,
+  "store": {
+    "get": ["bro", "peek", "get"]
+  },
+  "reset": ["bro", "peek", "unset"],
+  "sections": [
+    {
+      "title": "Quick Peek",
+      "options": [
+        {
+          "key": "peek.space",
+          "read_key": "space",
+          "type": "toggle",
+          "label": "Space peeks at files",
+          "aliases": ["quick look", "preview", "space bar", "files"],
+          "help": "Pick a file in Files and press Space to see it large. Off, Space starts selection mode, as Files does on its own.",
+          "default": true,
+          "preview": {
+            "image": "{root}/peek/customize/space.png"
+          },
+          "set": ["bro", "peek", "set", "space", "{value}"],
+          "unset": ["bro", "peek", "unset", "space"]
+        }
+      ]
+    }
+  ]
+}

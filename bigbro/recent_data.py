@@ -151,7 +151,7 @@ class Records:
                 return
             current = record.get("current")
             tag = current.get("tag") if isinstance(current, dict) else None
-            if isinstance(tag, str) and re.fullmatch(r"v?20\d\d\.\d{1,2}\.\d{1,5}", tag):
+            if isinstance(tag, str) and re.fullmatch(r"v?20\d\d\.\d{1,2}\.\d{1,6}", tag):
                 # A factory installation also seeds "current", without an earlier release.
                 earlier = record.get("previous")
                 updated = isinstance(earlier, dict) and earlier.get("tag") and earlier["tag"] != tag

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#060c18">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="My PC">
+<link rel="apple-touch-icon" href="ICON">
+<link rel="icon" href="ICON">
+<title>My PC</title>
+<style>STYLE</style>
+</head>
+<body data-state="looking">
+<svg width="0" height="0" aria-hidden="true"><defs>
+  <linearGradient id="beam" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--edge)"/><stop offset="1" stop-color="var(--side)"/></linearGradient>
+  <symbol id="i-photos" viewBox="0 0 96 72"><g fill="none" stroke="url(#beam)" stroke-width="3" stroke-linejoin="bevel" stroke-linecap="square">
+    <path d="M22 16 30 6h54l6 6v38l-8 8" opacity=".5"/><path class="fill" d="M8 24l8-8h54l8 8v36l-8 8H16l-8-8z"/>
+    <path d="M9 58l18-19 13 13 11-11 26 23"/><path d="M57 26l5 5-5 5-5-5z"/></g></symbol>
+  <symbol id="i-file" viewBox="0 0 32 32"><path d="M8 4h11l6 6v18H8zM19 4v6h6M12 17h9M12 22h9"/></symbol>
+  <symbol id="i-text" viewBox="0 0 32 32"><path d="M5 6h22v16H16l-6 5v-5H5zM10 12h12M10 17h7"/></symbol>
+  <symbol id="i-image" viewBox="0 0 32 32"><path d="M4 8l3-3h18l3 3v16l-3 3H7l-3-3zM5 23l7-7 5 5 3-3 7 7M20 10l2 2-2 2-2-2z"/></symbol>
+  <symbol id="i-video" viewBox="0 0 32 32"><path d="M4 8l3-3h18l3 3v16l-3 3H7l-3-3zM13 11l8 5-8 5z"/></symbol>
+  <symbol id="i-music" viewBox="0 0 32 32"><path d="M11 23V7l14-3v16M11 23l-3-2-3 2v3l3 2 3-2zM25 20l-3-2-3 2v3l3 2 3-2z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 32 32"><path d="M13 19l6-6M11 14l-5 5 7 7 5-5M21 18l5-5-7-7-5 5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 96 72"><path d="M20 38l19 19 38-42" fill="none" stroke="url(#beam)" stroke-width="7" stroke-linecap="square"/></symbol>
+</defs></svg>
+
+<header><b>Br<i>OS</i></b><span id="link"><span id="pc"></span></span></header>
+
+<main>
+  <section id="hero" class="pane">
+    <label id="send" class="face" tabindex="0" role="button">
+      <svg class="big"><use href="#i-photos"/></svg>
+      <strong>Send photos</strong><small>Pick as many as you like</small>
+      <input id="photos" type="file" accept="image/*,video/*" multiple>
+    </label>
+    <div id="flight" class="face" hidden>
+      <div id="strip"></div>
+      <strong id="count" role="status"></strong><small id="note"></small>
+      <div id="bar"><i></i></div>
+      <button id="stop" class="quiet">Stop</button>
+    </div>
+    <div id="landed" class="face" hidden>
+      <svg class="big"><use href="#i-check"/></svg>
+      <strong id="total" role="status"></strong><small id="where"></small>
+      <label class="again" tabindex="0" role="button">Send more<input id="more" type="file" accept="image/*,video/*" multiple></label>
+    </div>
+    <div id="lost" class="face">
+      <div id="radar"><i></i><i></i><i></i></div>
+      <strong id="why" role="status">Finding your PC</strong><small id="how"></small>
+    </div>
+  </section>
+
+  <div id="two">
+    <label class="key" tabindex="0" role="button"><svg><use href="#i-file"/></svg><span>Files</span><input id="files" type="file" multiple></label>
+    <button class="key" id="write"><svg><use href="#i-text"/></svg><span>Link or text</span></button>
+  </div>
+
+  <form id="note-form" hidden>
+    <textarea id="words" rows="4" placeholder="Paste a link, or write something" autocapitalize="sentences"></textarea>
+    <div class="row"><button type="button" class="quiet" id="never-mind">Cancel</button><button class="go">Send</button></div>
+  </form>
+
+  <section id="offers" hidden><h2>From your PC</h2><ul id="list"></ul></section>
+  <p id="tip" hidden></p>
+</main>
+
+<dialog id="viewer"><img id="picture" alt=""><p id="hold"></p><button class="quiet" id="shut">Done</button></dialog>
+<div id="toast" role="status"></div>
+<script>SCRIPT</script>
+</body>
+</html>

@@ -347,6 +347,11 @@ stage_limine() {
             return 1
         fi
     fi
+    # The drawn menu's pictures are named for the screens they fit, so another screen leaves some behind.
+    local looks=() f
+    for f in "$ESP"/hyprbro/look-*x*.gz; do
+        [[ $f =~ /look-[0-9]+x[0-9]+\.gz$ ]] && looks+=("${f##*/}")
+    done
     if [ $UNINSTALL = 1 ]; then
         if ! grep -q '^# >>> hyprbro dropin' "$conf"; then info "no managed block in $conf: nothing to remove"
         else
@@ -365,7 +370,7 @@ stage_limine() {
             fi
         fi
         run rm -f -- "$ESP/hyprbro/dropin-wallpaper.png" "$ESP/hyprbro/dropin-font.bin" "$ESP/hyprbro/dropin-font-OFL.txt" \
-            "$ESP/hyprbro/limine.conf.before-dropin"
+            "${looks[@]/#/$ESP/hyprbro/}" "$ESP/hyprbro/limine.conf.before-dropin"
         [ $DRY = 1 ] || rmdir -- "$ESP/hyprbro" 2>/dev/null
         state_set stages.limine null
         if [ $DRY = 1 ]; then STAGE_RESULT="planned (remove managed Limine artwork)"
@@ -373,14 +378,17 @@ stage_limine() {
         return 0
     fi
     gen limine || { fail "generating the Limine theme failed"; return 1; }
-    local wp="$WORK/limine/dropin-wallpaper.png" hash fhash="" f esp_files=() esp_bytes=0
+    local wp="$WORK/limine/dropin-wallpaper.png" hash fhash="" esp_files=() esp_bytes=0 fill=()
     hash=$(b2sum "$wp" | cut -d' ' -f1)
     [ -f "$WORK/limine/dropin-font.bin" ] && fhash=$(b2sum "$WORK/limine/dropin-font.bin" | cut -d' ' -f1)
-    sed -e "s/@WALLPAPER_HASH@/$hash/" -e "s/@FONT_HASH@/$fhash/" "$WORK/limine/limine-block.conf" > "$WORK/limine-block.conf"
-    # the files this style puts on the ESP (the neon style adds the house font and its license)
-    for f in dropin-wallpaper.png dropin-font.bin dropin-font-OFL.txt; do
-        [ -f "$WORK/limine/$f" ] && { esp_files+=("$f"); esp_bytes=$((esp_bytes + $(stat -c %s "$WORK/limine/$f"))); }
+    # the files this style puts on the ESP (the neon style adds the house font, its license and the drawn menu)
+    for f in dropin-wallpaper.png dropin-font.bin dropin-font-OFL.txt "$WORK"/limine/look-*x*.gz; do
+        f=${f##*/}
+        [ -f "$WORK/limine/$f" ] || continue
+        esp_files+=("$f"); esp_bytes=$((esp_bytes + $(stat -c %s "$WORK/limine/$f")))
+        [[ $f != look-* ]] || fill+=(-e "s/@LOOK_HASH_$(basename "${f#look-}" .gz)@/$(b2sum "$WORK/limine/$f" | cut -d' ' -f1)/")
     done
+    sed -e "s/@WALLPAPER_HASH@/$hash/" -e "s/@FONT_HASH@/$fhash/" "${fill[@]}" "$WORK/limine/limine-block.conf" > "$WORK/limine-block.conf"
     info "panel ${PANEL}: ${esp_files[*]} ($esp_bytes bytes) -> $ESP/hyprbro/"
     local lv; lv=$(limine --version 2>/dev/null | head -1 | grep -o '[0-9][0-9.]*' | head -1)
     if grep -q '^term_font_spacing:' "$WORK/limine-block.conf"; then
@@ -433,12 +441,12 @@ print("   left as they are: " + (", ".join(d["other_globals"]) or "(none)"))' "$
     mkdir -p "$ESP/hyprbro" || { fail "mkdir $ESP/hyprbro"; return 1; }
     [ -e "$ESP/hyprbro/limine.conf.before-dropin" ] || cp -- "$ORIG/limine.conf" "$ESP/hyprbro/limine.conf.before-dropin" 2>/dev/null
     # what is on the ESP now, so a failed write can put it back exactly
-    mkdir -p "$RUNBAK/esp-hyprbro" && for f in dropin-wallpaper.png dropin-font.bin dropin-font-OFL.txt; do
+    mkdir -p "$RUNBAK/esp-hyprbro" && for f in dropin-wallpaper.png dropin-font.bin dropin-font-OFL.txt "${looks[@]}"; do
         [ -f "$ESP/hyprbro/$f" ] && cp -- "$ESP/hyprbro/$f" "$RUNBAK/esp-hyprbro/$f"
     done
     esp_restore() {
         local f
-        for f in dropin-wallpaper.png dropin-font.bin dropin-font-OFL.txt; do
+        for f in dropin-wallpaper.png dropin-font.bin dropin-font-OFL.txt "${looks[@]}" "${esp_files[@]}"; do
             if [ -f "$RUNBAK/esp-hyprbro/$f" ]; then cp -- "$RUNBAK/esp-hyprbro/$f" "$ESP/hyprbro/$f"; else rm -f -- "$ESP/hyprbro/$f"; fi
         done
         restore_limine_config "$conf"
@@ -459,6 +467,10 @@ print("   left as they are: " + (", ".join(d["other_globals"]) or "(none)"))' "$
         esp_restore && enroll_if_needed || fail "could not restore the previous signed Limine menu"
         return 1
     fi
+    # only now does no menu name the pictures for another screen
+    for f in "${looks[@]}"; do
+        [[ " ${esp_files[*]} " == *" $f "* ]] || rm -f -- "$ESP/hyprbro/$f"
+    done
     info "limine.conf updated and verified (entries byte-identical)"
     state_set stages.limine '"installed"'
 }
@@ -514,6 +526,18 @@ ply_restore_run() { # put plymouthd.conf(e) back as this run found them; drop a 
     if [ -e "$RUNBAK/plymouthd.confe" ]; then cp -a -- "$RUNBAK/plymouthd.confe" /etc/plymouth/plymouthd.confe; fi
     [ "${THEME_PREEXISTED:-1}" = 0 ] && rm -rf -- "$PLY_THEMES/hyprbro"
     return 0
+}
+# Plymouth leaves the firmware's screen alone for 8 seconds unless this is set, and a start is over by then. With it the
+# splash is up from the beginning, and moves over when the graphics driver takes the screen. A choice already in the
+# file stays. So does an encrypted drive's screen: its password question would come up, go black, and come back.
+early_screen_due() {
+    ! mk_hooks | grep -qE '^(sd-)?encrypt$' &&
+        ! grep -qsE '^[[:space:]]*UseSimpledrm(NoLuks)?[[:space:]]*=' /etc/plymouth/plymouthd.conf
+}
+early_screen() {
+    early_screen_due || return 0
+    run sed -i '0,/^[[:space:]]*\[Daemon\][[:space:]]*$/s//&\nUseSimpledrm=1/' /etc/plymouth/plymouthd.conf || return 1
+    [ $DRY = 1 ] || ! early_screen_due
 }
 metrics_owned() {
     [ -f "$METRICS_SERVICE" ] && [ ! -L "$METRICS_SERVICE" ] &&
@@ -614,8 +638,8 @@ stage_plymouth() {
     [ -f /usr/lib/plymouth/script.so ] || { warn "/usr/lib/plymouth/script.so missing"; missing=1; }
     [ $missing = 0 ] || { fail "generated theme incomplete; nothing installed"; return 1; }
     local plyshot="$DROPIN/tools/plyshot/plyshot"
-    # Only a checkout keeps a built copy. A release is read-only, so build the check here.
-    if [ ! -x "$plyshot" ] && make -s -C "$DROPIN/tools/plyshot" BUILD="$WORK/plyshot" "$WORK/plyshot/plyshot" >"$WORK/plyshot.log" 2>&1; then
+    # Only a checkout keeps a built copy, perhaps an old one. A release is read-only, so build the check here.
+    if { [ ! -x "$plyshot" ] || [ "$plyshot.c" -nt "$plyshot" ]; } && make -s -C "$DROPIN/tools/plyshot" BUILD="$WORK/plyshot" "$WORK/plyshot/plyshot" >"$WORK/plyshot.log" 2>&1; then
         plyshot="$WORK/plyshot/plyshot"
     fi
     if [ -x "$plyshot" ] && command -v bwrap >/dev/null 2>&1 && [ -n "$USER_NAME" ]; then
@@ -625,8 +649,10 @@ stage_plymouth() {
         chown -R "$USER_NAME" "$sm" 2>/dev/null; chmod -R a+rX "$WORK" 2>/dev/null
         local smoke=(bwrap --ro-bind / / --dev /dev --proc /proc --bind "$sm" "$sm" --unshare-all --die-with-parent)
         as_user "${smoke[@]}" true 2>/dev/null || smoke=()   # no nested sandbox possible (e.g. already in one)
+        # -x: in exact time. On a very busy computer three real seconds held one empty frame, and a good splash was
+        # turned away as broken.
         local rc=0 drew=0
-        as_user "${smoke[@]}" timeout 60 "$plyshot" "$sm/theme/hyprbro.plymouth" "$sm" -s 640x360 -f 2 -t 3 \
+        as_user "${smoke[@]}" timeout 60 "$plyshot" "$sm/theme/hyprbro.plymouth" "$sm" -x -s 640x360 -f 2 -t 3 \
             "1.6:password:Unlock disk:3" "2.2:normal" > "$sm/log" 2>&1 || rc=$?
         # Plymouth drops a script it cannot read and shows an empty screen, so look for a picture as well.
         "$PY" -c 'import sys, numpy; sys.exit(not (numpy.fromfile(sys.argv[1], "u1").reshape(-1, 4)[:, :3] > 60).any())' \
@@ -642,7 +668,7 @@ stage_plymouth() {
         warn "the splash check could not be built: skipping the engine smoke test"
         [ ! -s "$WORK/plyshot.log" ] || tail -3 "$WORK/plyshot.log" | sed 's/^/      | /'
     fi
-    if [ "$cur" = hyprbro ] && [ -d "$PLY_THEMES/hyprbro" ] && diff -rq "$WORK/plymouth" "$PLY_THEMES/hyprbro" >/dev/null 2>&1; then
+    if [ "$cur" = hyprbro ] && [ -d "$PLY_THEMES/hyprbro" ] && ! early_screen_due && diff -rq "$WORK/plymouth" "$PLY_THEMES/hyprbro" >/dev/null 2>&1; then
         configure_metrics "$metrics" || { fail "configuring the boot metrics unit"; return 1; }
         info "already installed and identical: no initramfs rebuild needed"
         state_set stages.plymouth '"installed"'
@@ -678,6 +704,7 @@ stage_plymouth() {
     install_dir "$WORK/plymouth" "$PLY_THEMES/hyprbro" || { fail "installing the theme dir"; return 1; }
     run plymouth-set-default-theme hyprbro || { fail "plymouth-set-default-theme hyprbro"; return 1; }
     if [ $DRY = 0 ] && [ "$(current_ply_theme)" != hyprbro ]; then fail "plymouth-set-default-theme does not report hyprbro"; return 1; fi
+    early_screen || { fail "could not turn on the early splash in /etc/plymouth/plymouthd.conf"; ply_restore_run; return 1; }
     local sizes_before; sizes_before=$(kernel_images | xargs -r stat -c '%n %s' 2>/dev/null)
     if ! rebuild_initramfs; then
         fail "initramfs rebuild failed: restoring the previous theme and rebuilding again"
@@ -931,31 +958,38 @@ configure_signin_check() {
 stage_handover() {
     step "Splash to sign-in"
     configure_signin_check || { fail "Could not update the sign-in check."; return 1; }
-    # Finish the animation on Plymouth's own time. Never delay or replace
-    # the vendor quit command after the display manager has started.
-    cat >"$WORK/finish.conf" <<'EOF'
-# BrOS Drop In: let the boot ring settle before Plymouth quits.
-[Service]
-ExecStartPre=-/usr/bin/timeout -k 0.2s 1s /usr/bin/sh -c '/usr/bin/plymouth display-message --text=hyprbro:handover && /usr/bin/sleep 0.4'
-EOF
+    # Intel's driver keeps the frame the firmware's screen had when it took over, and the kernel shows that from the
+    # splash's end until sign-in draws. So clear it first: about 20 ms, on Intel only.
+    # To finish the animation, wait on Plymouth's own time. Never delay or replace the vendor quit command after the
+    # display manager has started.
+    local clear='/usr/bin/grep -qxE "i915drmfb|xedrmfb" /sys/class/graphics/fb0/name && /usr/bin/python3 -IB /usr/lib/hyprbro/sign-in/recovery.py'
+    local step="ExecStartPre=-/usr/bin/timeout -k 0.2s 1s /usr/bin/sh -c" message='/usr/bin/plymouth display-message --text=hyprbro:handover'
+    local settle='# BrOS Drop In: let the boot ring settle before Plymouth quits.' want=standard mine=0 kind
+    printf '%s\n[Service]\n%s\n' "$settle" "$step '$message && /usr/bin/sleep 0.4'" >"$WORK/finish-before"
+    printf '%s\n[Service]\n%s\n' "$settle" "$step '$message && { $clear & /usr/bin/sleep 0.4; wait; }'" >"$WORK/finish"
+    printf '%s\n[Service]\n%s\n' '# BrOS Drop In: clear the old picture before Plymouth quits.' "$step '$clear'" >"$WORK/standard"
+    if [ "$UNINSTALL" = 1 ] || [ "$PLYMOUTH_ACT" = off ] || [ "$DM" != sddm ] || [ "$HAVE_PLYMOUTH" = 0 ]; then want=""
+    elif [ "$HANDOVER" = finish ]; then want=finish; fi
     if [ -e "$FINISH_UNIT" ] || [ -L "$FINISH_UNIT" ]; then
-        if [ -L "$FINISH_UNIT" ] || [ ! -f "$FINISH_UNIT" ] || ! cmp -s -- "$FINISH_UNIT" "$WORK/finish.conf"; then
+        for kind in finish-before finish standard; do cmp -s -- "$FINISH_UNIT" "$WORK/$kind" && mine=1; done
+        if [ -L "$FINISH_UNIT" ] || [ ! -f "$FINISH_UNIT" ] || [ $mine = 0 ]; then
             fail "Local changes at $FINISH_UNIT were left alone."
             return 1
         fi
     fi
-    if [ "$UNINSTALL" = 1 ] || [ "$HANDOVER" != finish ] || [ "$DM" != sddm ] || [ "$HAVE_PLYMOUTH" = 0 ]; then
+    if [ -z "$want" ]; then
         if [ -e "$FINISH_UNIT" ]; then
             run rm -- "$FINISH_UNIT" || { fail "Could not restore the standard transition."; return 1; }
             run systemctl daemon-reload || warn "The standard transition takes effect on next boot."
         fi
+    elif ! cmp -s -- "$FINISH_UNIT" "$WORK/$want"; then
+        write_file "$FINISH_UNIT" 0644 <"$WORK/$want" || { fail "Could not install the sign-in transition."; return 1; }
+        run systemctl daemon-reload || warn "The new transition takes effect on next boot."
+    fi
+    if [ "$want" != finish ]; then
         state_set stages.handover null || fail "Could not record the standard transition."
         STAGE_RESULT="standard"
         return
-    fi
-    if [ ! -e "$FINISH_UNIT" ]; then
-        write_file "$FINISH_UNIT" 0644 <"$WORK/finish.conf" || { fail "Could not install the sign-in transition."; return 1; }
-        run systemctl daemon-reload || warn "The new transition takes effect on next boot."
     fi
     info "The ring settles for 0.4 seconds before Plymouth quits. Sign-in starts after it quits."
     state_set stages.handover '"finish"' || fail "Could not record the sign-in transition."

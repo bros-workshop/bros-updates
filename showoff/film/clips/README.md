@@ -51,7 +51,7 @@ a beat boundary.
   `fcmemo.so` is preloaded. Plymouth's label-freetype plugin `popen()`s `/usr/bin/fc-match` for every
   `Image.Text`, which held the Terminal act to a few refreshes a second; the shim runs each distinct fc-match
   command once and replays its answer, so the fonts are the same.
-- The Terminal act's gauges are fed made-up `hyprbro:stat` packets (host "bros"); nothing comes from the
+- The Terminal act's gauges are fed made-up `hyprbro:now` packets (host "bros"); nothing comes from the
   machine that renders.
 - `desktop-golden-era.jpg` is a frame of a sandboxed Golden Era take (sample windows only). It is the desktop
   the savers burn and fly away from.

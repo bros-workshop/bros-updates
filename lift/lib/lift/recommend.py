@@ -134,6 +134,17 @@ def text(rec: dict) -> str:
     return "\n".join(out)
 
 
+def waiting(rec: dict, deck: dict) -> list:
+    """The suggestions `write` can apply that this desktop doesn't have yet. None from a provisional measurement."""
+    def now(key):
+        value = deck
+        for part in key.split("."):
+            value = value.get(part) if isinstance(value, dict) else None
+        return value
+    return [] if rec["provisional"] else [s for s in rec["suggestions"] if s["kind"] == "rig"
+                                          or s["kind"] == "deck" and now(s["key"]) != s["value"]]
+
+
 def write(rec: dict, bro=None, run=subprocess.run, log=print) -> int:
     """Apply deck + tier suggestions through their owners' tools. Returns the number of failures."""
     import os

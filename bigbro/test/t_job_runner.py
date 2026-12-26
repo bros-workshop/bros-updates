@@ -21,7 +21,9 @@ import private_json
 
 
 def until(check):
-    for _ in range(500):
+    # Starting Python takes seconds while other suites run. Only a real hang pays for the patience.
+    end = time.monotonic() + 45
+    while time.monotonic() < end:
         if result := check():
             return result
         time.sleep(.01)
@@ -150,6 +152,9 @@ class Runner(unittest.TestCase):
             return fstat(fd)
 
         with patch.object(os, "fstat", publish):
+            self.assertEqual([item["state"] for item in self.store.rows()], ["done"])
+        # Btrfs shows no link at all while the swap is under way, for as long as the worker is paused there.
+        with patch.object(os, "fstat", lambda fd: os.stat_result([*fstat(fd)[:3], 0, *fstat(fd)[4:]])):
             self.assertEqual([item["state"] for item in self.store.rows()], ["done"])
         # A real second link is still refused.
         replacement.hardlink_to(path)

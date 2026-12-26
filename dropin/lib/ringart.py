@@ -28,10 +28,12 @@ def geometry(S, radius_f=RING_R):
     return {"S": S, "R": R, "w": w, "sigma": sigma, "size": n}
 
 
-def _grid(n, ss=1):
-    """pixel-center coordinates of an n×n image (optionally supersampled), origin at the image center."""
+def _grid(n, ss=1, part=None):
+    """pixel-center coordinates of an n×n image (optionally supersampled), origin at the image center.
+    part (x0, y0, x1, y1): only those pixels of it."""
     c = (np.arange(n * ss) + 0.5) / ss - n / 2.0
-    x, y = np.meshgrid(c, c)
+    x0, y0, x1, y1 = part or (0, 0, n, n)
+    x, y = np.meshgrid(c[x0 * ss:x1 * ss], c[y0 * ss:y1 * ss])
     return x, y
 
 
@@ -47,12 +49,12 @@ def _hue_t(x, y):
     return np.mod(np.arctan2(x, -y) / (2 * np.pi), 1.0)
 
 
-def ring_layers(S, palette, ss=3, lit=1.0, glow=1.0, n=None, radius_f=RING_R):
-    """Return (premultiplied rgb, alpha) float arrays of the ring centered in an n×n canvas."""
+def ring_layers(S, palette, ss=3, lit=1.0, glow=1.0, n=None, radius_f=RING_R, part=None):
+    """Return (premultiplied rgb, alpha) float arrays of the ring centered in an n×n canvas, or of a part of it."""
     g = geometry(S, radius_f)
     n = n or g["size"]
     R, w, sigma = g["R"], g["w"], g["sigma"]
-    x, y = _grid(n, ss)
+    x, y = _grid(n, ss, part)
     r = np.hypot(x, y)
     d = r - R
     t = _hue_t(x, y)

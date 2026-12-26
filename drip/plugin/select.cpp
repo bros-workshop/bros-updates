@@ -1,5 +1,6 @@
 #include "select.hpp"
 #include "config.hpp"
+#include "../effect/Eclipse.hpp"
 
 #include <hyprland/src/debug/log/Logger.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
@@ -59,10 +60,27 @@ DRIP_NS_BEGIN
         (open ? g_previousOpen : g_previousClose) = kind;
     }
 
+    float pickEclipse(bool open, std::optional<Vector2D> pointer) {
+        static drip::Guest last[2] = {drip::Guest::NONE, drip::Guest::NONE};
+        if (const float SEED = config::debugSeed(); SEED >= 0.F)
+            return SEED;
+        if (config::steadyEclipse())
+            return drip::steadyEclipseSeed;
+        float seed = 0.F;
+        for (int i = 0; i < 64; ++i) {
+            seed = std::uniform_real_distribution<float>(0.F, .99999F)(g_rng);
+            const auto GUEST = drip::eclipseGuest(seed);
+            if ((!pointer || drip::eclipseCorner(seed) == drip::nearestCorner(pointer->x, pointer->y)) && (GUEST == drip::Guest::NONE || GUEST != last[open]))
+                break;
+        }
+        last[open] = drip::eclipseGuest(seed);
+        return seed;
+    }
+
     float durationFor(drip::Kind k, float overrideSeconds) {
         float d = overrideSeconds > 0.F ? overrideSeconds : (drip::isOpenKind(k) ? config::openDuration() : config::closeDuration());
         if (!(d > 0.F))
-            d = drip::defaultDuration(k);
+            d = drip::defaultDuration(k, k == drip::Kind::UNRAVEL ? config::plainKnit() : config::neat());
         // chill: drop-ins a bit shorter (the burn keeps its timing: it is the user-approved look)
         const float Q = config::quality();
         if (Q < 0.99F && k != drip::Kind::BURN)
@@ -75,6 +93,8 @@ DRIP_NS_BEGIN
             return no("not mapped");
         if (auto why = commonExclusion(w); !why.empty())
             return no(why);
+        if (w->m_ruleApplicator && w->m_ruleApplicator->animationStyle().valueOrDefault().starts_with("glide"))
+            return no("coming back into its place after a restart");
         if (w->backend().traits().suggestsNoBorder)
             return no("popup-like X11 window");
         if (w->isHidden())

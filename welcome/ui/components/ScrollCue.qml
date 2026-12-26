@@ -30,7 +30,7 @@ Item {
         width: more.implicitWidth + 16; height: 22
         color: Theme.alpha(Theme.bg, 0.9)
         border.color: Theme.alpha(Theme.accent, 0.6)
-        Text { id: more; anchors.centerIn: parent; text: "more ↓"; color: Theme.accent; font.family: Theme.fontHud; font.pixelSize: 11; font.letterSpacing: 1.5 }
+        Text { Accessible.ignored: true; id: more; anchors.centerIn: parent; text: "more ↓"; color: Theme.accent; font.family: Theme.fontHud; font.pixelSize: 11; font.letterSpacing: 1.5 }
         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                     onClicked: cue.target.contentY = Math.min(cue.target.contentHeight - cue.target.height, cue.target.contentY + cue.target.height * 0.8) }
     }

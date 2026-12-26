@@ -2,16 +2,11 @@
 import QtQuick
 import QtQuick.Effects
 import Quickshell
+import Quickshell.Io
+import qs
 
-// The show's cold open: a tube warming up out of black into the BrOS wordmark, drawn by the show itself on the film
-// clock (film time 0 is FILM_T0, epoch ms). No stage and no clip is needed for it, so it is on screen from the very
-// first frame while the first deck's stage starts behind it. One window, title bro-showoff-coldopen; the stage gives
-// it the whole monitor and the mixer puts it on show until the boot clip takes over (film/shots.json: kind "ui").
-//   0.0 s   a white-hot dot flares in the middle of the black
-//   0.5 s   it stretches into a scanlined line across the screen
-//   2.0 s   the line opens into a dim field; the wordmark burns in, overexposed, and settles to its colors
-//   4.0 s   it holds; a cursor under it blinks on the beat (120 BPM)
-//   7.5 s   it folds back to the line; the boot text cuts in at 8.0 s
+// One outer window, preloaded before the presenter maps. It stays alive
+// as the independent safety picture if either nested compositor exits.
 ShellRoot {
     FloatingWindow {
         id: win
@@ -20,9 +15,27 @@ ShellRoot {
         implicitWidth: 1280
         implicitHeight: 720
 
-        property real t0: parseFloat(Quickshell.env("FILM_T0") || "0")
+        property var clock: ({})
+        property var queued: null
+        property real t0: 0
+        property var cards: JSON.parse(Quickshell.env("FILM_CARDS"))
+        property string wanted: cards[0].name
+        FileView {
+            path: Quickshell.env("FILM_CLOCK")
+            watchChanges: true
+            onFileChanged: reload()
+            onLoaded: {
+                win.queued=JSON.parse(text())
+            }
+        }
+        FileView {
+            path: Quickshell.env("FILM_WANTED")
+            watchChanges: true
+            onFileChanged: reload()
+            onLoaded: win.wanted=JSON.parse(text())
+        }
         property real len: parseFloat(Quickshell.env("FILM_COLDOPEN_SECONDS") || "8")
-        property real now: -9
+        property real now: 0
         // the real wordmark (dropin/brand's BrOS-wordmark-cap128.png, shipped with the show's files); without it, letters
         readonly property string wordmark: Quickshell.env("FILM_WORDMARK") || ""
         readonly property var rainbow: ["#ff3b6b", "#ff9f1c", "#ffe14d", "#3ddc97", "#38d9de", "#6f8bff", "#b669ff"]
@@ -34,18 +47,24 @@ ShellRoot {
 
         readonly property real s: width / 1280
         readonly property real dot: ramp(0.0, 0.12) * (1 - ramp(0.35, 0.9))
-        readonly property real lineW: ease(ramp(0.5, 2.0)) * (1 - ease(ramp(7.72, 7.98)))
-        readonly property real open: ease(ramp(2.0, 3.1)) * (1 - ease(ramp(7.5, 7.75)))
+        readonly property real lineW: 0.12 + .88 * ease(ramp(0.5, 2.0))
+        readonly property real open: ease(ramp(2.0, 3.1))
         readonly property real burn: 1 - ramp(2.3, 3.9)              // the wordmark's overexposure, 1 -> 0
-        readonly property real mark: ease(ramp(2.25, 2.9)) * (1 - ramp(7.45, 7.62))
+        readonly property real mark: ease(ramp(2.25, 2.9))
 
         FrameAnimation {
-            running: win.now < win.len + 1.5
-            onTriggered: win.now = (Date.now() - win.t0) / 1000
+            running: true
+            onTriggered: {
+                if (win.queued?.start && Date.now() >= win.queued.start) {
+                    win.clock = win.queued
+                    win.queued = null
+                    if (win.clock.music==="coldopen") win.t0=win.clock.start-win.clock.index*2000
+                }
+                win.now = win.t0 ? (Date.now() - win.t0) / 1000 : 0
+            }
         }
-        Timer { interval: 250; running: true; repeat: true; onTriggered: if (win.now > win.len + 1.5) Qt.quit() }
-
         Item {
+            visible: win.now<9.05 && (!win.clock.card || win.clock.music==="coldopen")
             anchors.fill: parent
             // the field the line opens into: dim phosphor, vignetted
             Rectangle {
@@ -177,7 +196,7 @@ ShellRoot {
                 anchors.centerIn: parent
                 width: parent.width * win.lineW
                 height: Math.max(2, (3 + 5 * win.open) * win.s)
-                opacity: (win.now < 2.0 ? 1.0 : 1 - 0.82 * win.ease(win.ramp(2.0, 3.2)) + win.ease(win.ramp(7.5, 7.7))) * (0.82 + 0.18 * win.flick(1))
+                opacity: (win.now < 2.0 ? .28+.72*win.ramp(0,.3) : 1 - 0.82 * win.ease(win.ramp(2.0, 3.2))) * (0.82 + 0.18 * win.flick(1))
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
                     GradientStop { position: 0.00; color: "transparent" }
@@ -214,5 +233,61 @@ ShellRoot {
                 color: Qt.rgba(0.8, 0.92, 1, 0.16 * win.dot)
             }
         }
+
+        Repeater {
+            model: win.cards
+            Item {
+                id: card
+                required property var modelData
+                anchors.fill: parent
+                clip: true
+                visible: win.wanted===modelData.name && (win.now>=9.05 || !!win.clock.card)
+                readonly property var pal: modelData.palette
+                readonly property real drift: visible && win.clock.card ? win.now : 0
+                Rectangle { anchors.fill: parent; color: card.pal.bg }
+                Image {
+                    source: "file://" + card.modelData.wallpaper
+                    sourceSize.width: win.width
+                    width: win.width*1.06; height: win.height*1.06
+                    x: -win.width*.03*(1+Math.sin(card.drift*.196))
+                    y: -win.height*.03
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: false
+                }
+                Repeater {
+                    model: 42
+                    Text {
+                        required property int index
+                        readonly property real phase: (index*.618 + card.drift*(.045+.01*(index%6)))%1
+                        x: ((index*131.7)%100)/100*win.width+Math.sin(phase*7+index)*24
+                        y: phase*(win.height+110)-80
+                        text: ({gamergirl:"✿",hellfire:"✦",hackerman:String.fromCharCode(0x30a1+index),
+                                hyperborea:"∿",vaporwave:"〰",zalgo:"⌁",business:"·"})[card.modelData.name] || "○"
+                        rotation: phase*180
+                        font.pixelSize: win.s*(12+index%18)
+                        color: card.pal.rainbow[index%card.pal.rainbow.length] || card.pal.accent
+                        opacity: .66*Math.sin(Math.PI*phase)
+                    }
+                }
+                Text {
+                    x: parent.width*.06; y: parent.height*.77
+                    text: card.modelData.title
+                    font.family: Theme.fontDisplay; font.pixelSize: 58*win.s; font.bold: true
+                    color: card.pal.fg; style: Text.Outline; styleColor: card.pal.bg
+                }
+                Row {
+                    x: parent.width*.06; y: parent.height*.9; spacing: win.s*4
+                    Repeater {
+                        model: 24
+                        Rectangle {
+                            required property int index
+                            width: 11*win.s; color: card.pal.accent
+                            height: win.s*(3+35*(win.clock.levels?.[Math.max(0,Math.min(119,Math.floor((card.drift+win.t0/1000-win.clock.start/1000)*60)))]?.[index] || 0))
+                        }
+                    }
+                }
+            }
+        }
+        PowerRing { clock: win.clock }
     }
 }

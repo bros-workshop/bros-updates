@@ -14,10 +14,11 @@ AbstractButton {
     property bool row: false
     property bool approval: false
     property bool enterOnly: false
+    property real zoom: 1
     signal triggered()
-    implicitHeight: 38
-    readonly property int textPadding: link ? 6 : row ? 50 : 22
-    implicitWidth: word.implicitWidth + (glyph ? 26 : 0) + (link ? textPadding : text ? 28 : 12)
+    implicitHeight: 38 * zoom
+    readonly property int textPadding: (link ? 6 : row ? 50 : 22) * zoom
+    implicitWidth: word.implicitWidth + (glyph ? 26 * zoom : 0) + (link ? textPadding : (text ? 28 : 12) * zoom)
     leftPadding: 0
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
@@ -30,7 +31,7 @@ AbstractButton {
     Keys.onEnterPressed: event => { if (!event.isAutoRepeat) triggered() }
     HoverHandler { cursorShape: Qt.PointingHandCursor }
     background: Rectangle {
-        radius: 10
+        radius: 10 * Math.min(1.8, button.zoom)
         color: button.solid ? Theme.mix(button.tint, "#ffffff", button.down ? 0.4 : button.hovered ? 0.2 : 0)
              : Theme.alpha(button.tint, button.down ? 0.22 : button.hovered || button.visualFocus ? 0.14
                            : button.quiet || button.row ? 0 : 0.07)
@@ -40,19 +41,19 @@ AbstractButton {
     }
     contentItem: Item {
         Row {
-            x: button.row ? 10 : Math.round((parent.width - width) / 2)
+            x: button.row ? 10 * button.zoom : Math.round((parent.width - width) / 2)
             height: parent.height
-            spacing: button.text && button.glyph ? 10 : 0
+            spacing: button.text && button.glyph ? 10 * button.zoom : 0
             Ink {
                 visible: !!button.glyph
                 height: parent.height
                 icon: button.glyph
-                font.pixelSize: 19
+                font.pixelSize: 19 * button.zoom
                 color: button.solid ? Theme.base : button.tint
             }
             Ink {
                 id: word
-                width: Math.min(implicitWidth, Math.max(0, button.width - (button.glyph ? 30 : 0)
+                width: Math.min(implicitWidth, Math.max(0, button.width - (button.glyph ? 30 * button.zoom : 0)
                             - button.textPadding - (button.amount ? reading.implicitWidth + 12 : 0)
                             - (thumb.visible ? thumb.width + 12 : 0)))
                 text: button.text
@@ -60,7 +61,7 @@ AbstractButton {
                 color: button.solid ? Theme.base : button.row ? Theme.ink : button.tint
                 font.underline: button.link
                 font.weight: button.link ? Font.Normal : button.row ? Font.Medium : Font.DemiBold
-                font.pixelSize: button.row ? 15 : button.link ? 13 : 14
+                font.pixelSize: (button.row ? 15 : button.link ? 13 : 14) * button.zoom
             }
         }
         SettingSample {

@@ -4,27 +4,26 @@
   "title": "Power menu",
   "icon": "power",
   "order": 81,
+  "main_controls": ["peaceout.reopen"],
   "store": {"reset_from_facts": true, "get": ["bro", "peace", "get", "--json"]},
   "guest": ["bro", "peace", "preview", "--follow"],
   "sections": [
     {
-      "title": "Sign-in",
+      "title": "After a restart",
+      "window": "toggles",
       "options": [
         {
           "key": "peaceout.reopen",
           "guest": false,
-          "label": "Reopen my work",
-          "type": "choice",
-          "default": "ask",
-          "help": "BrOS remembers supported apps, folders and window positions on this computer. Apps handle unsaved files. Start fresh clears the record.",
+          "label": "Bring my apps back",
+          "type": "toggle",
+          "default": true,
+          "summary": {"on": "Every app where you left it", "off": "Start fresh every time"},
+          "aliases": ["reopen my work", "restore my apps", "restore my windows", "after a restart", "sign-in", "start fresh", "remember my windows", "session"],
+          "help": "After a restart, a shutdown or a power cut, each app opens again on its own workspace and display, in the same split. Terminals open in the same folder. Password managers, private windows and games stay closed. BrOS keeps the list on this computer. Turning this off erases it.",
+          "preview": {"image": "{root}/peaceout/customize/previews/always.png"},
           "set": ["bro", "peace", "set", "reopen", "{value}"],
-          "unset": ["bro", "peace", "set", "reopen", "ask"],
-          "layout": "tiles",
-          "choices": [
-            {"value": "always", "label": "Bring everything back", "help": "Reopens Files, Terminal, Studio, T3 Code and Firefox where you left them.", "preview": {"image": "{root}/peaceout/customize/previews/always.png"}},
-            {"value": "ask", "label": "Ask me", "preview": {"image": "{root}/peaceout/customize/previews/ask.png"}},
-            {"value": "fresh", "label": "Start fresh", "preview": {"image": "{root}/peaceout/customize/previews/fresh.png"}}
-          ]
+          "unset": ["bro", "peace", "set", "reopen", "on"]
         }
       ]
     },
@@ -52,6 +51,32 @@
               "value": "simple",
               "label": "Simple",
               "preview": {"image": "{root}/peaceout/customize/previews/simple.jpg"}
+            }
+          ]
+        },
+        {
+          "key": "peaceout.arrive",
+          "guest": false,
+          "label": "Returning apps",
+          "help": "How your apps come back after a restart. They glide in a little differently each time.",
+          "aliases": ["glide", "apps coming back", "returning windows", "windows after a restart"],
+          "type": "choice",
+          "default": "glide",
+          "set": ["bro", "peace", "set", "arrive", "{value}"],
+          "unset": ["bro", "peace", "set", "arrive", "glide"],
+          "layout": "tiles",
+          "preview": {"stage": "peaceout/customize/ArriveStage.qml"},
+          "choices": [
+            {
+              "value": "glide",
+              "label": "Glide",
+              "pick": true,
+              "preview": {"image": "{root}/peaceout/customize/previews/arrive-glide.png"}
+            },
+            {
+              "value": "place",
+              "label": "In place",
+              "preview": {"image": "{root}/peaceout/customize/previews/arrive-place.png"}
             }
           ]
         }

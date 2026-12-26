@@ -45,7 +45,7 @@ def sources(page, opt):
     store = page["store"]
     key = opt.get("read_key", opt["key"])
     name = key.removeprefix(page["id"] + ".")
-    layers = store.get("current")
+    layers = opt.get("sources") or store.get("current")
     if layers is None:
         layers = []
         if store.get("local"):

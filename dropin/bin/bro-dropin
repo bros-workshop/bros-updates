@@ -100,17 +100,16 @@ case "${1:-status}" in
         case "$kind" in
             verbose* | shuffle | "")
                 . "$comp/tools/plyshot/boot-status.sh"
-                duration=10; every=4; columns=7
-                # Replay four read-only measurements from this machine. Preview uptime
-                # follows Plymouth's clock from the moment the preview opens.
-                at=(1.8 3.4 5.0 6.6)
+                duration=6; every=2; columns=6
+                # The start is a recorded one. What this computer is, and four readings of it, are its own.
+                at=(1.6 2.3 3.0 3.7)
                 index=0
                 while IFS= read -r snapshot; do
-                    if [[ $snapshot == "hyprbro:gpu "* ]]; then
-                        boot_status_events+=("1.8:status:$snapshot")
-                    else
+                    if [[ $snapshot == "hyprbro:now "* ]]; then
                         boot_status_events+=("${at[index]}:status:$snapshot")
                         index=$((index + 1))
+                    else
+                        boot_status_events+=("1.6:status:$snapshot")
                     fi
                 done < <("$comp/plymouth/boot-metrics" --preview)
                 ;;

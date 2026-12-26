@@ -1,4 +1,20 @@
 # Exit zero only for a demonstrable usage miss. No subprocesses on the dispatch path.
+# The tables for one move are in rescue/ under its first letter. They set the variables of the function that asks.
+bro_rescue_tables() {
+    local tables=${BASH_SOURCE[0]%/*}/rescue/${1:0:1}.bash
+    [[ "${bro_rescue_letter-}" != "${1:0:1}" ]] || return 0
+    if [[ "$1" == [[:lower:]]* && -r "$tables" ]]; then
+        # shellcheck disable=SC1090 # generated beside this file
+        . "$tables"
+    else
+        bro_rescue_letter=${1:0:1}
+        bro_rescue_rule() { return 1; }
+        bro_rescue_guard() { return 1; }
+        bro_rescue_child() { return 1; }
+        bro_rescue_flag() { return 0; }
+        bro_rescue_shape() { return 1; }
+    fi
+}
 bro_rescue_number() {
     local LC_ALL=C raw=$1 low=$2 high=$3 integer=$4 syntax=$5 whole fraction
     local pattern='^([0-9]+)(\.([0-9]+))?$'
@@ -63,10 +79,7 @@ bro_rescue_argparse_miss() {
     local -a args=() enums=()
     local -A flag_enums=()
     shift
-    case "$route" in
-%ARGPARSE_RULES%
-        *) return 1 ;;
-    esac
+    bro_rescue_rule "$route" || return 1
     # Help, short option clusters, abbreviations and complex nargs stay with argparse.
     for word; do
         case "$word" in -h | --help | --hel | --he | --h) return 1 ;; esac
@@ -123,6 +136,7 @@ bro_usage_miss() {
     case "$move" in
 %STRICT_ALIASES%
     esac
+    bro_rescue_tables "$move"
     case "$move $action" in
 %NATIVE_BUILTINS%
     esac
@@ -168,7 +182,7 @@ bro_usage_miss() {
             [[ $# -le 1 ]] || return 0
             [[ $# -gt 0 ]] || return 1 ;;
         'cursor set' | 'cursor stance' | 'cursor size' | 'lock crt' | 'fx preview' | 'bar colors' |\
-        'bar skin' | 'bar profile' | 'bar viz' | 'bar timer' | 'bar demo')
+        'bar skin' | 'bar profile' | 'bar viz' | 'bar demo')
             [[ $# -gt 0 ]] || return 0 ;;
     esac
     case "$move $action" in
@@ -211,9 +225,7 @@ bro_usage_miss() {
                 [[ -f "$config/boombox-packs/$pack/pack.toml" ]] || return 0 ;;
         esac
     fi
-    case "$move $action${key:+ $key}" in
-%GUARDS%
-    esac
+    bro_rescue_guard "$@" && return 0
     if [[ "$move $action" == 'cursor size' ]]; then
         case "$key" in bigger|up|larger|more|smaller|down|less|default|normal|house|huge|small) ;;
             *) bro_rescue_number "$key" 16 128 1 digits && return 0 ;;
@@ -227,20 +239,16 @@ bro_usage_miss() {
 bro_unlisted_args() {
     local route=$1 word option
     shift
-    case "$route ${1-}" in %CHILD_PATHS%) route+=" $1"; shift ;; esac
+    bro_rescue_tables "$route"
+    if bro_rescue_child "${1-}"; then route+=" $1"; shift; fi
     case "${1-}" in
         --help | --version | --) return 1 ;;
         --*)
             option=${1%%=*}
-            case "$route" in
-%CATALOG_FLAGS%
-            esac ;;
+            bro_rescue_flag || return $(($? - 1)) ;;
     esac
     for word; do
         case "$word" in -*|help) return 1 ;; esac
     done
-    case "$route" in
-%CATALOG_SHAPES%
-    esac
-    return 1
+    bro_rescue_shape "$@"
 }

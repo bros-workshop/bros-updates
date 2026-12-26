@@ -1,5 +1,6 @@
 """Only attached printers on an unlocked seat can create a private queue."""
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -7,7 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from hardware.lib import printer_ready as ready, print_discovery, print_pack, printer_setup, printing
+from hardware.lib import printer_ready as ready, print_discovery, print_pack, print_queue, printer_setup, printing
 from hardware.test.test_printer_setup import FakeCups, INFO
 
 USB = "ipp://127.0.0.1:60001/ipp/print"
@@ -41,7 +42,7 @@ class Attached(unittest.TestCase):
         self.addCleanup(handle.stop)
         return handle.start()
 
-    def add(self, name, uri, moving, attrs):
+    def add(self, api, name, uri, moving, attrs):
         self.assertFalse(moving)
         self.cups.add(name, "bros" + uri)
 
@@ -57,6 +58,23 @@ class Attached(unittest.TestCase):
         self.link.symlink_to("../bus/usb/001/005")
         self.event()
         self.assertEqual(len(self.cups.calls), 1)
+        self.assertEqual(len(self.cups.rows), 1)
+        self.show.assert_called_once_with("Workshop", True)
+
+    def test_a_printer_from_before_the_engine_moves_once_when_it_is_announced_again(self):
+        self.event()
+        self.cups.described = '*cupsFilter2: "image/pwg-raster image/pwg-raster 0 -"'
+        moves = []
+
+        def move(api, name, uri, moving, attrs):
+            moves.append((uri, moving))
+            self.cups.described = print_queue.LAID_OUT
+        self.patch(print_queue, "ENGINE", new=Path(__file__))
+        print_discovery._configure.side_effect = move
+        for _ in range(3):  # Soft Reset, sign-in or a kernel event touches the same link again.
+            os.utime(self.link, follow_symlinks=False)
+            self.event()
+        self.assertEqual(moves, [(USB, True)])
         self.assertEqual(len(self.cups.rows), 1)
         self.show.assert_called_once_with("Workshop", True)
 
@@ -82,6 +100,25 @@ class Attached(unittest.TestCase):
         self.event()
         self.assertFalse(self.cups.calls)
         print_discovery._usb.return_value = [USB]
+        self.event()
+        self.assertEqual(len(self.cups.calls), 1)
+        self.show.assert_called_once_with("Workshop", True)
+
+    def test_a_printer_that_misses_a_question_is_asked_again(self):
+        factory = printer_setup.PrinterSetup.side_effect
+        answers = iter([INFO, printer_setup.PrintError("No answer"), INFO, INFO])  # Found, silent, then fine.
+
+        def probe(uri):
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        def wizard(*a, **kw):
+            made = factory(*a, **kw)
+            made._probe = probe
+            return made
+        printer_setup.PrinterSetup.side_effect = wizard
         self.event()
         self.assertEqual(len(self.cups.calls), 1)
         self.show.assert_called_once_with("Workshop", True)

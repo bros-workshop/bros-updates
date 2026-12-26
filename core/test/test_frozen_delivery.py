@@ -129,7 +129,9 @@ def exercise(publisher):
         (root / "test-anchor").write_text('bros namespaces="git" ' + key.with_suffix(".pub").read_text())
         git(source, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
             "-c", "gpg.format=ssh", "-c", f"user.signingkey={key}", "tag", "-s", "-m", "Fixture", tag)
-        for start in ("v2026.12.0", "v2026.12.4"):
+        before = "v" + git(source, "show", "HEAD^:VERSION").decode().split()[0]
+        oldest = json.loads(git(source, "show", "HEAD:core/update/route.json"))["minimum"]
+        for start in dict.fromkeys((oldest, before)):
             subprocess.run([sys.executable, "-IB", __file__, "client", source, tag, start], check=True)
 
 

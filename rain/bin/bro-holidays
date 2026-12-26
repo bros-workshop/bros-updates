@@ -1,0 +1,6 @@
+#!/bin/bash
+# bro-help: fireworks on New Year's Eve
+set -euo pipefail
+here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-${here%/*/*}}"
+exec python3 -IB "$here/../switch.py" "$@"

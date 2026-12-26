@@ -12,6 +12,35 @@ from . import config as configmod
 from .env import LEVELS
 
 
+# What each component's hooks/send does at chill and at locked-in, for the Energy page. At full-send all of them are full.
+# LongBoard and the rest are not here because no level changes them.
+STEPS = {
+    "drip": ("Window effects", "lighter", "paused"),
+    "kickflip": ("Workspace cube", "lighter", "paused"),
+    "fluid": ("Cursor plasma", "lighter", "paused"),
+    "rain": ("Live wallpaper", "paused", "paused"),
+    "hypr": ("Desktop effects", "lighter", "paused"),
+    "topshelf": ("Top bar", "lighter", "paused"),
+    "zone": ("Screensaver", "lighter", "paused"),
+    "pacer": ("Borders", "lighter", "lighter"),
+    "fit": ("Moving cursor", "lighter", "paused"),
+    "bouncer": ("Lock screen", "lighter", "paused"),
+    "peaceout": ("Power menu", "lighter", "paused"),
+    "boombox": ("Sounds", "full", "paused"),
+}
+
+
+def effects(cfg: dict, plevel: str, skip_saver: bool = False) -> list[dict]:
+    """Every effect a level changes: what it does at each level now, and what it would do without a keep rule."""
+    def step(comp, level):
+        if comp == "zone" and level == "chill" and skip_saver:
+            return "paused"
+        return ("full", *STEPS[comp][1:])[LEVELS.index(level)]
+    return [{"key": comp, "name": STEPS[comp][0],
+             "at": {level: {"now": step(comp, level_for(cfg, comp, level, plevel)), "plain": step(comp, level),
+                            "kept": configmod.keeps(cfg, level, comp)} for level in LEVELS}} for comp in STEPS]
+
+
 def power_level(cfg: dict, on_ac: bool | None, ppd: str | None) -> tuple[str, list[str]]:
     auto = cfg["auto"]
     why = []

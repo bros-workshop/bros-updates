@@ -161,6 +161,8 @@ class Drives:
     flags: Callable[[int], int] = ntfs_flags
     letters: dict[str, Path] = field(default_factory=dict)
     steam_account: str | None = None
+    # The folder this PC's Steam reads, under Home. None without a Steam.
+    steam_library: tuple | None = (".local", "share", "Steam")
 
     @property
     def state(self):
@@ -444,7 +446,7 @@ class Move:
                 self.step("complete")
             saved = None
         if self.games:
-            games.register(self.home, self.drives.home)
+            games.register(self.home, self.drives)
         if self.read_only:
             raise NeedsWindows()
         self.plan.unlink()
@@ -487,7 +489,7 @@ class Move:
         parts, names = paths(self.drives, item)
         game = self.games.get(item.get("app"))
         if game and "manifest" not in item and not (saved and "original" in saved):
-            games.vacant(self.drives.home, ("steamapps", f"appmanifest_{item['app']}.acf"))
+            games.vacant(self.drives, ("steamapps", f"appmanifest_{item['app']}.acf"))
         io.require(len(parts) >= 2, CHANGED)
         if not saved:
             self.check_room(cursor, item)
@@ -551,8 +553,8 @@ class Move:
                 self.step("intent")
                 if "manifest" in item:
                     self.step("manifest-ready")
-                    games.vacant(self.drives.home, names[len(games.NATIVE):])
-                    games.check_payload(self.home, game, cursor["job"])
+                    games.vacant(self.drives, names[len(self.drives.steam_library):])
+                    games.check_payload(self.home, self.drives.steam_library, game, cursor["job"])
                 # linkat with AT_SYMLINK_FOLLOW publishes without replacement.
                 os.link(f"/proc/self/fd/{target}", name, dst_dir_fd=output, follow_symlinks=True)
                 published = local_copy.stamp(os.fstat(target))

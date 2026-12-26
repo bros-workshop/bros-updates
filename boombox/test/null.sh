@@ -29,5 +29,5 @@ CONF
 env -i HOME="$sandbox" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$rt" PIPEWIRE_RUNTIME_DIR="$rt" \
     XDG_CONFIG_HOME="$sandbox/config" XDG_DATA_HOME="$sandbox/data" XDG_CACHE_HOME="$sandbox/cache" \
     XDG_STATE_HOME="$sandbox/state" HYPRLAND_INSTANCE_SIGNATURE=fixture HYPRBRO_TEST_SANDBOX="$HYPRBRO_TEST_SANDBOX" \
-    HYPRBRO_TEST_RUNTIME="$HYPRBRO_TEST_RUNTIME" HYPRBRO_NO_LIVE=0 TMPDIR="$TMPDIR" nice -n 10 \
+    HYPRBRO_TEST_RUNTIME="$HYPRBRO_TEST_RUNTIME" HYPRBRO_NO_LIVE=0 TMPDIR="$TMPDIR" \
     dbus-run-session -- python3 -IB boombox/test/null.py "$@"

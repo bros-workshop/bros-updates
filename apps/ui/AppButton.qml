@@ -11,6 +11,8 @@ Button {
     leftPadding: 14
     rightPadding: 14
     focusPolicy: Qt.StrongFocus
+    Accessible.checkable: selected
+    Accessible.checked: selected
     font.pixelSize: 13
     font.weight: selected ? Font.Bold : Font.DemiBold
     contentItem: Text {

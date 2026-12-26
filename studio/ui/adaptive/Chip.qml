@@ -12,9 +12,12 @@ AbstractButton {
     // A click needs no ring to say where it landed.
     readonly property bool ringed: activeFocus && focusReason!==Qt.MouseFocusReason
     hoverEnabled: true
+    HoverHandler { cursorShape: Qt.PointingHandCursor }
     activeFocusOnTab: true
     Accessible.name: text
     Accessible.description: hint
+    Accessible.checkable: picked
+    Accessible.checked: picked
     padding: 6
     implicitHeight: 34
     implicitWidth: Math.ceil(contentItem.implicitWidth)+24

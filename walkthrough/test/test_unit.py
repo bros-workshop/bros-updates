@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from walkthrough import anatomy, chapters, director, env, facts, house, safety, state, text, voice  # noqa: E402
+from walkthrough import anatomy, chapters, cli, director, env, facts, house, safety, state, text, voice  # noqa: E402
 
 FACTS = {"user": "tester", "home": "/home/tester", "hostname": "testbox", "usr_bin": "3,100", "proc_count": "280",
          "pkg_count": "1,200", "tmp_kind": "", "disk": "nvme0n1", "parts": "nvme0n1p1, nvme0n1p2",
@@ -204,6 +204,15 @@ class State(unittest.TestCase):
         state.mark_done("terminal")
         self.assertEqual(state.position()["done"], ["terminal"])
         self.assertEqual(state.position()["chapter"], "")
+
+    def test_what_its_page_says(self):
+        def said(**now):
+            return cli.page({"playing": False, "chapter": "", "done": [], **now})
+        self.assertEqual((said()["title"], said()["lamps"]), ("Nothing watched yet", [1, 0]))
+        self.assertEqual(said(done=["terminal"])["title"], f"Watched 1 of {len(env.ALL)}")
+        self.assertIn("Terminal commands", said(chapter="terminal")["title"])
+        self.assertEqual(said(playing=True, chapter="terminal")["title"], "Playing now")
+        self.assertEqual(said(done=list(env.ALL))["lamps"], [1, 1])
 
 
 class HouseTour(unittest.TestCase):

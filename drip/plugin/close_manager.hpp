@@ -8,6 +8,7 @@
 #include <hyprland/src/desktop/state/WindowFadeout.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <random>
@@ -50,6 +51,9 @@ DRIP_NS_BEGIN
         float                                 slashAngle = .4F;
         int                                   combo = 1;
         Vector2D                              impact = {.47,.46};
+        bool                                  plainKnit = false, caught = false, pulled = false; // Unravel
+        bool                                  quietSilk = false; // Sleeve
+        std::optional<Vector2D>               silkPoint;         // Sleeve: from the window's corner, logical px
         float                                 force = .5F;
         bool                                  shatterReducedMotion = false;
         std::chrono::steady_clock::time_point start;
@@ -76,8 +80,14 @@ DRIP_NS_BEGIN
         float                slashAngle = .4F;
         int                  combo = 1;
         Vector2D             impact = {.47,.46};
+        bool                 plainKnit = false, caught = false, pulled = false;
+        bool                 quietSilk = false;
+        std::optional<Vector2D> silkPoint;
         float                force = .5F;
         bool                 shatterReducedMotion = false;
+        std::array<float, 4> frame = {};     // Eclipse: border and shadow around the window inside drawPx (px, left top right bottom)
+        float                rounding = 0.F, roundingPower = 2.F;
+        bool                 ground = false; // Eclipse: only keep what is behind the window
         CBox                 boundsLogical; // monitor-local logical box for IPassElement::boundingBox
     };
 
@@ -94,6 +104,7 @@ DRIP_NS_BEGIN
         // events
         void onPointerMove(const Vector2D& position);
         void onWindowClose(const PHLWINDOW& window);
+        void onSwipeClose() { m_swiped = std::chrono::steady_clock::now(); }
         void onRenderPre(const PHLMONITOR& monitor); // neighbor-hold tick + sweep (outside the render pass)
         bool visibleOn(const PHLMONITOR& monitor) const;
         void damageOn(const PHLMONITOR& monitor); // a paced step: damage the burns drawn on that monitor
@@ -112,7 +123,7 @@ DRIP_NS_BEGIN
 
       private:
         float progressOf(const SBurn& b, std::chrono::steady_clock::time_point now) const;
-        CBox  boundsFor(drip::Kind kind, const CBox& boxPx, const Vector2D& fbSize, float scale, float force, bool reduced) const;
+        CBox  boundsFor(const SBurn& b, const CBox& boxPx) const;
         void  damageBurn(SBurn& b);
         void  armTimer(bool soon = false);
 
@@ -126,6 +137,9 @@ DRIP_NS_BEGIN
             PHLWINDOWREF window;
             Vector2D delta, position, size;
         } m_closeInput;
+        std::chrono::steady_clock::time_point m_swiped;
+        int                  m_lastWay = -1; // Unravel, Sleeve: never the same way twice in a row
+        int                  m_lastTrick = -1;
 
         std::vector<SBurn>   m_burns;
         uint64_t             m_nextId = 1;

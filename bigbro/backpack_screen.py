@@ -6,7 +6,7 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / p) for p in ("bigbro", "core/lib", "lingo/lib")]
+sys.path[:0] = [str(ROOT / p) for p in ("bigbro", "core/lib", "lingo/lib", "")]
 import backpack as b
 import backpack_drive as drives
 from backpack_drive import date, status
@@ -249,6 +249,18 @@ class Restore(Gtk.Box):
         self.submit(self.snap, sorted(self.picked), self.check.get_active(), self.original, self.target)
 
 
+def left_out(links):
+    """A linked folder looks like any other in Files, so its missing copy needs saying by name."""
+    if not links:
+        return ""
+    names = list(links)
+    if len(names) == 1:
+        return f"Left out: {names[0]} is a link to {links[names[0]]}. Only folders that are really in Home are copied."
+    more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+    listed = ", ".join(names[:3]) + more if more else ", ".join(names[:-1]) + " and " + names[-1]
+    return f"Left out: {listed} are links to other places. Only folders that are really in Home are copied."
+
+
 class Backup(Gtk.Box):
     def __init__(self, plan, groups, add, restore, submit, change):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=11)
@@ -260,9 +272,13 @@ class Backup(Gtk.Box):
         self.options = {}
         for group in dict.fromkeys([*b.DEFAULT, *groups]):
             size = sum(st[3] for st in plan.select([group]).values())
-            item = tick(group, group in groups, amount(size))
+            item = tick(group, group in groups, "Too many files" if group in plan.large else amount(size))
             if group == b.DEFAULT[-1]:
                 item.set_tooltip_text("Deck, personal changes, Big Bro, Top Shelf, Files and appearance settings")
+            if group in plan.large:
+                # Still ticked underneath, so the choice is remembered for when the folder fits.
+                item.set_inconsistent(True)
+                item.set_sensitive(False)
             self.options[group] = item
             rows.add(item)
             item.connect("toggled", self.refresh)
@@ -271,8 +287,14 @@ class Backup(Gtk.Box):
         if plan.skipped:
             exclusions.set_text(f"{len(plan.skipped)} unavailable or excluded  ·  Hover for details")
             exclusions.set_tooltip_text("\n".join(map(ascii, plan.skipped[:40])))
+        if plan.large:
+            exclusions.set_text(f"Left out, over {b.usb.MAX_ENTRIES:,} files: {', '.join(plan.large)}")
+        self.links = text("", "small")
+        self.links.set_line_wrap(True)
+        self.links.set_max_width_chars(50)
+        self.links.set_no_show_all(True)
         left = col(box(text("What to keep", "title", True), button("+  Add folder", "add", add)),
-                   scroll(rows), self.kept, exclusions)
+                   scroll(rows), self.kept, self.links, exclusions)
         left.set_hexpand(True)
         self.amount = text("", "number")
         self.count = text("", "small")
@@ -315,6 +337,10 @@ class Backup(Gtk.Box):
         size = sum(st[3] for st in changes.values())
         total = sum(st[3] for st in selected.values())
         self.kept.set_text(f"{amount(total)} selected   ·   {len(selected):,} files")
+        links = plan.linked(self.groups())
+        self.links.set_text(left_out(links))
+        self.links.set_tooltip_text("\n".join(f"{name}  →  {there}" for name, there in links.items()))
+        self.links.set_visible(bool(links))
         self.amount.set_text(amount(size) + " to copy")
         since = " since " + date(plan.previous.date, "%b %-d") if plan.previous else ""
         self.count.set_text(f"{len(changes):,} new or changed" + since)
@@ -327,8 +353,13 @@ class Backup(Gtk.Box):
             hint += ". Sizes only. Damage can go unnoticed."
         disk = plan.pack.disk
         room = plan.required(selected) + disk.margin < (plan.free if plan.free is not None else disk.free)
-        self.time.set_text(hint if room else "This drive is short on space. Choose fewer folders or another drive.")
-        self.go.set_sensitive(bool(selected) and room)
+        fits = len(selected) <= b.usb.MAX_ENTRIES
+        if not fits:
+            hint = f"One backup holds up to {b.usb.MAX_ENTRIES:,} files. Choose fewer folders."
+        elif not room:
+            hint = "This drive is short on space. Choose fewer folders or another drive."
+        self.time.set_text(hint)
+        self.go.set_sensitive(bool(selected) and room and fits)
 
     def start(self):
         self.limit.update()
@@ -359,7 +390,7 @@ class Window(Gtk.Window):
         self.connect("destroy", lambda *_: Gtk.main_quit())
         self.connect("delete-event", self.close_request)
         self.stop = threading.Event()
-        self.active = False
+        self.active = self.leaving = False
         self.resume = None
         self.mount_watch = None
         self.open(mode)
@@ -372,6 +403,8 @@ class Window(Gtk.Window):
 
     def close_request(self, *_):
         if self.active:
+            # The step under way ends safely first, then the window goes. No second close.
+            self.leaving = True
             self.stop.set()
             return True
         self.stop_watch()
@@ -396,6 +429,7 @@ class Window(Gtk.Window):
                       style="page", space=24))
 
     def job(self, title, work, done, *, copying=False):
+        self.stop_watch()
         self.stop.clear()
         self.active = True
         self.shown = 0
@@ -403,7 +437,9 @@ class Window(Gtk.Window):
 
         def finish(value, error):
             self.active = False
-            if error:
+            if self.leaving:
+                self.destroy()
+            elif error:
                 self.failed(error)
             else:
                 try:
@@ -443,26 +479,29 @@ class Window(Gtk.Window):
             mounts.close()
             self.mount_watch = None
 
-    def wait_for_drive(self):
-        def retry(*_):
-            self.stop_watch()
-            self.job("Continuing your backup", lambda: b.resume(*self.resume, self.progress),
-                     lambda result: self.saved(self.resume[0], self.resume[1], result), copying=True)
-            return GLib.SOURCE_REMOVE
+    def watch_mounts(self, again):
+        """Call again once, when a drive opens or leaves."""
+        def once():
+            if self.mount_watch:
+                self.stop_watch()
+                again()
 
         def changed(*_):
-            GLib.idle_add(retry_once)
+            GLib.idle_add(once)
             return GLib.SOURCE_CONTINUE
 
-        def retry_once():
-            if self.mount_watch:
-                retry()
+        self.stop_watch()
+        mounts = open("/proc/self/mountinfo", "rb")
+        self.mount_watch = GLib.io_add_watch(mounts, GLib.PRIORITY_DEFAULT, GLib.IO_PRI, changed), mounts
+
+    def wait_for_drive(self):
+        def retry():
+            self.job("Continuing your backup", lambda: b.resume(*self.resume, self.progress),
+                     lambda result: self.saved(self.resume[0], self.resume[1], result), copying=True)
 
         self.panel("Backup paused", b.PAUSED, button("Stop", "", self.close),
                    button("Try again", "go", retry))
-        mounts = open("/proc/self/mountinfo", "rb")
-        source = GLib.io_add_watch(mounts, GLib.PRIORITY_DEFAULT, GLib.IO_PRI, changed)
-        self.mount_watch = source, mounts
+        self.watch_mounts(retry)
 
     def failed(self, error):
         if self.resume and b.interrupted(error):
@@ -479,33 +518,61 @@ class Window(Gtk.Window):
                    button("Try again", "", self.open), button("Restore files", "", lambda: self.open("restore")))
 
     def open(self, mode="backup"):
-        self.job("Looking for your drive", lambda: list(drives.available()), lambda packs: self.pick(packs, mode))
+        if mode == "stop":
+            self.stopping(self.close)
+            return
 
-    def pick(self, packs, mode):
+        def look():
+            packs = list(drives.available())
+            return packs, drives.others(packs)
+
+        self.job("Looking for your drive", look, lambda found: self.pick(*found, mode))
+
+    def pick(self, packs, others, mode):
         pack = drives.known(packs, drives.saved().get("key"))
         if mode == "restore" and pack:
             self.recover(pack, b.account(pack)[0])
         elif mode == "backup" and pack and pack.disk.writable:
             self.plan(pack, b.choices())
         else:
-            self.choose_drive(packs, mode)
+            self.choose_drive(packs, others, mode)
 
-    def choose_drive(self, packs, mode):
+    def choose_drive(self, packs, others, mode):
         lines = col(space=12)
+        config = drives.saved()
+        using = config.get("key")
+        stop = button("Stop using it", "add", lambda: self.stopping(lambda: self.open(mode)))
+        if using and not drives.known(packs, using) and mode != "restore":
+            lines.add(box(text(f"{config.get('label', 'Your drive')}   ·   Your Backpack   ·   Not connected", "title", True), stop))
         for pack in packs:
             disk = pack.disk
             label = f"{disk.path.name}   ·   {amount(pack.capacity)}   ·   {disk.fs}"
+            if pack.key == using:
+                label += "   ·   Your Backpack"
             row = box(text(label, "title", True), button("Find backups", "", lambda p=pack: self.browse(p)))
-            if disk.writable and mode != "restore":
+            if disk.writable and mode != "restore" and pack.key == using:
+                row.add(stop)
+                row.add(button("Keep using it", "add", self.open))
+            elif disk.writable and mode != "restore" and drives.earlier(pack.key):
+                row.add(button("Delete backups", "", lambda p=pack: self.look_before_deleting(p.key)))
+                row.add(button("Use again", "add", lambda p=pack: self.use_again(p.key)))
+            elif disk.writable and mode != "restore":
                 row.add(button("Use as Backpack", "add", lambda p=pack: self.confirm(p)))
             elif not disk.writable:
                 row.add(text("Read-only", "small"))
             lines.add(row)
+        for name, why in others:
+            reason = text(why, "small")
+            reason.set_line_wrap(True)
+            reason.set_max_width_chars(70)
+            lines.add(col(text(name, "title", True), reason, space=3))
         self.page(col(header(status(), button("Check again", "", lambda: self.open(mode))), Gtk.Separator(),
                       text("Choose a drive" if packs else "Connect your Backpack", "number"),
                       text("Open the drive in Files first. BrOS needs a separate USB drive with a unique serial number.", "small"),
                       scroll(lines), button("Back", "", self.open) if mode != "backup" else button("Close", "", self.close),
                       style="page", space=18))
+        if not packs:
+            self.watch_mounts(lambda: self.open(mode))      # it asked for the drive, so it notices the drive
 
     def confirm(self, pack):
         self.panel("Use " + pack.disk.path.name + " as your Backpack?",
@@ -516,7 +583,108 @@ class Window(Gtk.Window):
                    button("Use as Backpack", "go", lambda: self.job("Preparing Backpack",
                           lambda: b.pair(pack), lambda _: self.open())))
 
-    def plan(self, pack, groups, rates=None):
+    def stopping(self, back):
+        config = drives.saved()
+        if not config.get("key"):
+            self.panel("You aren’t using a Backpack", "Choose a USB drive to start one.",
+                       button("Choose drive", "go", lambda: self.open("choose")))
+            return
+        name = config.get("label", "this drive")
+        self.panel(f"Stop using {name} as your Backpack?",
+                   "BrOS stops offering to back up when you plug it in. The backups on it stay. "
+                   "You can restore from them or use the drive again whenever you like.",
+                   button("Cancel", "", back), button("Stop using it", "go", self.stopped))
+
+    def stopped(self):
+        config = drives.saved()
+        drives.stop()
+        name, key = config.get("label", "the drive"), config["key"]
+        last = config.get("last") or config.get("good")
+        note = ("Its backups are still on it. The last one is from " + date(last, "%b %-d, %Y") + "." if last
+                else "It has no finished backup on it.")
+        self.panel("BrOS stopped using " + name, note, button("Use it again", "", lambda: self.use_again(key)),
+                   button("Delete the backups", "", lambda: self.look_before_deleting(key)),
+                   button("Done", "go", self.close), finished=True)
+
+    def with_earlier(self, key, title, work, done):
+        """Find an earlier drive first. If it isn't here, ask for it and notice it."""
+        def look():
+            pack = drives.known(drives.available(), key)
+            return pack, pack and work(pack)
+
+        def found(result):
+            pack, value = result
+            if pack:
+                done(pack, value)
+                return
+            again = lambda: self.with_earlier(key, title, work, done)
+            name = (drives.earlier(key) or {}).get("label", "the drive")
+            self.panel("Connect " + name, "Plug it in and open it in Files.", button("Done", "", self.close),
+                       button("Check again", "go", again))
+            self.watch_mounts(again)
+        self.job(title, look, found)
+
+    def use_again(self, key):
+        def done(pack, kept):
+            if kept:
+                self.open()
+            else:
+                self.confirm(pack)      # its backups are gone, so it starts like a new drive
+        self.with_earlier(key, "Looking for your drive", b.again, done)
+
+    def look_before_deleting(self, key):
+        def ask(pack, kept):
+            name = pack.disk.path.name
+            if not kept:
+                self.panel("No backups on " + name, "Its backup folder is already gone.",
+                           button("Done", "go", self.close), finished=True)
+                return
+            count = len(kept.dates)
+            if count:
+                first, last = date(kept.dates[-1], "%b %-d, %Y"), date(kept.dates[0], "%b %-d, %Y")
+                note = (f"{count:,} backups, {first} to {last}" if count > 1 else f"1 backup, {first}") + f"   ·   {amount(kept.size)}"
+            else:
+                note = "Only an unfinished backup"
+            if kept.only:
+                files = "1 file in them is" if kept.only == 1 else f"{kept.only:,} files in them are"
+                note += f"\n\n{files} no longer on this computer. Restore first if you want to keep " + ("it." if kept.only == 1 else "them.")
+            note += "\n\nDeleted backups can’t be brought back. Other files on the drive stay."
+            buttons = [button("Delete the backups", "", lambda: self.delete(pack, kept))]
+            if count:
+                buttons.append(button("Restore files", "", lambda: self.recover(pack, kept.vault)))
+            self.panel(f"Delete the backups on {name}?", note, *buttons, button("Keep them", "go", self.close))
+        self.with_earlier(key, "Reading the backups", b.kept, ask)
+
+    def delete(self, pack, kept):
+        def progress(phase, event):
+            if self.stop.is_set():
+                raise b.Refused("stop")
+            line = "Finishing…"
+            if phase == "date":
+                line = f"{event[0]:,} of {event[1]:,}   ·   " + date(event[2], "%b %-d, %Y")
+            GLib.idle_add(self.note.set_text, line)
+
+        def work():
+            try:
+                return b.erase(pack, progress)
+            except b.Refused as error:
+                if error.args != ("stop",):
+                    raise
+
+        def done(left):
+            if left is None:
+                self.panel("Stopped", "The newest backups are still there, and each one is whole.",
+                           button("Delete the rest", "", lambda: self.look_before_deleting(pack.key)),
+                           button("Done", "go", self.close), finished=True)
+                return
+            note = pack.disk.path.name + " has " + amount(kept.size) + " more room."
+            if left:
+                note += (f"\n{left:,} " + ("file" if left == 1 else "files") + " BrOS didn’t make "
+                         + ("is" if left == 1 else "are") + f" still in the folder {kept.vault}.")
+            self.panel("The backups are deleted", note, button("Done", "go", self.close), finished=True)
+        self.job("Deleting the backups", work, done)
+
+    def plan(self, pack, groups, rates=None, chosen=None):
         all_groups = list(dict.fromkeys([*b.DEFAULT, *groups]))
         def display(plan):
             def submit(selected, check, limit):
@@ -525,6 +693,9 @@ class Window(Gtk.Window):
                          lambda result: self.saved(plan, selected, result), copying=True)
             self.review = Backup(plan, groups, lambda: self.add_folder(pack, plan.rates),
                                  lambda: self.browse(pack), submit, lambda: self.open("choose"))
+            if chosen:
+                self.review.check.set_active(chosen[0])
+                self.review.limit.set_value(chosen[1])
             self.page(self.review)
         self.job("Measuring this backup", lambda: b.review(pack, all_groups, self.progress, rates), display)
 
@@ -548,7 +719,10 @@ class Window(Gtk.Window):
         dialog.add_button("Add folder", Gtk.ResponseType.OK)
         dialog.show_all()
         if dialog.run() == Gtk.ResponseType.OK:
-            self.plan(pack, [*self.review.groups(), picker.get_active_text()], rates)
+            page = self.review
+            page.limit.update()             # a number still being typed counts
+            self.plan(pack, [*page.groups(), picker.get_active_text()], rates,
+                      (page.check.get_active(), page.limit.get_value()))
         dialog.destroy()
 
     def saved(self, plan, groups, result):
@@ -559,6 +733,8 @@ class Window(Gtk.Window):
                 f"   ·   {len(snap.files):,} files in this backup")
         if plan.skipped:
             note += f"\n{len(plan.skipped):,} unavailable or excluded"
+        if missing := left_out(plan.linked(groups)):
+            note += "\n" + missing
         if repairs:
             note += f"\n{repairs:,} blocks repaired"
         if not snap.files:

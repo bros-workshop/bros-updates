@@ -1,0 +1,100 @@
+BrOS 2026.12.6
+
+Restart when it's done
+  Save your work. When the update is done, restart the PC. The startup menu,
+  the start screen and Halfpipe are new, and they start with it. From the next
+  update on, BrOS says by itself whether it needs a restart, a Soft Reset or
+  nothing.
+  Leave the terminal open until it says BrOS is now on v2026.12.6, or install
+  from Studio. On 12.4, after a mistyped password run bro update undo, then
+  bro update.
+
+Three new Decks
+  Totality is a black sun with its crown cut in gold. Close a window and the
+  moon's shadow crosses it. Say bro ride totality.
+  A Black hole follows your pointer on Totality. Click to send out a ripple.
+  In Abracadabro you're in the hat, and the rabbit's got the wand. Windows
+  whip out as silk and go back like a scarf up a sleeve. Reach for the rabbit
+  and see. Say bro pull a rabbit out of a hat.
+  Moonshine is honey light on smoked glass. Windows pour out of a bottle, a
+  moth leans toward your pointer, and the pointer sheds fairy dust. Say bro
+  ride moonshine.
+  The wallpapers are alive, and the window effects work on every Deck.
+  Send a friend your Deck the way you made it look. Say bro share my deck.
+  Changing Decks in Studio switches the desktop in one frame again.
+
+The bar
+  In Studio → Top Shelf, drag the pieces into place. A full bar makes room.
+  Put its parts where you like them. Say bro put the clock in the middle, or
+  bro take the song off the bar. Keep a bar with bro save this bar as Work, and
+  bring it back with bro use my Work bar.
+  The internet has seven new looks, such as Rings, Blocks and Mirror. Say bro
+  use Wakes up for the internet, and it's just a globe until something moves.
+  Studio → Top Shelf → AM and PM lets the clock show PM as a small dot.
+
+Talk to your PC
+  Speak Easy types what you say. It needs a speech kit first, a 154 MB
+  download you get once. Hold Super+E and it offers the kit. After that, hold
+  Super+E, talk and let go, and your words land in the text box you're in. Your
+  voice never leaves this PC.
+  Big Bro hears you with the full kit, 684 MB. Say bro get the full speech kit.
+  Tell him to set a timer or turn it up and it happens. Put it back undoes it.
+  Reminders stay until you answer, even after a restart. Say bro remind me at 6
+  to call Mom, or click a day on the calendar.
+
+See it, copy it, peek at it
+  Quick Peek: pick a file in Files, press Space and see it at once, large.
+  Word Grab: press Super+Shift+T and drag over anything on the screen to copy
+  its words. It reads QR codes too. Nothing is saved or sent.
+  High Five: swipe your open hand in front of the camera and the desktop cube
+  turns with it. It's off until you turn it on in Toggles → High Five.
+  Phone: point your phone's camera at the code, pick photos, and they land
+  here. It works with iPhone and Android, without an app. It's off until you
+  press Alt+P and turn it on.
+
+Your desktop
+  After a restart or a power cut, your apps come back in the same places.
+  Super+1, 2 and 3 go to your displays, counted from the left. With one display
+  they go to desktops 1, 2 and 3.
+  Windows can come undone like knitting. Say bro make windows unravel. Your
+  pointer can go floppy. Say bro make my pointer floppy.
+  Low HP: on a laptop, worn red edges breathe around the screen from 15%
+  battery down. Plug in and they let go.
+
+Holidays
+  On New Year's Eve, fireworks go off behind your windows from six, and at
+  midnight one show crosses the whole desktop. At Christmas it snows, and the
+  snow settles on your windows.
+  See both today in Studio → Holiday effects, or say bro let it snow.
+
+Little Bro
+  With Match my Deck, he wears silk on Abracadabro, a moth on Moonshine.
+  Say bro give Little Bro a top hat and he does magic. Some of it goes wrong.
+  He dresses for the Deck, does push-ups and rides a new longboard. Flick to
+  another desktop with three fingers and he kickflips over the corner.
+
+Studio and Toggles
+  Click a wallpaper and your real desktop wears it until you keep it.
+  Home Base: swipe to unlock on your home Wi-Fi. Everywhere else, the lock
+  screen asks for your password. It starts with no networks.
+  The Mixer says who plays what, by the names you know. Boombox takes MP3s.
+
+Starting up
+  The startup menu is a dial with BrOS, Windows and your earlier versions by
+  day. Tap Escape as the PC starts.
+  If BrOS fails to start twice in a row, the next start goes back to the last
+  version that worked, desktop and all.
+  Terminal, Phosphor and Ledger are new start screens, in Studio → Boot.
+
+Every day
+  Steam comes with BrOS. Move your games over from Apps with one click.
+  BrOS prints by itself now, and 2,267 older USB printers set themselves up.
+  Plug in a headset and its mic is the one your calls and Big Bro hear.
+  Say bro eject my usb drive, and BrOS says when it's safe to unplug.
+  Read Aloud says what you reach with the keyboard. Turn it on in Toggles →
+  Read Aloud, an 18 MB download.
+  Show Off is one live film on your own desktop. Say bro show off.
+
+On the installer USB
+  Plug it into a Windows PC and open Get ready for BrOS. One button gets
+  Windows ready, and your Wi-Fi, wallpaper and app list come along.

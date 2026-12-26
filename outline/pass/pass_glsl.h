@@ -21,6 +21,7 @@
     "uniform vec2 uOrigin, uSize, uAx, uAy, uMon;\n" /* uAx, uAy: window px per monitor px along x and y */ \
     "uniform vec2 uCurOrigin, uCurU, uCurV;\n" \
     "uniform float uTop, uCur, uStrips, uStale, uBlock;\n" \
+    "uniform float uFine;\n"       /* 0, or 1 + who: offsets of 12 bits an axis, the low four of each in blue (fx.h, fx_pass.fine) */ \
     "uniform vec4 uRange;\n"        /* monitor px at full value: offset smooth, offset hard, split smooth, split hard */ \
     "uniform vec3 uRamp[5];\n" \
     "uniform vec3 uAdd[3];\n" \
@@ -34,6 +35,22 @@
     "  ivec2 sz = textureSize(uCursor, 0);\n" \
     "  ivec2 px = clamp(ivec2(uv * vec2(sz)), ivec2(0), sz - ivec2(1));\n" \
     "  return texelFetch(uCursor, px, 0).a;\n" \
+    "}\n" \
+    /* on the cursor, or so close that a filtered look there would pick up its edge: the four texels it reads, and one around */ \
+    "bool nearCursor(vec2 w){\n" \
+    "  float a = 0.0;\n" \
+    "  for (int i = 0; i < 4; i++) {\n" \
+    "    vec2 c = vec2(i < 2 ? -0.5 : 0.5, (i & 1) == 0 ? -0.5 : 0.5);\n" \
+    "    a = max(a, max(curAlpha(w + c), curAlpha(w + 3.0 * c)));\n" \
+    "  }\n" \
+    "  return a >= 0.05;\n" \
+    "}\n" \
+    /* how far from w along u until the cursor is passed, at most `most` */ \
+    "float pastCursor(vec2 w, vec2 u, float most){\n" \
+    "  float in_ = 0.0, out_ = 3.0;\n" \
+    "  for (int i = 0; i < 32 && out_ < most && nearCursor(w + u * out_); i++) { in_ = out_; out_ += 3.0; }\n" \
+    "  for (int i = 0; i < 4; i++) { float half_ = 0.5 * (in_ + out_); if (nearCursor(w + u * half_)) in_ = half_; else out_ = half_; }\n" \
+    "  return min(out_, most);\n" \
     "}\n" \
     /* one strip of the effect's buffer: row 0 is the top strip; t = the pixel's texel center on the monitor */ \
     "vec4 strip(float row, vec2 t){\n" \
@@ -60,6 +77,12 @@
     "  int mode = b & 3, op = (b >> 2) & 7, arg = b >> 6;\n" \
     "  bool rgbPlanes = (b & 32) != 0;\n" \
     "  vec2 off = (D.rg * 255.0 - 128.0) / 127.0;\n" \
+    "  if (uFine > 0.5) {\n" \
+    "    vec3 q = floor(D.rgb * 255.0 + 0.5);\n" \
+    "    float hi = floor(q.b / 16.0);\n" \
+    "    off = (q.rg * 16.0 + vec2(hi, q.b - 16.0 * hi) - 2048.0) / 2047.0;\n" \
+    "    D.b = uFine - 1.0;\n" \
+    "  }\n" \
     "  vec2 spl = (X.rg * 255.0 - 128.0) / 127.0;\n" \
     "  if (b == 0 && off == vec2(0.0) && spl == vec2(0.0)) { o = src(gl_FragCoord.xy, false); return; }\n" \
     /* who bends: blue 0..0.5 = the share that bends everything (the rest only what is under the windows); */ \
@@ -71,7 +94,8 @@
     "  else { off = mine ? floor(off * uRange.y + 0.5) : vec2(0.0); spl = mine ? floor(spl * uRange.w + 0.5) : vec2(0.0); }\n" \
     "  if (!mine) { op = 0; mode = 0; }\n" \
     "  vec2 d = off.x * uAx + off.y * uAy;\n" \
-    "  vec2 s = spl.x * uAx + spl.y * uAy;\n" \
+    "  vec2 s = spl.x * uAx + spl.y * uAy, beyond = vec2(0.0);\n" \
+    "  float share = 0.0, plain = 0.0;\n" \
     /* The cursor is in the frame: where the effect spares it (blue <= 0.5), neither bend it nor drag it into its */ \
     /* surroundings, and show it live. Only its solid part counts (alpha around 0.5 and up): cursor images carry */ \
     /* glow or shadow out to the edge of their square, and sparing that leaves a visible box. */ \
@@ -79,7 +103,20 @@
     "    float spare = 1.0 - clamp(D.b * 2.0 - 1.0, 0.0, 1.0);\n" \
     "    if (spare > 0.0) {\n" \
     "      vec2 p = gl_FragCoord.xy;\n" \
-    "      float a = max(curAlpha(p), curAlpha(p + d));\n" \
+    "      float own = curAlpha(p), a = max(own, curAlpha(p + d));\n" \
+    /* A wide, exact bend spares the cursor's soft edge too. Where it looks behind the cursor nobody knows what is there: */ \
+    /* at the outline it takes what shows on either side along the way, the nearer the more, and a few pixels in the */ \
+    /* picture as it stands here, unbent. So nothing jumps, and lines and letters stay whole. */ \
+    "      if (uFine > 0.5) {\n" \
+    "        a = own >= 0.12 ? 1.0 : own;\n" \
+    "        float len = length(d);\n" \
+    "        if (own < 0.12 && len > 0.5 && nearCursor(p + d)) {\n" \
+    "          vec2 u = d / len, at = p + d;\n" \
+    "          float back = pastCursor(at, -u, len), on = pastCursor(at, u, 96.0);\n" \
+    "          d -= u * back; beyond = u * (back + on); share = back / max(back + on, 0.01);\n" \
+    "          plain = smoothstep(0.0, 7.0, min(back, on));\n" \
+    "        }\n" \
+    "      }\n" \
     "      if (s != vec2(0.0)) a = max(a, max(curAlpha(p + d + s), curAlpha(p + d - s)));\n" \
     "      float keep = 1.0 - spare * smoothstep(0.45, 0.6, a);\n" \
     "      d *= keep; s *= keep;\n" \
@@ -90,7 +127,8 @@
     "  bool stale = mode == 2 && uStale > 0.5;\n" \
     "  vec2 w = gl_FragCoord.xy + d;\n" \
     "  vec4 base = src(w, stale);\n" \
-    "  vec3 c = base.rgb;\n" \
+    "  vec3 c = share > 0.0 ? mix(base.rgb, src(w + beyond, stale).rgb, share) : base.rgb;\n" \
+    "  if (plain > 0.0) c = mix(c, src(gl_FragCoord.xy, stale).rgb, plain);\n" \
     "  if (s != vec2(0.0)) {\n" \
     "    vec3 hi = src(w + s, stale).rgb, lo = src(w - s, stale).rgb;\n" \
     "    c = rgbPlanes ? vec3(hi.r, base.g, lo.b) : vec3(hi.r, lo.g, max(hi.b, lo.b));\n" \

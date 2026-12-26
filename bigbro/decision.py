@@ -7,22 +7,30 @@ from dataclasses import dataclass
 import re
 
 from lingo import grammar
+import abilities
 from preferences import Change, match, TEXT_STEP
 from playback import Move
 import awake
 import routines
 import backlight
 import desk
+import doing
 import screenshots
+import window_words
 import windows
 import sound
+import speakers
 import microphone
+import mics
+import plugged
 import power
 from screen import Timed
 from quiet_time import Change as QuietChange, Restore as QuietRestore
-from scene import Release
+from scene import Hold, Release
 from plans import Plan
 from jobs import Stop
+import timer_cards
+import bar_clock
 
 
 # "Do not" starts these three requests. They are not refusals.
@@ -35,6 +43,8 @@ REQUESTS = (
 NO = {"no", "nope", "nah", "no thank you", "not now", "not yet"}
 YES = {"yes", "yeah", "yep", "yes please", "do it", "go ahead", "sure", "okay", "save it", "approve", "approve it", "confirm"}
 THANKS = {"thanks", "thank you", "thanks bro", "cheers"}
+DONE = {"that is all", "that will be all", "that is it", "that is everything", "we are done", "i am done", "close",
+        "go away", "goodbye", "bye", "close big bro", "you can go"}
 UNDO = {"put it back", "undo", "undo that", "put that back", "undo my last change"}
 
 
@@ -54,6 +64,19 @@ class Request:
     mode: str
     text: str = ""
     parts: tuple = ()
+
+
+def aloud(change, sure):
+    """What a change asked for out loud does next: “act”, “ask”, or a line that says why it waits for a hand.
+
+    Whether it may start is the ability's own answer in abilities.py. Here only the words are weighed.
+    """
+    return abilities.hold(change) or ("act" if sure else "ask")
+
+
+def whole(request, change):
+    """A scene names its length and its colors, so out loud it's as clear as a timer. Typed, it still shows its card."""
+    return isinstance(change, Hold) and request.mode in ("request", "choice")
 
 
 def negated(text):
@@ -101,7 +124,7 @@ def parse(raw):
     if " and " in text and text in windows.ALL:
         return Request("question", text)
     # One name with "and" in it, not two requests.
-    parts = split(re.sub(r"\b(claude) and (codex usage)\b", r"\1 \2", raw, flags=re.I))
+    parts = split(re.sub(r"\b(claude|hours?) and (codex usage|a half|\d+ min)", r"\1 \2", raw, flags=re.I))
     if len(parts) > 1:
         return Request("several", text, parts)
     if re.search(r"[;&|$\n]|[<>\x00-\x08]", raw):
@@ -113,7 +136,8 @@ def parse(raw):
         return Request("review", text.removeprefix("review "))
     if text in {"the one before", "the one before that"}:
         return Request("request", text)
-    if re.fullmatch(_CLEAR["privacy.forget"], text):  # its "when" names the setting, not a time to act
+    # The "when" in these names the setting, not a time to act.
+    if any(re.fullmatch(_CLEAR[key], text) for key in ("privacy.forget", "bigbro.do-it")):
         return Request("request", text)
     if re.search(r"\b(if|except|unless|later|after|before|tomorrow|when|instead of|maybe|might|should i|could i)\b", text):
         return Request("question", text)
@@ -136,6 +160,8 @@ _CLEAR = {
     "privacy.forget": (rf"(?:forget|clear|keep|remember) (?:my |the )?clipboard(?: history)?{RESTART}|"
                        rf"turn (?:on|off) forget(?:ting)? (?:my |the )?clipboard{RESTART}?|"
                        r"(?:keep|stop keeping|stop forgetting) (?:my |the )?clipboard history"),
+    "bigbro.do-it": (r"(?:turn (?:on|off) )?do it when i say it|(?:start|stop doing|do) things (?:when|as soon as) i say them|"
+                     r"wait for enter when i talk|(?:wait for (?:enter|a key|me)|check with me|ask) before you do anything"),
     "mouse.effect": r"(?:turn off|remove|stop) (?:the )?(?:(?:mouse|pointer|cursor) (?:trail|effect)|trail behind (?:my |the )?(?:pointer|mouse|cursor))",
     "bar.show-battery": r"(?:show|hide|remove|bring back|put back) (?:my |the )?battery(?: (?:indicator|icon))?(?: (?:on|from) (?:the )?(?:top shelf|bar))?",
     "bar.show-usage": (r"(?:show|hide|remove|bring back|put back|turn on|turn off) (?:me )?(?:my |the )?"
@@ -176,6 +202,8 @@ def decide(request, change):
         # Selecting a row is never consent to a new rule for future connections.
         if change.operation == "disable" and (chosen or text in desk.OFF):
             return "act"
+        if change.operation == "delete" and text in desk.FORGET:
+            return "act"
         return "review"
     if isinstance(change, Stop):
         # Only an exact stop phrase or a live job button identifies a worker.
@@ -197,6 +225,9 @@ def decide(request, change):
             if goal and goal[0] == "screenshots." + change.action:
                 return "act"
         return "review"
+    if isinstance(change, window_words.Grab):
+        # Typing it is asking for it. Out loud it waits, in abilities.py.
+        return "act" if chosen or request.mode == "request" and window_words.intent(text) else "review"
     if isinstance(change, windows.Visit):
         if chosen:
             if change.from_list and change.layout.bring(change.item):
@@ -208,8 +239,19 @@ def decide(request, change):
             if windows.intent(text) == ("windows.focus", dict(app=change.query)):
                 return "act"
         return "review"
+    if isinstance(change, bar_clock.Change):
+        return "act" if chosen else "review"
+    if isinstance(change, timer_cards.Change):
+        # Nothing on the desktop changes, and Put back undoes it.
+        return "act" if chosen or request.mode == "request" else "review"
     if isinstance(change, awake.Lock):
         return "review"
+    if isinstance(change, doing.Do):
+        # A whole sentence names one of these. What closes everything still gets a card.
+        clear = chosen or change.undo and text in UNDO or request.mode == "request" and doing.intent(text)
+        return "act" if clear and not abilities.hold(change) else "review"
+    if isinstance(change, (plugged.Radio, plugged.Eject)):
+        return "act" if chosen or change.undo and text in UNDO or request.mode == "request" else "review"
     if isinstance(change, routines.Pause):
         return "act" if chosen else "review"
     if isinstance(change, routines.Receipt):
@@ -238,8 +280,7 @@ def decide(request, change):
                 return "act"
         return "review"
     if isinstance(change, power.Change):
-        # Locked In may also suppress the automatic screen lock.
-        if change.target == "locked-in":
+        if change.guard:
             return "review"
         if chosen or change.undo and text in UNDO:
             return "act"
@@ -251,11 +292,7 @@ def decide(request, change):
             return "act"
         return "review"
     if isinstance(change, sound.Change):
-        old, new = change.before, change.after
-        # A live call may hear someone immediately when this input opens.
-        if new.kind == "input" and not new.muted and (old.muted or old.level == 0 < new.level):
-            return "review"
-        if new.level > 100 and not new.muted and (old.muted or new.level > old.level):
+        if change.guard:
             return "review"
         if chosen or change.undo and text in UNDO:
             return "act"
@@ -263,6 +300,17 @@ def decide(request, change):
         if phrase and request.mode == "request" and phrase[0] == ("sound.restore" if change.undo else "sound.set"):
             return "act"
         return "review"
+    if isinstance(change, speakers.Switch):
+        if chosen or change.undo and text in UNDO | speakers.BACK:
+            return "act"
+        # A name can only have matched one connected output. Anything around the name needs a review.
+        return "act" if request.mode == "request" and not change.undo and speakers.intent(text) else "review"
+    if isinstance(change, mics.Switch):
+        if change.guard:
+            return "review"
+        if chosen or change.undo and text in UNDO | mics.BACK:
+            return "act"
+        return "act" if request.mode == "request" and not change.undo and mics.intent(text) else "review"
     if isinstance(change, Move):
         if chosen:
             return "act" if change.exact else "review"

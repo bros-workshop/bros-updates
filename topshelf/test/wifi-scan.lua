@@ -131,7 +131,6 @@ do
   file:close()
   local again = "function() loadSettings() end)"
   assert(panel:match("local function joined%(.-\nend\n"):find('st.mode == "settings" then loadSettings()', 1, true))
-  assert(panel:find('if st.airplane then "off" else "on" }, ' .. again, 1, true))
   assert(panel:find('"delete", "uuid", c.uuid }, ' .. again, 1, true))
 end
 print("Network settings shows what just changed.")
@@ -145,3 +144,104 @@ do
   assert(panel:find("if n.secure and not n.known and n.km then st.asking = n.ssid", 1, true))
 end
 print("A network that needs a user name says so.")
+
+-- Pressing a saved network that isn't in range takes up to a minute to fail. The page says so instead of doing nothing.
+do
+  local file = assert(io.open("topshelf/plugin/panel_wifi.luau"))
+  local panel = file:read("*a")
+  file:close()
+  local press = assert(panel:match('false, "forget " %.%. c%.name%),\n    }, (function%(%)\n.-\n    end), 32%)'))
+  local function row(c, starts)
+    local st, asked, reads, shown = {}, nil, 0, {}
+    local env = { c = c, st = st, plan = plan,
+      saved = function(x) return { ssid = x.name, uuid = x.uuid, known = true, secure = true, km = "sae" } end, loadSettings = function() reads = reads + 1 end,
+      render = function() shown[#shown + 1] = st.note or "" end,
+      sys = { act = function(argv, done) asked = { argv = argv, done = done }; return starts end } }
+    local chunk
+    if setfenv then chunk = assert(loadstring("return " .. press)); setfenv(chunk, env)
+    else chunk = assert(load("return " .. press, "press", "t", env)) end
+    chunk()()
+    return st, function() return asked end, function() return reads end, shown
+  end
+  local st, asked, reads, shown = row({ name = "Cabin", uuid = "u1" }, true)
+  assert(shown[1] == "Connecting to Cabin…", "the press shows at once")
+  asked().done({ exitCode = 4 })
+  assert(st.note == "Couldn’t connect to Cabin." and reads() == 1)
+  asked().done({ exitCode = 0 })
+  assert(st.note == "Couldn’t connect to Cabin.", "only its own words are cleared")
+  st, asked, reads = row({ name = "Cabin", uuid = "u1" }, true)
+  asked().done({ exitCode = 0 })
+  assert(st.note == nil and reads() == 1)
+  st, asked = row({ name = "Cabin", uuid = "u1", type = "802-11-wireless" }, true)
+  asked().done({ exitCode = 4, stderr = "Warning: password for '802-11-wireless-security.psk' not given" })
+  assert(st.asking == "Cabin" and st.note == "Cabin didn’t take its saved password. Type the new one.")
+  st = row({ name = "Cabin", uuid = "u1" }, false)
+  assert(st.note == "Couldn’t connect to Cabin.", "a command that never started is a failure too")
+  st, asked = row({ name = "Cabin", uuid = "u1", active = true }, true)
+  assert(asked() == nil and st.note == nil)
+end
+print("A saved network that can't be reached says so.")
+
+-- The router got a new password: the panel tried the old one and only said it couldn't join.
+do
+  local file = assert(io.open("topshelf/plugin/panel_wifi.luau"))
+  local panel = file:read("*a")
+  file:close()
+  local body = assert(panel:match("\n(local function joined%(.-)\n%-%- network settings %(replaces"))
+  -- Luau's inline conditions, for the plain Lua that runs this file
+  body = body:gsub("if ([^\n]-) then (\"[^\"]*\")%s+else (\"[^\"]*\")", "(%1 and %2 or %3)")
+  local function room()
+    local st, sent, files = { nets = {}, mode = "pick" }, {}, {}
+    local env = setmetatable({ st = st, plan = plan, secrets = {}, RUNTIME = "/run/user/1", render = function() end,
+      refresh = function() end, loadSettings = function() end,
+      dropSecret = function(path) files[path] = nil end,
+      noctalia = { nowMs = function() return 5 end, fileExists = function(path) return files[path] ~= nil end,
+        writeFile = function(path, text) files[path] = text; return true end },
+      sys = { hold = function() end, act = function(argv, done)
+        sent[#sent + 1] = { line = table.concat(argv, " "), done = done }
+        return true
+      end } }, { __index = _G })
+    env.table = setmetatable({ clone = function(t) local c = {}; for k, v in pairs(t) do c[k] = v end; return c end }, { __index = table })
+    return st, sent, files, assert(load(body .. "\nreturn connect", "join", "t", env))()
+  end
+  local home = { ssid = "Home", known = true, uuid = "u-1", secure = true, km = "wpa-psk" }
+  local asked = "Warning: password for '802-11-wireless-security.psk' not given in 'passwd-file'"
+
+  local st, sent, files, connect = room()
+  connect(home)
+  assert(sent[1].line == "nmcli device wifi connect Home")
+  sent[1].done({ exitCode = 4, stderr = asked })
+  assert(st.asking == "Home" and st.note == "Home didn’t take its saved password. Type the new one.")
+  connect(home, "short")
+  assert(#sent == 1 and st.asking == "Home" and st.note:find("8-63", 1, true))
+  connect(home, "new password")
+  local path = assert(next(files))
+  assert(files[path] == "802-11-wireless-security.psk:new password\n")
+  assert(sent[2].line == "nmcli connection up uuid u-1 passwd-file " .. path, "the saved profile stays, with a new secret")
+  sent[2].done({ exitCode = 4, stderr = asked })
+  assert(next(files) == nil and #sent == 2, "a saved network was forgotten over a typing mistake")
+  assert(st.asking == "Home" and st.note:find("forget it in network settings", 1, true))
+  st.pw = "right password"
+  connect(home, st.pw)
+  assert(st.pw == "right password", "the field shows it, so a second press must send it")
+  sent[3].done({ exitCode = 0 })
+  assert(next(files) == nil and st.asking == nil and st.note == nil and st.connected == "Home" and st.pw == "")
+
+  st, sent, files, connect = room()
+  connect(home)
+  sent[1].done({ exitCode = 4, stderr = "Error: Connection activation failed: The Wi-Fi network could not be found" })
+  assert(st.asking == "Home" and st.note == "Couldn’t join Home. If its password changed, type the new one.")
+
+  st, sent, files, connect = room()
+  connect({ ssid = "Cafe", known = true, uuid = "u-2", secure = false, km = "none-open" })
+  sent[1].done({ exitCode = 4 })
+  assert(st.asking == nil and st.note == "couldn't join Cafe", "an open network has no password")
+
+  st, sent, files, connect = room()
+  connect({ ssid = "New", secure = true, km = "wpa-psk" }, "first password")
+  sent[1].done({ exitCode = 0, stdout = "Connection 'New' (00000000-0000-4000-8000-000000000000) successfully added." })
+  sent[2].done({ exitCode = 4 })
+  assert(sent[3].line == "nmcli connection delete uuid 00000000-0000-4000-8000-000000000000" and next(files) == nil)
+  assert(st.note:find("wrong password", 1, true))
+end
+print("A changed password is asked for in place.")

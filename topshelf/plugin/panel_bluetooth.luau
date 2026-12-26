@@ -25,6 +25,7 @@ local st = {
   fakeState = nil,   -- test bed: name of a bluetooth_states sub-fixture
   reading = false, readSince = 0, again = false, ticks = 0,
   svc = false,       -- one pending service request per open
+  access = nil,      -- what the switches of the phone question show while it's open: { id, sound, mic }
 }
 local HOME_BRO = (noctalia.getenv("HOME") or "") .. "/.local/bin/bro"
 local function broPath()
@@ -364,6 +365,21 @@ local function busyOf(dev)
   return o.busy
 end
 
+-- What a phone or computer may do here. `show` is what the switches say now; `set(key, on)` hears a press. Bluetooth carries
+-- both directions of a call on one line, so the mic switch owns up to the call's sound too.
+local function accessSwitches(kind, show, set, width, id)
+  local there = if kind == "computer" then "that computer" else "the phone"
+  local helper = if show.apple then " and Siri" else ""
+  return ui.column({ gap = 6 }, {
+    H.tile(if show.sound == true then "volume" else "volume-off", "Play its sound here",
+      if show.sound == true then "Music, videos and games" else "Music, videos and games stay on " .. there,
+      show.sound == true, function() set("sound", show.sound ~= true) end, width, "access-sound-" .. id),
+    H.tile(if show.mic == true then "microphone" else "microphone-off", "Calls" .. helper .. " here, with this PC’s mic",
+      if show.mic == true then "You hear them here and talk here" else "They stay on " .. there,
+      show.mic == true, function() set("mic", show.mic ~= true) end, width, "access-mic-" .. id),
+  })
+end
+
 local function toggleDetails(dev)
   st.expanded = if st.expanded == dev.address then nil else dev.address
   st.forgetFor, st.note = nil, nil
@@ -396,6 +412,14 @@ local function detailRows(rows, dev, d, dups)
       H.action("x", "Keep", function() st.forgetFor = nil; render() end),
     })
   else
+    -- The question about this device has the same two switches, so they're only in one place at a time.
+    local asked = type(d.pairing) == "table" and type(d.pairing.access) == "table" and d.pairing.address == dev.address
+    if type(dev.access) == "table" and not off and not asked then
+      kids[#kids + 1] = accessSwitches(dev.kind, dev.access, function(what, on)
+        dev.access[what] = on   -- shown at once; the next read says what is so
+        verb("bluetooth-access", { dev.address, what, if on then "on" else "off" })
+      end, W - 40, dev.address)
+    end
     local acts = {}
     if dev.group == "connected" and not off then
       acts[#acts + 1] = H.action("plug-connected-x", "Disconnect", function()
@@ -495,8 +519,8 @@ end
 
 local PAIR_LINE = {
   confirm = "Does %s show this code? If the codes match, pair.",
-  authorize = "%s wants to pair with this computer. Allow it?",
-  ["authorize-service"] = "%s wants to use %s. Allow it?",
+  authorize = "%s wants to pair with this computer. Pair with it?",
+  ["authorize-service"] = "%s wants to %s. Allow it?",
   ["passkey-entry"] = "Type the 6 digits shown on %s, then send them.",
   ["pin-entry"] = "Type the PIN for %s. Check the device or its instructions for the code.",
   ["display-passkey"] = "On %s, type these digits, then press Enter.",
@@ -508,7 +532,7 @@ local function pairingCard(p)
   local who = (type(p.name) == "string" and p.name ~= "") and p.name or "this device"
   local text
   if p.kind == "authorize-service" then
-    text = string.format(PAIR_LINE[p.kind], who, p.service or "a service")
+    text = string.format(PAIR_LINE[p.kind], who, p.wants or "do something BrOS doesn’t recognize")
   else
     text = string.format(PAIR_LINE[p.kind] or "%s wants to pair with this computer.", who)
   end
@@ -529,6 +553,24 @@ local function pairingCard(p)
   if p.kind == "display-passkey" and type(p.entered) == "number" then
     kids[#kids + 1] = H.label(string.format("%d of 6 typed", math.min(6, p.entered)), 9.5, "on_surface_variant", "medium")
   end
+  -- A phone's two switches are part of pairing it: one press answers all of it.
+  local choices
+  if type(p.access) == "table" then
+    if not st.access or st.access.id ~= p.id then
+      st.access = { id = p.id, sound = p.access.sound == true, mic = p.access.mic == true, apple = p.access.apple }
+    end
+    local kind
+    for _, dev in ipairs(st.data and st.data.devices or {}) do if dev.address == p.address then kind = dev.kind end end
+    kids[#kids + 1] = accessSwitches(kind, st.access, function(what, on) st.access[what] = on; render() end, W - 30, "asked")
+    choices = st.access
+  end
+  local function accept()
+    local say = { p.id }
+    if choices then
+      for _, what in ipairs({ "sound", "mic" }) do say[#say + 1] = what; say[#say + 1] = if choices[what] then "on" else "off" end
+    end
+    verb("bluetooth-pairing-accept", say)
+  end
   local acts = {}
   if p.kind == "passkey-entry" or p.kind == "pin-entry" then
     kids[#kids + 1] = ui.input({ key = "code-" .. tostring(p.id), controlSize = "sm", focus = true, flexGrow = 1,
@@ -539,11 +581,11 @@ local function pairingCard(p)
   elseif p.kind == "display-pin" then
     acts[#acts + 1] = H.action("check", "Done typing", function() verb("bluetooth-pairing-accept", { p.id }) end)
   elseif p.kind == "confirm" then
-    acts[#acts + 1] = H.action("check", "Pair", function() verb("bluetooth-pairing-accept", { p.id }) end)
+    acts[#acts + 1] = H.action("check", "Pair", accept)
   elseif p.kind == "authorize" or p.kind == "authorize-service" then
-    acts[#acts + 1] = H.action("check", "Allow", function() verb("bluetooth-pairing-accept", { p.id }) end)
+    acts[#acts + 1] = H.action("check", if p.kind == "authorize" then "Pair" else "Allow", accept)
   end
-  acts[#acts + 1] = H.action("x", "Cancel", function() verb("bluetooth-pairing-cancel", { p.id }) end)
+  acts[#acts + 1] = H.action("x", if p.kind == "authorize-service" then "Not now" else "Cancel", function() verb(if p.kind == "authorize-service" then "bluetooth-pairing-reject" else "bluetooth-pairing-cancel", { p.id }) end)
   kids[#kids + 1] = ui.row({ gap = 8, align = "center" }, acts)
   return H.card({ ui.column({ key = "pairing-" .. tostring(p.id), gap = 6, paddingH = 8, paddingV = 8 }, kids) }, { key = "pairing-card" })
 end
@@ -680,6 +722,7 @@ function onClose()
   open = false
   panel.setWantsSecondTicks(false)
   controllers.close()
+  st.access = nil
   st.code, st.codeFor, st.note, st.expanded, st.forgetFor, st.opt, st.ticks = "", nil, nil, nil, nil, {}, 0
   st.svc = false
   for path in pairs(secrets) do dropSecret(path) end

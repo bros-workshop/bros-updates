@@ -67,7 +67,7 @@ if [ "${1:-}" = --uninstall ]; then
     rm -f -- "$unit" "$bin"             # installs from before the manifest
     sysd daemon-reload || true
     rmdir "$lib/fonts"/* "$lib/fonts" "$lib" "$share/bouncer" 2>/dev/null || true
-    bro_ok "bouncer: removed (logs kept in $HYPRBRO_STATE/bouncer; Noctalia: tools/noctalia-handoff.sh --revert)"
+    bro_ok "bouncer: removed (logs kept in $HYPRBRO_STATE/bouncer; tools/noctalia-handoff.sh --revert gives the lock back to the bar)"
     exit 0
 fi
 
@@ -99,9 +99,7 @@ done
 if ! bro_dry_run; then
     customize_page
     bro_put "$comp/customize/password.json" "$share/password.json"
-    for image in "$comp"/customize/password/*.{png,webp}; do
-        bro_put "$image" "$share/password/${image##*/}"
-    done
+    bro_put "$comp/customize/home-base.json" "$share/home-base.json"
 fi
 
 # SUPER+L runs the release's `bro` (docs/COMPONENTS.md §10): ~/.local/bin/bro, else release/current (or the
@@ -135,7 +133,7 @@ if [ "${HYPRBRO_NO_LIVE:-0}" != 1 ] && command -v noctalia >/dev/null 2>&1; then
         [ "$lock_enabled" = true ] || break
     done
     if [ "${lock_enabled:-}" = true ]; then
-        msg="$msg — Noctalia's own lock is still on: run bouncer/tools/noctalia-handoff.sh (one locker only)"
+        msg="$msg — the bar's own lock is still on: run bouncer/tools/noctalia-handoff.sh (one locker only)"
     fi
 fi
 bro_ok "$msg"

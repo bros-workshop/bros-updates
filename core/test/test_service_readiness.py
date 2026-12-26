@@ -149,6 +149,16 @@ class ServiceReadiness(unittest.TestCase):
         self.assertEqual(self.check(repair=True), [(0, readiness.FLUID, "masked in systemd")])
         self.assertNotIn(("start", readiness.FLUID), self.calls)
 
+    def test_the_decks_are_drawn_again_only_where_the_release_has_that_service(self):
+        (self.state / "fit").mkdir()
+        (self.state / "fit/unready").touch()
+        ready, older = "hyprbro-fit-ready.service", self.state / "older-release"
+        self.unit(ready, enabled="static")
+        for tree, started in ((older, False), (ROOT, True)):
+            self.calls.clear()
+            readiness.report_after_update(tree, self.state, self.config, restart=True, quiet=True)
+            self.assertEqual(("start", ready) in self.calls, started, self.calls)
+
     def test_no_live_and_removed_components_never_use_the_manager(self):
         self.register("fluid")
         for flag in ("HYPRBRO_NO_LIVE", "HYPRBRO_DRY_RUN", "HYPRBRO_NO_SYSTEMCTL"):

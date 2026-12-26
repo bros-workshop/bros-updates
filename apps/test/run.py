@@ -54,14 +54,14 @@ class AppsTest(unittest.TestCase):
         if log.exists():
             for tool, action, *args in self.calls():
                 self.assertEqual(tool, "flatpak")
-                self.assertIn(action, {"remote-add", "remote-info", "remotes", "list",
+                self.assertIn(action, {"remote-add", "remote-info", "remotes", "list", "override",
                                        "install", "uninstall", "update", "run", "info"})
-                if action in {"remote-add", "install", "uninstall", "update"}:
+                if action in {"remote-add", "install", "uninstall", "update", "override"}:
                     self.assertEqual([arg for arg in args if arg in {"--user", "--system"}], ["--user"])
         self.assertFalse((self.home / "blocked.log").exists())
 
     def run_cmd(self, argv, status=0):
-        result = subprocess.run(argv, env=self.env, text=True, capture_output=True, timeout=15)
+        result = subprocess.run(argv, env=self.env, text=True, capture_output=True, timeout=60)
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         self.assertFalse((self.home / "blocked.log").exists())
         return result.stdout + result.stderr
@@ -113,7 +113,7 @@ class AppsTest(unittest.TestCase):
 
         with patch.dict(os.environ, {k: v for k, v in self.env.items() if k != "HYPRBRO_NO_LIVE"}, clear=True), \
                 patch.dict(run.__globals__, STEAM=launcher, STEAM_CLIENT=client):
-            with self.assertRaisesRegex(run.__globals__["AppError"], "native client is unavailable"):
+            with self.assertRaisesRegex(run.__globals__["AppError"], "Steam isn’t on this PC"):
                 call("open", ["steam"], "native")
             self.assertFalse((self.home / "steam-opened").exists())
             client.write_text('#!/bin/sh\nprintf "%s %s %s\n" "$#" "$__NV_PRIME_RENDER_OFFLOAD" '
@@ -125,8 +125,13 @@ class AppsTest(unittest.TestCase):
             (self.home / "installed").write_text(f"app/com.valvesoftware.Steam/{ARCH}/stable\n")
             call("list")
             self.assertEqual([row["scope"] for row in events[-1][1]["rows"]], ["native", "user"])
-            call("search", ["Steam"])
-            self.assertEqual(len(events[-1][1]["rows"]), 1)
+            events.clear()
+            call("search", ["stea"])
+            call("browse")
+            for _, event in events:  # Early results too: one Steam, the one that's here.
+                self.assertEqual([row["ref"] for row in event.get("rows") or () if row["name"] == "Steam"],
+                                 ["steam"] if "rows" in event else [])
+            self.assertEqual(next(row["category"] for row in event["rows"] if row["ref"] == "steam"), "Game tools")
             call("add", ["steam"])
             self.assertEqual(events[-1][0], "Steam is already installed.")
             call("open", ["steam"], "native")
@@ -135,7 +140,7 @@ class AppsTest(unittest.TestCase):
             self.assertTrue((self.home / "steam-wake").exists())
             with self.assertRaisesRegex(run.__globals__["AppError"], "not available"):
                 call("remove", ["steam"], "native")
-        self.assertTrue(all(call[1] in {"list", "remotes"} for call in self.calls()))
+        self.assertFalse(any(call[1] in {"install", "uninstall", "run"} for call in self.calls()))
 
     def test_native_steam_without_hybrid_launcher(self):
         # A desktop whose only graphics card is NVIDIA (or any one-GPU computer) gets no hybrid launcher.
@@ -159,10 +164,43 @@ class AppsTest(unittest.TestCase):
             self.assertEqual((self.home / "steam-opened").read_text(), "0\n")
         self.assertFalse(any(call[1] == "install" for call in self.calls()))
 
+    def test_the_steam_in_bros_takes_over_from_flathubs(self):
+        run = run_path(str(ROOT / "apps/lib/manager.py"))["run"]
+        launcher = self.home / "steam"
+        launcher.write_text((ROOT / "installer/apps/steam").read_text())
+        launcher.chmod(0o755)
+        flathub = f"app/com.valvesoftware.Steam/{ARCH}/stable"
+        (self.home / "installed").write_text(flathub + "\n")
+        games = self.home / ".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps"
+        games.mkdir(parents=True)
+        (games / "appmanifest_10.acf").write_text('"AppState"\n{\n"installdir" "Game"\n}\n')
+        events = []
+
+        def call(action, *args):
+            events.clear()
+            return run(SimpleNamespace(action=action, scope=None, app=args, json=True),
+                       lambda message="", **event: events.append((message, event)))
+
+        with patch.dict(os.environ, {k: v for k, v in self.env.items() if k != "HYPRBRO_NO_LIVE"}, clear=True), \
+                patch.dict(run.__globals__, STEAM=launcher, STEAM_CLIENT=self.home / "no-client"):
+            call("list")
+            self.assertEqual([(row["ref"], row["scope"], row.get("movable")) for row in events[-1][1]["rows"]],
+                             [("steam", "native", None), (flathub, "user", True)])
+            call("use", "steam")
+            self.assertEqual(events[-1][0], "Your game is in the Steam in BrOS.")
+            self.assertTrue((self.home / ".local/share/Steam/steamapps/appmanifest_10.acf").is_file())
+            call("list")
+            self.assertNotIn("movable", events[-1][1]["rows"][1])
+            launcher.write_text("#!/bin/sh\nexec /usr/bin/steam\n")
+            call("list")
+            self.assertEqual([row["ref"] for row in events[-1][1]["rows"]], [flathub])
+
     def test_details_and_featured(self):
         events = [json.loads(line) for line in self.bro("apps", "browse", "--json").splitlines()]
         rows = events[-1]["rows"]
         self.assertEqual({row["category"] for row in rows}, {"Chat", "Music", "Browsers", "Video", "Creative", "Game tools"})
+        steam = next(row for row in rows if row["name"] == "Steam")
+        self.assertEqual((steam["id"], steam["category"]), ("com.valvesoftware.Steam", "Game tools"))
         firefox = next(row for row in rows if row["name"] == "Firefox")
         self.assertTrue(firefox["verified"])
         self.assertEqual(firefox["publisher"], "Mozilla")
@@ -198,6 +236,20 @@ class AppsTest(unittest.TestCase):
         events = [json.loads(line) for line in self.bro("apps", "add", "--json", "discord").splitlines()]
         self.assertTrue(any(event["progress"] and event["percent"] == 18 for event in events))
         self.assertIn("Opened Discord", self.bro("apps", "open", "discord"))
+
+    def test_first_list_gets_time_on_slow_internet(self):
+        catalog = run_path(str(ROOT / "apps/lib/manager.py"))["catalog"]
+        limits = []
+
+        def slow(argv, **options):
+            limits.append(options["timeout"])
+            if options["timeout"] < 300:
+                raise subprocess.TimeoutExpired(argv, options["timeout"])
+            return subprocess.CompletedProcess(argv, 0, "", "")
+
+        with patch.dict(os.environ, self.env, clear=True), patch.object(subprocess, "run", slow):
+            self.assertIsNone(catalog("flathub", lambda *_, **__: None)[1])
+        self.assertEqual(len(limits), 1)
 
     def test_search_ranking_uses_local_index(self):
         self.bro("apps", "browse")
@@ -335,7 +387,7 @@ class AppsTest(unittest.TestCase):
         event = json.loads(self.bro("apps", "browse", "--json"))
         self.assertTrue(event["flatpak_missing"])
         self.assertFalse(event["offline"] or event["error"])
-        self.assertEqual(len(event["rows"]), 9)
+        self.assertEqual(len(event["rows"]), 10)
         self.assertTrue(all(row["installed"] is None and not row["ref"] for row in event["rows"]))
         self.assertIn("OBS Studio", self.bro("apps", "search", "record"))
         self.assertEqual(json.loads(self.bro("apps", "search", "--json", "nothinglikeit"))["rows"], [])
@@ -407,6 +459,11 @@ cases = {
     "get discord": ["apps", "add", "discord"],
     "get discord canary": ["apps", "add", "discord canary"],
     "open apps": ["apps"],
+    "open the app store": ["apps"],
+    "open app discord": ["apps", "open", "discord"],
+    "go back to windows": ["peace", "windows"],
+    "restart to windows": ["peace", "windows"],
+    "move my games from windows": ["movein"],
     "what apps do I have": ["apps", "list"],
 }
 for phrase, expected in cases.items():

@@ -25,13 +25,17 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import app_graphics
 import update_media as media
+import update_notes
 import update_packages as packages
+import finish_update
 import roles
 import update_routes as routes
 import update_snapshots as snapshots
 from service_readiness import report_after_update
-from fixed_desktop_outputs import Checkpoint, LIMIT as CHECKPOINT_FILE_LIMIT, staged as staged_outputs
+from update_notes import safe_text
+from fixed_desktop_outputs import Checkpoint, RECORD_LIMIT, staged as staged_outputs
 from fixed_release import LEXAR, REVISION
 from fixed_release_trust import NO_SPACE as NO_SPACE_TO_PREPARE, SPACE_MARGIN, STAGED_PACK_CEILING
 from release_durability import flush
@@ -57,7 +61,9 @@ PROMOTION_LOGIN = Path("/run/bros-promotion-login")
 TRUST = CONFIG / "allowed_signers"
 SHIPPED_TRUST = ROOT / "core/update/allowed_signers"
 RECORD = STATE / "releases.json"
-LEGACY_COMPONENTS = STATE / "legacy-components.json"
+# While the desktop keeps to a system that is not its own release: the record and registrations it left behind.
+FOLLOW = STATE / "follow.json"
+SYSTEM_RELEASE = Path("/etc/hyprbro/bros-identity.conf")
 STATUS = STATE / "status.json"
 PROTOCOL = "core/update/protocol"
 NOTES_DIR = "core/whats-new/releases"
@@ -221,11 +227,11 @@ def flush_desktop():
 
 
 @contextmanager
-def lock(path):
+def lock(path, *, wait=False):
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
         except BlockingIOError as exc:
             raise UpdateError("Another BrOS operation is running. Try again when it finishes.") from exc
         yield fd
@@ -471,11 +477,6 @@ def release_version(ref):
     return tuple(map(int, result.groups())) if result else ()
 
 
-def safe_text(value):
-    return "\n".join("".join(ch for ch in line if not unicodedata.category(ch).startswith("C"))
-                     for line in value.splitlines()[:100])[:8192].strip()
-
-
 def historical_notes(reader, commit, offered):
     # The verified tree carries skipped releases even in a depth-one fetch.
     try:
@@ -504,13 +505,15 @@ def historical_notes(reader, commit, offered):
     return notes
 
 
-def print_release_notes(notes, installed, offered):
-    lower, upper = release_version(installed), release_version(offered)
-    # Without an installed version, only the offered release is relevant.
-    blocks = [notes[tag] for tag in sorted(notes, key=release_version)
-              if ((lower and lower < release_version(tag) <= upper) or (not lower and tag == offered))]
-    if blocks:
-        print("\n" + "\n\n".join(blocks))
+SCREEN = update_notes.Screen([])  # What a terminal shows while an update runs. Blank until there are notes.
+
+
+def keep_notes(candidate, installed):
+    """Keep what this update brings where Studio reads it. Returns those notes, newest first."""
+    notes = update_notes.between(candidate.get("release_notes") or {}, installed, candidate.get("tag"), release_version)
+    with suppress(OSError):
+        update_notes.keep(candidate.get("tag"), notes)
+    return notes
 
 
 def link_objects(sandbox):
@@ -681,16 +684,16 @@ def available(config, target=None, import_commit=False, *, waypoint=None, measur
         return candidate
 
 
-def media_candidate(config, staging, *, waypoint=None):
+def media_candidate(config, *, waypoint=None):
     installed = release_version(active_version())
     with media.newest_bundles(release_version, installed, requested=waypoint and waypoint["tag"]) as bundles, ExitStack() as selected:
         if not bundles:
-            return None, None
+            return None
         require_trust()
         STATE.mkdir(parents=True, exist_ok=True)
         tag = bundles[0].tag
         print(f"Checking BrOS {tag} on the update drive…", flush=True)
-        candidate, good, refusal = None, [], None
+        candidate, refusal = None, None
         for bundle in bundles:
             with ExitStack() as trial:
                 sandbox = Path(trial.enter_context(tempfile.TemporaryDirectory(prefix="media-git-", dir=STATE)))
@@ -710,7 +713,6 @@ def media_candidate(config, staging, *, waypoint=None):
                     continue
                 if candidate and oid != candidate["tag_object"]:
                     raise UpdateError(f"Two different signed releases named {tag} are on the update drives.")
-                good.append(bundle)
                 if candidate is None:
                     candidate, chosen = verified, sandbox
                     selected.callback(trial.pop_all().close)
@@ -723,19 +725,11 @@ def media_candidate(config, staging, *, waypoint=None):
             installed_tag = read(RECORD, {}).get("current", {}).get("tag_object")
             if candidate["commit"] != active_commit() or installed_tag not in (None, candidate["tag_object"]):
                 raise UpdateError(f"The signed {tag} on the update drive differs from the installed release.")
-            return None, None
-        archive = None
-        if waypoint or newer(candidate, config):
-            try:
-                scratch = Path(staging.enter_context(tempfile.TemporaryDirectory(prefix="media-assets-", dir=STATE)))
-                archive = media.stage_assets(good, lambda *args: remote_git(*args, sandbox=chosen),
-                                             candidate["commit"], scratch)
-            except (OSError, subprocess.SubprocessError):
-                print("BrOS couldn't prepare the Show Off clips from the drive. The classic reel is available.", flush=True)
+            return None
         import_candidate(candidate, chosen)
         print(f"Using verified BrOS {format_release(tag, candidate.get('display_name'))} from the update drive.",
               flush=True)
-        return candidate, archive
+        return candidate
 
 
 def remote_ref(source, target, sandbox, local):
@@ -821,6 +815,20 @@ def pending_packages(candidate):
     return packages.needed(manifest) if manifest else []
 
 
+def finish_forecast(candidate, *, desktop_only=False):
+    """What this release will need when it is in, worked out from this PC before anything is installed."""
+    old = active_commit()
+    if not old or routes.required_waypoint(candidate, active_version(), release_version):
+        return "full"
+    manifest = git("show", f"{candidate['commit']}:core/update/fixed-release.json", check=False)
+    generation = manifest.returncode == 0 and '"minimum_base"' in manifest.stdout
+    if fixed_runtime_present():
+        desktop_only = desktop_only or not generation
+    elif candidate.get("packages") and pending_packages(candidate):
+        return "full"
+    return finish_update.able(finish_update.forecast(git, old, candidate["commit"], desktop_only=desktop_only))
+
+
 def report(config, quiet):
     if not quiet:
         print(f"Checking the {config['channel']} update channel…", flush=True)
@@ -834,17 +842,23 @@ def report(config, quiet):
         current = candidate["commit"] == active_commit()
         wanted = pending_packages(candidate) if current or latest else []
         has_update = latest or bool(wanted)
+        notes = keep_notes(candidate, active_version()) if latest else []
         # A route can fetch additional releases that this check never saw.
         size = measurement.get("bytes")
         if not has_update or waypoint or type(size) is not int or size < 0:
             size = None
         elif wanted:
             size += sum(item["size"] for _, item in packages.sources(candidate["packages"]) if "url" in item)
+        graphics = app_graphics.offer(git, candidate["commit"]) if has_update else None
+        if graphics and size is not None:
+            size += graphics["bytes"]
         save(STATUS, {"source": source, "available": has_update, "checked_at": int(time.time()), "error": None,
                       "download_bytes": size, "checked_oid": measurement.get("tag_object"),
                       "tag": candidate["tag"] if has_update else None,
                       "display_name": candidate.get("display_name") if has_update else None,
                       "summary": candidate["summary"] if has_update else None,
+                      "finish": finish_forecast(candidate) if has_update else None,
+                      "graphics": graphics["note"] if graphics else None,
                       "packages": [package_label(entry) for entry in wanted]})
     except NoStableReleases as exc:
         save(STATUS, {"source": source, "available": False, "checked_at": int(time.time()), "error": None,
@@ -864,10 +878,13 @@ def report(config, quiet):
             print(f"Update available: {label}")
             if waypoint:
                 print(f"Required intermediate release: {waypoint['tag']}. Run bro update to install the route.")
-            if latest:
-                print_release_notes(candidate["release_notes"], active_version(), candidate["tag"])
+            if notes:
+                print("\n" + "\n\n".join(block["text"] for block in notes))
             for entry in wanted:
                 print(f"System package: {package_label(entry)}")
+            if graphics:
+                print(graphics["note"])
+            print(finish_update.offered(read(STATUS, {})["finish"]))
         else:
             print("You’re up to date on this channel.")
 
@@ -1058,7 +1075,7 @@ def refresh(*, fixed_desktop=False, edge=False):
         shell(tree, "hooks", "reload", no_new_privs=fixed_desktop or edge)
     # Retain the staged release hook for legacy package activation. Runtime readiness runs after commit.
     extra = {"HYPRBRO_ACTIVATE_RELEASE": active_id(), "HYPRBRO_UPDATE_COMPONENT_CONTROLLER": "1",
-             "HYPRBRO_UPDATE_WAITS_FOR_SERVICES": "1"}
+             "HYPRBRO_UPDATE_WAITS_FOR_SERVICES": "1", "BROS_UPDATE_FINISH": "1"}
     if fixed_desktop or edge:
         extra["HYPRBRO_STAGED_UPDATE"] = None
     if (tree / "core/lib/service_readiness.py").is_file() or (
@@ -1090,7 +1107,9 @@ def sudo_ticket():
         extra = {"SUDO_ASKPASS": str(ROOT / "core/update/askpass")}
     else:
         command = ("sudo", "-n", "-v")
-    if run(*command, capture=False, check=False, extra=extra).returncode:
+    with SCREEN.asking():
+        authorized = run(*command, capture=False, check=False, extra=extra).returncode == 0
+    if not authorized:
         raise UpdateError("Administrator authorization failed.")
     # Snapper can trigger a boot-menu refresh before package work begins.
     # Drop In alone leaves the startup record without this helper or its Snapper hook.
@@ -1099,7 +1118,8 @@ def sudo_ticket():
     if guard.exists() and not os.environ.get("HYPRBRO_TEST_SANDBOX"):
         import boot_identity
         try:
-            boot_identity.offer(askpass=ROOT / "core/update/askpass" if os.environ.get("HYPRBRO_NO_LIVE") != "1" else None)
+            with SCREEN.asking():
+                boot_identity.offer(askpass=ROOT / "core/update/askpass" if os.environ.get("HYPRBRO_NO_LIVE") != "1" else None)
         except (OSError, EOFError, ValueError) as exc:
             raise UpdateError(str(exc)) from exc
     done = Event()
@@ -1325,7 +1345,7 @@ def install_system_packages(staged, digest, snapshot_number):
                 break
             except KeyboardInterrupt:
                 if not interrupted:
-                    print("Finishing the system package transaction before recovering BrOS…", flush=True)
+                    SCREEN.mention("Finishing the system package transaction before recovering BrOS…")
                 interrupted = True
     if interrupted:
         raise KeyboardInterrupt
@@ -1563,7 +1583,8 @@ def verifier_output(process):
         import boot_identity
         message, token = json.loads(line.removeprefix("BROS_STARTUP "))
         dialog = ROOT / "core/update/askpass" if os.environ.get("HYPRBRO_NO_LIVE") != "1" else None
-        consent = re.fullmatch("[0-9a-f]{64}", token) and boot_identity.confirm(message, dialog)
+        with SCREEN.asking():
+            consent = re.fullmatch("[0-9a-f]{64}", token) and boot_identity.confirm(message, dialog)
         process.stdin.write((token if consent else "cancel") + "\n")
         process.stdin.flush()
 
@@ -1582,7 +1603,8 @@ def authorize_fixed_desktop(candidate, previous):
         pack_desktop_tag(candidate, Path(stage) / "release.bundle")
         command, extra = verifier_command(candidate, stage, "--authorize-desktop", previous)
         (Path(stage) / "startup-review").touch()
-        result = desktop_verdict(command, extra)
+        with SCREEN.asking():
+            result = desktop_verdict(command, extra)
         if result.returncode:
             raise UpdateError(safe_text(result.stderr) or "The installed verifier refused this release.")
         output = result.stdout.splitlines()
@@ -1590,7 +1612,7 @@ def authorize_fixed_desktop(candidate, previous):
         if not re.fullmatch(r"[1-9][0-9]{0,9}", number):
             raise UpdateError("The installed verifier did not return a Snapper root checkpoint.")
         for line in output[:-1]:
-            print(safe_text(line), flush=True)
+            SCREEN.mention(safe_text(line))
         print(f"Saved Snapper root snapshot #{number}.", flush=True)
         return number
 
@@ -1605,17 +1627,22 @@ def authorize_generation(candidate, predecessor, *, offline=False):
         (Path(stage) / "startup-review").touch()
         command, extra = verifier_command(candidate, stage, "--apply-generation", predecessor)
         env = os.environ | (extra or {})
-        with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
-                              text=True, encoding="utf-8", errors="replace", env=env) as process:
+        with (ExitStack() as password,
+              subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
+                               text=True, encoding="utf-8", errors="replace", env=env) as process):
+            password.enter_context(SCREEN.asking())
             checkpoint, started = None, False
             try:
                 for line in verifier_output(process):
+                    if not started:
+                        password.close()
+                        SCREEN.step("Installing the system…")
                     started = True
                     checkpoint = re.fullmatch(r"BROS_CHECKPOINT ([1-9][0-9]{0,9})\n", line)
                     if checkpoint:
                         break
                     if message := safe_text(line):
-                        print(message, flush=True)
+                        SCREEN.mention(message)
                 else:
                     raise SystemRecoveryRequired("BrOS lost contact with the system update helper.")
                 number = checkpoint[1]
@@ -1672,14 +1699,13 @@ def desktop_undo_errors(*, before_restore=False):
 
 
 def fixed_undo_record(candidate, pending, snapshots):
-    # Published 12.0 and 12.1 read the complete JSON file, even when their
-    # registration hook has nothing to do on undo. Keep one full copy of
+    # The release this goes back to reads the whole file. Keep one full copy of
     # the destination while the transaction is open. BrOS keeps one release
     # to go back to, so nothing older than the destination is carried.
     destination = {key: value for key, value in candidate.items() if key not in ("restore_previous", "history")}
     current = {key: value for key, value in destination.items() if key != "managed"}
     record = {"current": current, "pending": pending | {"old": destination}, "snapshots": snapshots}
-    if len(json.dumps(record, ensure_ascii=True, separators=(",", ":"))) + 1 > CHECKPOINT_FILE_LIMIT:
+    if len(json.dumps(record, ensure_ascii=True, separators=(",", ":"))) + 1 > RECORD_LIMIT:
         raise UpdateError("This undo record is too large for the previous BrOS release. "
                           "Nothing was rolled back. Contact BrOS support.")
     return record
@@ -2035,13 +2061,16 @@ def remove_unit_leftovers(units, newer, older):
         user_systemctl("daemon-reload")
 
 
-def compositor_replaced():
-    """Whether this session still runs a compositor that is no longer the installed one."""
-    for link in Path("/proc").glob("[0-9]*/exe"):
-        with suppress(OSError):
-            if os.readlink(link) == "/usr/bin/Hyprland (deleted)":
-                return True
-    return False
+def print_finish(old, new, *, desktop_only=False, restored=False, quiet=False):
+    """The last line. The release now in use says it, with its own rules and words."""
+    program = RELEASE / "current/core/lib/finish_update.py"
+    if not program.is_file():
+        program = ROOT / "core/lib/finish_update.py"
+    options = [*(["--desktop"] if desktop_only else []), *(["--restored"] if restored else []),
+               *(["--notify"] if not quiet and not sys.stdout.isatty() else [])]
+    result = run("python3", "-IB", program, "switched", *options, REPO, old, new, check=False)
+    if not quiet:
+        print(result.stdout.strip() or finish_update.spoken("full"))
 
 
 def recover(record, *, undo=False, system_restored=False, desktop_prepared=False):
@@ -2051,7 +2080,11 @@ def recover(record, *, undo=False, system_restored=False, desktop_prepared=False
     shrink_record(record)
     pending = record["pending"]
     old = pending["old"]
+    trial = active_commit()
     fixed_undo = pending.get("fixed_undo")
+    origin = left_behind(record) if pending.get("follow") else {}
+    onward = bool(origin) and origin["current"]["commit"] == old["commit"]
+    follow_ends = onward or pending.get("follow") and system_stays()
     desktop_done = system_restored and fixed_undo and pending.get("desktop_first") == "prepared"
     desktop_checkpoint = prepared_desktop = None
     if fixed_undo and not desktop_done:
@@ -2090,6 +2123,11 @@ def recover(record, *, undo=False, system_restored=False, desktop_prepared=False
                                    fixed_undo["commit"], fixed_undo["tag"])
         else:
             fixed = fixed_recovery("restore-pending", pending.get("snapshot"), old["commit"], optional=True)
+    if pending.get("follow") and not (left := RELEASE / pending["new_components"]["id"] / built_programs.FOLDER).exists():
+        # Its programs are still installed, whole. After a cut in here they are not, but then the folder is there.
+        with suppress(OSError):
+            built_programs.keep(left.parent, STATE.parent, RELEASE.parent,
+                                Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share"))
     if not desktop_done:
         if added := pending.get("new_components"):
             clean_component_activation(added)
@@ -2116,6 +2154,8 @@ def recover(record, *, undo=False, system_restored=False, desktop_prepared=False
                 checkout(pending.get("checkout_commit", old["commit"]), pending["branch"])
         if pending.get("user_only") or (fixed_undo and not desktop_prepared):
             restore_previous_shortcuts(RELEASE / old["id"])
+        if pending.get("follow") and not onward:
+            set_newer_settings_aside(old, pending["new_components"])
         remove_additions(pending["components"], set(old["managed"]) | found_before())
         if pending.get("undo_registry"):
             for name in pending["undo_registry"]:
@@ -2146,10 +2186,12 @@ def recover(record, *, undo=False, system_restored=False, desktop_prepared=False
     kept = snapshots.history(record)
     if pending.get("packages_started"):
         kept["failed_package"] = pending["snapshot"]
-    if fixed:
+    if fixed and not pending.get("follow"):
         kept["fixed_release"] = pending["snapshot"]
     flush_desktop()
-    if fixed_undo:
+    if onward:
+        record = origin
+    elif fixed_undo:
         finish_undo(record, old)
         if receipt := pending.get("source_migration_undo"):
             record["source_migration_pending"] = {"receipt": receipt, "undo": True}
@@ -2157,10 +2199,12 @@ def recover(record, *, undo=False, system_restored=False, desktop_prepared=False
         # A delayed sign-in repair also finishes here, sometimes via undo.
         tag = (pending.get("generation_request") or {}).get("tag") or pending.get("attempted_tag")
         record["failed_attempt"] = {"from": old["commit"], "tag": tag}
-    record.pop("pending")
+    record.pop("pending", None)
     if kept:
         record["snapshots"] = kept
     save(RECORD, record)
+    if follow_ends:
+        stop_following(record)
     if desktop_done:
         (STATE / "undo-source.json").unlink(missing_ok=True)
     if (fixed_undo and not desktop_prepared
@@ -2179,20 +2223,36 @@ def recover(record, *, undo=False, system_restored=False, desktop_prepared=False
         try:
             refresh(fixed_desktop=True)
         except (OSError, subprocess.SubprocessError) as error:
-            raise UpdateError(f"BrOS restored {old['tag']}. Sign out and back in to reload your desktop.") from error
+            print_finish(trial, old["commit"], restored=True, quiet=True)
+            raise UpdateError(f"BrOS restored {old['tag']}. {finish_update.spoken('full')}") from error
     if not fixed and pending.get("packages_started"):
         print(f"System packages may have changed. Snapper root snapshot #{pending['snapshot']} is available for system recovery.")
-    built_programs.forget(RELEASE / old["id"])
+    if follow_ends or not pending.get("follow"):
+        built_programs.forget(RELEASE / old["id"])
     if undo:
         STATUS.unlink(missing_ok=True)
         require_ready_services(restart=True)
-    if undo and fixed:
+    if pending.get("follow"):
+        print(f"Your desktop is on {format_release(old['tag'], installed_display_name(old['tag']))}, like the system.")
+    elif undo and fixed:
         version = old.get("tag") or active_version()
         version = format_release(version, installed_display_name(version)) if version else ""
-        print((f"Rolled back. You're on {version} again." if version else "Rolled back to your previous BrOS release.")
-              + (" Restart to finish." if compositor_replaced() else ""))
+        print(f"Rolled back. You're on {version} again." if version else "Rolled back to your previous BrOS release.")
     else:
         print("Restored the previous BrOS release.")
+    # A desktop that joins the system it started with has had its restart.
+    if trial and not edge and not pending.get("follow") and not pending.get("system_started"):
+        print_finish(trial, old["commit"], desktop_only=bool(pending.get("user_only") or fixed_desktop), restored=bool(fixed))
+
+
+def set_newer_settings_aside(old, newer):
+    """The older release never reads settings it does not know. They return when the newer one runs again."""
+    import update_undo
+
+    try:
+        update_undo.park(update_undo.plan(RELEASE / old["id"], RELEASE / newer["id"]))
+    except Exception as error:  # LongBoard's own errors too. Its decks have a fallback of their own.
+        print(f"The deck settings stay as they are: {error}", file=sys.stderr)
 
 
 def promotion_desktop_pending(record, number, action, before, trial, tag):
@@ -2218,6 +2278,182 @@ def switch_promotion_pointer(ident):
         os.replace(pointer, RELEASE / "current")
 
 
+def check_release_files(entry):
+    ident, commit = entry["id"], entry["commit"]
+    if not RELEASE_ID.fullmatch(ident) or not commit.startswith(ident):
+        raise UpdateError("The previous BrOS release identity is invalid.")
+    tree = RELEASE / ident
+    marker = tree / ".hyprbro-release"
+    if (tree.resolve() != tree or not marker.is_file() or marker.is_symlink() or marker.stat().st_size > 4096
+            or not {f"commit={commit}", f"commit={ident}"} & set(marker.read_text().splitlines())):
+        raise UpdateError("The previous BrOS release files are missing or do not match the update record.")
+
+
+def point_desktop(pending):
+    """Make the checkout and the release pointer name the release that comes back. Its installer runs after sign-in."""
+    old = pending["old"]
+    check_release_files(old)
+    if local_head() != old["commit"]:
+        checkout(old["commit"], pending["branch"])
+    if active_id() != old["id"]:
+        switch_promotion_pointer(old["id"])
+    flush(REPO, RELEASE)
+
+
+def system_tag():
+    """The release the running system belongs to. Every root install writes it, and a restore point has its own."""
+    with suppress(OSError, UnicodeError):
+        found = re.search(r"^BROS_VERSION=(\S+)$", SYSTEM_RELEASE.read_text(), re.MULTILINE)
+        if found and release_version("v" + found[1]):
+            return "v" + found[1]
+    return ""
+
+
+def system_stays():
+    """False in a restore point the startup menu opened: it lasts until the next restart."""
+    from root_guard import require_persistent_root
+    try:
+        require_persistent_root()
+    except RuntimeError:
+        return False
+    return True
+
+
+def follows_system(current):
+    """Edge, the workbench and desktop-only releases have a version of their own. Those desktops stay as they are."""
+    return bool(release_version(current.get("tag") or "")
+                and not any(current.get(kind) for kind in ("fixed_desktop", "local_edge", "workbench", "unsigned_edge")))
+
+
+def left_behind(record):
+    """The record from before the desktop stepped to another release, while that lasts. An update since then ends it."""
+    origin = read(FOLLOW, {}).get("record") or {}
+    current = (record.get("current") or {}).get("commit")
+    if (record.get("pending") or {}).get("follow") or (
+            origin and record.get("undone") == current != origin["current"]["commit"]):
+        return origin
+    return {}
+
+
+def stop_following(record):
+    FOLLOW.unlink(missing_ok=True)
+    if kept := (record.get("previous") or {}).get("id"):
+        write(RELEASE / "previous", kept + "\n")
+    else:
+        (RELEASE / "previous").unlink(missing_ok=True)
+    (RELEASE / ".tidy").touch()
+
+
+def release_for_system(origin, tag, commit):
+    """(the release of the running system, what the releases after it added). None when it cannot be had offline."""
+    def matches(side):
+        if commit:
+            return side["commit"] == commit
+        if side.get("tag"):
+            return side["tag"] == tag
+        # The release a PC was installed with can lack its tag in the record.
+        path = RELEASE / side["id"] / "VERSION"
+        return path.is_file() and path.read_text().split()[:1] == [tag.removeprefix("v")]
+
+    previous = origin.get("previous") or {}
+    sides = [side for side in (origin["current"], previous, previous.get("history")) if side]
+    index = next((i for i, side in enumerate(sides) if matches(side)), len(sides))
+    side = {"managed": [], "commit": commit} | (sides[index] if index < len(sides) else {}) | {"tag": tag}
+    try:
+        check_release_files(side)
+    except (KeyError, OSError, UpdateError):
+        # The repository still holds releases whose folder is gone.
+        if (not side["commit"]
+                or git("show", f"{side['commit']}:VERSION", check=False).stdout.split()[:1] != [tag.removeprefix("v")]):
+            return None, sides[:index]
+        side["id"] = stage(side["commit"], active_id())
+        check_release_files(side)
+    return side, sides[:index]
+
+
+def follow_system(tag, commit=None, *, boot=False):
+    """Point the desktop at the release of the system that runs: back when that is a restore point from before an
+    update, forward when the newer system starts again. True when its files still have to be put in place, which
+    recover does in the session. A restore point of the same release changes nothing."""
+    record = read(RECORD, {})
+    pending = record.get("pending") or {}
+    if pending and not pending.get("follow"):
+        return boot and follow_interrupted(record, tag)
+    origin = left_behind(record) or record
+    here = pending.get("old") or record.get("current") or {}
+    if not follows_system(origin.get("current") or {}):
+        return False
+    if here.get("tag") == tag:
+        if pending:
+            point_desktop(pending)
+        elif FOLLOW.exists() and system_stays():
+            stop_following(record)
+        return bool(pending)
+    there, newer = release_for_system(origin, tag, commit)
+    if there is None:
+        return False
+    if origin is record:
+        save(FOLLOW, {"record": record, "installed": {
+            name: (STATE.parent / "installed" / name).read_text() for name in installed_components()}})
+    installed, instances = set(installed_components()), {}
+    additions = {name for side in newer for name in side.get("component_additions", ())}
+    for side in reversed(newer):
+        instances |= side.get("component_addition_instances", {})
+    returning = {}
+    if not newer:
+        # What the older release had no place for returns with its own registration.
+        returning = {name: row for name, row in read(FOLLOW, {})["installed"].items()
+                     if name != "core" and not component_removed(name)}
+        installed |= returning.keys()
+    number = (origin.get("snapshots") or {}).get("successful") or "1"
+    _, pending = undo_pending(there, here, number, sorted(installed), sorted(additions & installed), instances)
+    # The release left behind keeps its folder: this file names it, for the older release's cleanup too.
+    kept = origin["current"] if newer else origin.get("previous") or {}
+    pending |= {"follow": True, "release_previous": kept.get("id", ""),
+                "undo_registry": {name: row for name, row in returning.items() if name in pending["components"]}}
+    record = fixed_undo_record(there, pending, snapshots.history(origin))
+    save(RECORD, record)
+    point_desktop(record["pending"])
+    return True
+
+
+def follow_interrupted(record, tag):
+    """An update or undo lost power, and the system that runs is the one from before it."""
+    pending = record["pending"]
+    if (not (pending.get("generation_request") or pending.get("fixed_undo")) or pending["old"].get("tag") != tag
+            or any(pending.get(kind) for kind in ("user_only", "fixed_desktop", "local_edge"))):
+        return False
+    point_desktop(pending)
+    if not system_stays():
+        # The normal start still has the other half and finishes this. A copy that is kept has to do it itself.
+        save(FOLLOW, {})
+        return False
+    pending["snapshot"] = pending.get("snapshot") or (record.get("snapshots") or {}).get("successful") or "1"
+    pending["system_started"] = True
+    save(RECORD, record)
+    return True
+
+
+def match_system(config=None):
+    """Bring the desktop to the system's release in the running session. With CONFIG, fetch that release if need be."""
+    tag, record = system_tag(), read(RECORD, {})
+    pending = record.get("pending") or {}
+    if not tag or pending and not pending.get("follow"):
+        return False
+    before = active_commit()
+    waiting = follow_system(tag)
+    current = record.get("current") or {}
+    if (not waiting and config and config["channel"] == "stable" and follows_system(current)
+            and release_version(tag) < release_version(current["tag"])):
+        print(f"Your system is on {tag} and your desktop is on {current['tag']}. Getting {tag} first…", flush=True)
+        waiting = follow_system(tag, available(config, tag, import_commit=True)["commit"])
+    if waiting:
+        recover(read(RECORD, {}), undo=True, system_restored=True, desktop_prepared=True)
+        if before != active_commit():  # the start did not do it, so this session still runs the other release
+            print_finish(before, active_commit(), desktop_only=True)
+    return waiting
+
+
 def retry_halfpipe_desktop(number, before, trial, tag, resume):
     """Reopen the exact failed promotion before automatic snapshot recovery."""
     with lock(HOME):
@@ -2241,19 +2477,7 @@ def prepare_promotion_desktop(number, action, before, trial, tag):
     with lock(HOME):
         record = read(RECORD, {})
         pending = promotion_desktop_pending(record, number, action, before, trial, tag)
-        ident = pending["old"]["id"]
-        if not RELEASE_ID.fullmatch(ident) or not before.startswith(ident):
-            raise UpdateError("The previous BrOS release identity is invalid.")
-        tree = RELEASE / ident
-        marker = tree / ".hyprbro-release"
-        if (tree.resolve() != tree or not marker.is_file() or marker.is_symlink() or marker.stat().st_size > 4096
-                or not {f"commit={before}", f"commit={ident}"} & set(marker.read_text().splitlines())):
-            raise UpdateError("The previous BrOS release files are missing or do not match the update record.")
-        if local_head() != before:
-            checkout(before, pending["branch"])
-        if active_id() != ident:
-            switch_promotion_pointer(ident)
-        flush(REPO, RELEASE)
+        point_desktop(pending)
         pending["snapshot"] = number
         save(RECORD, record)
 
@@ -2401,6 +2625,20 @@ def undo_checkpoint(old, transition, number, components):
                       old["commit"], transition["commit"], number, components, undo=True)
 
 
+def undo_pending(candidate, left, number, installed, additions, instances):
+    """What it takes to put the desktop of CANDIDATE in the place of the release LEFT."""
+    with desktop_undo_errors(before_restore=True):
+        checkpoint = undo_checkpoint(candidate, left, number, installed)
+        preserved = preserve_component_installs(checkpoint, installed)
+    retained, drop, dormant, _ = undo_component_plan(
+        RELEASE / candidate["id"], installed, additions, instances, preserved=preserved)
+    check_tree(RELEASE / candidate["id"], retained, check_version=False, check_dependencies=False)
+    return checkpoint, {"branch": None, "components": retained,
+                        "new_components": {"id": left["id"], "names": drop, "instances": instances},
+                        "dormant_components": dormant, "snapshot": number,
+                        "fixed_undo": {"commit": left["commit"], "tag": left["tag"]}, "release_previous": ""}
+
+
 def preserve_component_installs(checkpoint, installed):
     record = checkpoint.read()
     if record is None:
@@ -2461,13 +2699,6 @@ def remove_components(names):
     for name in names:
         (STATE.parent / "installed" / name).unlink(missing_ok=True)
         (STATE.parent / "installed" / f"{name}.root").unlink(missing_ok=True)
-
-
-def rollback_legacy_components(names):
-    require_component_names(names)
-    resumed = [name for name in names if dormant_path(name).is_file()]
-    park_components(resumed)
-    remove_components([name for name in names if name not in resumed])
 
 
 def require_component_names(names):
@@ -2562,51 +2793,6 @@ def resume_components(record, ident, *, system_applied=False, extra=None):
         print("Setup for the returning desktop components will retry during the next update.", flush=True)
 
 
-def legacy_components(*, defaults=True):
-    # The legacy controller still holds the update lock and owns releases.json.
-    # Its final foreground refresh runs this code after the system transition.
-    ident = active_id()
-    if (os.environ.get("HYPRBRO_STAGED_UPDATE") != "1" or ROOT != (RELEASE / ident).resolve()
-            or not read(RECORD, {}).get("pending")):
-        return
-    installed = installed_components()
-    waiting = resumable_components(ROOT, installed, system_applied=defaults)
-    if defaults:
-        waiting |= component_plan(ROOT, installed, system_applied=True)
-    if not waiting:
-        if defaults:
-            print("Step 2 of 2. Desktop components are already set up.", flush=True)
-        return
-    print(("Step 2 of 2. Adding " if defaults else "Restoring ") + ", ".join(waiting.values()) + "…", flush=True)
-    state = start_component_activation(ident, waiting) | {"phase": "adding"}
-    save(LEGACY_COMPONENTS, state)
-    try:
-        install(ident, list(waiting), user_only=True,
-                extra={"HYPRBRO_UPDATE_COMPONENT_INSTANCE": state["adding_instance"]})
-        instances = completed_component_instances(waiting)
-        refresh(fixed_desktop=True)
-        save(LEGACY_COMPONENTS, state | {"phase": "active", "instances": instances})
-    except (OSError, ValueError, subprocess.SubprocessError, UpdateError, KeyboardInterrupt):
-        clean_component_activation(state)
-        save(LEGACY_COMPONENTS, state | {"phase": "pending"})
-        print("BrOS updated. Setup for the new desktop components will retry during the next update.", flush=True)
-        return
-    print("New desktop components are on: " + ", ".join(waiting.values()) + ".", flush=True)
-
-
-def reconcile_legacy_components(record):
-    if not (activation := read(LEGACY_COMPONENTS, {})):
-        return
-    ident = activation["id"]
-    current = record.get("current", {})
-    if current.get("id") == ident == active_id() and activation["phase"] == "active":
-        record_component_activation(current, activation, activation.get("instances", {}))
-        save(RECORD, record)
-    elif activation["phase"] != "pending":
-        clean_component_activation(activation)
-    LEGACY_COMPONENTS.unlink()
-
-
 def route_file():
     return STATE / "route.json"
 
@@ -2630,9 +2816,6 @@ def clear_route(plan):
     flush(STATE)
     for step in plan["steps"]:
         git("update-ref", "-d", route_ref(step["tag"]), step["tag_object"], check=False)
-    assets = STATE / "route-assets"
-    if assets.is_dir() and not assets.is_symlink():
-        shutil.rmtree(assets)
 
 
 def confirm_route(path):
@@ -2655,9 +2838,7 @@ def route_generation(commit):
     return {} if payload.returncode else json.loads(payload.stdout)
 
 
-def prepare_route(config, start, candidate, archive, offline, staging):
-    assets = STATE / "route-assets"
-    staged = {}
+def prepare_route(config, start, candidate, offline):
     pinned = []
 
     def pin_candidate(release):
@@ -2673,10 +2854,9 @@ def prepare_route(config, start, candidate, archive, offline, staging):
             except (NoStableReleases, UpdateError) as error:
                 raise UpdateError(f"BrOS needs waypoint {step['tag']}. Get it from your public BrOS update source "
                                   f"or use an update drive with both releases. {error}") from error
-        found, clip = media_candidate(config, staging, waypoint=step)
+        found = media_candidate(config, waypoint=step)
         if found is None:
             raise UpdateError(f"Put BrOS-{step['tag']}.bundle on the update drive beside the final release, then retry.")
-        staged[step["tag"]] = clip
         return found
 
     # Negotiating a waypoint replaces REF, so preserve each verified tag by identity.
@@ -2697,12 +2877,6 @@ def prepare_route(config, start, candidate, archive, offline, staging):
                 raise UpdateError(f"BrOS {hop['tag']} cannot continue an update route. "
                                   f"Install it with bro update --to {hop['tag']}, then run bro update again.")
         confirm_route(path)
-        staged[candidate["tag"]] = archive
-        for tag, clip in staged.items():
-            if clip:
-                destination = assets / tag
-                destination.mkdir(parents=True, mode=0o700, exist_ok=True)
-                clip.rename(destination / clip.name)
         plan = {"start": start, "steps": [routes.identity(hop) for hop in path], "offline": offline}
         flush(REPO, STATE)
         save(route_file(), plan)
@@ -2734,17 +2908,15 @@ def next_route_hop(plan):
     if completed == len(path):
         return None
     hop = path[completed]
-    clips = STATE / "route-assets" / hop["tag"]
-    archive = next(clips.glob("showoff-assets-*.tar"), None) if plan["offline"] else None
-    return completed, hop, archive
+    return completed, hop
 
 
-def run_route_hop(config, plan, step, staging):
-    index, candidate, archive = step
+def run_route_hop(config, plan, step):
+    index, candidate = step
     label = format_release(candidate["tag"], candidate.get("display_name"))
     print(f"Updating to {label} ({index + 1} of {len(plan['steps'])})…", flush=True)
-    apply_release(config, None, staging, verified_local=None, user_only=False,
-                  planned=(candidate, archive, plan["offline"]))
+    apply_release(config, None, verified_local=None, user_only=False,
+                  planned=(candidate, plan["offline"]))
 
 
 def invoke_route_hop(lock_fd):
@@ -2755,15 +2927,15 @@ def invoke_route_hop(lock_fd):
                           pass_fds=(lock_fd,)).returncode
 
 
-def continue_route(config, staging, lock_fd, plan):
+def continue_route(config, lock_fd, plan):
     if lock_fd is None:
         raise UpdateError("Run bro update from your desktop to apply this route.")
     if read(RECORD, {}).get("pending"):
         raise UpdateError("An update was interrupted. Run bro update undo to recover, then retry.")
     while step := next_route_hop(plan):
-        index, candidate, _ = step
+        index, candidate = step
         if index == 0:
-            run_route_hop(config, plan, step, staging)
+            run_route_hop(config, plan, step)
         elif invoke_route_hop(lock_fd):
             raise UpdateError(f"BrOS stopped on the way to {candidate['tag']}. "
                               "Run bro update to continue or bro update undo to go back.")
@@ -2775,6 +2947,7 @@ def continue_route(config, staging, lock_fd, plan):
     tag = active_version()
     print(f"BrOS is now on {format_release(tag, installed_display_name(tag))}. Run bro update undo to go back. "
           "Undo restores one release at a time because each step has its own system checkpoint.")
+    print_finish(plan["start"]["commit"], active_commit())
 
 
 def route_hop(fd):
@@ -2791,8 +2964,7 @@ def route_hop(fd):
     step = next_route_hop(plan)
     if not step or step[0] == 0:
         raise UpdateError("The activated controller does not match the saved update route.")
-    with ExitStack() as staging:
-        run_route_hop(config, plan, step, staging)
+    run_route_hop(config, plan, step)
 
 
 def apply(config, target, *, verified_local=None, user_only=False, lock_fd=None, undo_to=None):
@@ -2811,25 +2983,29 @@ def apply(config, target, *, verified_local=None, user_only=False, lock_fd=None,
         if record.get("source_migration_pending"):
             settle_source_migration(record)
             config = defaults()
-    with ExitStack() as media_staging:
-        plan = read(route_file(), None) if not user_only and verified_local is None else None
-        if plan and target != "undo":
-            if config["channel"] != "stable" or target not in (None, plan["steps"][-1]["tag"]):
-                raise UpdateError("Finish the saved route with bro update, or cancel it with bro update undo.")
-            continue_route(config, media_staging, lock_fd, plan)
-            return
-        if (plan and target == "undo" and undo_to is None and not read(RECORD, {}).get("pending")
-                and active_commit() == plan["start"]["commit"]):
+        if match_system(config) and (plan := read(route_file(), None)):
             clear_route(plan)
-            print("Update route canceled. Your installed release is unchanged.")
-            return
-        apply_release(config, target, media_staging, verified_local=verified_local, user_only=user_only,
+    plan = read(route_file(), None) if not user_only and verified_local is None else None
+    if plan and target != "undo":
+        if config["channel"] != "stable" or target not in (None, plan["steps"][-1]["tag"]):
+            raise UpdateError("Finish the saved route with bro update, or cancel it with bro update undo.")
+        continue_route(config, lock_fd, plan)
+        return
+    if (plan and target == "undo" and undo_to is None and not read(RECORD, {}).get("pending")
+            and active_commit() == plan["start"]["commit"]):
+        clear_route(plan)
+        print("Update route canceled. Your installed release is unchanged.")
+        return
+    try:
+        apply_release(config, target, verified_local=verified_local, user_only=user_only,
                       lock_fd=lock_fd, undo_to=undo_to)
-        if plan and target == "undo":
-            clear_route(plan)
+    finally:
+        SCREEN.close(failed=True)
+    if plan and target == "undo":
+        clear_route(plan)
 
 
-def apply_release(config, target, media_staging, *, verified_local, user_only, lock_fd=None, planned=None,
+def apply_release(config, target, *, verified_local, user_only, lock_fd=None, planned=None,
                   undo_to=None):
     record = read(RECORD, {})
     # Compact first: a predecessor tree's installer still reads this file with the 512 KiB limit.
@@ -2849,7 +3025,6 @@ def apply_release(config, target, media_staging, *, verified_local, user_only, l
         with nullcontext() if pending_local or record["pending"].get("fixed_desktop") else sudo_ticket():
             recover(record, undo=True)
         return
-    reconcile_legacy_components(record)
     settle_resumed_components(record)
     current = record.get("current", {})
     edge = not user_only and (config["channel"] == "edge" if target != "undo" else current.get("local_edge", False))
@@ -2869,19 +3044,17 @@ def apply_release(config, target, media_staging, *, verified_local, user_only, l
     old_tag_object = current.get("tag_object")
     if frozen and target != "undo" and current.get("tag") and not old_tag_object:
         old_tag_object = current_tag_object(old_commit)
-    media_offer, archive = None, None
+    media_offer = None
     if planned:
-        candidate, archive, offline = planned
+        candidate, offline = planned
         media_offer = candidate if offline else None
     elif target is None and verified_local is None and not user_only and config["channel"] == "stable":
-        media_offer, archive = media_candidate(config, media_staging)
+        media_offer = media_candidate(config)
     addition_names = current.get("component_additions", []) if target == "undo" else []
     addition_instances = current.get("component_addition_instances", {})
-    wanted = []
-    notes = {}
+    wanted, notes = [], []
     update_media = media_offer is not None
-    media_install_env = {"HYPRBRO_UPDATE_MEDIA": "1", "HYPRBRO_SHOWOFF_NO_FETCH": "1",
-                         "HYPRBRO_SHOWOFF_ARCHIVE": str(archive) if archive else None} if update_media else {}
+    media_install_env = {"HYPRBRO_UPDATE_MEDIA": "1"} if update_media else {}
     if target == "undo":
         candidate = undo_candidate(record, old_commit, user_only, undo_to)
         if undo_to is not None and not user_only:
@@ -2894,17 +3067,8 @@ def apply_release(config, target, media_staging, *, verified_local, user_only, l
                 number = fixed_recovery("discover", candidate["commit"], old_commit, tag, optional=True)
                 if number:
                     installed = installed_components()
-                    with desktop_undo_errors(before_restore=True):
-                        checkpoint = undo_checkpoint(candidate, current, number, installed)
-                        preserved = preserve_component_installs(checkpoint, installed)
-                    retained, drop, dormant, _ = undo_component_plan(
-                        RELEASE / candidate["id"], installed, addition_names, addition_instances, preserved=preserved)
-                    check_tree(RELEASE / candidate["id"], retained, check_version=False, check_dependencies=False)
-                    pending = {"branch": None, "components": retained,
-                                          "new_components": {"id": old_id, "names": drop, "instances": addition_instances},
-                                          "dormant_components": dormant,
-                                          "snapshot": number, "fixed_undo": {"commit": old_commit, "tag": tag},
-                                          "release_previous": ""}
+                    checkpoint, pending = undo_pending(candidate, {"id": old_id, "commit": old_commit, "tag": tag},
+                                                       number, installed, addition_names, addition_instances)
                     if receipt := current.get("source_migration"):
                         pending["source_migration_undo"] = receipt
                     if candidate.get("tag") and "longboard" in installed:
@@ -2937,19 +3101,18 @@ def apply_release(config, target, media_staging, *, verified_local, user_only, l
                     raise UpdateError("This release needs an intermediate BrOS update. "
                                       "Run bro update from a normal Stable desktop or contact BrOS support.")
                 start = {"tag": active_version(), "commit": old_commit}
-                plan = prepare_route(config, start, candidate, archive, update_media, media_staging)
-                continue_route(config, media_staging, lock_fd, plan)
+                plan = prepare_route(config, start, candidate, update_media)
+                update_notes.show(keep_notes(candidate, active_version()))
+                continue_route(config, lock_fd, plan)
                 return
         if (target is None and not planned and frozen and current.get("commit") == old_commit
                 and (RELEASE / old_id / "core/update/fixed-release.json").is_file()):
             if waiting := component_plan(RELEASE / old_id, installed_components(), system_applied=True):
                 print("Adding the default desktop components…", flush=True)
                 finish_components(record, old_id, waiting)
-        notes = candidate.pop("release_notes", {})
-        if same_release:
-            notes = {}
-        if notes:
-            installed_tag = active_version()
+        if not (same_release or planned):
+            notes = keep_notes(candidate, active_version())
+        candidate.pop("release_notes", None)
         if candidate.get("tag") and (same_release or target or newer(candidate, config)):
             wanted = pending_packages(candidate)
         if not wanted and (same_release or not target and not newer(candidate, config)):
@@ -2959,6 +3122,10 @@ def apply_release(config, target, media_staging, *, verified_local, user_only, l
             print("You’re up to date. To select a specific release, use bro update --to TAG.")
             return
 
+    if target != "undo" and not (edge or user_only or planned):
+        print(finish_update.offered(finish_forecast(candidate)), flush=True)
+        global SCREEN
+        SCREEN = update_notes.Screen(notes)
     if update_media and wanted and any("url" in artifact for _, artifact in packages.sources(candidate["packages"])):
         raise UpdateError("This release needs package files from the internet. Eject the update drive and try online.")
 
@@ -2982,6 +3149,7 @@ def apply_release(config, target, media_staging, *, verified_local, user_only, l
                workbench=user_only)
     package_only = bool(wanted and candidate["commit"] == old_commit)
     stage_options = {"edge": True} if edge else {}
+    SCREEN.step("Preparing the release…")
     new = candidate | {"id": old_id if package_only else stage(candidate["commit"], old_id, **stage_options)}
     tree = RELEASE / new["id"]
     components, undo_components, dormant, kept_components = (
@@ -3021,6 +3189,8 @@ def apply_release(config, target, media_staging, *, verified_local, user_only, l
         elif candidate.get("source_move"):
             source_receipt = prepare_source_migration(candidate)
     branch = git("symbolic-ref", "--short", "-q", "HEAD", check=False).stdout.strip() or None
+    if wanted:
+        SCREEN.step("Downloading system packages…")
     payload = packages.stage(candidate["packages"], tree, STATE) if wanted else nullcontext()
     desktop_only = user_only or frozen
     with payload as batch, (nullcontext() if desktop_only else sudo_ticket()), ExitStack() as authorization:
@@ -3060,10 +3230,12 @@ def apply_release(config, target, media_staging, *, verified_local, user_only, l
                 staged, digest = batch
                 record["pending"]["packages_started"] = True
                 save(RECORD, record)
+                SCREEN.step("Installing system packages…")
                 install_system_packages(staged, digest, number)
                 check_tree(tree, components)
                 new["package_snapshot"] = number
             if not package_only:
+                SCREEN.step("Installing the desktop…")
                 install_components = components
                 if user_only and target == "undo":
                     restore_previous_shortcuts(tree)
@@ -3102,6 +3274,7 @@ def apply_release(config, target, media_staging, *, verified_local, user_only, l
                     record_component_activation(new, activation, completed_component_instances(waiting))
                 if target == "undo":
                     remove_additions(components, new["managed"])
+                SCREEN.step("Starting the new desktop…")
                 flip(new["id"], old_id, **stage_options)
                 if edge:
                     refresh(edge=True)
@@ -3129,6 +3302,7 @@ def apply_release(config, target, media_staging, *, verified_local, user_only, l
             save(RECORD, completed)
             authorization.close()
         except (OSError, ValueError, subprocess.SubprocessError, UpdateError, KeyboardInterrupt) as exc:
+            SCREEN.close(failed=True)
             if generation and number is None and not isinstance(exc, SystemRecoveryRequired):
                 record.pop("pending")
                 save(RECORD, record)
@@ -3159,15 +3333,14 @@ def apply_release(config, target, media_staging, *, verified_local, user_only, l
     STATUS.unlink(missing_ok=True)
     settle_resumed_components(completed)
     resume_components(completed, new["id"], system_applied=generation, extra=media_install_env)
+    SCREEN.close()
     require_ready_services(restart=not package_only)
     undo = "bro dev daily undo" if user_only else "bro update undo"
     if not planned:
         label = format_release(new["tag"], new.get("display_name")) if new["tag"] else new["commit"][:12]
         print(f"BrOS is now on {label}. To go back, run {undo}.")
-    if wanted:
-        print("Sign out and back in to load the updated system packages.")
-    if notes:
-        print_release_notes(notes, installed_tag, new["tag"])
+    if not edge:
+        print_finish(old_commit, new["commit"], desktop_only=user_only or new.get("fixed_desktop", False), quiet=bool(planned))
 
 
 def save_timer_settings(saved, rollback):
@@ -3245,7 +3418,7 @@ def set_channel(config, channel, *, inherit=False):
 def build_parser():
     parser = argparse.ArgumentParser(prog="bro update", description="Check, apply, or undo BrOS updates.")
     parser.add_argument("--to", metavar="TAG", help="apply a specific signed release")
-    sub = parser.add_subparsers(dest="command", metavar="{check,undo,status,source,channel,trust,auto}")
+    sub = parser.add_subparsers(dest="command", metavar="{check,undo,status,preview,source,channel,trust,auto}")
     sub.add_parser("check", help="show the available update and release notes")
     undo = sub.add_parser("undo", help="restore the previous release")
     undo.add_argument("release", nargs="?", help="confirm the one retained release by name")
@@ -3263,10 +3436,12 @@ def build_parser():
     sub.choices["set-channel"] = channel
     sub.add_parser("trust", help="install the release maintainer's independently obtained public signing key").add_argument("pubkey")
     sub.add_parser("auto", help="turn daily checks on or off").add_argument("setting", choices=("on", "off", "default"))
+    preview = sub.add_parser("preview", help="show a draft of the update notes as people will read it")
+    preview.add_argument("draft", metavar="FILE")
+    finish = sub.add_parser("finish", help="say whether this PC is waiting for a restart")
+    finish.add_argument("--json", action="store_true")
     sub.add_parser("validate-source").add_argument("url")
     sub.add_parser("daily")
-    sub.add_parser("activate-legacy-components").add_argument("--resume-only", action="store_true")
-    sub.add_parser("rollback-legacy-components").add_argument("names")
     sub.add_parser("me")
     return parser
 
@@ -3301,6 +3476,15 @@ def main():
     if sys.argv[1:2] == ["recover-promotion-desktop"]:
         recover_promotion_desktop(*sys.argv[2:])
         return
+    if sys.argv[1:2] == ["follow-system"]:
+        with lock(HOME, wait=True):  # the cleanup at sign-in may have it for a moment
+            if len(sys.argv) > 2:
+                follow_system(*sys.argv[2:], boot=True)
+            elif match_system():
+                with suppress(OSError, subprocess.SubprocessError):
+                    run("notify-send", "--app-name=BrOS", "BrOS", "Your desktop and the system are on the same "
+                        "version again.", timeout=4)
+        return
     if sys.argv[1:2] == ["repair-promotion-pointer"]:
         repair_promotion_pointer(*sys.argv[2:])
         return
@@ -3314,13 +3498,11 @@ def main():
     if args.command == "validate-source":
         validate_source(args.url)
         return
-    if args.command == "activate-legacy-components":
-        legacy_components(defaults=not args.resume_only)
+    if args.command == "preview":
+        update_notes.preview(args.draft, active_version(), release_version, ROOT / "bin/bro")
         return
-    if args.command == "rollback-legacy-components":
-        if os.environ.get("HYPRBRO_UPDATE_COMPONENT_UNDO") != "1":
-            parser.error("Legacy component rollback requires an update transaction")
-        rollback_legacy_components(args.names.split(","))
+    if args.command == "finish":
+        finish_update.answer(args.json)
         return
     if args.command in {"status", "source", "set-source", "channel", "set-channel", "auto"}:
         saved = saved_settings()
@@ -3375,15 +3557,23 @@ def main():
                            or (f"Update available ({label})" if status_data["available"]
                                else "Up to date" if status_data["checked_at"] else "No check yet")),
             }
+            # What is still owed comes first. The offer's own forecast waits behind it.
+            owed = finish_update.waiting()
+            forecast = status_data.get("finish") if status_data["available"] else None
+            status_data["finish"] = (finish_update.words(owed) if owed != "none"
+                                     else finish_update.words(forecast, before=True) if forecast in finish_update.LEVELS else None)
             status_data.pop("_source_record", None)
             status_data.update(preference_state(saved, origin))
-            print(json.dumps(status_data))
+            status_data["reading"] = update_notes.kept()
+            print(json.dumps(update_notes.previewed(status_data)))
         elif warning:
             print(warning)
         elif config["channel"] == "edge":
             print_edge_status(status_data)
         elif status_data["available"]:
             print(f"Update available: {label if tag else 'edge'} — {status_data['summary']}")
+            if status_data.get("finish") in finish_update.LEVELS:
+                print(finish_update.offered(status_data["finish"]))
         else:
             print(status_data["error"] or status_data.get("notice") or "No update recorded. Run bro update check.")
         return
@@ -3476,6 +3666,7 @@ def main():
             case _:
                 apply(config, "undo" if args.command == "undo" else args.to, lock_fd=lock_fd,
                       undo_to=getattr(args, "release", None))
+                app_graphics.after_update()
 
 
 def interrupted(_signal, _frame):

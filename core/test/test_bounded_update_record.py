@@ -19,7 +19,7 @@ import update
 REAL_OUTPUT = subprocess.check_output
 OLD, NEW, TAG = "a" * 40, "b" * 40, "v2026.12.2"
 ENTRIES, WIDTH = 880, 78   # the measured stuck guest: lists of 824-906 entries at about 78 bytes
-LIMIT = update.CHECKPOINT_FILE_LIMIT   # 512 KiB: what published 12.0 and 12.1 hooks read
+LIMIT = outputs.LIMIT   # 512 KiB: a record this size is a sign that old releases are nested in it
 
 
 def managed(seed, count=ENTRIES):
@@ -90,35 +90,6 @@ class OversizedRecord(Fixture):
         self.assertGreater(self.path.stat().st_size, LIMIT)
         outputs.staged("record-registrations", self.home / "release" / ("c" * 40), self.home, self.updates,
                        self.home, self.home)   # reads the record and finds nothing for it to do
-        process = subprocess.Popen(["true"])
-        pidfd = os.pidfd_open(process.pid)
-        process.wait()
-        restored = []
-        checkpoint = SimpleNamespace(home=self.home, updates=self.updates,
-                                     restore=lambda **kwargs: restored.append(kwargs))
-        release = self.home / "release"
-        release.mkdir()
-        (release / "current").symlink_to("dd")
-        record["current"]["commit"] = "e" * 40
-        update.save(self.path, record)
-        outputs.failed_apply(checkpoint, release, "dd", NEW, "42", pidfd)
-        self.assertEqual(restored, [{"failed_apply": True}])   # a large record is read, so the restore happens
-        os.close(pidfd)
-
-    def test_the_documented_repair_command_makes_a_stuck_record_readable(self):
-        text = (Path(__file__).resolve().parents[2] / "docs/UPDATES.md").read_text()
-        command = next(line for line in text.splitlines() if line.startswith("f=~/.local/state/hyprbro/updates/releases.json;"))
-        record = old_shape_record()
-        update.save(self.path, record)
-        subprocess.run(["bash", "-c", command], check=True, env={"HOME": str(self.home), "PATH": os.environ["PATH"]})
-        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
-        self.assertLess(self.path.stat().st_size, LIMIT)
-        outputs.inspect(self.home, self.path)   # the 512 KiB reader accepts it
-        repaired = json.loads(self.path.read_text())
-        self.assertEqual(repaired["pending"]["old"]["managed"], managed(4))   # recovery keeps what it reads
-        self.assertEqual(repaired["previous"]["managed"], managed(3))   # undo keeps its release
-        self.assertNotIn("managed", repaired["current"])
-        self.assertNotIn("restore_previous", set(keys(repaired)))
 
     def test_undo_from_an_oversized_record_carries_one_level_and_stays_small(self):
         update.save(self.path, old_shape_record())
@@ -272,7 +243,7 @@ class BoundedWriter(Fixture):
         with (patch.multiple(update, STATE=self.updates, HOME=self.home, FIXED_RECOVERY=helper,
                              ready=lambda: (current["id"], current["commit"]), fixed_runtime_present=lambda: True),
               patch.object(update, "reconcile_component_removals"),
-              patch.object(update, "reconcile_legacy_components"), patch.object(update, "settle_resumed_components"),
+              patch.object(update, "settle_resumed_components"),
               patch.object(update, "sudo_ticket", side_effect=RuntimeError("confirmed")) as ticket,
               patch.object(sys, "stdin") as terminal, patch("builtins.print") as output):
             terminal.isatty.return_value = True
@@ -353,20 +324,6 @@ class Readers(unittest.TestCase):
         with context(huge), patch.object(module.subprocess, "check_output", reader(huge)):
             with self.assertRaisesRegex(RuntimeError, "too large. Nothing was rolled back"):
                 module.desktop_committed(os.getuid(), TAG, NEW, OLD)
-
-    def test_bootstrap_read_refuses_a_record_that_is_too_large(self):
-        module = self.load("bro_fixed_release_bootstrap_under_test", "bro-fixed-release-bootstrap.py")
-        account = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())
-
-        def head(*args, **options):
-            return REAL_OUTPUT(args)
-
-        with patch.object(module, "command", head), patch.object(module, "child", lambda account: {}):
-            fine = self.home(600 * 1024) / ".local/state/hyprbro/updates/releases.json"
-            self.assertEqual(json.loads(module.record_read(fine, account))["current"]["commit"], NEW)
-            huge = self.home(module.RECORD_LIMIT + 4096) / ".local/state/hyprbro/updates/releases.json"
-            with self.assertRaisesRegex(RuntimeError, "too large. Nothing was changed"):
-                module.record_read(huge, account)
 
 
 if __name__ == "__main__":

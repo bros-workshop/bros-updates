@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Windows program
+Comment=Says what a Windows program is and what works instead
+Exec=bro apps windows %f
+Icon=system-software-install
+Terminal=false
+NoDisplay=true
+MimeType=application/vnd.microsoft.portable-executable;application/x-msdownload;application/x-dosexec;application/x-ms-ne-executable;application/x-lx-executable;application/x-msi;
+StartupNotify=false

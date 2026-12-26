@@ -17,7 +17,7 @@ Item {
         put(["left","right"],"profile placement top_margin side_margin corners trim opacity")
         put(["right"],"pill_finish")
         put(["ts_spaces|workspaces"],"workspaces")
-        put(["ts_clock|clock|ts_spaces"],"clock_position clock_size clock_style")
+        put(["ts_clock|clock|ts_spaces"],"clock_position clock_size clock_style clock_pm")
         put(["ts_io|ts_sys"],"meter_layout history_style sparklines spark_style net_spark meter_style segments values meter_colors")
         put(["ts_sys|left","ts_io"],"rack_split")
         put(["left"],"extra_start weather")
@@ -55,12 +55,14 @@ Item {
     readonly property string hint:field.notice||choice?.help||field.help||""
     readonly property string still:panel?.app.localUrl(media.idle||media.image)||""
     readonly property string loop:spot&&!panel?.app.calm?panel?.app.localUrl(media.loop||media.anim)||"":""
-    readonly property int inset:wide?18:8
+    readonly property int inset:wide?28:16
     readonly property int navHeight:wide&&height>=510?Math.min(height*.34,184):0
-    Rectangle {anchors.fill:parent;radius:10;color:"#0e2033"}
-    A.Prism {anchors.fill:parent;edge:stage.panel?.glow||"#59dbd9";beam:stage.preview}
+    A.Prism {
+        anchors.fill:parent;edge:stage.panel?.glow||"#59dbd9";body:"#0a1828";beam:stage.preview;calm:stage.panel?.app.calm??true
+        answer:[stage.panel?.last,stage.panel?.value(stage.panel.last)].join()
+    }
     A.Label {
-        id:kind;x:stage.inset;y:stage.wide?18:6;width:stage.wide?parent.width-x*2:parent.width*.44
+        id:kind;x:stage.inset;y:stage.wide?26:14;width:stage.wide?parent.width-x*2:parent.width*.44
         height:20;font.pixelSize:12;font.weight:Font.Bold;color:stage.panel?.glow||"white"
         text:(stage.preview?"PREVIEW":stage.colors?"PER-METER COLORS":"ON THE BAR")+(stage.choice?"   /   "+(stage.field.label||"").toUpperCase():"")
     }
@@ -71,9 +73,9 @@ Item {
     }
     Item {
         id:frame
-        x:stage.wide?stage.inset:parent.width*.47;y:stage.wide?name.y+name.height+8:6
+        x:stage.wide?stage.inset:parent.width*.47;y:stage.wide?name.y+name.height+6:12
         width:parent.width-x-stage.inset
-        height:stage.wide?details.y-y-10:parent.height-12
+        height:stage.wide?details.y-y-10:parent.height-24
         readonly property bool compare:stage.wide&&stage.meters&&height>=195
         Rectangle {anchors.fill:parent;radius:7;color:"#111019"}
         P.BarCopy {

@@ -6,17 +6,22 @@ It replaces the stock GNOME dialog tool BrOS used to borrow; nothing here is a f
 
 Bro Signal uses it for its report preview, the maintainer inbox, the machine ID prompt and the token prompt.
 
-## The three dialogs
+## The dialogs
 
 - **A line** (`ask_line`): the question, one field, Cancel and OK. Focus starts in the field. Enter accepts once the
   answer fits the caller's pattern; otherwise the field shakes once and the line under it says why.
 - **A secret** (`ask_secret`): the same card with a masked field. Every character typed or pasted becomes a gem in the
   deck's rainbow that springs into the slot (a paste sweeps in left to right), and a count says how many arrived.
   Holding the eye (the mouse, or Space after Tab moves focus to it) shows the text; letting go hides it.
+- **A choice** (`ask_pick`): the question and two or three buttons. Enter takes the first, Escape the last.
 - **A page** (`show_text`): a page of monospace text in a dark inset that wraps long lines, a line count, Copy all and
   Close. Drag or Shift and the arrows select, Ctrl C copies, the arrows, Page Up/Down, Space, Home and End scroll, and
   Escape or Enter closes. Copies are handed to `wl-copy` as well, so they outlive the card. Text arrives one frame
   after the card is on screen; a page is capped at 4 MiB with a note saying what was left out.
+
+- **A wait** (`Wait`): what is happening, a bar with a short fact beside it, and a way out. The caller changes all of
+  it while the card is up, and can add a button that needs an answer. The card holds the keyboard only while it does.
+  Steam's first start uses it, and Keep this copy: a question first (`accept=`), then the work, then Restart.
 
 Escape cancels every ask. If the compositor takes the card away, the caller gets a cancel too.
 
@@ -30,7 +35,13 @@ import pipeup
 machine = pipeup.ask_line("Bro Signal", "Open a machine report", "Paste a machine ID from the maintainer inbox.",
                           accept="Open", pattern=r"[0-9a-f-]{36}", invalid="That is not a machine ID.", mono=True)
 token = pipeup.ask_secret("Bro Signal", "Connect delivery", "Paste the fine-grained token.", accept="Save")
+answer = pipeup.ask_pick("BrOS", "Bring your apps back?", "BrOS stopped while GIMP was opening.",
+                         [("rest", "All but GIMP"), ("all", "Everything"), ("fresh", "Start fresh")])
 pipeup.show_text("Bro Signal", "Report preview", text)
+with pipeup.Wait("Steam", "Steam is being set up", "Getting Steam's starter from Valve.") as card:
+    card.say(progress=0.4, detail="8 of 20 MB")     # -1 while there is nothing to count
+    card.say("Steam needs the internet once.", accept="Try again")
+    card.pressed(2)                                 # "accept", "cancel", or None after two seconds
 ```
 
 - The first three arguments are who is asking (shown small, above), the title, and the question (or the page).
@@ -49,6 +60,7 @@ From a shell, call the helper by path (it is not a `bro` move):
 ```sh
 answer=$("$HYPRBRO_ROOT/pipeup/libexec/pipeup" line "Top Shelf" "Rename the shelf" "Pick a new name.")
 "$HYPRBRO_ROOT/pipeup/libexec/pipeup" secret "Bro Signal" "Connect delivery" "Paste the token." | consumer
+"$HYPRBRO_ROOT/pipeup/libexec/pipeup" pick "BrOS" "Bring your apps back?" "BrOS stopped." all=Everything fresh="Start fresh"
 some-report | "$HYPRBRO_ROOT/pipeup/libexec/pipeup" text "Bro Signal" "Report preview"
 ```
 
@@ -92,7 +104,7 @@ turns off the layer animation, since the card animates itself.
 
 - `lib/pipeup.py`: the caller side (API, socket, process, fallbacks) and the shell entry point.
 - `libexec/pipeup`: the shell helper.
-- `ui/`: the card (`shell.qml`, `Card`, `Prompt`, `LineField`, `SecretField`, `Reader`, `Viewer`, `NeonButton`, …).
+- `ui/`: the card (`shell.qml`, `Card`, `Prompt`, `Picker`, `LineField`, `SecretField`, `Reader`, `Viewer`, `NeonButton`, …).
 - `assets/`: grain and scanline tiles, generated for Welcome (MIT).
 - `hypr/pipeup.lua`, `hooks/install`: the layer rule.
 

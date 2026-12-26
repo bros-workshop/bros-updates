@@ -131,6 +131,7 @@ static int clock_text(const struct locker *L, time_t t, char *buf, size_t n) {
     return snprintf(buf, n, ui_clock_24h(&L->cfg) ? "%02d:%02d" : "%d:%02d", h, tm.tm_min);
 }
 
+#define ASK_QUIET 0.35     // a Home Base answer usually comes sooner than this; after it, say that we are checking
 #define GLITCH_LEN 0.38     // a second's tick
 #define GLITCH_LEN_MIN 0.62 // a minute's (bigger)
 static float h11(float x) { float v = sinf(x * 78.233f + 12.9898f) * 43758.5453f; return v - floorf(v); }
@@ -381,7 +382,7 @@ bool lk_animating(struct locker *L, double now) {
     if (lock_anim_running(L, now)) return true;
     float target = ui->mode == UM_PASSWORD ? 1.f : 0.f;
     if (fabsf(ui->mode_t - target) > 0.001f) return true;
-    if (!ui->dragging && (fabsf(ui->knob) > 0.05f || fabsf(ui->knob_v) > 0.5f) && ui->mode == UM_SLIDE) return true;
+    if (!ui->dragging && !L->asking.pid && (fabsf(ui->knob) > 0.05f || fabsf(ui->knob_v) > 0.5f) && ui->mode == UM_SLIDE) return true;
     if (ui->shake_t0 > 0 && now - ui->shake_t0 < 0.6) return true;
     if (ui->msg_kind < MSG_LOCKOUT && ui->message[0] && now - ui->msg_t0 < 0.25) return true;
     if (ui->authenticating) return true;
@@ -613,7 +614,7 @@ static int refresh_lockout(struct locker *L) {
         wl_set_cursor(L, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
     }
     if (ui->cooldown_until == -1) {
-        set_message(L, MSG_LOCKOUT, "Too many attempts. Ask an administrator to reset the lockout.");
+        set_message(L, MSG_LOCKOUT, LOCKED_FOR_GOOD);
     } else {
         char message[TEXT_MAX + 32];
         const char *copy = L->cfg.text[TX_COOLDOWN];
@@ -629,8 +630,28 @@ static bool input_locked_out(struct locker *L) {
     return L->ui.cooldown_until != 0;
 }
 
+// Anything else that happens first takes a Home Base question back.
+static void stop_asking(struct locker *L) {
+    if (!L->asking.pid) return;
+    home_cancel(&L->asking);
+    if (L->ui.msg_kind == MSG_INFO) set_message(L, MSG_HINT, NULL);
+    lk_dirty_all(L);
+}
+
+// The boot clock runs through sleep and the other one does not, so the distance between them grows only by sleeping.
+static void notice_sleep(struct locker *L) {
+    double boot = boot_s(), ahead = boot - now_s(), slept = ahead - L->boot_ahead;
+    if (L->boot_seen > 0 && slept > 0.5) {
+        L->woke = L->boot_seen + slept;
+        stop_asking(L);
+    }
+    L->boot_seen = boot;
+    L->boot_ahead = ahead;
+}
+
 static void enter_password_mode(struct locker *L) {
     if (L->ui.mode == UM_PASSWORD) return;
+    stop_asking(L);
     L->ui.word_canceled = true;
     L->ui.mode = UM_PASSWORD;
     L->ui.dragging = false;
@@ -639,6 +660,7 @@ static void enter_password_mode(struct locker *L) {
 }
 
 static void leave_password_mode(struct locker *L) {
+    stop_asking(L);
     pw_clear(L);
     gems_reset(&L->ui.gems);
     L->ui.mode = UM_SLIDE;
@@ -725,7 +747,8 @@ static void auth_result(struct locker *L, enum auth_result r, char *msg) {
     int left;
     if (L->preview) {
         left = --L->preview_tries;
-        if (left == 0) ui->cooldown_until = time(NULL) + 30;
+        int wait = L->moment == MOMENT_GUESS ? preview_wait() : 30;
+        if (left == 0) ui->cooldown_until = wait ? time(NULL) + wait : -1;
         refresh_lockout(L);
     } else left = refresh_lockout(L);
     ui->tries_left = left;
@@ -953,15 +976,40 @@ void lk_modifiers(struct locker *L) {
 
 // Neither a wake event nor entering the password field is an unlock gesture.
 // Keep the normal password path for unknown or changing policy and recovery.
-static void finish_gesture(struct locker *L) {
-    if (L->state != LS_LOCKED || L->ui.mode != UM_SLIDE || L->ui.authenticating || L->pw_len) return;
+static void open_by_gesture(struct locker *L) {
+    L->ui.success_t0 = now_s();
+    gems_fuse(&L->ui.gems, L->ui.success_t0);
+    start_unlock(L);
+}
+
+// `meant`: a whole swipe or its key, not a knob that was already near the end.
+static void finish_gesture(struct locker *L, bool meant) {
+    if (L->state != LS_LOCKED || L->ui.mode != UM_SLIDE || L->ui.authenticating || L->pw_len || L->asking.pid) return;
     int left = refresh_lockout(L);
     if (L->ui.cooldown_until) return;
-    if (L->swipe && (L->preview || left > 0) && swipe_enabled()) {
-        L->ui.success_t0 = now_s();
-        gems_fuse(&L->ui.gems, L->ui.success_t0);
-        start_unlock(L);
-    } else enter_password_mode(L);
+    notice_sleep(L);
+    if (L->swipe && (L->preview || (left > 0 && swipe_enabled()))) open_by_gesture(L);
+    else if (!meant || L->preview || left <= 0 || !home_ask(&L->asking, &L->home, L->woke)) enter_password_mode(L);
+}
+
+// Home Base answers within a moment, and every answer but a clear yes is the password field.
+static void poll_home(struct locker *L, double now) {
+    struct ui *ui = &L->ui;
+    if (!L->asking.pid) return;
+    if (L->state != LS_LOCKED || ui->mode != UM_SLIDE || ui->authenticating || L->pw_len || ui->cooldown_until) {
+        stop_asking(L);
+        return;
+    }
+    int said = home_answer(&L->asking, &L->home);
+    if (said < 0) {
+        if (now - L->asking.started > ASK_QUIET && ui->msg_kind != MSG_INFO) set_message(L, MSG_INFO, "%s", L->cfg.text[TX_CHECKING]);
+        return;
+    }
+    if (ui->msg_kind == MSG_INFO) set_message(L, MSG_HINT, NULL);
+    int left = refresh_lockout(L);
+    if (ui->cooldown_until) return;
+    if (said && left > 0) open_by_gesture(L);
+    else enter_password_mode(L);
 }
 
 static void follow_hands(struct locker *L);
@@ -991,7 +1039,7 @@ static void process_key(struct locker *L, uint32_t key, bool repeat) {
         if (locked_out) return;
         if (ui->mode == UM_SLIDE && !repeat && ctrl && !alt && !logo &&
             xkb_state_mod_name_is_active(L->xkb_state, XKB_MOD_NAME_CTRL, XKB_STATE_MODS_DEPRESSED) > 0)
-            finish_gesture(L);
+            finish_gesture(L, true);
         else if (ui->mode == UM_SLIDE) enter_password_mode(L);
         else submit(L);
         return;
@@ -1070,12 +1118,12 @@ static void slide_release(struct locker *L) {
     bool deliberate = ui->dragging || (ui->sliding_axis && ui->axis_steps >= 3);
     ui->dragging = ui->sliding_axis = false;
     float travel = m && m->spr ? m->spr->lay.knob_travel / m->spr->lay.s : 1;
-    if (ui->knob >= travel * 0.86f &&
-        (!L->swipe || (deliberate && travel >= 80 && ui->knob - ui->knob0 >= travel * 0.7f))) {
+    bool meant = deliberate && travel >= 80 && ui->knob - ui->knob0 >= travel * 0.7f;
+    if (ui->knob >= travel * 0.86f && (!L->swipe || meant)) {
         ui->knob = travel;
         ui->knob_v = 0;
         ui->snap_t0 = now_s();  // neon: the charged snap flash; the field morphs in right after
-        finish_gesture(L);
+        finish_gesture(L, meant);
     }
     wl_set_cursor(L, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
     lk_dirty_all(L);
@@ -1126,7 +1174,7 @@ static void press_at(struct locker *L, struct output *o, double lx, double ly) {
         o->dirty = true;
         return;
     }
-    if (locked_out || ui->mode != UM_SLIDE || ui->sliding_axis) return;
+    if (locked_out || ui->mode != UM_SLIDE || ui->sliding_axis || L->asking.pid) return;
     float kx[4];
     memcpy(kx, o->spr->lay.knob, sizeof kx);
     kx[0] += ui->knob * o->spr->lay.s;
@@ -1199,7 +1247,7 @@ void lk_pointer_button(struct locker *L, uint32_t button, bool pressed) {
 void lk_pointer_axis(struct locker *L, uint32_t axis, double value, bool stop) {
     struct ui *ui = &L->ui;
     touch_input(L);
-    if (L->state != LS_LOCKED || input_locked_out(L) || ui->mode != UM_SLIDE || axis != WL_POINTER_AXIS_HORIZONTAL_SCROLL) return;
+    if (L->state != LS_LOCKED || input_locked_out(L) || ui->mode != UM_SLIDE || L->asking.pid || axis != WL_POINTER_AXIS_HORIZONTAL_SCROLL) return;
     if (stop) {
         if (ui->sliding_axis) slide_release(L);
         return;
@@ -1286,9 +1334,9 @@ static void render_output(struct locker *L, struct output *o, double now) {
         ensure_background(L, o);
     }
     if (L->use_gl && o->cap_state == CAP_READY && !o->cap_tex) gl_upload_capture(L->gl, o);
-    // spring the knob home when it is not held; an accepted swipe stays at the end
+    // spring the knob home when it is not held; an accepted swipe stays at the end, and so does one being asked about
     struct ui *ui = &L->ui;
-    if (o->main && L->state <= LS_LOCKED && ui->mode == UM_SLIDE && !ui->dragging && !ui->sliding_axis) {
+    if (o->main && L->state <= LS_LOCKED && ui->mode == UM_SLIDE && !ui->dragging && !ui->sliding_axis && !L->asking.pid) {
         static double last;
         float dt = last > 0 ? (float)fmin(now - last, 0.05) : 0.016f;
         last = now;
@@ -1494,6 +1542,7 @@ static void handle_ctl(struct locker *L) {
         // answer when every powered output has shown it
         if (L->sleep_client_fd >= 0) close(L->sleep_client_fd);
         L->sleep_client_fd = c;
+        stop_asking(L);
         L->ui.dragging = L->ui.sliding_axis = false;
         L->ui.knob = L->ui.knob_v = 0;
         L->repeat_key = 0;
@@ -1508,6 +1557,8 @@ static void handle_ctl(struct locker *L) {
             o->dirty = true;
         }
     } else if (!strcmp(buf, "resume")) {
+        notice_sleep(L);
+        stop_asking(L);
         if (L->state <= LS_LOCKED) {
             refresh_lockout(L);
             // Paint fresh buffers even if the compositor kept a pre-sleep callback pending.
@@ -1590,6 +1641,7 @@ static void start_wallpaper(struct locker *L);
 static int run(struct locker *L) {
     while (!L->want_exit) {
         double now = now_s();
+        notice_sleep(L);
         // key repeat
         if (L->repeat_key && now >= L->repeat_next && L->repeat_rate > 0) {
             process_key(L, L->repeat_key, true);
@@ -1645,6 +1697,7 @@ static int run(struct locker *L) {
             if (L->ui.msg_kind == MSG_INFO) set_message(L, MSG_HINT, NULL);
         }
         poll_jobs(L);
+        poll_home(L, now);
         // the lock animation starts with the first frame actually rendered
         if (L->state <= LS_LOCKED && (!L->preview || L->ui.cooldown_until) &&
             time(NULL) != L->ui.cooldown_checked) refresh_lockout(L);
@@ -1703,10 +1756,11 @@ static int run(struct locker *L) {
             if (ta < 0) ta = 0;
             if (timeout < 0 || ta < timeout) timeout = ta;
         }
+        if (L->asking.pid && (timeout < 0 || timeout > 100)) timeout = 100;
         int st = services_timeout_ms(L->svc);
         if (st >= 0 && (timeout < 0 || st < timeout)) timeout = st;
 
-        struct pollfd pfd[16];
+        struct pollfd pfd[17];
         int n = 0;
         pfd[n++] = (struct pollfd){wl_display_get_fd(L->display), POLLIN, 0};
         int auth_i = -1, ctl_i = -1, wp_i = -1, art_i = -1, ino_i = -1, say_i = -1;
@@ -1716,8 +1770,9 @@ static int run(struct locker *L) {
         if (L->ctl_fd >= 0) { ctl_i = n; pfd[n++] = (struct pollfd){L->ctl_fd, POLLIN, 0}; }
         if (L->wp_job.fd >= 0) { wp_i = n; pfd[n++] = (struct pollfd){L->wp_job.fd, POLLIN, 0}; }
         if (L->art_job.fd >= 0) { art_i = n; pfd[n++] = (struct pollfd){L->art_job.fd, POLLIN, 0}; }
+        if (L->asking.pid) pfd[n++] = (struct pollfd){L->asking.fd, POLLIN, 0};
         int svc_i = n;
-        n += services_pollfds(L->svc, pfd + n, 16 - n);
+        n += services_pollfds(L->svc, pfd + n, 17 - n);
 
         while (wl_display_prepare_read(L->display) != 0) wl_display_dispatch_pending(L->display);
         if (wl_display_flush(L->display) < 0 && errno != EAGAIN) {
@@ -1901,7 +1956,7 @@ static void preview_apply(struct locker *L) {
 // ---- preview --follow: Studio shows the window inside its page and names the option in hand, one JSON object a
 // line: {"show": KEY, "value": VALUE}. The screen then does what that option is about, again and again, until a
 // hand takes over. The end of stdin is the end of the page.
-enum follow_act { ACT_NONE, ACT_HANDS, ACT_AGAIN, ACT_UNLOCK, ACT_MISS, ACT_GLINT, ACT_KICK, ACT_WORD, ACT_SLIDE };
+enum follow_act { ACT_NONE, ACT_HANDS, ACT_AGAIN, ACT_UNLOCK, ACT_MISS, ACT_GLINT, ACT_KICK, ACT_WORD, ACT_SLIDE, ACT_SWIPE, ACT_GUESS };
 
 static enum follow_act follow_act_for(const char *key) {
     static const struct { const char *key; enum follow_act act; } acts[] = {
@@ -1925,11 +1980,14 @@ static bool follow_waits(const struct locker *L) {
 static void follow_stage(struct locker *L) {
     double now = now_s();
     struct ui *ui = &L->ui;
-    enum preview_pose pose = preview_pose_for(L->show);
-    enum follow_act act = follow_act_for(L->show);
+    static const enum follow_act moments[] = {
+        [MOMENT_FIELD] = ACT_UNLOCK, [MOMENT_SWIPE] = ACT_SWIPE, [MOMENT_GUESS] = ACT_GUESS, [MOMENT_WAIT] = ACT_AGAIN,
+    };
+    enum preview_pose pose = !L->moment ? preview_pose_for(L->show) : L->moment == MOMENT_SWIPE ? POSE_IDLE : POSE_PASSWORD;
+    enum follow_act act = L->moment ? moments[L->moment] : follow_act_for(L->show);
     finish_lock_anim(L);
     pw_clear(L);
-    preview_stage(L, L->show, act == ACT_UNLOCK || act == ACT_MISS ? POSE_IDLE : act == ACT_GLINT ? POSE_NOTIFICATIONS : pose, now);
+    preview_stage(L, L->show, (act == ACT_UNLOCK && !L->moment) || act == ACT_MISS ? POSE_IDLE : act == ACT_GLINT ? POSE_NOTIFICATIONS : pose, now);
     L->state = LS_LOCKED;
     L->preview_reveal_t0 = 0;
     L->preview_auth_at = now + 1e6;  // "checking" is a line to look at here
@@ -1941,7 +1999,8 @@ static void follow_stage(struct locker *L) {
     }
     L->act = act;
     L->act_step = 0;
-    L->act_at = act == ACT_NONE ? 0 : now + (act == ACT_AGAIN ? 25 : act == ACT_UNLOCK || act == ACT_MISS ? 0.9 : 0.3);
+    if (act == ACT_GUESS) L->preview_tries = L->moment_n ? L->moment_n : INT_MAX;
+    L->act_at = act == ACT_NONE ? 0 : now + (act == ACT_AGAIN ? L->moment_n == 10 ? 14 : 25 : act == ACT_UNLOCK || act == ACT_MISS || act >= ACT_SWIPE ? 0.9 : 0.3);
     lk_dirty_all(L);
 }
 
@@ -1961,7 +2020,7 @@ static void follow_relock(struct locker *L) {
     if (!L->follow) return;
     struct output *o = lk_main_output(L);
     if (o && anim_enabled(L) && preview_desktop(L, o)) L->ui.lock_t0 = now_s();
-    if (L->act == ACT_UNLOCK) L->act_step = 0, L->act_at = now_s() + lk_lock_anim_len(L) + 1.8;
+    if (L->act == ACT_UNLOCK || L->act == ACT_SWIPE) L->act_step = 0, L->act_at = now_s() + lk_lock_anim_len(L) + 1.8;
 }
 
 static void follow_step(struct locker *L, double now) {
@@ -2019,17 +2078,42 @@ static void follow_step(struct locker *L, double now) {
         L->act_at = now + 5;
         return;
     }
+    case ACT_GUESS:
+        ui->last_input = now;
+        if (step > 1000) follow_stage(L);
+        else if (ui->cooldown_until) {  // long enough to read
+            L->act_step = 1001;
+            L->act_at = now + 10;
+        } else if (step % 6 < 5) {
+            char one[2] = {"wrong"[step % 6], 0};
+            pw_append(L, one);
+            L->act_step = step % 6 + 1;
+            L->act_at = now + 0.05;
+        } else {
+            submit(L);
+            L->act_step = 0;
+            L->act_at = now + 1.05;
+        }
+        lk_dirty_all(L);
+        return;
+    case ACT_SWIPE:
     case ACT_SLIDE: {
         struct output *o = lk_main_output(L);
         float travel = o && o->spr ? o->spr->lay.knob_travel / o->spr->lay.s : 0;
         const int push = 34;
+        const float far = L->act == ACT_SWIPE ? 1 : 0.78f;
         if (step < push) {
             float t = (float)step / (float)push;
             ui->dragging = true;
             ui->drag_x0 = 0;
             ui->knob0 = 0;
-            slide_to(L, travel * 0.78 * t * t * (3 - 2 * t));
+            slide_to(L, travel * far * t * t * (3 - 2 * t));
             L->act_at = now + 0.016;
+        } else if (L->act == ACT_SWIPE) {
+            ui->dragging = false;
+            if (step == push) finish_gesture(L, true);
+            else follow_stage(L);
+            L->act_at = now + 6;
         } else {
             ui->dragging = false;
             lk_dirty_all(L);
@@ -2044,9 +2128,18 @@ static void follow_step(struct locker *L, double now) {
 static void follow_show(struct locker *L, json_object *said) {
     json_object *key, *value;
     if (!json_object_object_get_ex(said, "show", &key) || !json_object_object_get_ex(said, "value", &value)) return;
+    const char *name = json_object_get_string(key);
+    if (!name) return;
+    if (!strncmp(name, "bouncer.", 8)) name += 8;  // another page's row for one of ours
+    if (preview_moment(L, name, json_object_get_string(value))) {
+        snprintf(L->show, sizeof L->show, "%s", name);
+        L->show_motif[0] = 0;
+        L->n_cli = 0;
+        return;
+    }
     // the Decks page asks for a Deck's shape: it is seen on the background that draws it
-    bool motif = !strcmp(json_object_get_string(key), "motif");
-    const char *canon = config_canonical_key(motif ? "background" : json_object_get_string(key));
+    bool motif = !strcmp(name, "motif");
+    const char *canon = config_canonical_key(motif ? "background" : name);
     snprintf(L->show, sizeof L->show, "%s", canon ? canon : "");
     snprintf(L->show_motif, sizeof L->show_motif, "%s", motif && value ? json_object_get_string(value) : "");
     snprintf(L->show_value, sizeof L->show_value, "%s", motif ? "motif" : json_object_is_type(value, json_type_string) ?
@@ -2092,7 +2185,7 @@ static void follow_read(struct locker *L) {
     }
     preview_apply(L);
     // the same option with another value goes on with what it was doing
-    if (!same || L->act == ACT_NONE || L->act == ACT_HANDS || strstr(L->show, "text.") == L->show) follow_stage(L);
+    if (!same || L->moment || L->act == ACT_NONE || L->act == ACT_HANDS || strstr(L->show, "text.") == L->show) follow_stage(L);
 }
 
 // `bouncer preview [--size WxH] [--shot FILE.png] [--OPTION VALUE]...`: the lock screen in a window, live,
@@ -2120,6 +2213,7 @@ int preview_main(int argc, char **argv) {
     enum preview_pose pose = POSE_IDLE;
     bool pose_set = false;
     bool single = false;
+    char *moment = NULL;
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--size") && i + 1 < argc) sscanf(argv[++i], "%dx%d", &W, &H);
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
@@ -2136,6 +2230,7 @@ int preview_main(int argc, char **argv) {
                 return EXIT_USAGE;
             }
         }
+        else if (!strcmp(argv[i], "--moment") && i + 1 < argc) moment = argv[++i];
         else if (!strcmp(argv[i], "--verbose") || !strcmp(argv[i], "-v")) log_verbose = true;
         else if (!strcmp(argv[i], "--tour")) L->tour = true;
         else if (!strcmp(argv[i], "--follow")) L->follow = true;
@@ -2149,6 +2244,14 @@ int preview_main(int argc, char **argv) {
         }
     }
     if (W < 320 || H < 240 || W > 7680 || H > 4320) W = 1280, H = 720;
+    if (moment) {
+        char *value = strchr(moment, '=');
+        if (value) *value++ = 0;
+        if (!shot || !value || !preview_moment(L, moment, value)) {
+            fprintf(stderr, "preview: --moment takes KEY=VALUE from Passwords or Home Base, and requires --shot\n");
+            return EXIT_USAGE;
+        }
+    }
     if (shot) return render_preview_shot(L, shot, W, H, pose);
     if (pose_set) {
         fprintf(stderr, "preview: --preview-state requires --shot\n");
@@ -2258,6 +2361,7 @@ int locker_main(int argc, char **argv) {
         alarm(3);
         config_load(&L->cfg);
         L->swipe = swipe_enabled();
+        home_load(&L->home);
         alarm(0);
     }
     for (int i = 2; i < argc; i++) {
@@ -2274,7 +2378,7 @@ int locker_main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--status-fd") && i + 1 < argc) L->status_fd = atoi(argv[++i]);
     }
     if (L->status_fd >= 0) fcntl(L->status_fd, F_SETFD, FD_CLOEXEC);
-    if (L->recover) L->swipe = false;
+    if (L->recover) L->swipe = false, L->home.n = 0;
     L->test = is_test_build();
     signal(SIGPIPE, SIG_IGN);
     signal(SIGHUP, SIG_IGN);

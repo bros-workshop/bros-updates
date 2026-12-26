@@ -43,6 +43,7 @@ an anchor moved upstream, so a re-sync never silently drops a change).
 16. empty parent: tell Hyprland the layer parent shows nothing, so it is not blended over everything the effect touches.
 17. trying on: while Studio's helper keeps a connection open, the settings it sends stand in for config.look and
    config.effect (effects/tryon.h). The wait also watches that socket, so it costs no turns of its own.
+18. two-color dye: tone = pair keeps a two-color palette to those two colors where the dyes overlap.
 """
 import sys
 
@@ -1226,5 +1227,56 @@ if 'effects/tryon.h' not in s:
         pfd = fds[0];
         if (r > 0) tryon_tend(fds[1].revents, fds[2].revents);
 ''', 'trying on')
+    rep('''    if (!idle_watch && idle_seat && idle_notifier) {
+''',
+        '''    // Show Off moves its private cursor through compositor dispatch.
+    // These warps never resume an input-idle seat. Keep sampling them.
+    if (!idle_watch && idle_seat && idle_notifier && !getenv("HYPRBRO_SHOWOFF_STAGE")) {
+''', 'show off')
+# 18. tone = pair: a two-color palette stays two colors where the dyes overlap (the Two-Tone pointer's trail)
+if 'tone_pair' not in s:
+    rep('''    bool tone_hue;               // tone = hue: piled-up color keeps its hue; clip (original): channels clip
+''',
+        '''    bool tone_hue;               // tone = hue: piled-up color keeps its hue; clip (original): channels clip
+    bool tone_pair;              // tone = pair: hue, and where two palette colors overlap the stronger one shows
+''', 'two-color dye')
+    rep('''cfg.tone_hue = !strcasecmp(v, "hue");
+''',
+        '''cfg.tone_pair = !strcasecmp(v, "pair"), cfg.tone_hue = cfg.tone_pair || !strcasecmp(v, "hue");
+''', 'two-color dye')
+    rep('''    "uniform float deep;\\n"
+    "void main () {\\n"
+    "    vec3 C = texture(uTexture, vUv).rgb;\\n"
+''',
+        '''    "uniform float deep; uniform float pairTone; uniform vec3 pairA; uniform vec3 pairB;\\n"
+    "void main () {\\n"
+    "    vec3 C = texture(uTexture, vUv).rgb;\\n"
+''', 'two-color dye')
+    rep('''    "    m = max(C.r, max(C.g, C.b));\\n"
+    "    if (contrast != 1.0)''',
+        '''    "    m = max(C.r, max(C.g, C.b));\\n"
+    // Two dyes add up to a third color. How much of each is here says which one shows, with a dark fold between them.
+    "    if (pairTone > 0.5) {\\n"
+    "        float aa = dot(pairA, pairA), bb = dot(pairB, pairB), ab = dot(pairA, pairB);\\n"
+    "        float ca = dot(C, pairA), cb = dot(C, pairB);\\n"
+    "        float a = max(ca * bb - cb * ab, 0.0), b = max(cb * aa - ca * ab, 0.0);\\n"
+    "        float s = smoothstep(0.40, 0.60, b / max(a + b, 1e-6));\\n"
+    "        C = mix(pairA, pairB, s) * m * (1.0 - 2.2 * s * (1.0 - s));\\n"
+    "        m = max(C.r, max(C.g, C.b));\\n"
+    "    }\\n"
+    "    if (contrast != 1.0)''', 'two-color dye')
+    rep('''static GLuint display_fb = 0;  // 0 = the window''',
+        '''static float pal[16][3];  // HyprBro looks: the brush colors (parse_palette)
+static int pal_n;
+static void parse_palette(void);
+static GLuint display_fb = 0;  // 0 = the window''', 'two-color dye')
+    rep('''        glUniform1f(U("hueTone"), cfg.tone_hue ? 1.0f : 0.0f);
+''',
+        '''        glUniform1f(U("hueTone"), cfg.tone_hue ? 1.0f : 0.0f);
+        if (cfg.tone_pair && pal_n < 0) parse_palette();
+        const bool pair = cfg.tone_pair && pal_n == 2;
+        glUniform1f(U("pairTone"), pair ? 1.0f : 0.0f);
+        if (pair) glUniform3fv(U("pairA"), 1, pal[0]), glUniform3fv(U("pairB"), 1, pal[1]);
+''', 'two-color dye')
 open(path, "w").write(s)
-print("apply-hyprbro-patches: follow_send, level overlay, looks, reload in place, mouse effects, trying on")
+print("apply-hyprbro-patches: follow_send, level overlay, looks, reload in place, mouse effects, trying on, two-color dye")

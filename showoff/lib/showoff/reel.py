@@ -257,24 +257,13 @@ def build(*, motion: str = "full", length: str = "full", level: str = "full-send
         if not less and runtimes.get("bouncer"):
             dur = 9.0
             s = act("lock", dur, kicker="Bouncer", title="Slide to unlock.",
-                    line="The lock screen warms up like an old tube. This one is a preview: nothing is locked.",
+                    line="Take a walk through Night Market. This preview leaves your session open.",
                     say="bro lock tour")
-            cue(s + 0.2, "spawn", id="lock", argv=[runtimes["bouncer"], "preview", "--size", geom],
+            cue(s + 0.2, "spawn", id="lock", argv=[runtimes["bouncer"], "preview", "--size", geom,
+                "--background", "nightmarket", "--nightmarket-walk", "true", "--nightmarket-props", "true"],
                 cls="hyprbro-bouncer-preview", deckfile=True)
             cue(s + 3.8, "caption-off")
             cue(s + dur - 0.4, "kill", id="lock")
-        else:
-            items = [{"src": str(assets / f"lock-{n}.jpg"), "label": n.replace("vibe-", "")}
-                     for n in ("vibe-neon", "vibe-golden-era", "vibe-terminal", "monolith")
-                     if (assets / f"lock-{n}.jpg").is_file()]
-            if items:
-                every = 2.6
-                s = act("lock", 1.0 + every * len(items), kicker="Bouncer", title="Slide to unlock.",
-                        line="The lock screen: big clock, now playing, and a slider that shimmers.",
-                        say="bro lock tour")
-                cue(s + 0.4, "gallery", items=items, every=every)
-                cue(s + 1.0 + every * len(items) - 0.4, "gallery-off")
-
     # ------------------------------------------------------------------ Zalgo: opt-in effects, previewed only on the stage
     zalgo = next((d for d in decks if d["name"] == "zalgo"), None)
     if wanted("zalgo") and zalgo:
@@ -282,20 +271,14 @@ def build(*, motion: str = "full", length: str = "full", level: str = "full-send
             act("zalgo", 3.0, kicker="LongBoard", title="Zalgo",
                 line="Less motion is on. Skipping the Zalgo glitch showcase.")
         else:
-            lock = runtimes.get("bouncer")
-            dur = 11.0 if lock else 4.2
+            dur = 4.2
             s = act("zalgo", dur, kicker="LongBoard", title=zalgo["title"],
-                    line="Glitch on purpose. Windows tear, the lock slider scrambles, and cyan cuts through magenta. Glitch stays opt-in.",
+                    line="Glitch on purpose. Windows tear and cyan cuts through magenta. Glitch stays opt-in.",
                     say="bro ride the zalgo deck")
             cue(s, "deck", deck="zalgo")
             if drip_ok:
                 cue(s + 1.15, "close", win="term", close="glitch-out")
                 cue(s + 2.5, "open", win="term", fx="glitch", close="none")
-            if lock:
-                cue(s + 3.9, "spawn", id="zalgo-lock", argv=[lock, "preview", "--size", geom],
-                    cls="hyprbro-bouncer-preview", deckfile=True)
-                cue(s + 4.4, "caption-off")
-                cue(s + dur - 0.35, "kill", id="zalgo-lock")
             cue(s + dur, "deck", deck=ride[-1]["name"])
 
     # ------------------------------------------------------------------ outro

@@ -33,7 +33,7 @@ def lua_str(s: str) -> str:
 def plugin_build(comp: str, commit: str) -> tuple[Path | None, str]:
     """The installed build of a HyprBro plugin for this Hyprland commit, or (None, why)."""
     root = Path("/usr/lib/bros-halfpipe")
-    if root.is_dir() and comp in {"drip", "kickflip", "showoff", "outline"}:
+    if root.is_dir() and comp in {"drip", "kickflip", "showoff", "outline", "bruddy"}:
         # An empty commit is used for the availability check before startup.
         name = "hypr-showoff-mixer.so" if comp == "showoff" else f"hypr-{comp}.so"
         for manifest in root.glob("*/manifest"):
@@ -97,12 +97,12 @@ hl.layer_rule({{ name = "showoff-overlay", match = {{ namespace = "^bro-showoff"
 """
 
 
-def _sock_ctl(runtime: Path, sig: str, argv: tuple[str, ...]) -> str:
+def _sock_ctl(runtime: Path, sig: str, argv: tuple[str, ...], timeout: float = 4.) -> str:
     flags = "j" if argv and argv[0] == "-j" else ""
     words = argv[1:] if flags else argv
     path = runtime / "hypr" / sig / ".socket.sock"
     with socket.socket(socket.AF_UNIX) as s:
-        s.settimeout(4)
+        s.settimeout(timeout)
         s.connect(str(path))
         s.sendall((flags + "/" + " ".join(words)).encode())
         chunks = []
@@ -123,6 +123,7 @@ class Stage:
         self.log = log or (lambda *_: None)
         self.background = background
         self.proc: subprocess.Popen | None = None
+        self.control_timeout = 4.
         self.sig = ""
         self.wl = ""
         self.children: list[subprocess.Popen] = []
@@ -249,7 +250,7 @@ class Stage:
     def ctl(self, *argv: str) -> str:
         if not self.sig:
             raise StageError("no stage")
-        return _sock_ctl(self.runtime, self.sig, argv)
+        return _sock_ctl(self.runtime, self.sig, argv, self.control_timeout)
 
     def eval(self, lua: str) -> str:
         return self.ctl("eval", lua)

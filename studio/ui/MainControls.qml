@@ -20,7 +20,9 @@ Item {
     readonly property bool updates:page.id==="updates"
     readonly property bool notices:page.id==="notices"
     readonly property bool overview:privacy||updates
-    readonly property bool dense:scroll.height<475
+    // System alerts on half a screen: its picture on top, the settings under it two by two.
+    readonly property bool paired:notices&&!narrow&&width<1240
+    readonly property bool dense:paired?height<720:scroll.height<475
     readonly property bool briefRows:privacy&&scroll.height<page.main_controls.length*78
     readonly property string privacyNote:{
         if(!privacy)return ""
@@ -34,7 +36,22 @@ Item {
     readonly property var check:fields["update.result"]||({})
     readonly property var job:check.job||({})
     readonly property bool installing:updates&&["starting","running"].includes(job.state)
-    readonly property bool restart:updates&&job.state==="restart"
+    readonly property var finish:check.finish||({})
+    readonly property bool restart:updates&&!installing&&!!finish.button
+    // The notes lead while an update is offered, going in, or waiting for its restart.
+    // The notes of the version on this PC open any time, on the whole page. Its Back returns to the settings.
+    readonly property bool opened:updates&&editorView.opt.key==="notes"&&!!check.own_notes?.length&&!installing&&!starting&&!restart
+    readonly property var leaflet:(opened?check.own_notes:check.notes)||[]
+    readonly property bool reading:updates&&!!leaflet.length
+    onOpenedChanged:arrival.restart()
+    Timer {
+        id:arrival;interval:0;running:true
+        onTriggered:{
+            if(!panel.opened)return
+            if(!panel.editorView.host.overviewKey)panel.editorView.host.overviewKey=panel.page.main_controls[0]
+            words.item.start()
+        }
+    }
     readonly property bool secondaryCheck:updates&&(!!check.offer||restart||installing)
     readonly property bool checking:updates&&!!app.pending[app.rowId(page,{key:"check"})]
     readonly property string checkLabel:checking?"Checking…":fields.check?.label||"Check now"
@@ -127,20 +144,33 @@ Item {
     }
     Item {
         id:stage
-        width:panel.narrow?parent.width:Math.floor(parent.width*.49)
-        height:panel.narrow?Math.min(165,parent.height*.35):parent.height
-        Rectangle {anchors.fill:parent;color:"#081322"}
-        A.Prism {anchors.fill:parent;edge:"#63f6f5";beam:true}
+        readonly property real rail:Math.min(stack.height+18,parent.height*.45)
+        // System alerts takes the shape of the screen in it.
+        readonly property real fitted:sample.item?.fitted??parent.height
+        y:panel.narrow&&panel.reading&&!panel.opened?rail:0
+        width:panel.narrow||panel.paired||panel.opened?parent.width:Math.floor(panel.reading?Math.max(parent.width*.68,parent.width-460):parent.width*(panel.notices?.66:.49))
+        height:panel.narrow&&!panel.opened?panel.reading?parent.height-rail:Math.min(165,parent.height*.35):
+            panel.paired?Math.min(fitted,parent.height-stack.height-62):Math.min(parent.height,fitted)
+        A.Prism {
+            anchors.fill:parent;edge:"#63f6f5";body:"#081322";beam:true;calm:panel.app.calm
+            rays:panel.updates?.2:1
+            room:panel.privacy&&words.item?Qt.rect(14,words.item.contentHeight,width-28,height-words.item.contentHeight-14):Qt.rect(0,0,0,0)
+            answer:[panel.page.id,panel.job.message,panel.value(panel.attempted)].join()
+        }
         Loader {
             anchors.fill:parent;anchors.margins:8
             active:panel.page.id==="bruddy"
             sourceComponent:LittleBroPreview {controls:panel}
         }
         Loader {
-            anchors.fill:parent;active:panel.overview
-            sourceComponent:SystemState {controls:panel}
+            id:words
+            anchors.fill:parent;anchors.margins:panel.reading?10:0;active:panel.overview
+            sourceComponent:panel.reading?notes:state
+            Component {id:state;SystemState {controls:panel}}
+            Component {id:notes;UpdateNotes {controls:panel}}
         }
         Loader {
+            id:sample
             anchors.fill:parent;active:panel.notices
             sourceComponent:NoticeSample {controls:panel}
         }
@@ -184,17 +214,35 @@ Item {
     }
     Flickable {
         id:scroll
-        x:panel.narrow?0:stage.width+20;y:panel.narrow?stage.height+8:0
-        width:parent.width-x;height:parent.height-y-46
+        visible:!panel.opened
+        x:panel.narrow||panel.paired?0:stage.width+20;y:panel.narrow&&!panel.reading?stage.height+8:panel.paired?stage.height+16:0
+        width:parent.width-x;height:panel.narrow&&panel.reading?stage.rail-10:parent.height-y-46
         clip:true;boundsBehavior:Flickable.StopAtBounds
         contentWidth:width;contentHeight:stack.height
         ScrollBar.vertical:ScrollBar {}
-        Column {
+        Grid {
             id:stack;width:scroll.width-14
-            spacing:panel.privacy?Math.max(3,Math.min(22,Math.floor(scroll.height/panel.page.main_controls.length)-72))
+            columns:panel.paired?2:1;columnSpacing:28
+            readonly property real cell:(width-columnSpacing*(columns-1))/columns
+            rowSpacing:panel.paired?12:panel.privacy?Math.max(3,Math.min(22,Math.floor(scroll.height/panel.page.main_controls.length)-72))
                 :panel.updates||panel.notices?(panel.dense?9:panel.notices&&scroll.height<680?10:22):7
-            y:panel.overview&&!panel.narrow?Math.min(44,Math.max(0,(scroll.height-height)/2)):
-                panel.privacy||panel.notices?Math.max(0,(scroll.height-height)/2):0
+            y:panel.reading?panel.narrow?4:34:panel.overview&&!panel.narrow?Math.min(44,Math.max(0,(scroll.height-height)/2)):
+                panel.privacy?Math.max(0,(scroll.height-height)/2):0
+            Column {
+                width:stack.width;spacing:4
+                visible:panel.reading&&(!panel.narrow||!message.text)
+                A.Label {
+                    width:parent.width;height:implicitHeight
+                    font.pixelSize:22;font.weight:Font.DemiBold;color:"#f1fcff"
+                    text:panel.check.played?"Preview":panel.restart||panel.job.state==="done"?"Update installed":
+                        panel.installing?"Installing BrOS":"Update available"
+                }
+                A.Label {
+                    width:parent.width;height:implicitHeight;font.pixelSize:14;color:"#92e6ed"
+                    text:panel.fields["update.version"]?.current&&!panel.check.played?"You’re on "+panel.fields["update.version"].current:""
+                    visible:!!text
+                }
+            }
             Column {
                 width:stack.width;spacing:12
                 visible:panel.updates&&!!message.text
@@ -207,7 +255,7 @@ Item {
                         (panel.job.state==="canceled"&&panel.hideCanceled)||panel.job.state==="done"?"":panel.job.message||"")
                 }
                 ProgressBar {
-                    visible:panel.installing;width:parent.width;height:6;padding:0
+                    visible:panel.installing;width:parent.width;height:panel.reading?4:6;padding:0
                     indeterminate:true;Accessible.name:message.text
                     background:Rectangle {radius:3;color:"#213c54"}
                     contentItem:Rectangle {
@@ -231,6 +279,12 @@ Item {
                     }
                 }
             }
+            A.Label {
+                readonly property int minutes:Math.floor((panel.job.seconds||0)/60)
+                visible:panel.reading&&panel.installing;width:stack.width;height:implicitHeight
+                font.pixelSize:14;color:"#afc8dc"
+                text:minutes<1?"Less than a minute so far":minutes===1?"1 minute so far":minutes+" minutes so far"
+            }
             Row {
                 visible:panel.updates&&!panel.installing
                 width:stack.width;spacing:12
@@ -243,29 +297,36 @@ Item {
                     id:primaryAction
                     width:parent.width-(cancel.visible?cancel.width+parent.spacing:0);height:48;size:16
                     background:Rectangle {
-                        color:primaryAction.down?"#235669":primaryAction.hovered?"#16495a":"#0c303e"
-                        radius:6;border.width:primaryAction.visualFocus?2:1
-                        border.color:primaryAction.visualFocus?"white":"#73eadf"
-                        A.Prism {anchors.fill:parent;anchors.margins:4;beam:true}
+                        color:"transparent";border.width:primaryAction.visualFocus?2:0;border.color:"white"
+                        A.Prism {
+                            anchors.fill:parent;anchors.margins:parent.border.width;beam:true
+                            body:primaryAction.down?"#235669":primaryAction.hovered?"#16495a":"#0c303e"
+                        }
                     }
                     contentItem:A.Label {
                         text:primaryAction.text;color:"#adfff3";font.pixelSize:16;font.weight:Font.Bold
                         horizontalAlignment:Text.AlignHCenter
                     }
                     enabled:!panel.busy&&!!panel.fields.check
-                    text:panel.metered?"Download and install":panel.restart?"Restart":panel.needsSource?"Choose an update source":
+                    text:panel.metered?"Download and install":panel.restart?panel.finish.button:panel.needsSource?"Choose an update source":
                         panel.starting?"Starting…":panel.startError||panel.job.state==="failed"&&!panel.job.undo?"Try again":
                         panel.check.offer?"Install "+panel.check.tag:panel.checkLabel
                     onClicked:{
-                        if(panel.restart){panel.editorView.host.launch(["peace"]);return}
+                        if(panel.restart&&!panel.check.played){panel.editorView.host.launch(panel.finish.run);return}
                         if(panel.needsSource){panel.editorView.host.select("update.source");return}
                         if(panel.check.offer)panel.install()
                         else panel.checkNow()
                     }
                 }
             }
+            A.Label {
+                visible:panel.updates&&!!text;width:stack.width;height:implicitHeight
+                font.pixelSize:14;fontSizeMode:Text.FixedSize;color:"#afc8dc";wrapMode:Text.Wrap
+                text:panel.installing||panel.starting||panel.metered?"":panel.check.forecast||""
+            }
             Repeater {
-                model:panel.page.main_controls?.length||0
+                // Settings wait while there is an update to read about and watch.
+                model:panel.reading&&(panel.installing||panel.restart||panel.narrow)?0:panel.page.main_controls?.length||0
                 Column {
                     id:field
                     opacity:panel.installing?0.48:1
@@ -284,7 +345,7 @@ Item {
                     }
                     readonly property bool missing:panel.overview&&!panel.known(opt)
                     readonly property bool tiles:opt.layout==="tiles"&&!binary
-                    width:stack.width
+                    width:stack.cell
                     A.Label {
                         visible:panel.page.id==="bruddy"&&field.key==="talk"
                         width:parent.width;height:30;text:"Speech"
@@ -307,6 +368,7 @@ Item {
                         }
                         Switch {
                             id:power;visible:field.binary&&!field.missing;width:100;height:parent.height;padding:0
+                            HoverHandler {cursorShape:Qt.PointingHandCursor}
                             enabled:!!field.opt.can_set&&(!panel.updates||!panel.busy)
                             Accessible.description:field.opt.help||""
                             checked:field.current==="on"||field.current===true
@@ -449,7 +511,7 @@ Item {
                 text:panel.privacyNote
             }
             Repeater {
-                model:panel.updates?(panel.needsSource?["update.channel"]:["update.channel","update.source"]):[]
+                model:panel.updates&&!panel.reading?(panel.needsSource?["update.channel"]:["update.channel","update.source"]):[]
                 A.Chip {
                     id:link
                     required property string modelData
@@ -471,6 +533,15 @@ Item {
                         A.Label {width:16;height:parent.height;text:"›";color:"#78ece1";font.pixelSize:24}
                     }
                 }
+            }
+            Row {
+                visible:panel.reading&&!panel.installing&&!panel.restart&&!panel.narrow&&!!panel.check.checked_at
+                width:stack.width;spacing:8
+                A.Label {
+                    width:parent.width-again.width-8;height:again.height;font.pixelSize:14;color:"#afc8dc"
+                    text:"Checked "+Qt.formatDateTime(new Date((panel.check.checked_at||0)*1000),"MMM d, h:mm AP")
+                }
+                A.Chip {id:again;width:112;text:panel.checkLabel;enabled:!panel.busy;onClicked:panel.checkNow()}
             }
             A.Label {
                 visible:panel.actions.length>0;width:parent.width;height:38
@@ -512,6 +583,7 @@ Item {
         }
     }
     Row {
+        visible:!panel.opened
         x:scroll.x;y:parent.height-38;width:scroll.width;spacing:8
         A.Label {
             width:parent.width-revert.width-14;height:34;font.pixelSize:13;color:"#a7ccdb"

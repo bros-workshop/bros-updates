@@ -10,6 +10,7 @@ from pathlib import Path
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/nonexistent"))
 HOME = Path(os.environ.get("HOME", "/nonexistent"))
 REAL = ("alsa_", "bluez", "v4l2")
+PRETEND = "00_00_5E"      # an address range no real Bluetooth device has: the pretend phone's
 
 
 def sandboxed():
@@ -42,7 +43,7 @@ def node_names(objs=None):
 
 
 def assert_no_real_devices():
-    bad = [n for n in node_names() if n.startswith(REAL)]
+    bad = [n for n in node_names() if n.startswith(REAL) and PRETEND not in n]
     if bad:
         raise SystemExit(f"FATAL: host devices appeared in the private graph: {bad}")
 

@@ -1,0 +1,117 @@
+format = 1
+component = "speakeasy"
+title = "@voice_typing"
+group = "system"
+summary = "hold a key and talk to type in any text box"
+headline = "Say it like you'd type it."
+body = """
+**Speak Easy** types what you say, in the window you're in. Hold **Super+E**, wait for the light, talk and let go. **Esc** throws it away.
+
+- Say “new line”, “new paragraph” or “scratch that”. Everything else is typed as you said it.
+- It never presses Enter, never touches the clipboard and stays out of password boxes.
+- If you change windows while you talk, it keeps the words and asks where they go.
+
+The microphone is open only while you hold the key. Your voice is turned into words on this PC and isn't saved.
+"""
+names = ["dictate", "dictation", "voice typing", "talk to type", "speech to text", "type by voice"]
+status = "live"
+
+[[command]]
+path = "speakeasy"
+summary = "how to type by talking, and whether this PC is ready for it"
+safety = "read"
+body = "Says which key to hold, whether typing by voice is on, and whether this PC has the speech kit it needs."
+validate = { kind = "source", files = ["speakeasy/speakeasy.py"], subs = "py:SUBS" }
+examples = [["bro how do i type by talking", "the key, and what this PC still needs"]]
+say = ["@voice_typing", "how do i type by talking", "how do i type by voice", "how do i type with my voice", "let me type by talking", "how do i dictate"]
+
+[[command]]
+path = "speakeasy on"
+summary = "Super+E types what you say"
+safety = "changes"
+say = ["@voice_typing on", "turn on @voice_typing", "turn on typing by voice", "turn on voice typing"]
+
+[[command]]
+path = "speakeasy off"
+summary = "Super+E does nothing"
+safety = "changes"
+say = ["@voice_typing off", "turn off @voice_typing", "turn off typing by voice", "turn off voice typing", "stop typing by voice"]
+
+[[command]]
+path = "speakeasy kit"
+summary = "how far the speech kit is"
+safety = "read"
+body = "The speech kit turns talk into words for @voice_typing and @investigator. It comes once, as a download of its own."
+say = ["is the speech kit here", "how far is the speech kit", "do i have the speech kit"]
+
+[[command]]
+path = "speakeasy kit get"
+summary = "download the speech kit"
+safety = "changes"
+body = "Goes on in the background, picks up again after a lost connection and tells you when it's done."
+say = ["get the speech kit", "download the speech kit", "install the speech kit", "continue the speech kit"]
+
+[[command]]
+path = "speakeasy kit full"
+summary = "download the full speech kit, for fewer wrong words"
+safety = "changes"
+body = "The full kit hears names better and holds up in a noisy room, and @investigator listens with it. It takes more disk space, and more memory while you talk. The small one leaves when it arrives."
+say = ["get the full speech kit", "download the full speech kit", "install the full speech kit", "get the better speech kit"]
+
+[[command]]
+path = "speakeasy kit small"
+summary = "go back to the small speech kit"
+safety = "changes"
+body = "Enough to type with. @investigator can't hear with it."
+say = ["use the small speech kit", "go back to the small speech kit", "get the small speech kit", "switch to the small speech kit"]
+
+[[command]]
+path = "speakeasy kit stop"
+summary = "stop the speech kit download and keep what's here"
+safety = "changes"
+say = ["stop the speech kit", "pause the speech kit", "stop downloading the speech kit"]
+
+[[command]]
+path = "speakeasy kit remove"
+summary = "delete the speech kit"
+safety = "changes"
+body = "Asks first. @investigator can't hear without it either."
+say = ["remove the speech kit", "delete the speech kit", "uninstall the speech kit"]
+
+[[command]]
+path = "speakeasy get"
+no_sentence = "Toggles reads this; people ask how to type by talking."
+summary = "the switch, for Toggles"
+safety = "read"
+args = [{ name = "NAME", values = ["typing"], optional = true, summary = "print only this one" }]
+
+[[command]]
+path = "speakeasy set"
+summary = "choose whether the key types what you say"
+safety = "changes"
+args = [{ name = "NAME", values = ["typing"] }, { name = "VALUE", values = ["on", "off"], summary = "on or off" }]
+
+[[command]]
+path = "speakeasy unset"
+summary = "put the switch back"
+safety = "changes"
+args = [{ name = "NAME", values = ["typing"], optional = true, summary = "only this one" }]
+
+[[phrase]]
+say = ["reset @voice_typing", "reset voice typing"]
+run = "speakeasy unset"
+
+[[setting]]
+key = "speakeasy.typing"
+command = "speakeasy set typing"
+values = ["on", "off"]
+schema = { type = "boolean", default = true }
+summary = "hold Super+E and talk to type"
+
+[[phrase]]
+say = ["turn on talk to type", "turn on dictation", "let me talk to type"]
+run = "speakeasy set typing on"
+
+[[phrase]]
+say = ["turn off talk to type", "turn off dictation", "stop talk to type"]
+run = "speakeasy set typing off"

@@ -1433,6 +1433,7 @@
         {
           "key": "window.groupbar.locked_active",
           "label": "Selected tab in a locked group",
+          "short_label": "Locked group, picked tab",
           "help": "Color the selected tab when its group is locked.",
           "try": false,
           "preview": {

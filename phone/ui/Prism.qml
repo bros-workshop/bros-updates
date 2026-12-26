@@ -1,0 +1,1 @@
+../../studio/ui/adaptive/Prism.qml

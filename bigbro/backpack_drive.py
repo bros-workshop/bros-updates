@@ -1,4 +1,5 @@
 """Explicit pairing in Home. A label, path or file on a drive cannot grant write access."""
+import calendar
 from contextlib import contextmanager
 from dataclasses import dataclass
 import hashlib
@@ -27,12 +28,55 @@ def remember(**fields):
         config.update(fields)
 
 
+# What a drive needs to be picked up again where it was left.
+RECORD = ("vault", "auth", "label", "limit", "good", "last", "incomplete", "folders", "unreliable")
+
+
+def _let_go(config):
+    """The drive in use becomes an earlier one. Its key stays, so its backups stay trusted."""
+    key = config.pop("key", None)
+    record = {name: config.pop(name) for name in RECORD if name in config}
+    config.pop("offered", None)
+    if key:
+        past = config.setdefault("past", {})
+        past.pop(key, None)
+        past[key] = record
+        while len(past) > 5:
+            del past[next(iter(past))]
+
+
+def stop():
+    with copy_checks._edit(settings()) as config:
+        _let_go(config)
+
+
+def use(key, **record):
+    """One drive at a time. Without a new record, an earlier drive goes on where it stopped."""
+    with copy_checks._edit(settings()) as config:
+        if not record:
+            record = dict(config.get("past", {})[key])
+        _let_go(config)
+        config.get("past", {}).pop(key, None)
+        config.update(record, key=key)
+
+
+def earlier(key):
+    return saved().get("past", {}).get(key)
+
+
+def forget(key):
+    with copy_checks._edit(settings()) as config:
+        config.get("past", {}).pop(key, None)
+
+
 def date(ns, fmt="%b %-d, %Y  ·  %-I:%M %p"):
     return time.strftime(fmt, time.localtime(ns / 1e9))
 
 
 def status(*, show_check=True):
     config = saved()
+    if not config.get("key") and config.get("past"):
+        return "No Backpack in use"
     last, good = config.get("last"), config.get("good")
     if config.get("incomplete"):
         state = "Last backup didn’t finish"
@@ -43,6 +87,41 @@ def status(*, show_check=True):
     else:
         return "No backups yet"
     return state + ("   ·   Last verified " + date(good) if good else "   ·   No verified backup yet")
+
+
+def ago(ns):
+    """The day of a backup, as a person says it."""
+    then, today = (time.localtime(t) for t in (ns / 1e9, time.time()))
+    days = calendar.timegm((*today[:3], 0, 0, 0)) // 86400 - calendar.timegm((*then[:3], 0, 0, 0)) // 86400
+    if days in (0, 1):
+        return ("today", "yesterday")[days]
+    return f"{days} days ago" if 1 < days < 31 else time.strftime("%b %-d, %Y", then)
+
+
+def page():
+    """What Backpack's page in Toggles says at the top. It reads and writes nothing on the drive."""
+    config = saved()
+    last, good, key = config.get("last"), config.get("good"), config.get("key")
+    packs = list(available())
+    pack = known(packs, key) if key else packs[0] if packs else None
+    title, warn = "No backup yet", False
+    if not key and config.get("past"):
+        title = "No Backpack in use"
+    elif config.get("incomplete"):
+        title, warn = "Last backup didn’t finish", True
+    elif last and last != good:
+        title, warn = date(last, "%b %-d") + " backup wasn’t checked", True
+    elif good:
+        title = "Last backup " + ago(good)
+    if pack:
+        size = pack.capacity / 1e9
+        size = f"{size / 1000:.1f} TB" if size >= 1000 else f"{size:.0f} GB"
+        detail = f"{size} USB drive, plugged in"
+        if not key and earlier(pack.key):
+            detail += ". It holds earlier backups"
+    else:
+        detail = "Plug in your Backpack drive to back up" if key else "Plug in a USB drive to start"
+    return {"title": title, "detail": detail, "warn": warn, "lamps": [1, 1 if pack else 0], "hide": [] if key else ["stop"]}
 
 
 def serial_for(disk):
@@ -114,6 +193,35 @@ def available():
             continue
 
 
+# ntfs-3g has no rename that refuses to replace a file, so a finished copy can't be given its name there. The same goes,
+# untested, for the kernel's other NTFS driver. ntfs3 is accepted: every copy on it is flushed and read back.
+WINDOWS = ("Windows format. Linux opened it with a driver that can’t finish a backup safely. Eject it, restart this computer "
+           "and open it again. If nothing changes, eject it once in Windows. A drive formatted as exFAT works in both.")
+FORMAT = "BrOS can’t keep a backup on this format ({fs}). Formatting it as exFAT makes it usable, and erases what’s on it."
+TWIN = "It has no serial number of its own, so BrOS couldn’t tell it from another drive. Use a different one."
+CLOSED = "Plugged in, but not open yet. Open it in Files."
+CLOSED_WINDOWS = CLOSED + " If Files can’t, eject it once in Windows first."
+
+
+def others(packs):
+    """The removable drives that can't be a Backpack now, each with the reason and what to do about it."""
+    table, shown = usb.home.mounts(), {pack.disk.path for pack in packs}
+    rows = []
+    for _, path in usb.media.mounts():
+        if path.parent == usb.media_root() and path not in shown:
+            fs = table.get(path, "")
+            rows.append((path.name, WINDOWS if fs in {"fuseblk", "ntfs"} else TWIN if fs in usb.DRIVE_FS else FORMAT.format(fs=fs)))
+    from hardware.lib import drives
+    try:
+        plugged = drives.read(disks) if (disks := drives.connect()) else ()
+    except drives.Failed:
+        plugged = ()
+    for drive in plugged:
+        if drive.volumes and not drive.mounts and not drive.system:
+            rows.append((drive.name, CLOSED_WINDOWS if any(v.format == "ntfs" for v in drive.volumes) else CLOSED))
+    return rows
+
+
 def known(packs, key):
     found = [p for p in packs if p.key == key]
     return found[0] if len(found) == 1 else None
@@ -124,7 +232,8 @@ def offer():
     if not config.get("key"):
         return
     pack = known(available(), config["key"])
-    if not pack or not pack.disk.writable or pack.disk.free <= pack.disk.margin:
+    # A full drive is offered too: the review says it is short on space. Silence would end the backups unnoticed.
+    if not pack or not pack.disk.writable:
         return
     # diskseq changes on removal even when the same port and device number return.
     token = [Path("/proc/sys/kernel/random/boot_id").read_text().strip(), pack.disk.sequence, pack.key]

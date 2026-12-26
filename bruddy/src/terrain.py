@@ -95,7 +95,7 @@ def shell_obstacles(layers):
                 return None
     return [(layer['x'], layer['y'], layer['w'], layer['h'])
             for level, entries in layers.items() if level != '0'
-            for layer in entries if layer['namespace'] not in {'hyprbro-bruddy', 'cursor-fluid'}]
+            for layer in entries if layer['namespace'] not in {'hyprbro-bruddy', 'cursor-fluid', 'hyprbro-rain'}]
 
 
 def free_spans(left, right, top, bottom, obstacles):
@@ -456,6 +456,9 @@ class World:
         return None
 
     def route_ok(self, name, source, target, height):
+        from figure.beats import ACTS
+        if name in ACTS:
+            name = "idle"   # he stays where he is
         if name in {"board", "sack", "idle"} and source.shelf and not source.inset:
             return False
         if name == "board":

@@ -39,8 +39,10 @@ function links(d) {
                 {page: "cursor", title: "Cursor"}, {page: "mouse", title: "Mouse effects"}]
     if (d.kind === "processor" || d.kind === "graphics") return [{page: "lift", title: "What effects cost"}]
     if (d.destination === "displays")
-        return [{page: "afterglow", title: "Screen warmth"}, {page: "appearance", title: "DisplayLink cursor"}]
+        return [{page: "afterglow", title: "Screen warmth"},
+                ...(d.facts?.includes("DisplayLink") ? [{page: "appearance", title: "DisplayLink cursor"}] : [])]
     if (d.destination === "mixer") return [{page: "mixer", title: "Open Mixer"}]
+    if (d.destination === "files") return [{page: "files", title: "Open in Files"}, {page: "eject", title: "Eject"}]
     if (d.destination === "wifi") return [{page: "wifi", title: "Choose a network"}]
     if (d.destination === "bluetooth") return [{page: "bluetooth", title: "Bluetooth controls"}]
     return []
@@ -134,6 +136,7 @@ function note(d) {
         if (d.active) return "The wired network is connected. Internet access hasn’t been tested."
         return "Refresh to check the wired link again."
     case "video capture": case "video device": return "The driver reported this device. This view never opens the camera."
+    case "drive": return "Eject it before you unplug it."
     case "printer": return "This printer is set up. Its connection hasn’t been checked."
     }
     return ""

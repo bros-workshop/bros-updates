@@ -11,13 +11,16 @@ Item {
     property bool game:false
     // His words come first while he talks.
     property bool hush:false
+    property string charge:"82%"
+    property color chargeColor:"#c9d8ea"
+    property bool plugged:false
     readonly property int wx:10
     readonly property int wy:38
     readonly property int ww:width-20
     readonly property int wh:height-48
     readonly property int column:wx+side+24
     readonly property string wallpaper:app?.ridingDeck?.wallpaper||(app?app.rootPath+"/qoopa/assets/house-stock.jpg":"")
-    component Word:Text {font.family:"Inter";font.pixelSize:13;color:"#c9d8ea";textFormat:Text.PlainText;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight}
+    component Word:Text {Accessible.ignored:true;font.family:"Inter";font.pixelSize:13;color:"#c9d8ea";textFormat:Text.PlainText;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight}
 
     Image {
         anchors.fill:parent;source:desk.app?.localUrl(desk.wallpaper)||"";fillMode:Image.PreserveAspectCrop
@@ -33,7 +36,8 @@ Item {
         Row {
             anchors.right:parent.right;anchors.rightMargin:14;height:28;spacing:12
             Word {height:28;text:"";font.family:"Symbols Nerd Font Mono";color:"#8fe6ea"}
-            Word {height:28;text:"82%"}
+            Word {height:28;visible:desk.plugged;text:String.fromCodePoint(0xf140b);font.family:"Symbols Nerd Font Mono";color:desk.chargeColor}
+            Word {height:28;text:desk.charge;color:desk.chargeColor}
         }
     }
     Rectangle {

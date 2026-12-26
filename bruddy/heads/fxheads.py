@@ -11,6 +11,7 @@ draws eyes on top of itself; each effect reads the mask as an input to its own m
                neon light pooled in the glass, Plasma billowing around the ring
   Sunset/ADHD  the eyes are in the bands: a dark visor band opens awake (sunglasses), the cap when sleepy
   Zalgo        prism glass: color planes split around block eyes that drop frames and re-form
+  Abracadabro  shot silk gathered around the black glass; asleep the folds close over the white eyes
   Business     the one solid head (heads.Mullet); an alternative hides the eyes as glints under the fringe
 
 Space: head-local, 1 unit = head radius r; fields use X forward, Y up; cairo drawing uses y down.
@@ -343,7 +344,7 @@ def parcels(g, mo, rate, life, place, seed=0, max_dist=4.2):
     return out
 
 
-def splat(field, X, Y, box, r_px, x, y, dx, dy, la, lp, amp, noise_seed=None, age=0.0):
+def splat(field, X, Y, box, r_px, x, y, dx, dy, la, lp, amp, noise_seed=None, age=0.0, color=None):
     """Add an elongated soft puff (along (dx, dy)) into field, only inside its bounding box; its texture is
     noise in the puff's own coordinates, so it travels with the puff."""
     x0b, x1b, y0b, y1b = box
@@ -364,6 +365,8 @@ def splat(field, X, Y, box, r_px, x, y, dx, dy, la, lp, amp, noise_seed=None, ag
         n = fbm(along * 2.6 / max(la, 0.2) + noise_seed * 7.3, perp * 2.6 / max(lp, 0.2) - age * 3.0 + noise_seed, 2)
         v = v * (0.35 + 1.3 * n)
     field[r0:r1, c0:c1] += v
+    if color is not None:                       # (rgb field, color): carry this puff's own dye color too
+        color[0][r0:r1, c0:c1] += v[..., None] * color[1]
 
 
 class FireHead:
@@ -1273,7 +1276,514 @@ class MulletGlintHead:
         ctx.restore()
 
 
+# ---------------------------------------------------------------- Golden Era: Plasma, the pointer's dye ball
+
+def _burn(c):
+    """cursor-fluid's classic tone: each channel saturates on its own, so piled-up dye burns through
+    yellow toward white while thin dye keeps its hue."""
+    return 1.0 - np.exp(-np.maximum(c, 0.0))
+
+
+class PlasmaHead:
+    """Golden Era's own pointer as a head (round 7: the head matches the mouse effect). A ball of
+    cursor-fluid Plasma dye: rainbow color walking through the Deck's palette, piled up so thick at the
+    center that it burns white-gold, a cauliflower edge, and the marbled curl folds the real sim draws.
+    The face is in the flow: the eyes are two obstacles the dye parts around. They are dark, and the dye
+    piles up and burns bright on their rims. Moving, puffs of dye are shed and left in the world, each in
+    the color it had when it left, so he leaves a cooling rainbow trail like the pointer does. Asleep,
+    the dye cools to a slow indigo swirl with one ember breathing at its heart."""
+    BOX = (-3.2, 2.0, -1.9, 2.3)
+
+    def draw(self, ctx, g):
+        r, pal = g.r, g.pal
+        e, s, imp, th = g.excite, g.sleep, g.impact, g.think
+        mo = Motion(g)
+        t = mo.t
+        X, Y, w, h = grid(r, self.BOX)
+        rb = [hexrgb(c) for c in pal["rainbow"]]
+        zz = float(sstep(0.55, 0.95, s))
+        breath = 0.5 + 0.5 * math.sin(TAU * t / 3.6)
+        vx, vy = mo.vel(t, 0.1)
+        mv = min(1.0, math.hypot(vx, vy) / 2.5)
+        # the hue walks slowly through the Deck's palette (about 14 s round); shed puffs keep theirs
+
+        def hue_at(tt):
+            return (tt * 0.07) % 1.0
+        hue0 = hue_at(t)
+        sq = 1 - 0.22 * imp
+        pulse = 1 + 0.06 * e * math.sin(TAU * g.clk.frac(2.0))
+        R = (1.06 + 0.05 * e) * pulse * (1 - 0.1 * zz + 0.04 * zz * breath)
+        Xs, Ys = X * math.sqrt(sq), Y / sq
+        rr = np.sqrt(Xs ** 2 + Ys ** 2)
+        # the swirl: a rigid turn plus a bounded twist, so the curls loop and never wind up
+        spin = TAU * g.clk.frac((0.06 + 0.25 * th + 0.06 * e) * (1 - 0.7 * zz))
+        twist = 0.9 * g.clk.sin(0.21)
+        ang = spin + twist * np.clip(1.1 - rr, 0, 1)
+        ca, sa = np.cos(ang), np.sin(ang)
+        U, V = Xs * ca - Ys * sa, Xs * sa + Ys * ca
+        n1 = fbm(U * 1.6 + 3.0, V * 1.6 + 1.0, 2)
+        n2 = fbm(U * 5.0 + 11.0, V * 5.0 - 2.0, 2)
+        # a cauliflower edge: lumpy at two scales and fairly crisp, like the sim's dye front
+        ball = sstep(R + 0.03, R - 0.12, rr + (n1 - 0.5) * 0.5 + (n2 - 0.5) * 0.2)
+        core = np.exp(-(rr / (0.55 * R)) ** 2)
+        # the marbled folds of the dye (the sim's curl): thin bright and dark veins, finest at the thin edge
+        wq = fbm(U * 2.2 - 5.0, V * 2.2 + 2.0, 2)
+        vein = 0.5 + 0.5 * np.sin(TAU * (2.4 + 1.6 * (1 - core)) * fbm(U * 3.4 + 1.8 * wq, V * 3.4 - 1.8 * wq, 2))
+        dens = ball * (0.42 + 1.15 * core) * (0.7 + 0.5 * vein * (1 - 0.5 * core))
+        # ---- the face: obstacles in the flow
+        M0 = eye_mask(g, self.BOX, catch=True)
+        nE = fbm(X * 6.0 + 3.0, Y * 6.0 - t * 0.8, 2)
+        M = np.clip(M0 * 1.2 - (nE - 0.5) * 0.8 * blur(M0, r * 0.05), 0, 1)
+        Mb = blur(M, r * 0.09)
+        rim = np.clip(Mb * 1.7 - M, 0, 1)
+        dens = dens * (1 - 0.95 * M) + rim * (0.6 + 0.3 * e) * ball * (1 - 0.7 * zz)
+        hue = hue0 - 0.3 * sstep(0.25, 1.05, rr / R) - 0.06 * vein      # older dye (the colors before) toward the edge
+        dye = _hue_ramp(rb, hue) * dens[..., None]
+        # ---- puffs shed off the ball, left in the world in the color they left with
+        puffs = np.zeros_like(X)
+        pdye = np.zeros_like(dye)
+        violet = np.array([0.36, 0.18, 0.62], np.float32)
+
+        def pplace(i, tb, age, u):
+            hx, hy, pfb = mo.pos(tb)
+            bvx, bvy = mo.vel(tb, 0.1)
+            a_ = h_(i * 7 + 1) * TAU
+            rr0 = 0.7 + 0.25 * h_(i * 3 + 2)
+            wx = hx + math.cos(a_) * rr0 * pfb + 0.22 * bvx * age + 0.25 * math.cos(a_) * age
+            wy = hy + math.sin(a_) * rr0 + 0.22 * bvy * age + 0.25 * math.sin(a_) * age + 0.12 * age
+            x, y = mo.to_local(wx, wy)
+            rad = (0.26 + 0.42 * u) * (1 + 0.3 * mv)
+            amp = sstep(0.0, 0.15, u) * (1 - u) ** 1.3 * (0.45 + 0.8 * mv + 0.2 * e) * (1 - 0.6 * zz)
+            return (x, y, 1.0, 0.0, rad, rad * 0.85, amp, i, tb, u)
+        for (x, y, dx, dy, la, lp, amp, i, tb, u) in parcels(g, mo, 10 + 7 * e + 26 * mv, 1.2, pplace, seed=57):
+            c = _hue_ramp(rb, np.array([hue_at(tb) - 0.12]))[0]
+            c = c * (1 - 0.55 * u) + violet * 0.55 * u              # the trail cools toward dusk violet
+            splat(puffs, X, Y, self.BOX, r, x, y, dx, dy, la, lp, amp, noise_seed=h_(i) * 3, age=0.0, color=(pdye, c))
+        puffs = puffs * (1 - sstep(1.05, 0.8, rr) * 0.6)          # puffs inside the ball add to it, not over it
+        tot = dens + puffs
+        gain = (2.25 + 0.8 * e) * (1 - 0.55 * zz)
+        col = _burn((dye + pdye * 1.1) * gain)
+        col = col + np.clip(tot * gain - 2.7, 0, 1)[..., None] * 0.6   # piled past full: white-hot
+        # asleep: the dye cools to indigo, one ember breathes at its heart
+        cool = np.array([0.2, 0.1, 0.42], np.float32) * np.clip(tot * 1.2, 0, 1)[..., None]
+        col = col * (1 - 0.7 * zz) + cool * 0.7 * zz
+        ember = np.exp(-(X ** 2 + (Y + 0.08) ** 2) / 0.09) * zz * (0.45 + 0.5 * breath) * ball
+        col = col + ember[..., None] * np.array([1.0, 0.72, 0.32], np.float32)
+        alpha = np.clip(1 - np.exp(-tot * 2.4), 0, 1)
+        # inside the eyes: the dark of the flow, a little of the dye's hue in it
+        hol = M * ball
+        ink = np.array([0.05, 0.025, 0.1], np.float32) + _hue_ramp(rb, hue) * 0.12 * (1 - zz)
+        col = col * (1 - hol[..., None]) + ink * hol[..., None]
+        alpha = np.maximum(alpha, hol * 0.92)
+        hc = _hue_ramp(rb, np.array([hue0]))[0]
+        halo(ctx, 0, 0, 0.7 * r, (2.0 + 0.4 * e) * r, tuple(hc), (0.3 + 0.15 * e) * (1 - 0.5 * zz))
+        backdrop(ctx, r, 0.3)
+        paint_field(ctx, to_surface(col, alpha * boxfade(X, Y, self.BOX)), r, self.BOX, g.sq)
+
+
+# ---------------------------------------------------------------- Gamer Girl: Sakura, the pointer's petals
+
+_PETAL_ROSE = np.array([0.87, 0.24, 0.51], np.float32)
+_PETAL_PALE = np.array([1.0, 0.82, 0.91], np.float32)
+_PETAL_TIP = np.array([1.0, 0.93, 0.97], np.float32)
+_PETAL_VEIN = np.array([1.0, 0.94, 0.96], np.float32)
+_PETAL_EDGE = np.array([1.0, 0.90, 0.95], np.float32)
+_PETAL_SHADE = np.array([0.24, 0.07, 0.14], np.float32)
+
+
+def petal(ctx, x, y, size, angle, flip, alpha, dim=1.0, deep=0.0):
+    """One petal from fluid/effects/sakura.c's fragment shader (the same taper, tip notch, rose-to-pale
+    ramp, vein, light edge and soft dark shade), at (x, y) in cairo space (y down). size is the shader's
+    p.z in px; angle in radians, 0 = tip up, clockwise; flip 0.31..1 is its turn in the air."""
+    if alpha <= 0.01 or size < 0.4:
+        return
+    flip = max(0.2, flip)
+    half = int(math.ceil(size * 1.4)) + 1
+    o = np.arange(-half, half + 1, dtype=np.float32)
+    dx, dy = np.meshgrid(o, o)
+    sa, ca = math.sin(angle), math.cos(angle)
+    ux = (dx * ca + dy * sa) / (size * flip)
+    uy = (dx * sa - dy * ca) / size
+    taper = 0.31 + 0.39 * sstep(-0.87, 0.27, uy)
+    edge = np.hypot(ux / taper, uy * 0.98) - 0.95
+    notch = np.hypot((ux - 0.02) * 4.8, (uy - 0.97) * 1.6) - 0.37
+    d = np.maximum(edge, -notch)
+    gy, gx = np.gradient(d)
+    aa = np.maximum(np.abs(gx) + np.abs(gy), 0.027)
+    a = (1 - sstep(-aa, aa, d)) * alpha
+    t_ = sstep(-0.80, 0.77, uy)[..., None]
+    rose = _PETAL_ROSE * (1 - t_) + _PETAL_PALE * t_
+    rose = rose * (1 - flip * 0.47) + _PETAL_TIP * flip * 0.47
+    if deep > 0:                                 # a petal in the blossom's shade: more of its rose base
+        rose = rose * (1 - deep) + (_PETAL_ROSE * 0.85 + _PETAL_PALE * 0.15) * deep
+    vein = (np.exp(-25 * np.abs(ux + 0.12 * (uy * uy - 0.42))) * sstep(-0.74, -0.14, uy) * (1 - sstep(0.15, 0.65, uy)))[..., None]
+    rose = rose * (1 - vein * 0.4) + _PETAL_VEIN * vein * 0.4
+    rim = ((1 - sstep(0.01, 0.16, np.abs(d))) * 0.48)[..., None]
+    rose = (rose * (1 - rim) + _PETAL_EDGE * rim) * dim
+    shade = (1 - sstep(0.0, 0.18, d)) * alpha * 0.32
+    A = a + shade * (1 - a)
+    prem = rose * a[..., None] + _PETAL_SHADE * (shade * (1 - a))[..., None]
+    ctx.set_source_surface(to_surface(prem / np.maximum(A, 1e-4)[..., None], A), x - half, y - half)
+    ctx.paint()
+
+
+class SakuraHead:
+    """Gamer Girl's own pointer as a head (round 7). His face is the heart of a double cherry blossom:
+    dark rose-tinted glass (the Deck's acrylic, what is behind him blurred under a plum tint), ringed by
+    two layers of five petals drawn with the pointer's own petal shader. The petals turn a little in the
+    breeze; every couple of seconds one peels off and drifts down the way the pointer's petals do (coast,
+    sway, flip, fall) while a new one unfurls in its place. Loose petals fall around him at rest, more on
+    the move, and the move leaves a trail of them in the world, some in front of him and some behind.
+    The eyes are petal light: pale at the top, blushing pink at the bottom, with a soft hot-pink bloom.
+    Excited, the blossom flares open and sheds a flurry; thinking, it turns; sleepy, the petals droop;
+    asleep, the blossom folds its petals over his face like a flower closing at night and breathes;
+    waking, it blooms."""
+    PERIOD = 2.2      # seconds between peels
+
+    def _corona(self, g, e, fold, droop, lean, rot, grow, flare):
+        """The blossom: five broad petals (the sakura silhouette) and five smaller, deeper ones tucked into
+        their gaps behind them (the double blossom's second layer). Returns (layer, x, y, size, angle, flip,
+        dim, alpha, f) in head pixels (cairo, y down); f is how far the petal has folded over the face."""
+        r = g.r
+        out = []
+        for j in range(10):
+            inner = j >= 5
+            jit = h_(j * 41 + 7) - 0.5
+            th = math.radians((j - 5) * 72 + 36 if inner else j * 72) + rot + math.radians(7) * jit
+            th += 0.25 * lean * math.cos(th)
+            size = (0.31 if inner else 0.5) * r * (1 + 0.07 * jit) * (1 + 0.08 * flare) * (1 - 0.06 * droop)
+            f = float(sstep(0.3, 1.0, fold)) if inner else float(sstep(0.0, 0.7, fold))
+            dc_open = ((0.84 if inner else 0.98) + 0.07 * flare) * r * (1 - 0.07 * droop)
+            dc_shut = (0.36 if inner else 0.5) * r
+            b_open = dc_open - 0.95 * size
+            b_shut = dc_shut + 0.95 * size
+            b = b_open + (b_shut - b_open) * f
+            phi = th + math.pi * f                      # it pivots on its base and folds inward (a pinwheel closing)
+            cx = math.sin(th) * b + math.sin(phi) * 0.95 * size
+            cy = -math.cos(th) * b - math.cos(phi) * 0.95 * size
+            fl = (0.86 if not inner else 0.8) + 0.14 * g.clk.sin(0.45 + 0.1 * (j % 3) + 0.6 * e, TAU * h_(j * 5 + 1))
+            fl = fl * (1 - f) + 0.95 * f
+            gj = grow[j]
+            dim = (1 - 0.18 * droop - 0.1 * fold) * (0.6 + 0.4 * gj)
+            out.append((inner, cx, cy, size * (0.25 + 0.75 * gj), phi, fl, dim, min(1.0, gj * 1.6), f))
+        return out
+
+    def draw(self, ctx, g):
+        r, pal = g.r, g.pal
+        e, s, imp, th = g.excite, g.sleep, g.impact, g.think
+        mo = Motion(g)
+        t = mo.t
+        fold = float(sstep(0.55, 0.95, s))                 # asleep: the blossom closes over his face
+        droop = float(sstep(0.1, 0.6, s)) * (1 - fold)
+        breath = 0.5 + 0.5 * math.sin(TAU * t / 3.6)
+        vx, vy = mo.vel(t, 0.1)
+        mv = min(1.0, math.hypot(vx, vy) / 2.5)
+        lean = max(-1.0, min(1.0, -vx * mo.pf / 3.0))
+        rot = math.radians(5) * g.clk.sin(1 / 4.8) * (1 - fold) + TAU / 5 * g.clk.frac(0.2) * th
+        flare = e
+        accent = hexrgb(pal.get("accent", "#FF619F"))
+        # peel schedule: one petal of the ten leaves every PERIOD seconds and a new one unfurls
+        P = self.PERIOD
+        kn = int(math.floor(t / P))
+        grow = [1.0] * 10
+        peels = []
+        for k in range(kn - 3, kn + 1):
+            tk = (k + 0.5 * h_(k * 3 + 1)) * P
+            if tk > t:
+                continue
+            j = int(h_(k * 7 + 5) * 10)
+            age = t - tk
+            if age < 1.0:
+                grow[j] = min(grow[j], float(sstep(0.15, 0.95, age)) * (1 - fold) + fold)
+            peels.append((k, tk, j))
+        sq = (1 - 0.2 * imp) * g.sq
+        halo(ctx, 0, 0, 0.6 * r, (1.9 + 0.4 * e) * r, accent, (0.2 + 0.12 * e) * (1 - 0.4 * fold))
+        backdrop(ctx, r, 0.3, 1.35)
+        # ---- falling petals (the effect itself): world-placed, coast, sway, flip and fall like sakura.c
+        falling = []
+
+        def fall(i, tb, age, u, x0, y0, a0, size, carry_k=0.16):
+            hx, hy, pfb = mo.pos(tb)
+            bvx, bvy = mo.vel(tb, 0.1)
+            drag = 0.7 + 0.6 * h_(i * 3 + 7)
+            ph = h_(i * 5 + 3) * TAU
+            spin = (1 if h_(i * 11) < 0.5 else -1) * (1.3 + 3.7 * h_(i * 13 + 2))
+            vx0 = (h_(i * 17 + 1) - 0.5) * 2.0 + carry_k * bvx
+            vy0 = -(0.4 + 0.5 * h_(i * 19)) + carry_k * bvy
+            fallv = (1.5 + 0.9 * h_(i * 23 + 4)) * (1 - 0.4 * fold)
+            coast = -math.expm1(-age * 3.6 * drag) / (3.6 * drag)
+            wx = hx + x0 * pfb + vx0 * coast + (math.sin(ph + (4.4 + drag) * age) - math.sin(ph)) * 0.45 * min(age * 2.8, 1.0)
+            wy = hy + y0 + vy0 * coast - fallv * (age - coast)
+            x, y = mo.to_local(wx, wy)
+            a = min(1.0, age * 23) * min(1.0, (1 - u) / 0.22) * 0.97
+            ang = math.sin(ph + spin * age) * 1.39 + a0 * math.exp(-age * 2.0)
+            fl = 0.31 + 0.69 * abs(math.cos(ph + spin * age))
+            return (x, y, size, ang, fl, a, h_(i * 29 + 9) < 0.45)
+
+        def amb(i, tb, age, u):
+            a_ = h_(i * 7 + 2) * TAU
+            return fall(i, tb, age, u, math.sin(a_) * 0.9, math.cos(a_) * 0.85, 0.0,
+                        (0.28 + 0.17 * h_(i * 31) + (0.09 if h_(i * 37) < 0.15 else 0.0)) * r)
+        rate = (0.7 + 2.6 * mv + 4.0 * e) * (1 - 0.85 * fold)
+        for p in parcels(g, mo, rate, 1.9, amb, seed=71, max_dist=6.0):
+            falling.append(p)
+        for (k, tk, j) in peels:                                # the peeled petal itself
+            age = t - tk
+            if age >= 1.9 or fold > 0.3:
+                continue
+            inner = j >= 5
+            thj = math.radians((j - 5) * 72 + 36 if inner else j * 72)
+            d0 = 0.98 if not inner else 0.84
+            p = fall(k * 97 + 5, tk, age, age / 1.9, math.sin(thj) * d0, math.cos(thj) * d0, thj,
+                     (0.31 if inner else 0.5) * r)
+            if p is not None and abs(p[0]) < 6 and abs(p[1]) < 6:
+                falling.append(p)
+        for (x, y, size, ang, fl, a, behind) in falling:
+            if behind:
+                petal(ctx, x * r, -y * r, size, ang, fl, a)
+        # ---- the blossom
+        ctx.save()
+        ctx.scale(1 / math.sqrt(sq), sq)
+        bz = 1 + 0.03 * breath * fold
+        ctx.scale(bz, bz)
+        crown = self._corona(g, e, fold, droop, lean, rot, grow, flare)
+        # open petals sit behind the face (inner layer deepest); folding past halfway they close over it
+        order = [p for p in crown if p[0]] + [p for p in crown if not p[0]]
+        for (inner, cx, cy, size, ang, fl, dim, a, f) in order:
+            if f < 0.5:
+                petal(ctx, cx, cy, size, ang, fl, a, dim, 0.45 if inner else 0.0)
+        back_fold = float(sstep(0.0, 0.7, fold))
+        Rf = 0.8 * r * (1 - back_fold)
+
+        def disc():
+            ctx.arc(0, 0, Rf, 0, TAU)
+        got = grab_backdrop(ctx, r, 0.85)
+        plum_top = np.array([0.3, 0.08, 0.18], np.float32)
+        plum = np.array([0.17, 0.045, 0.11], np.float32)
+        if got is not None:
+            patch, org = got
+            b = blur(patch, max(2.0, r * 0.16))
+            hh_ = patch.shape[0]
+            vv = (np.arange(hh_, dtype=np.float32) / max(1, hh_ - 1))[:, None, None]
+            tint = plum_top * (1 - vv) + plum * vv
+            glass = b * 0.15 + tint * 0.85
+            paint_device(ctx, glass, np.full(glass.shape[:2], 0.95, np.float32), org, disc)
+        else:
+            disc()
+            ctx.set_source_rgba(float(plum[0]), float(plum[1]), float(plum[2]), 0.95)
+            ctx.fill()
+        ctx.save()
+        disc()
+        ctx.clip()
+        lg = cairo.LinearGradient(-r, -r, r * 0.2, r * 0.1)
+        lg.add_color_stop_rgba(0, 1, 0.9, 0.95, 0.13)
+        lg.add_color_stop_rgba(0.5, 1, 0.9, 0.95, 0.0)
+        ctx.set_source(lg)
+        ctx.paint()
+        # ---- the eyes: petal light, pale at the top and blushing at the bottom, with a hot-pink bloom
+        box = (-1.25, 1.25, -1.05, 1.05)
+        M = eye_mask(g, box, grow=r * 0.02)
+        Mi = eye_mask(g, box, grow=-r * 0.005)
+        X, Y, w, h = grid(r, box)
+        ex_, ey_, sp_, eh_ = eye_center(g)
+        kb = sstep(ey_ + eh_ * 0.05, ey_ - eh_ * 0.5, Y)[..., None]
+        ecore = hexrgb(pal.get("fg", "#FFF5FA")) * (1 - 0.7 * kb) + np.array([1.0, 0.6, 0.78], np.float32) * 0.7 * kb
+        Mb = blur(M, r * 0.12)
+        glow = np.clip(Mb * 2.4, 0, 1) * (0.55 + 0.4 * e) * (1 - 0.5 * droop)
+        core = np.clip(Mi, 0, 1)[..., None]
+        ecol = accent * (1 - core) + ecore * core
+        ea = np.clip(np.maximum(glow * 0.75, core[..., 0]), 0, 1) * (1 - 0.6 * fold)
+        paint_field(ctx, to_surface(ecol, ea), r, box)
+        ctx.restore()
+        ctx.new_path()
+        disc()
+        ctx.set_line_width(max(0.045 * r, 0.7))
+        ctx.set_source_rgba(float(_PETAL_ROSE[0]), float(_PETAL_ROSE[1]), float(_PETAL_ROSE[2]), 0.55 * (1 - back_fold))
+        ctx.stroke()
+        for (inner, cx, cy, size, ang, fl, dim, a, f) in [p for p in crown if not p[0]] + [p for p in crown if p[0]]:
+            if f >= 0.5:
+                petal(ctx, cx, cy, size, ang, fl, a, dim, 0.3 if inner else 0.0)
+        ctx.restore()
+        for (x, y, size, ang, fl, a, behind) in falling:
+            if not behind:
+                petal(ctx, x * r, -y * r, size, ang, fl, a)
+
+
+# ---------------------------------------------------------------- Abracadabro: the silk around the mouth of the hat
+
+class SilkHead:
+    """Abracadabro's silk (src/figure/heads/silk.glsl draws the same folds): persimmon on one side of every fold and
+    midnight on the other, in two layers around the black glass, with the pointer's white stars. Moving, it streams
+    out behind him. Asleep, the front layer has closed over his face with its midnight side out."""
+    BOX = (-2.9, 2.3, -2.3, 2.3)
+    WARM, COOL = np.array([1.0, 0.31, 0.045], np.float32), np.array([0.10, 0.20, 0.94], np.float32)
+    LIT, HEM_WARM, HEM_COOL = (np.array(c, np.float32) for c in ((1, 0.88, 0.66), (1, 0.55, 0.18), (0.40, 0.55, 1)))
+
+    def _layer(self, g, X, Y, back, phase, wind, shut, flare):
+        """One layer of folds: its colors, and how much of each pixel it covers outside the glass and over it."""
+        rr, a, px = np.hypot(X, Y), np.arctan2(Y, X), 1 / g.r
+        behind = (0.5 + 0.5 * np.cos(a - 2.62 - 0.10 * math.sin(phase))) ** 3
+        n, way = (11.0, -1.0) if back else (13.0, 1.0)
+        reach = (1.60 if back else 1.38) + behind * (0.58 if back else 0.40) * (0.7 + 0.6 * wind) + 0.09 * flare - 0.16 * shut
+        swirl = (0.95 if back else 1.25) * (rr - 1) + 0.16 * math.sin(phase) * way
+        inside = 0 if back else 0.6 * shut * np.maximum(0, 1 - rr)
+        th = ((a + swirl * (0.55 + 0.5 * behind) - inside) * n / TAU + 0.24 * np.sin(2 * a + phase)
+              + 0.10 * np.sin(5 * a - 2 * phase * way) + 0.45 * back)
+        edge = reach + (0.055 + 0.05 * behind) * np.sin(th * TAU) + 0.05 * np.sin(3 * a - 2 * phase) * (0.4 + behind)
+        d, hole = rr - edge, 1.0 if back else 1 - shut
+        f, out = th - np.floor(th), np.clip((rr - hole) / np.maximum(0.05, edge - hole), 0, 1)
+        side = sstep(0.30, 0.70, f + 0.05 * np.sin(9 * out + 6 * np.floor(th)))
+        side = (side + (1 - side) * 0.72 * shut)[..., None]
+        k = 1 - 0.96 * side if back else 0.90 * side
+        c = self.WARM * (1 - k) + self.COOL * k
+        ridge = 1 - np.abs(2 * f - 1) ** 2.2
+        c = c * ((0.10 + 0.98 * ridge) * (0.38 + 0.75 * sstep(0.0, 0.55, out)))[..., None]
+        lit = np.clip(0.5 + 0.5 * np.sin(TAU * (f - 0.12)), 0, 1) ** 9 * (0.20 + 0.62 * out) * (0.45 if back else 0.95)
+        c = c + self.LIT * (lit * (1 - 0.45 * shut))[..., None]
+        hem = 0.42 * sstep(-0.10, -0.015, d) * (1 - 0.45 * back)
+        c = (c + (self.HEM_WARM * (1 - side) + self.HEM_COOL * side) * hem[..., None]) * (1 - 0.30 * back)
+        c = c * (1 - 0.30 * shut)
+        cloth = sstep(px, -px, d)
+        return c, cloth * sstep(0.93, 0.97, rr), cloth * sstep(hole - px, hole + px, rr) * sstep(1 + 2 * px, 1.0, rr) * (shut > 0)
+
+    def draw(self, ctx, g):
+        r, t = g.r, Motion(g).t
+        X, Y, w, h = grid(r, self.BOX)
+        # The dress's own clock: every wave closes after four seconds.
+        phase, shut = TAU * t / 4 * (g.sleep < 0.6), float(sstep(0.45, 0.8, g.sleep))
+        wind, flare = min(1.0, 0.30 + 0.7 * min(1.0, abs(g.lx))), g.excite + g.impact
+        backdrop(ctx, r, 0.3)
+        lid = None
+        for back in (True, False):
+            c, around, lid = self._layer(g, X, Y, back, phase, wind, shut, flare)
+            paint_field(ctx, to_surface(c, around), r, self.BOX, g.sq)
+        if shut < 0.5:
+            for i in range(9):
+                u = (t * 0.5 + i * 0.381) % 1.0
+                k = float(sstep(0.0, 0.05, u) * sstep(0.58, 0.50, u))
+                twinkle = (0.5 + 0.5 * math.cos(3 * TAU * u)) ** 2
+                size = (0.10 + 0.26 * (1.0 if i == 0 else 0.62 if i < 3 else 0.34)) * k * (0.45 + 0.55 * twinkle) * r
+                if size < 0.4:
+                    continue
+                far = (1.62 + 0.42 * ((i * 0.61) % 1.0)) * r
+                x, y = far * math.sin(i * 2.4 + 0.7), -0.92 * far * math.cos(i * 2.4 + 0.7)
+                ctx.move_to(x, y - size)
+                for dx, dy in ((0.13, -0.13), (0.66, 0), (0.13, 0.13), (0, 1), (-0.13, 0.13), (-0.66, 0), (-0.13, -0.13)):
+                    ctx.line_to(x + dx * size, y + dy * size)
+                ctx.close_path()
+                ctx.set_source_rgba(1, 1, 1, 0.55 + 0.45 * twinkle)
+                ctx.fill()
+        ctx.arc(0, 0, r, 0, TAU)
+        ctx.set_source_rgba(0.028, 0.013, 0.072, 1)
+        ctx.fill_preserve()
+        rim = cairo.LinearGradient(-r, 0, r, -0.5 * r)
+        rim.add_color_stop_rgba(0, 1, 0.62, 0.36, 1 - shut)
+        rim.add_color_stop_rgba(1, 0.62, 0.74, 1, 1 - shut)
+        ctx.set_source(rim)
+        ctx.set_line_width(max(0.045 * r, 0.8))
+        ctx.stroke()
+        box = (-1.25, 1.25, -1.05, 1.05)
+        eyes = eye_mask(g, box) * (np.hypot(*grid(r, box)[:2]) < 1 - shut)
+        paint_field(ctx, to_surface(np.ones(eyes.shape + (3,), np.float32), eyes), r, box)
+        if shut > 0:
+            paint_field(ctx, to_surface(c, lid), r, self.BOX, g.sq)
+
+
+class FairyDustHead:
+    """Moonshine's own bottle as a head: a ball of smoked glass with a little of the light left in it, lit eyes,
+    and the moth's wings of folded light held behind it. src/figure/heads/moonshine.glsl draws the same thing.
+    Asleep, the wings lie down behind him and the light settles."""
+    BOX = (-2.6, 2.6, -2.3, 2.3)
+
+    def _wings(self, g, lean, shut, beat):
+        X, Y, _, _ = grid(g.r, self.BOX)
+        soft = 0.5 / g.r
+        side = np.where(X < 0, -1.0, 1.0)
+        across = np.abs(X)
+        x = across / ((0.80 + 0.20 * beat) * (1 - 0.16 * shut) + 0.10 * g.excite)
+        y = Y - 0.05 - 0.10 * beat * across + 0.22 * lean * side * across
+        c, s = math.cos(1.42 * shut), math.sin(1.42 * shut)
+        x, y = c * x - s * y, s * x + c * y
+        a, d = np.minimum(1.57, np.arctan2(y, x)), np.hypot(x, y)
+        light, skin, haze = np.zeros_like(X), np.zeros_like(X), np.zeros_like(X)
+
+        def hump(v, w):
+            return np.exp(-(v / w) ** 2)
+        for fore in (True, False):
+            c = np.cos((a - 0.56) * 1.72) if fore else np.cos((a + 0.60) * 1.80)
+            on, c = sstep(0.02, 0.12, c), np.maximum(c, 0.001) ** 0.52
+            edge = 2.30 * c if fore else 1.62 * c + 0.62 * hump(a + 0.98, 0.13)
+            m = d / np.maximum(edge * (1 + 0.03 * np.sin(a * (17 if fore else 14))), 0.05)
+            inside = sstep(1.02 + soft, 0.97 - soft, m) * on
+            turn = a * (26 if fore else 22)
+            pleat = (0.5 + 0.5 * np.cos(turn + 1.6 * m * m)) ** 6
+            ring = np.hypot(x - 1.42, y - 0.90) if fore else 9.0
+            light += inside * (0.10 + 1.25 * hump(m - 0.93 - 0.035 * np.cos(turn + 1.4), 0.045) + 0.70 * pleat * m * m
+                               + 0.30 * hump(m - 0.66, 0.05)) * sstep(0.10, 0.16, ring) + inside * 0.95 * hump(ring - 0.19, 0.05)
+            skin = np.maximum(skin, inside)
+            haze += on * np.exp(-5.5 * np.maximum(m - 0.95, 0)) * sstep(0.2, 0.9, m)
+        light = np.minimum(light * (1 - 0.54 * shut), 1.0)
+        warm = sstep(0.45, 1.25, light)[..., None]
+        gold = np.array([1.0, 0.42, 0.05], np.float32) * (1 - warm) + np.array([1.0, 0.93, 0.70], np.float32) * warm
+        alpha = np.maximum(np.maximum(light, 0.55 * skin), 0.20 * haze * (1 - 0.54 * shut)) * boxfade(X, Y, self.BOX, 0.2)
+        k = np.clip(light / np.maximum(alpha, 0.01), 0, 1)[..., None]
+        rest = np.array([1.0, 0.40, 0.05], np.float32) * (1 - skin[..., None]) + np.array([0.24, 0.10, 0.02], np.float32) * skin[..., None]
+        return to_surface(gold * k + rest * (1 - k), alpha)
+
+    def draw(self, ctx, g):
+        r, e = g.r, g.excite
+        mo = Motion(g)
+        vx, _ = mo.vel(mo.t, 0.1)
+        lean = max(-1.0, min(1.0, -vx * mo.pf / 3.0))
+        shut = float(sstep(0.55, 0.95, g.sleep))
+        backdrop(ctx, r, 0.3, 1.35)
+        ctx.save()
+        ctx.rotate(math.radians(g.rot))
+        paint_field(ctx, self._wings(g, lean, shut, 0.5 + 0.5 * g.clk.sin(0.5)), r, self.BOX, (1 - 0.2 * g.impact) * g.sq)
+        ctx.restore()
+        R = 0.88 * r
+
+        def disc():
+            ctx.arc(0, 0, R, 0, TAU)
+        ctx.save()
+        disc()
+        ctx.clip()
+        glass = cairo.LinearGradient(0, -R, 0, R)
+        glass.add_color_stop_rgb(0, 0.12, 0.07, 0.03)
+        glass.add_color_stop_rgb(1, 0.022, 0.014, 0.008)
+        ctx.set_source(glass)
+        ctx.paint()
+        # what is left in the bottle, level while he leans
+        ctx.save()
+        ctx.rotate(0.35 * lean)
+        ctx.rectangle(-2 * r, 0.47 * r, 4 * r, 2 * r)
+        ctx.set_source_rgb(0.66 * (1 - 0.35 * shut), 0.30 * (1 - 0.35 * shut), 0.04)
+        ctx.fill()
+        ctx.rectangle(-2 * r, 0.45 * r, 4 * r, 0.05 * r)
+        ctx.set_source_rgba(1, 0.76, 0.34, 0.9 - 0.4 * shut)
+        ctx.fill()
+        ctx.restore()
+        box = (-1.25, 1.25, -1.05, 1.05)
+        M, Mi = eye_mask(g, box, grow=r * 0.02), np.clip(eye_mask(g, box, grow=-r * 0.005), 0, 1)
+        _, Y, _, _ = grid(r, box)
+        _, ey, _, eh = eye_center(g)
+        low = sstep(ey + eh * 0.05, ey - eh * 0.5, Y)[..., None]
+        core = np.array([1.0, 0.97, 0.88], np.float32) * (1 - low) + np.array([1.0, 0.70, 0.25], np.float32) * low
+        bloom = np.clip(blur(M, r * 0.12) * 2.4, 0, 1) * (0.55 + 0.4 * e) * (1 - 0.5 * shut)
+        color = np.array([1.0, 0.46, 0.06], np.float32) * (1 - Mi[..., None]) + core * Mi[..., None]
+        paint_field(ctx, to_surface(color, np.maximum(0.75 * bloom, Mi)), r, box)
+        ctx.restore()
+        ctx.new_path()
+        disc()
+        ctx.set_line_width(max(0.045 * r, 0.7))
+        ctx.set_source_rgba(1, 0.66, 0.22, 0.9 - 0.4 * shut)
+        ctx.stroke()
+
+
 FX_STYLES = {
     "fx_fire": FireHead(), "fx_fog": FogHead(), "fx_code": CodeHead(), "glass_ring": GlassRingHead(),
     "adhd_sun": SunHead(), "zalgo_prism": PrismHead(), "zalgo_blocks": BlockHead(), "mullet_glint": MulletGlintHead(),
+    "fx_plasma": PlasmaHead(), "fx_sakura": SakuraHead(),
+    "fx_silk": SilkHead(),
+    "fx_fairydust": FairyDustHead(),
 }

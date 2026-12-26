@@ -81,7 +81,7 @@ sys.exit(code)
 def dev(address, name, kind, group, battery=None, **more):
     d = {"address": address, "name": name, "name_known": True, "kind": kind, "group": group,
          "paired": group != "nearby", "trusted": group != "nearby", "connected": group == "connected",
-         "busy": None, "battery": battery, "rssi": None, "first_seen": 1, "last_error": None}
+         "busy": None, "battery": battery, "rssi": None, "first_seen": 1, "last_error": None, "access": None}
     d.update(more)
     return d
 
@@ -98,7 +98,8 @@ BASE = {
         dev("AA:00:00:00:00:05", "Bose Speaker", "speaker", "remembered"),
         dev("AA:00:00:00:00:06", "8BitDo Pro", "gamepad", "nearby"),
         dev("AA:00:00:00:00:07", "Pixel Buds", "earbuds", "connected", battery=0),
-        dev("AA:00:00:00:00:08", "Remembered Phone", "phone", "remembered"),
+        dev("AA:00:00:00:00:08", "Remembered Phone", "phone", "remembered",
+            access={"sound": True, "mic": False, "apple": True}),
     ],
     "pairing": None,
 }
@@ -128,21 +129,33 @@ def check_routes(work):
         stub.write_text('#!/bin/sh\necho "$0" >> "$HOME/stub.log"\nexit %d\n' % (cmd == "sudo"))
         stub.chmod(0o755)
     jail = ["bwrap", "--unshare-user", "--bind", "/", "/", "--dev", "/dev", "--tmpfs", "/sys"]
-    for cmd in ("bro-bluetooth", "bro-controller"):
+    for home_of, cmd in (("topshelf", "bro-bluetooth"), ("topshelf", "bro-controller"), ("studio", "bro-hardware")):
         stub = stubs / cmd
         stub.write_text('#!/bin/sh\nprintf "%s\\n" "${0##*/}" "$@"\n')
         stub.chmod(0o755)
-        jail += ["--ro-bind", str(stub), str(ROOT / "topshelf/bin" / cmd)]
+        jail += ["--ro-bind", str(stub), str(ROOT / home_of / "bin" / cmd)]
     for sentence, target in (
         ("show Bluetooth controls", "bro-bluetooth open"),
         ("find nearby devices", "bro-bluetooth scan"),
+        ("turn on Bluetooth", "bro-bluetooth on"),
+        ("turn off Bluetooth", "bro-bluetooth off"),
+        ("how much battery do my headphones have", "bro-bluetooth status"),
         ("pair my controller", "bro-bluetooth pair controller"),
         ("connect my controller", "bro-bluetooth connect controller"),
+        ("play my phone's sound here", "bro-bluetooth sound on phone"),
+        ("play music from my phone", "bro-bluetooth sound on phone"),
+        ("stop playing my phone's sound here", "bro-bluetooth sound off phone"),
+        ("use my mic for my phone", "bro-bluetooth mic on phone"),
+        ("stop using my mic for my phone", "bro-bluetooth mic off phone"),
+        ("don't let my phone use my microphone", "bro-bluetooth mic off phone"),
+        ("bluetooth mic off my phone", "bro-bluetooth mic off my phone"),
         ("show my controllers", "bro-controller"),
         ("swap A and B on my controller", "bro-controller layout swap ab"),
         ("put my controller back to normal", "bro-controller layout native"),
         ("restore my previous controller layout", "bro-controller undo"),
         ("restore my previous wired controller layout", "bro-controller undo wired"),
+        ("what's plugged in", "bro-hardware"),
+        ("what devices are connected", "bro-hardware"),
     ):
         run = subprocess.run([*jail, "--", str(ROOT / "bin/bro"), *sentence.split()], cwd=home,
                              env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15)
@@ -249,6 +262,32 @@ def main():
     rc, out, calls = run("forget", "sony")
     check("forget accepts a connected device", calls == ["bluetooth-forget AA:00:00:00:00:01"], f"{calls} {out}")
 
+    # a phone's two switches: kept for that phone, so it needn't be here
+    phone = "bluetooth-access AA:00:00:00:00:08"
+    for words, call, text in (
+        (("sound", "on", "phone"), "sound on", "Remembered Phone plays its sound here when it's connected."),
+        (("sound", "off", "my", "phone"), "sound off", "Remembered Phone keeps its sound to itself."),
+        (("mic", "on", "phone"), "mic on", "Remembered Phone's calls and Siri come here, with this PC's mic, when it's connected."),
+        (("mic", "off"), "mic off", "Remembered Phone's calls and Siri stay on that phone."),
+    ):
+        rc, out, calls = run(*words)
+        check(f"{' '.join(words)}", rc == 0 and calls == [f"{phone} {call}"] and text in out, f"{rc} {calls} {out}")
+    rc, out, calls = run("mic", "phone")
+    check("mic without on or off asks which", rc == 2 and calls == [] and "Say on or off" in out, f"{rc} {calls} {out}")
+    rc, out, calls = run("sound", "off", "xbox")
+    check("a controller has no such switch", rc != 0 and calls == [] and "isn't a phone or a computer" in out, f"{rc} {calls} {out}")
+    older = copy.deepcopy(BASE)
+    del older["devices"][7]["access"]
+    rc, out, calls = run("mic", "off", "phone", state=older)
+    check("a shell from before the switches is explained", rc != 0 and calls == [] and "sign out" in out, f"{rc} {calls} {out}")
+    two = copy.deepcopy(BASE)
+    two["devices"].append(dev("AA:00:00:00:00:09", "Work Phone", "phone", "remembered",
+                              access={"sound": False, "mic": False, "apple": False}))
+    rc, out, calls = run("mic", "on", "phone", state=two)
+    check("two phones: asks which, never guesses", rc != 0 and calls == [] and "Work Phone" in out and "Remembered Phone" in out, f"{rc} {calls} {out}")
+    rc, out, calls = run("mic", "on", "work", "phone", state=two)
+    check("a phone by its name", calls == ["bluetooth-access AA:00:00:00:00:09 mic on"] and "calls come here" in out, f"{rc} {calls} {out}")
+
     # ambiguity: never guess
     rc, out, calls = run("connect", "speaker")
     check("ambiguous: nonzero, no call, lists both", rc != 0 and calls == [] and "Kitchen Speaker" in out and "Bose Speaker" in out and "by name" in out, f"{rc} {calls} {out}")
@@ -262,6 +301,19 @@ def main():
     check("pair no match gives the next step", rc != 0 and "Put it in pairing mode and say: bro find nearby devices" in out, out)
     rc, out, calls = run("pair")
     check("no words: asks which device", rc != 0 and calls == [], out)
+
+    # "disconnect wifi" and "forget this network" land here by their first word, and a network is not a device
+    dark = copy.deepcopy(BASE)
+    dark["adapter"]["powered"] = False
+    for words, state in ((("disconnect", "wifi"), None), (("disconnect", "from", "Wi-Fi"), None),
+                         (("forget", "network"), None), (("connect", "home", "wifi"), dark)):
+        rc, out, calls = run(*words, state=state)
+        check(f"{' '.join(words)} opens the Wi-Fi panel", rc == 0 and calls == ["panel-open hyprbro/topshelf:wifi"]
+              and "device" not in out, f"{rc} {calls} {out}")
+    named = copy.deepcopy(BASE)
+    named["devices"][0]["name"] = "Network Speaker"
+    rc, out, calls = run("disconnect", "network", "speaker", state=named)
+    check("a device called Network still answers to its name", calls and calls[0].startswith("bluetooth-disconnect"), f"{calls} {out}")
 
     # shell states
     rc, out, calls = run(old=True)

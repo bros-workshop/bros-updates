@@ -221,7 +221,7 @@ theme = "the look"
 summary = "each desktop's own wallpaper, in the same frame as the switch"
 
 [[phrase]]
-say = ["let noctalia draw the wallpapers", "turn off native wallpapers", "no native wallpapers"]
+say = ["turn off native wallpapers", "no native wallpapers", "let noctalia draw the wallpapers"]
 run = "deck set kickflip.walls false"
 theme = "the look"
 

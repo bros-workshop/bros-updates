@@ -1,7 +1,6 @@
 """Read Stable release bundles from mounted removable block devices."""
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
-import hashlib
 import os
 from pathlib import Path
 import errno
@@ -14,8 +13,6 @@ from fixed_release_trust import directory
 
 MOUNTINFO = Path("/proc/self/mountinfo")
 BLOCK_DEVICES = Path("/sys/dev/block")
-ASSET_PIN = "showoff/assets.release"
-ASSET_LIMIT = 1024**3
 # A sanity ceiling, not a product limit: the largest file FAT32 can hold. It
 # is separate from the root verifier's own cap so each can move on its own.
 DRIVE_BUNDLE_CEILING = 4 * 1024**3 - 1
@@ -24,7 +21,6 @@ DRIVE_BUNDLE_CEILING = 4 * 1024**3 - 1
 SPACE_MARGIN = 256 * 1024**2
 MOUNT_ESCAPE = re.compile(r"\\([0-7]{3})")
 TAG_LINE = re.compile(rb"([0-9a-f]{40}) refs/tags/(v[0-9.]+)\n")
-PIN_LINE = re.compile(r"([0-9a-f]{64})  ([1-9][0-9]{0,15})  \S+/showoff-assets-([0-9a-f]{12})\.tar")
 
 
 class MediaError(Exception):
@@ -205,50 +201,3 @@ def import_bundle(bundle, reader, ref, state=None):
             raise MediaError(space_message(size)) from exc
         raise MediaError("Git couldn't read a complete, valid pack from the update drive.") from exc
     return oid
-
-
-def stage_assets(bundles, reader, commit, scratch):
-    entry = reader("ls-tree", "-l", commit, "--", ASSET_PIN).stdout.split()
-    if not entry:
-        return None
-    if (len(entry) != 5 or entry[:2] != ["100644", "blob"] or not entry[3].isdecimal()
-            or not 0 < int(entry[3]) <= 4096):
-        return None
-    lines = [line for line in reader("cat-file", "blob", entry[2]).stdout.splitlines()
-             if line.strip() and not line.startswith("#")]
-    pin = PIN_LINE.fullmatch(lines[0]) if len(lines) == 1 else None
-    if not pin or pin[3] != pin[1][:12] or int(pin[2]) > ASSET_LIMIT:
-        return None
-    digest, size = pin[1], int(pin[2])
-    name = f"showoff-assets-{pin[3]}.tar"
-    staged = scratch / name
-    refused = False
-    for bundle in bundles:
-        complete = False
-        try:
-            with regular_file(bundle, name, ASSET_LIMIT) as (incoming, actual):
-                if actual != size:
-                    raise MediaError("The archive size differs from the signed release.")
-                with staged.open("xb") as out:
-                    remaining = size
-                    hashed = hashlib.sha256()
-                    while chunk := incoming.read(min(remaining + 1, 1024**2)):
-                        remaining -= len(chunk)
-                        if remaining < 0:
-                            break
-                        hashed.update(chunk)
-                        out.write(chunk)
-                    if remaining or hashed.hexdigest() != digest:
-                        raise MediaError("The archive differs from the signed release.")
-            complete = True
-            return staged
-        except FileNotFoundError:
-            continue
-        except (OSError, MediaError):
-            refused = True
-        finally:
-            if not complete:
-                staged.unlink(missing_ok=True)
-    if refused:
-        print("BrOS couldn't verify the Show Off clips on the drive. The classic reel is available.", flush=True)
-    return None

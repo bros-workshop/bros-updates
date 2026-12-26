@@ -1,6 +1,8 @@
 #include "fx.hpp"
 #include "config.hpp"
 #include "gl_state.hpp"
+#include "close_manager.hpp"
+#include "open_manager.hpp"
 #include "../../core/lib/gl_shared_context.hpp"
 #include "../effect/Pass.hpp"
 
@@ -296,6 +298,14 @@ DRIP_NS_BEGIN namespace fx {
         if (fire.variant == 3 && !fire.rainbow)
             fire.stops = config::palette();
         return fire;
+    }
+
+    void rest() {
+        if (!g_ready || !g_lib || !g_lib->resting() || (g_burns && g_burns->count()) || (g_open && g_open->count()))
+            return;
+        Render::GL::g_pHyprOpenGL->makeEGLCurrent();
+        CGLStateGuard guard;
+        g_lib->rest();
     }
 
     void destroy() {

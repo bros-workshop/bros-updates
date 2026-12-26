@@ -35,6 +35,11 @@ What the panel promises:
 - **Ending a move says what happened.** "End now" reports whether the app went back, or whether someone had already
   moved it (the later change wins) or it had stopped playing.
 - **An unplugged device is named.** An app that wants an unplugged device says so, and where it plays instead.
+- **A row has a reason.** The first view leads with what plays now, then a connected phone, then one closed line of quiet
+  apps somebody set something for. A quiet app at 100% on the default output isn't listed. `bro` can still set it by name.
+  Details starts with the outputs.
+- **Only outputs a person can use.** An HDMI or DisplayPort socket with nothing in it is left out, unless sound is going
+  there. A display goes by its own name.
 - **Closed means quiet.** The panel reads the graph about every two seconds only while open; the read is gated on a
   file in the runtime directory that closing removes, so no read starts after it closes.
 
@@ -54,6 +59,28 @@ the evidence). So:
 - Apps are told apart by the name they give the audio service. Two games that report the same generic name (some
   Proton games report the Wine driver's name) share one level and one route. This needs checking on real hardware.
 
+## The names people see
+
+`core/lib/sound_names.py` turns the audio service's name into the one a person knows, for the Mixer, `bro` and Big Bro:
+"BigBroVoice" is Big Bro, "discord" is Discord. An ordinary program's name comes from its entry in the app menu, then from
+the list of programs Big Bro explains (`bigbro/processes.toml`). A sound engine or web view ("FMOD Audio", "Chromium",
+"WEBRTC VoiceEngine") takes the name of the program it is in, and a Steam game's name comes from Steam's own list. When
+such a program is closed, a saved volume can't say whose it was, so it reads "Some games", "Web apps" or "Voice calls".
+Everything Big Bro says shares the ID `bros.bigbro`, so his two voices are one row with one volume.
+
+## A phone's sound
+
+A phone connected over Bluetooth has its own row while it is connected: how loud, and where it plays. It follows the default
+output until it is moved. "Play my phone through the headphones" moves the phone alone, and it stays moved the next time that
+phone connects, for music and calls alike. `mixer/wireplumber/phones.lua` makes that hold: WirePlumber would otherwise
+file the phone under a name with the codec in it, and a call uses a different codec from music. It starts at the next sign-in.
+
+Calls and Siri stay on the phone, sound included, until somebody presses Allow on its row. Then they come here, with this
+PC's mic, and the row says when the phone is listening. Stop sends them back, in later calls too. They come or stay whole, because
+Bluetooth carries a call's sound and its microphone as one line. Bluetooth keeps the answer for each phone: the row, the
+pairing question and the Bluetooth panel all show and change that one. "Stop my phone using my mic" and "let my phone
+use my mic" do the same.
+
 ## Operations
 
 Every operation reads the graph, acts, then **reads back** and reports what it verified. Every change returns what
@@ -65,6 +92,7 @@ it would take to undo it. Failures say what state things are in, what was tried,
 | `audio.route` | `route APP` | app | the app's chosen, effective and remembered destination | — | read |
 | `audio.level` | `level APP` | app | the app's level and where it plays | — | read |
 | `audio.default.set` | `default output\|input DEVICE` | device | chosen and effective default | previous default | changes |
+| `audio.jack.set` | `jack headset\|headphones` | — | the kept answer and the microphone in use | the other answer | changes |
 | `audio.device.volume` | `volume DEVICE N\|up\|down` | device, 0–150 or a 10-point step | the device's level | previous level | changes |
 | `audio.device.mute` | `mute DEVICE on\|off\|toggle` | device | the device's mute | previous mute | changes |
 | `audio.app.volume` | `app-volume APP N\|up\|down` | app, 0–150 or a 10-point step | every stream of the app, and the remembered level | previous level | changes |
@@ -87,10 +115,53 @@ asking for the number; a relative "up" never crosses 100.
 "set firefox to 80 percent" · "turn firefox down" · "turn firefox up" · "how loud is firefox" · "mute discord" ·
 "unmute discord" · "move discord to my headset" · "move discord to my headset for an hour" · "put my sound back" ·
 "let discord follow the default" · "where is discord playing" · "what is my audio doing" · "what moves are active" ·
-"make my headset the default output" · "use the usb mic as my microphone" · "mute my mic" · "unmute my mic" ·
-"set the volume to 50" · "mute the sound" · "unmute the sound".
+"make my headset the default output" · "use the usb mic as my microphone" · "which mic are you using" ·
+"my headset has a mic" · "these are just headphones" · "mute my mic" · "unmute my mic" ·
+"set the volume to 50" · "mute the sound" · "unmute the sound" · "play my phone through the headphones" ·
+"phone quieter" · "stop my phone using my mic" · "let my phone use my mic".
 
 `bro sound …` belongs to Boombox (desktop sound packs) and `bro send …` to Send levels; mixer sentences use neither.
+
+## Which microphone everyone hears
+
+Every app that follows the default microphone hears the same one, Big Bro and Speak Easy included. WirePlumber picks
+it as things are plugged in and out, with BrOS's rules (`mixer/wireplumber/mics.lua`, started by `bros-mics.conf`):
+
+- **Plug in a headset and its mic takes over; unplug it and the one before is back.** Jack and USB both.
+- **A person's own choice wins, and is remembered per device.** A microphone never seen before goes first, except a
+  webcam's or a dock's: those never outrank a choice.
+- **Bluetooth waits.** Opening a Bluetooth mic turns its music into phone-call sound, so it is offered once per
+  headset and used by itself only when there is no other microphone.
+- **A jack that can't tell** headphones from a headset gets one small card, "Do your headphones have a mic?". The
+  answer is kept for that jack. "My headset has a mic" and "these are just headphones" change it at any time. After
+  "They have a mic" the port is used even while the driver says it is not available.
+
+The card comes from a systemd path unit and a one-shot helper (`mixer/mic_question.py`), so nothing stays open to
+wait for it. Everything is in the person's own config, nothing runs as root, and if the script cannot start,
+WirePlumber's own rules apply. The Mixer's hook installs it; it starts with the next sign-in. "Which mic are you
+using" names the microphone in use and the others.
+
+### When the driver has the jack wrong
+
+Some laptops' sockets are described wrongly by their own firmware, and only the kernel's table of corrections, or an
+option for the sound driver, can reach the microphone. A report from Bro Signal says which case it is, in its Sound
+line: the computer's model number, the chip, how the sockets are wired, the correction the kernel picked and what
+each socket feels right now.
+
+**Prepared for Acer Nitro 5 laptops, not installed by anything.** The AN515-57 (model number 1025:1539) has a
+correction in our kernel, but its mic socket can read empty after sleep or a replug. A fix was posted to the kernel's
+sound list in September 2026 (Rithvik Vibhu, "ALSA: hda/realtek", second version September 15) and is not in 7.3.5.
+Owners report that the driver's Dell headset wiring works instead. That is one root-owned file,
+`/etc/modprobe.d/bros-headset-mic.conf`, and a restart:
+
+```
+options snd-hda-intel model=dell-headset-multi
+options snd-sof-intel-hda-generic hda_model=dell-headset-multi
+```
+
+The two lines are for the two drivers such a laptop can use; the one not in use does nothing. Removing the file and
+restarting undoes it. It replaces the kernel's own correction for that laptop, so check the speakers and the built-in
+mic afterward. It has not been tried on a real one.
 
 ## Temporary moves: "use my headset for this call, then put me back"
 

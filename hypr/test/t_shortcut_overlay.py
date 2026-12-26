@@ -101,6 +101,15 @@ with tempfile.TemporaryDirectory(dir=os.environ["HYPRBRO_TEST_SANDBOX"]) as tmp:
                         ("studio.open", "Open BrOS Studio")):
         check(f"{slot} is called {title}", names.get(slot) == title, names.get(slot))
 
+    # each row is filed where a person would look for it
+    rows = {r.meaning.title: r.meaning.category for r in ov.build_rows(data, ov.Describer())}
+    for title, section in (("Peace Out (power menu)", "system"), ("Peace Out (power key)", "system"),
+                           ("Zone out now (screensaver, then the lock)", "system"),
+                           ("Carry window left to monitor or workspace", "windows"),
+                           ("Carry window to the adjacent workspace", "windows"),
+                           ("Send window to monitor 1–3, or workspace 1–3 without it", "windows")):
+        check(f"{title} is under {section}", rows.get(title) == section, rows.get(title))
+
     dump = {"description": "Peace Out (power menu)", "action": "exec_cmd", "args": ["/lib/hyprbro-peace"], "original": "SUPER + ALT + C"}
     check("a described key never shows its command", ov.Describer().describe(dump).subtitle == "")
     dump = {"action": "exec_cmd", "args": ["$HOME/.local/bin/bro unbail"], "description": "Unbail", "original": "SUPER + U"}

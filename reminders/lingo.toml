@@ -1,0 +1,156 @@
+format = 1
+component = "reminders"
+title = "Reminders"
+group = "system"
+summary = "reminders, timers and alarms, in your own words"
+body = """
+Say it the way you would to a friend: `bro remind me at 6 to call Oz`. The answer is always the real day and time, and
+a time that could be two is a question. Each one waits in systemd, so nothing stays open and a restart loses nothing.
+They live in one file on this computer. See and change them here, with Big Bro, in the search bar or on the calendar.
+"""
+names = ["reminder", "alarm", "alarms", "remind"]
+status = "live"
+
+[[command]]
+path = "remind"
+summary = "every reminder, timer and alarm, the next one first"
+body = "Alone it lists them. With words it sets one: say when, and what about."
+safety = "read"
+validate = { kind = "source", files = ["reminders/remind.py"], subs = "py:ACTIONS" }
+examples = [["bro remind me at 6 to call Oz", "one at a time"], ["bro remind me every Tuesday at 9 to put the bins out", "one that repeats"], ["bro remind me when I get back to water the plants", "the next time you unlock"], ["bro wake me at 7", "an alarm, also when the PC sleeps"]]
+
+[[command]]
+path = "remind me"
+summary = "set one: say when, and what about"
+body = "Morning is 9, noon 12, afternoon 2, evening 6 and tonight 8. Add “even if it's quiet” for one that comes through Do Not Disturb."
+args = [{ name = "WORDS", repeat = true, summary = "when, and what about" }]
+safety = "changes"
+examples = [["bro remind me tomorrow morning to call the bank", "tomorrow at 9"], ["bro remind me in 20 minutes to check the oven", "the time is said back"], ["bro remind me when I am plugged in to update", "starts with the charger"]]
+
+[[command]]
+path = "remind move"
+summary = "give one another time"
+args = [{ name = "WORDS", repeat = true, summary = "which one, to, and the new time" }]
+safety = "changes"
+examples = [["bro remind move Oz to 7", "the same day, at 7"]]
+
+[[command]]
+path = "remind forget"
+summary = "remove one, or all"
+args = [{ name = "WORDS", repeat = true, summary = "a word from it, or all" }]
+safety = "changes"
+examples = [["bro remind forget Oz", "by a word from it"]]
+
+[[command]]
+path = "remind done"
+summary = "answer the one that came due"
+safety = "changes"
+
+[[command]]
+path = "remind again"
+summary = "have the one that came due come back later"
+args = [{ name = "WHEN", optional = true, repeat = true, summary = "in 10 minutes, tomorrow, at 8 (alone: in 10 minutes)" }]
+safety = "changes"
+
+[[command]]
+path = "remind undo"
+summary = "put the last change to a reminder back"
+safety = "changes"
+
+[[place]]
+id = "reminders"
+thing = "your reminders, timers and alarms"
+names = ["reminders.json", "reminders", "alarms"]
+path = "$XDG_DATA_HOME/hyprbro/reminders.json"
+owner = "you (via bro remind)"
+edit = "yes, or say `bro remind move` and `bro remind forget`"
+
+[[phrase]]
+say = ["show (me) (all) (of) my|the reminders", "show (me) (all) (of) my|the alarms", "list my|the reminders", "list my|the alarms", "my reminders", "reminders", "alarms", "what reminders do i have", "what alarms do i have", "what are my reminders", "do i have any reminders", "do i have any alarms", "when is my (next) alarm", "what is my next reminder"]
+run = "remind"
+theme = "apps"
+summary = "every reminder, timer and alarm"
+
+[[phrase]]
+say = ["remind me {rest}"]
+run = "remind me {rest}"
+theme = "apps"
+summary = "a reminder"
+
+[[phrase]]
+say = ["wake me (up) {rest}"]
+run = "remind wake me {rest}"
+theme = "apps"
+summary = "an alarm"
+
+[[phrase]]
+say = ["set|make|add an|my|another alarm {rest}", "set alarm {rest}", "alarm for|at {rest}"]
+run = "remind set an alarm {rest}"
+theme = "apps"
+summary = "an alarm"
+
+[[phrase]]
+say = ["set|make|add|create a|another reminder {rest}", "set reminder {rest}", "do not let me forget {rest}", "nudge me {rest}"]
+run = "remind me {rest}"
+theme = "apps"
+summary = "a reminder"
+
+[[phrase]]
+say = ["forget|cancel|delete|remove my|the {rest} reminder", "forget|cancel|delete|remove my|the reminder {rest}", "stop reminding me {rest}"]
+run = "remind forget the reminder {rest}"
+theme = "apps"
+summary = "remove one"
+
+[[phrase]]
+say = ["forget|cancel|delete|remove|clear all (of) (my|the) reminders", "forget|cancel|delete|remove|clear my|the reminders"]
+run = "remind forget all"
+theme = "apps"
+summary = "remove them all"
+
+[[phrase]]
+say = ["cancel|delete|remove|turn_off|forget my|the alarm"]
+run = "remind cancel the alarm"
+theme = "apps"
+summary = "remove an alarm"
+
+[[phrase]]
+say = ["cancel|delete|remove|turn_off my|the {rest} alarm", "cancel|delete|remove|turn_off my|the alarm {rest}"]
+run = "remind cancel the alarm {rest}"
+theme = "apps"
+summary = "remove one alarm"
+
+[[phrase]]
+say = ["move|change my|the {thing} reminder|alarm to {rest}"]
+run = "remind move {thing} to {rest}"
+theme = "apps"
+summary = "another time"
+
+[[phrase]]
+say = ["move|change my|the alarm to {rest}"]
+run = "remind move the alarm to {rest}"
+theme = "apps"
+summary = "another time"
+
+[[phrase]]
+say = ["done with the|that reminder", "mark the|that reminder done|as_done", "dismiss the|that reminder"]
+run = "remind done"
+theme = "apps"
+summary = "answer it"
+
+[[phrase]]
+say = ["undo the|that reminder", "bring back the|my reminder|reminders"]
+run = "remind undo"
+theme = "apps"
+summary = "put the last change back"
+
+[[phrase]]
+say = ["snooze", "snooze it|that", "snooze my|the reminder|alarm|timer"]
+run = "remind again"
+theme = "apps"
+summary = "ten more minutes"
+
+[[phrase]]
+say = ["snooze for {rest}", "remind me again {rest}"]
+run = "remind again {rest}"
+theme = "apps"
+summary = "back later"

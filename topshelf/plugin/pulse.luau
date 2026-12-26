@@ -14,6 +14,7 @@
 -- that are switched on - three long-lived, blocking helpers: `pactl subscribe` (volume), `udevadm monitor`
 -- (backlight + power_supply uevents), `dbus-monitor` (MPRIS PropertiesChanged + Notify calls).
 local core = require("./lib/core.luau")
+local reading = require("./lib/reading.luau")
 local control = require("./lib/send_control.luau")
 local sharing = require("./lib/sharing.luau")
 
@@ -87,14 +88,23 @@ function update()
 end
 
 -- ------------------------------------------------------------------------------------------ shared tick
--- One clock for every Top Shelf bar widget: racks and the battery render when `tick` changes, so a bar gets one
--- commit per tick instead of one per widget (perf audit: two racks were landing ~56 ms apart = two full-bar commits).
+-- One clock and one reading of the computer for every Top Shelf bar widget: racks and the battery draw when `reading`
+-- changes, so a bar gets one commit per tick instead of one per widget (perf audit: two racks were landing ~56 ms apart
+-- = two full-bar commits). `tick` counts them for whoever needs only the time.
 local PERIOD = math.max(1000, core.num(noctalia.getConfig("period_ms"), 2000))
 local CHILL = math.max(1, core.num(noctalia.getConfig("chill_factor"), 2))
 local IDLE_PERIOD = math.max(PERIOD, core.num(noctalia.getConfig("idle_period_ms"), 15000))
 local tickN, idleNow = 0, false
-local armTick, readSendFile, recomputeCovered, checkStreams, checkRacks
+local armTick, readSendFile, recomputeCovered, checkStreams, checkRacks, showDue
 local lastBeat = noctalia.nowMs()
+local take = reading.new(math.max(30000, 2.5 * IDLE_PERIOD))
+local function read() local now = take(); if now then noctalia.state.set("reading", now, { together = true }) end end
+local function beat()
+  read()
+  tickN += 1
+  noctalia.state.set("tick", tickN)
+end
+reading.asked(function() after("asked", 60, read) end)      -- a new bar's racks ask one after the other
 
 local function allCovered()
   local cov = noctalia.state.get("covered") or {}
@@ -116,10 +126,7 @@ end
 
 armTick = function(now)
   if now then lastBeat = noctalia.nowMs() end
-  if now and send ~= "locked-in" and not allCovered() then
-    tickN += 1
-    noctalia.state.set("tick", tickN)
-  end
+  if now and send ~= "locked-in" and not allCovered() then beat() end
   local due = noctalia.nowMs() + tickPeriod()
   after("tick", tickPeriod(), function()
     lastBeat = noctalia.nowMs()
@@ -130,8 +137,7 @@ armTick = function(now)
     checkStreams()
     if send ~= "locked-in" and not allCovered() then
       checkRacks()                       -- did every rack answer the previous tick?
-      tickN += 1
-      noctalia.state.set("tick", tickN)
+      beat()
       if TESTBED and tickN <= 40 then noctalia.log(string.format("topshelf tick %d at %d", tickN, noctalia.nowMs() % 100000)) end
     end
     armTick(false)
@@ -181,7 +187,7 @@ local function pingCustomize()
     pinging = false
     local said = (r.stderr or "") .. (r.stdout or "")
     -- "callback failed": the runtime exists and refuses events (disabled); an entry never opened answers otherwise
-    if r.exitCode ~= 0 and string.find(said, "callback failed", 1, true) then heal("customize", "disabled by Noctalia") end
+    if r.exitCode ~= 0 and string.find(said, "callback failed", 1, true) then heal("customize", "turned off after errors") end
   end)
   if not ok then pinging = false end
 end
@@ -356,6 +362,7 @@ recomputeCovered = function()
   local started = core.hypr("repl", coverQuery, function(r)
     querying = false
     publishCoverage(if r.exitCode == 0 then noctalia.string.trim(r.stdout or "") else "")
+    if #(noctalia.state.get("reminders.due") or {}) > 0 then showDue() end
   end)
   if not started then querying = false; publishCoverage("") end
 end
@@ -676,33 +683,55 @@ local function startDbus()
 end
 
 -- ------------------------------------------------------------------------------------------ timer
-local function parseDuration(s)
-  s = noctalia.string.trim(s or "")
-  local m, sec = string.match(s, "^(%d+):(%d%d)$")
-  if m then return tonumber(m) * 60 + tonumber(sec) end
-  local n, unit = string.match(s, "^(%d+)%s*([smh]?)")
-  if not n then return nil end
-  n = tonumber(n)
-  if unit == "h" then return n * 3600 elseif unit == "s" then return n end
-  return n * 60
+-- reminders/ keeps the list and systemd rings it, so nothing here waits. The bar reads the file when it starts and when
+-- bro remind says that it changed: the chip counts a running timer down, the reminder layer has what is due.
+local reminders = require("./lib/reminders.luau")
+local DATA_DIR = (function()
+  local home = noctalia.getenv("XDG_DATA_HOME")
+  return (if home and home ~= "" then home else noctalia.expandPath("~/.local/share")) .. "/hyprbro"
+end)()
+local onEdge = {}     -- shown over a full-screen window already
+
+showDue = function()
+  local due = noctalia.state.get("reminders.due") or {}
+  local focused = noctalia.focusedOutputName()
+  local full = focused ~= nil and (noctalia.state.get("covered") or {})[focused] == true
+  local fresh = false
+  for _, item in ipairs(due) do if not onEdge[item.id] then fresh = true end end
+  cancel("reminder-edge")
+  if #due == 0 or full and not fresh then
+    if #due == 0 then onEdge = {} end
+    noctalia.layer.hide("reminder")
+    return
+  end
+  noctalia.state.set("reminders.edge", full)
+  noctalia.layer.configure("reminder", { clickThrough = full, margins = if full then { bottom = 90 } else {},
+    anchors = { if string.find(noctalia.getSetting("notification.position") or "", "bottom") then "top" else "bottom", "right" } })
+  noctalia.layer.show("reminder")
+  if full then
+    after("reminder-edge", 12000, function()
+      for _, item in ipairs(due) do onEdge[item.id] = true end
+      noctalia.layer.hide("reminder")
+    end)
+  end
 end
 
--- It rings at the time it was set for, also when Pulse starts again in between: a changed bar setting does that.
-local function runTimer(timer)
-  after("timer", math.max(0, timer.endsAt - noctalia.nowMs()), function()
-    noctalia.state.set("timer", nil)
-    card({ kind = "timer-done", title = timer.label, body = "time's up", force = true })
-    noctalia.notify("Top Shelf", timer.label .. ": time's up")
-  end)
+local function readReminders()
+  local raw = noctalia.readFile(DATA_DIR .. "/reminders.json")
+  local items = reminders.read(raw and noctalia.json.decode(raw))
+  local timer = reminders.timer(items)
+  noctalia.state.set("timer", if timer then { endsAt = timer.at * 1000, label = timer.what } else nil)
+  noctalia.state.set("reminders.due", reminders.due(items))
+  noctalia.state.set("reminders.at", noctalia.nowMs())     -- an open calendar reads the list again
+  showDue()
 end
 
-local function startTimer(payload)
-  local secs = parseDuration(payload)
-  if not secs then return end
-  local timer = { endsAt = noctalia.nowMs() + secs * 1000, label = string.match(payload or "", "^%S+%s+(.+)$") or "Timer" }
-  noctalia.state.set("timer", timer)
-  if want("timer") then card({ kind = "timer", title = timer.label, value = secs, body = "started" }) end
-  runTimer(timer)
+local function timerCard(payload)
+  readReminders()
+  local c = noctalia.json.decode(payload or "")
+  if type(c) == "table" and type(c.title) == "string" and want("timer") then
+    card({ kind = "timer", title = c.title, value = tonumber(c.value) or 0, body = "started" })
+  end
 end
 
 -- ------------------------------------------------------------------------------------------ helper streams
@@ -780,10 +809,9 @@ function onIpc(event, payload)
   elseif event == "deck" then
     if want("deck") then card({ kind = "deck", title = payload ~= "" and payload or DECK, body = "new deck dropped" }) end
   elseif event == "timer" then
-    startTimer(payload)
-  elseif event == "timer-cancel" then
-    cancel("timer")
-    noctalia.state.set("timer", nil)
+    timerCard(payload)
+  elseif event == "reminders" or event == "reminder-due" then
+    readReminders()
   elseif event == "notification" and want("notifications") then
     local c = noctalia.json.decode(payload or "")
     if type(c) == "table" and c.kind == "notify" then card(c) end
@@ -838,7 +866,7 @@ do
   noctalia.layer.configure("island", props)
 end
 readSendFile(false)
-if noctalia.state.get("timer") then runTimer(noctalia.state.get("timer")) end
+readReminders()
 if IDLE_S > 0 then
   noctalia.idle.watch(IDLE_S, function(isIdle)
     idleNow = isIdle

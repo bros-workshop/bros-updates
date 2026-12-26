@@ -7,6 +7,7 @@ named by STANDIN_PLAN (JSON): {"mode": ..., "record": PATH, "answer_file": PATH}
   error     answer with an error message                 fail     exit 3 without connecting
   hang      never connect                                vanish   read the request, exit 0 without answering
   crash     read the request, then abort                 impostor a different process connects first, then accept
+  wait      record every change until the caller is done, pressing the button when one appears
 The record file receives this process's argv, environment, core-dump limit, the request, and what it saw."""
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import json
@@ -30,7 +31,7 @@ def save():
 def read_line(sock):
     data = b""
     while not data.endswith(b"\n"):
-        chunk = sock.recv(65536)
+        chunk = sock.recv(1 if mode == "wait" else 65536)
         if not chunk:
             break
         data += chunk
@@ -58,6 +59,16 @@ record["request"] = request
 time.sleep(0.05)
 record["socket_left"] = os.path.exists(path)
 save()
+if mode == "wait":
+    record["changes"] = []
+    while line := read_line(sock):
+        record["changes"].append(json.loads(line))
+        save()
+        if record["changes"][-1].get("accept"):
+            sock.sendall(b'{"answer": "accept"}\n')
+    record["done"] = True
+    save()
+    sys.exit(0)
 if mode == "vanish":
     sys.exit(0)
 if mode == "crash":

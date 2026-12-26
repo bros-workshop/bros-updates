@@ -15,7 +15,7 @@ if [ "${1:-}" = "--uninstall" ]; then
     # (the wallpaper store ~/.local/share/hyprbro/wallpapers stays: Noctalia's own settings may still name a
     #  picture in it; `rm -r` it by hand if you really want it gone)
     bro_unput_all   # the dirs bro_mkdir created below (palettes/, noctalia/ on a fresh home), once empty
-    bro_ok "longboard: fragment + Noctalia baseline removed (Noctalia UI choices in its settings.toml are untouched; your decks in $HYPRBRO_CONFIG/decks are kept)"
+    bro_ok "longboard: fragment + bar baseline removed (your own bar choices in settings.toml are untouched; your decks in $HYPRBRO_CONFIG/decks are kept)"
     exit 0
 fi
 bro_mkdir "$noct/palettes"   # remembered: uninstall removes what we created (a fresh home stays fresh)

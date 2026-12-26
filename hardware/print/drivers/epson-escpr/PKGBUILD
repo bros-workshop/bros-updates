@@ -1,0 +1,41 @@
+# Epson's ESC/P-R driver for BrOS's printer collection. An input for ../../pack.py, never installed on its own.
+pkgname=epson-escpr
+pkgver=1.8.10
+pkgrel=1
+pkgdesc='Epson inkjet printer driver (ESC/P-R)'
+arch=(x86_64)
+url='https://support.epson.net/linux/Printer/LSB_distribution_pages/en/escpr.php'
+license=(GPL-2.0-or-later)
+depends=(libcups)
+makedepends=(cups)
+options=(!lto)
+# Epson's own server turns away plain downloads. Debian carries the same file and signs its checksum.
+source=("epson-inkjet-printer-escpr-$pkgver-1.tar.gz::https://deb.debian.org/debian/pool/main/e/epson-inkjet-printer-escpr/epson-inkjet-printer-escpr_$pkgver.orig.tar.gz")
+sha256sums=(05bba6cfff028b46272d8d430dd421491c0c71b9f813ba33d611e3a3dcaa138e)
+
+prepare() {
+  # Three files call Epson's own functions without declaring them. Today's compiler refuses that. Debian adds the same lines.
+  cd epson-inkjet-printer-escpr-$pkgver/src
+  sed -i 's/^#include "mem.h"/&\n#include "err.h"/' mem.c
+  sed -i 's/^#include "libprtX.h"/&\n#include "custompage.h"/' wrapper.c
+  sed -i '/^#include "custompage.h"/a \
+#include "epson-escpr-services.h"\
+EPS_ERR_CODE SetupJobAttrib(const EPS_JOB_ATTRIB *);\
+EPS_ERR_CODE SendStartJob(EPS_BOOL);\
+EPS_ERR_CODE PrintBand(const EPS_UINT8 *, EPS_UINT32, EPS_UINT32 *);' filter.c
+}
+
+build() {
+  cd epson-inkjet-printer-escpr-$pkgver
+  # The box that core/pin/print_filter.py makes shows both programs and their library as /filters. The programs and
+  # the library each define jobFnc and rely on sharing it, so the library stays a separate file, as Epson has it.
+  ./configure --prefix=/usr --libdir=/filters --disable-static --with-cupsfilterdir=/filters --with-cupsppddir=/usr/share/ppd/epson-escpr
+  make -j2
+}
+
+package() {
+  cd epson-inkjet-printer-escpr-$pkgver
+  make DESTDIR="$pkgdir" install
+  rm "$pkgdir"/filters/libescpr.so
+  install -Dm644 -t "$pkgdir/usr/share/licenses/epson-escpr" COPYING README
+}

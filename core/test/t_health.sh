@@ -53,6 +53,8 @@ doctor_qt "$W/stubs/qs" >"$W/qt"
 check "Qt: matching patch versions are healthy" contains "$W/qt" '^0 qt .*6.12.1'
 doctor_qt /usr/bin/false >"$W/qt"
 check "Qt: a broken loader is reported" contains "$W/qt" '^2 qt '
+(bro_timeout() { return 124; }; doctor_qt "$W/stubs/qs") >"$W/qt"
+check "Qt: a busy PC is not called broken" contains "$W/qt" '^1 qt .*Ask me again'
 HYPRBRO_HYPR_SIG=stale doctor_session >"$W/tty" 2>"$W/stderr"
 check "session: no running compositor is informational" contains "$W/tty" '^0 session-path No running Hyprland'
 check_not "session: stale lock should not produce a shell error" test -s "$W/stderr"

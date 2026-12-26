@@ -5,6 +5,7 @@ Light module (no numpy/cairo): used by the fast hook paths, `bro cursor` and fit
 Looks
   rainbow  HyprBro-Rainbow   the spinning deck rainbow (default, animated; the only look with a soft style)
   deck     HyprBro-Deck      the riding deck's two accent colors, faceted
+  twotone  HyprBro-Twotone   exactly two colors: the ones the deck names in `cursor.colors`, else its two accents
   neon     HyprBro-Neon      electric cyan edge line on dark smoked glass
   pink     HyprBro-Pink      solid hot pink, white-hot edge
   chrome   HyprBro-Chrome    calm white chrome, no color
@@ -39,6 +40,8 @@ LOOKS = {
                 "blurb": "the spinning deck rainbow, faceted neon (house default)"},
     "deck": {"title": "Deck", "base": "HyprBro-Deck", "animated": True,
              "blurb": "your deck's two accent colors, faceted; follows the deck"},
+    "twotone": {"title": "Two-Tone", "base": "HyprBro-Twotone", "animated": True,
+                "blurb": "exactly two colors, one down each half; your deck names them"},
     "neon": {"title": "Neon", "base": "HyprBro-Neon", "animated": True,
              "blurb": "electric cyan edge on dark smoked glass"},
     "pink": {"title": "Hot Pink", "base": "HyprBro-Pink", "animated": True,
@@ -54,7 +57,7 @@ LOOKS = {
     "crosstalk": {"title": "Crosstalk", "base": "HyprBro-Crosstalk", "animated": True,
                   "blurb": "cyan and magenta faces, pulled slightly out of register (made for Zalgo)"},
 }
-ORDER = ["rainbow", "deck", "neon", "pink", "chrome", "phosphor", "brimstone", "ice",
+ORDER = ["rainbow", "deck", "twotone", "neon", "pink", "chrome", "phosphor", "brimstone", "ice",
          "crosstalk"]
 DECK_DEFAULT = "deck-default"   # `bro cursor set deck-default`: drop your pick, the riding deck's pairing applies
 
@@ -62,6 +65,8 @@ DECK_DEFAULT = "deck-default"   # `bro cursor set deck-default`: drop your pick,
 ALIASES = {
     "rainbow": "rainbow", "rgb": "rainbow", "hyprbro": "rainbow", "default": "rainbow", "house": "rainbow",
     "deck": "deck", "accent": "deck", "accents": "deck", "theme": "deck", "palette": "deck",
+    "twotone": "twotone", "two-tone": "twotone", "two-color": "twotone", "two-colors": "twotone", "two-colored": "twotone",
+    "silk": "twotone", "shot-silk": "twotone",
     "neon": "neon", "glass": "neon", "tron": "neon", "cyan": "neon", "outline": "neon",
     "pink": "pink", "hot-pink": "pink", "hotpink": "pink", "hot_pink": "pink", "magenta": "pink",
     "chrome": "chrome", "white": "chrome", "silver": "chrome", "calm": "chrome", "plain": "chrome",

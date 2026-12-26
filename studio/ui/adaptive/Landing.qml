@@ -47,7 +47,7 @@ Item {
 
     // Read only the owners represented in the scene. Yield between reads,
     // stop on departure, and let the editor share any in-flight request.
-    readonly property var owners:["topshelf","bruddy","mouse","drip","kickflip","bouncer","zone","boot","workspaces","notices","fluid","arcade","power"]
+    readonly property var owners:["topshelf","bruddy","mouse","drip","kickflip","bouncer","zone","boot","notices","fluid","arcade","power"]
     property string changedOwner:""
     function nextOwner(){
         if(!visible||host.toggles||reading||host.writing)return
@@ -151,6 +151,7 @@ Item {
                     width:(news.width+7)/Math.max(1,room.highlights.length)-7;height:parent.height
                     objectName:"feature-"+route
                     hoverEnabled:true;activeFocusOnTab:true;padding:0
+                    HoverHandler {cursorShape:Qt.PointingHandCursor}
                     Accessible.name:brand+", "+item?.heading
                     Keys.onReturnPressed:click()
                     onClicked:room.open(route,item.key)

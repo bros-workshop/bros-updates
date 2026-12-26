@@ -20,10 +20,10 @@ case "${1:-status}" in
         [ -x "$lib/lookbook" ] || bro_die "fluid: preview renderer missing; run bro install --only fluid"
         exec "$lib/lookbook" "$@" ;;
     looks | get)
-        exec python3 -I "$here/lib/plasma.py" "$@" ;;
+        exec python3 -I "$HYPRBRO_ROOT/core/lib/run.py" "$here/lib/plasma.py" "$@" ;;
     set | unset)
         bro_installed fluid || bro_die "fluid isn't installed (bro install --only fluid)"
-        exec python3 -I "$here/lib/plasma.py" "$@" ;;
+        exec python3 -I "$HYPRBRO_ROOT/core/lib/run.py" "$here/lib/plasma.py" "$@" ;;
     status)
         bin="$lib/cursor-fluid"
         [ -x "$bin" ] || bro_die "fluid: not installed ($bin missing) — bro install --only fluid"
@@ -32,7 +32,7 @@ case "${1:-status}" in
         grep -aq 'config reloaded' "$bin" && kind="HyprBro build (Send-aware, looks, live reload)"
         echo "binary   $bin ($(sha256sum "$bin" | cut -c1-12), $kind)"
         echo "service  $(systemctl --user is-enabled cursor-fluid.service 2>/dev/null || echo ?)/$(systemctl --user is-active cursor-fluid.service 2>/dev/null || echo ?)"
-        echo "look     $(python3 -I "$here/lib/plasma.py" get look 2>/dev/null || echo ?)$(grep -aq 'config reloaded' "$bin" || echo " (this build ignores looks: bro plasma rebuild --restart)")"
+        echo "look     $(python3 -I "$HYPRBRO_ROOT/core/lib/run.py" "$here/lib/plasma.py" get look 2>/dev/null || echo ?)$(grep -aq 'config reloaded' "$bin" || echo " (this build ignores looks: bro plasma rebuild --restart)")"
         lc="${XDG_CONFIG_HOME:-$HOME/.config}/cursor-fluid/config.level"
         echo "level    $([ -e "$lc" ] && echo "chill overlay ($lc)" || echo "full config (no overlay)")" ;;
     rebuild)

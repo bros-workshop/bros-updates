@@ -330,8 +330,10 @@ def main():
                                     "(mark it typed_only or pick another)")
                     continue
                 before = stub_log.read_text() if stub_log.exists() else ""
-                out1, rc1 = run_pty(exe, argv, env, a.cols)
-                out2, rc2 = run_pty(exe, argv, env, a.cols)
+                cols = int(entry.get("cols", a.cols))   # a card that shares the screen is captured at that width
+                wide = dict(env, LINGO_WIDTH=str(cols), COLUMNS=str(cols))
+                out1, rc1 = run_pty(exe, argv, wide, cols)
+                out2, rc2 = run_pty(exe, argv, wide, cols)
                 after = stub_log.read_text() if stub_log.exists() else ""
                 if after != before:
                     problems.append(f"{deck}: {say_!r} called a stubbed tool: {after[len(before):].strip()[:200]}")

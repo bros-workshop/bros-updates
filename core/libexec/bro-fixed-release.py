@@ -4,8 +4,6 @@ import json
 import os
 from pathlib import Path
 import pwd
-import re
-import runpy
 import stat
 import subprocess
 import sys
@@ -37,15 +35,8 @@ def authenticate_and_run():
     elif len(sys.argv) == 6 and sys.argv[1] == "--apply-generation":
         _, action, stage, tag, commit, predecessor = sys.argv
         arguments = [predecessor]
-    elif len(sys.argv) == 2 and Path(sys.argv[1]) == state / "legacy-stage":
-        path = state / "pending.json"
-        info = path.lstat()
-        require(info.st_uid == 0 and stat.S_ISREG(info.st_mode) and info.st_mode & 0o077 == 0,
-                "The BrOS legacy authorization must be private.")
-        pending = json.loads(path.read_bytes())
-        action, stage, tag, commit, arguments = "--apply-legacy", sys.argv[1], pending["tag"], pending["commit"], []
     else:
-        raise ValueError("Expected a transition stage or --authorize-desktop STAGE TAG COMMIT PREVIOUS_CHECKPOINT.")
+        raise ValueError("Expected --apply-generation or --authorize-desktop, then STAGE TAG COMMIT PREVIOUS_CHECKPOINT.")
     pending = {"tag": tag, "commit": commit}
     with directory(Path(stage)) as inputs, tempfile.TemporaryDirectory(prefix="verified-", dir=state) as work:
         private = Path(work)
@@ -94,35 +85,13 @@ def desktop_committed(uid, tag, commit, predecessor):
         return False
 
 
-def legacy_boot_verifier(private, tag, commit, state):
-    """Use the candidate's verified distro tool before its packages are installed."""
-    from fixed_release import closure, select_manifest
-    from fixed_release_apply import package_archives
-    from fixed_release_recovery import read
-    from fixed_release_trust import git
-
-    pending = read(state / "pending.json")
-    manifest = json.loads(git(private, "show", f"{commit}:core/update/fixed-release.json"))
-    variant = select_manifest(manifest, pending["selected"], pending.get("factory"))
-    lock = json.loads(git(private, "show", f"{commit}:core/update/fixed-release-data/lock.json"))
-    rows = closure(lock, variant)
-    [(archive, _)] = package_archives(private, private, {"tag": tag, "commit": commit},
-                                      rows, ["sbsigntools"], None)
-    verifier = private / "sbverify"
-    with verifier.open("xb") as stream:
-        subprocess.run(["/usr/bin/bsdtar", "-xOf", archive, "usr/bin/sbverify"],
-                       stdout=stream, check=True, env={"PATH": "/usr/bin", "LC_ALL": "C"})
-    verifier.chmod(0o700)
-    return verifier
-
-
 def apply_authenticated(private, action, tag, commit, arguments):
     runtime = private / "runtime"
     safe_directories(runtime / "core/lib")
     if Path(__file__) != runtime / "apply.py" or private.stat().st_mode & 0o077:
         raise ValueError("The verified release runtime is not in its private workspace.")
     sys.path.insert(0, str(runtime / "core/lib"))
-    from fixed_release_apply import apply, authorize_desktop, prepare_successor
+    from fixed_release_apply import authorize_desktop, prepare_successor
     from fixed_release_recovery import STATE, read, recover
 
     uid = int(os.environ.get("SUDO_UID", "0"))
@@ -160,54 +129,8 @@ def apply_authenticated(private, action, tag, commit, arguments):
             from promotion_recovery import complete
             with suppress(OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
                 complete(STATE)
-    elif action == "--apply-legacy" and not arguments:
-        helpers = runpy.run_path(str(runtime / "core/libexec/bro-fixed-release-bootstrap.py"))
-        helpers["activate_verified_legacy"](
-            uid, tag, commit, lambda: apply_legacy(STATE / "legacy-stage", uid, apply),
-            lambda: legacy_boot_verifier(private, tag, commit, STATE))
     else:
         raise ValueError("Invalid authenticated BrOS apply request.")
-
-
-def apply_legacy(stage, uid, apply):
-    from fixed_release_recovery import STATE, protect, read, recover
-
-    def protect_for_caller(root, state, journal, old_paths, new_paths):
-        plan = read(state / "recovery-plan.json")
-        if uid not in (0, plan["uid"]):
-            raise ValueError("This update belongs to another administrator.")
-        legacy = read(state / "legacy-controller.json")
-        if "stock_sync_unsettled" in legacy:
-            journal["stock_sync_unsettled"] = legacy["stock_sync_unsettled"]
-        protect(root, state, journal, old_paths, new_paths)
-
-    try:
-        print(apply(stage, protect=protect_for_caller))
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError,
-            tarfile.TarError, KeyboardInterrupt) as apply_error:
-        number = None
-        try:
-            if (STATE / "journal.json").exists():
-                journal = read(STATE / "journal.json")
-                if journal["phase"] in {"prepared", "packages-applied", "restoring"}:
-                    saved = read(STATE / "recovery.json")
-                    if (uid in (0, saved["uid"]) and saved["recovery"] == journal["authorization"]["recovery"]
-                            and re.fullmatch(r"[1-9][0-9]*", saved["snapshot"])):
-                        number = saved["snapshot"]
-                    if recover(saved["snapshot"], uid, failure=True):
-                        sys.exit("That didn't land, so BrOS put your system packages and package settings back "
-                                 f"the way they were (safety point #{saved['snapshot']}). "
-                                 f"Details: {apply_error or 'Interrupted.'}")
-        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError,
-                KeyboardInterrupt) as recovery_error:
-            next_step = "Ask whoever set up your BrOS to help with package recovery."
-            if number:
-                next_step = (f"The update recorded safety snapshot #{number}. After addressing the recovery error, run:\n"
-                             f"  sudo {INSTALL / 'bro-fixed-release-recover.py'} retry-packages {number}")
-            sys.exit("That didn't land, and BrOS couldn't put your system packages back by itself. "
-                     f"Don't reboot yet. {next_step}\n"
-                     f"Details: {recovery_error or 'Interrupted.'} / {apply_error or 'Interrupted.'}")
-        raise
 
 
 def main():

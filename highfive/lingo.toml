@@ -1,0 +1,112 @@
+format = 1
+component = "highfive"
+title = "@hand_control"
+group = "system"
+summary = "turn the cube by hand, and stop Big Bro with an open palm"
+headline = "Up high."
+body = """
+**High Five** reads one hand in front of the camera. It starts off, and everything happens on this PC: no picture is saved or sent.
+
+- **Turn the cube by hand**: `bro high five on`. Swipe your open hand sideways, and the cube turns with it. Stop short or bring it back, and nothing changes. It ends by itself after a minute without a hand.
+- **Stop Big Bro with a palm**: `bro let my palm stop big bro`. The camera is on only while he talks.
+
+While the camera is on, a camera shows on the bar. Click it to turn the camera off. It also goes off when you lock, sleep, bail or open the camera in another app.
+"""
+names = ["hand", "hands", "camera", "gesture", "gestures", "palm", "wave", "air", "webcam"]
+status = "live"
+
+[[command]]
+path = "highfive"
+summary = "see what your hands can do now"
+safety = "read"
+body = "Without a word after it, says whether hand mode is on, whether a palm stops Big Bro, and how far you swipe to turn the cube once."
+validate = { kind = "source", files = ["highfive/hands.py"], subs = "py:SUBS", ignore = ["--serve", "--models", "--reach", "--user", "--value", "--property"] }
+examples = [["bro high five on", "turn the cube by hand"], ["bro let my palm stop big bro", "an open palm stops him while he talks"]]
+
+[[command]]
+path = "highfive on"
+summary = "turn the cube by hand, with the camera on"
+safety = "changes"
+say = ["@hand_control", "@hand_control on", "turn on @hand_control", "start @hand_control", "turn the cube by hand", "let me turn the cube by hand", "let me use my hands", "use my hands for the cube"]
+
+[[command]]
+path = "highfive off"
+summary = "stop reading hands and turn the camera off"
+safety = "changes"
+say = ["@hand_control off", "turn off @hand_control", "stop @hand_control", "stop watching my hands", "stop reading my hands", "turn the camera off", "turn off the camera"]
+
+[[command]]
+path = "highfive get"
+no_sentence = "Toggles reads this; people ask what their hands can do."
+summary = "the hand settings, for Toggles, or one of them"
+safety = "read"
+args = [{ name = "NAME", values = ["cube", "stop", "reach"], optional = true, summary = "print only this one" }]
+
+[[command]]
+path = "highfive set"
+summary = "choose what your hands do and how far you swipe"
+safety = "changes"
+args = [{ name = "NAME", values = ["cube", "stop", "reach"] }, { name = "VALUE", summary = "on or off, or short, medium or long" }]
+
+[[command]]
+path = "highfive unset"
+summary = "put one or all hand settings back"
+safety = "changes"
+args = [{ name = "NAME", values = ["cube", "stop", "reach"], optional = true, summary = "only this one" }]
+
+[[phrase]]
+say = ["reset my hand settings", "reset @hand_control"]
+run = "highfive unset"
+
+[[setting]]
+key = "highfive.cube"
+command = "highfive set cube"
+values = ["on", "off"]
+schema = { type = "boolean", default = false }
+summary = "turn the cube by hand"
+
+[[phrase]]
+say = ["turn on turning the cube by hand", "turn on hand mode", "start hand mode"]
+run = "highfive set cube on"
+
+[[phrase]]
+say = ["turn off turning the cube by hand", "turn off hand mode", "stop hand mode", "stop turning the cube by hand"]
+run = "highfive set cube off"
+
+[[setting]]
+key = "highfive.stop"
+command = "highfive set stop"
+values = ["on", "off"]
+schema = { type = "boolean", default = false }
+summary = "stop @investigator with an open palm"
+
+[[phrase]]
+say = ["let my palm|hand stop @investigator", "stop @investigator with my palm|hand", "let me stop @investigator with my palm|hand"]
+run = "highfive set stop on"
+
+[[phrase]]
+say = ["don't let my palm|hand stop @investigator", "stop my palm|hand from stopping @investigator"]
+run = "highfive set stop off"
+
+[[setting]]
+key = "highfive.reach"
+command = "highfive set reach"
+values = ["short", "medium", "long"]
+schema = { type = "string", default = "medium" }
+summary = "how far you swipe to turn the cube once"
+
+[[phrase]]
+say = ["turn the cube with a short swipe|move"]
+run = "highfive set reach short"
+
+[[phrase]]
+say = ["turn the cube with a medium swipe|move", "turn the cube with a normal swipe|move"]
+run = "highfive set reach medium"
+
+[[phrase]]
+say = ["turn the cube with a long swipe|move", "turn the cube with a wide swipe|move"]
+run = "highfive set reach long"
+
+[[phrase]]
+say = ["can i use my hands", "what can my hands do", "is @hand_control on", "is the camera on"]
+run = "highfive"

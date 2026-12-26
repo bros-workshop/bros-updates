@@ -160,6 +160,8 @@
       "options": [
         {
           "key": "arcade.cartridges",
+          "mark": "games",
+          "button": "Open",
           "guest": false,
           "type": "action",
           "label": "Open Cartridges",

@@ -142,6 +142,10 @@ class Timed:
     mode: str
     minutes: int = 0
 
+    @property
+    def ability(self):
+        return "screen.time" if self.minutes else "screen.restore"
+
 
 def same_timer(st, mode, until, settings):
     return (st.mode, st.until, st.settings) == (mode, until, settings)

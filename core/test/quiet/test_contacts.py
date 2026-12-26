@@ -36,7 +36,7 @@ class ContactTests(unittest.TestCase):
         def emit(message, **_):
             events.append(message)
 
-        def read(argv, message, *, network=False):
+        def read(argv, message, *, network=False, timeout=None):
             if network:
                 events.append(argv)
                 return ""

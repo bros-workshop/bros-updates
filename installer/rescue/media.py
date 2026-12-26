@@ -84,17 +84,9 @@ def read(media: Path, work: Path):
         factory = verify_payload(media, commit, version, policy, lock)
         if not policy.get("minimum_base"):
             return factory
-        pin = house.signed_blob(git, commit, "showoff/assets.release", 4096).decode()
-        lines = [row for row in pin.splitlines() if row.strip() and not row.startswith("#")]
-        match = re.fullmatch(r"([a-f0-9]{64})  ([1-9][0-9]*)  \S+/showoff-assets-([a-f0-9]{12})\.tar",
-                             lines[0]) if len(lines) == 1 else None
-        assets = media / "erase/showoff-assets.tar"
-        require(match and match[1][:12] == match[3] and stat.S_ISREG(assets.lstat().st_mode)
-                and int(match[2]) == assets.stat().st_size and sha(assets) == match[1],
-                "Use a complete stick with the desktop files for this release.")
         bundle = media / "hyprbro.bundle"
         require(stat.S_ISREG(bundle.lstat().st_mode), "Use an original BrOS stick.")
-        files = {"release.bundle": (bundle, sha(bundle)), "showoff-assets.tar": (assets, match[1])}
+        files = {"release.bundle": (bundle, sha(bundle))}
         for name in ("advance.py", "fixed_release_trust.py"):
             path = Path(__file__).with_name(name)
             files[name] = (path, sha(path))

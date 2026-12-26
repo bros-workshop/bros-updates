@@ -1,0 +1,38 @@
+#!/bin/sh
+# BrOS starts Steam here. Valve's client lives in your own folder, and this hands over to it: installer/apps/STEAM.md
+export PATH="/usr/local/bin:/usr/bin${PATH:+:$PATH}"
+if [ "$(id -u)" = 0 ]; then
+    echo "Open Steam from your own account." >&2
+    exit 1
+fi
+if [ -c /dev/dri/bros-nvidia ]; then
+    /usr/bin/timeout --kill-after=1s 5s /usr/bin/lspci >/dev/null 2>&1 || :
+    export __NV_PRIME_RENDER_OFFLOAD=1
+    export __VK_LAYER_NV_optimus=NVIDIA_only
+fi
+export STEAMSCRIPT=/usr/local/bin/steam STEAMSCRIPT_VERSION=1.0.0.87
+
+# A Steam that is already open takes the request.
+remote=$HOME/.steam/root/ubuntu12_32/steam-runtime/amd64/usr/bin/steam-runtime-steam-remote
+if [ -p "$HOME/.steam/steam.pipe" ] && [ -x "$remote" ] && "$remote" "$@" 2>/dev/null; then
+    exit 0
+fi
+
+# The folder Steam used last, else one it used before the link got lost.
+find_steam() {
+    steam=$(readlink -e -q "$HOME/.steam/steam") && [ -x "$steam/steam.sh" ] && return 0
+    for steam in "${XDG_DATA_HOME:-$HOME/.local/share}/Steam" "$HOME/Steam"; do
+        if [ -x "$steam/steam.sh" ]; then
+            mkdir -p "$HOME/.steam" && ln -fns "$steam" "$HOME/.steam/steam"
+            return
+        fi
+    done
+    return 1
+}
+
+if ! find_steam; then
+    desktop=$("$HOME/.local/bin/bro" --root-path) || exit 1
+    /usr/bin/python3 "$desktop/apps/lib/steam_start.py" setup "$@" && find_steam || exit 1
+    exec "$0" "$@" # from the top: another start may have opened Steam meanwhile
+fi
+cd "$steam" && exec "$steam/steam.sh" "$@"

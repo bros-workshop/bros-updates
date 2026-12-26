@@ -72,7 +72,7 @@ found by `testguard_check.makefiles()`.
 
 **Opting a helper out.** Add `testguard: not-an-entry-point` in the first five
 lines of a helper file. Helpers named `lib.sh`, `*-lib.sh`, `*_lib.sh`,
-`conftest.py` and `__init__.py` are skipped without the comment. Children that only run inside a jail's runner use the same marker, for example `core/test/t_fixed_release_bootstrap.py`, which runs only inside `core/test/t_fixed_release.sh`.
+`conftest.py` and `__init__.py` are skipped without the comment. Children that only run inside a jail's runner use the same marker, for example `core/test/t_fixed_release_successor.py`, which runs only inside `core/test/t_fixed_release.sh`.
 
 ## First guest run under the jail must check
 

@@ -49,6 +49,10 @@ class Change:
     before: quiet.Status
     minutes: int  # Zero ends the specific timer shown.
 
+    @property
+    def ability(self):
+        return "notices.quiet" if self.minutes else "notices.resume"
+
 
 class Quiet(Cards):
     intent = staticmethod(intent)
@@ -144,6 +148,7 @@ class Quiet(Cards):
 
 @dataclass(frozen=True)
 class Hush:
+    ability = "hush.start"
     notices: quiet.Status
     device: Output
     muted: bool
@@ -151,6 +156,7 @@ class Hush:
 
 @dataclass(frozen=True)
 class Restore:
+    ability = "hush.restore"
     timer: quiet.Status | None
     device: Output | None
 

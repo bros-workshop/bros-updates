@@ -1,0 +1,40 @@
+{
+  "contract": 1,
+  "id": "holidays",
+  "title": "Holiday effects",
+  "subtitle": "Snow and fireworks",
+  "icon": "sparkles",
+  "order": 36,
+  "main_controls": ["enabled"],
+  "one_page": {
+    "stage": "Holidays",
+    "poster": "rain/customize/holidays/poster.jpg",
+    "groups": [
+      {"title": "Holiday effects", "controls": ["enabled"]}
+    ]
+  },
+  "store": {
+    "setting_prefix": "holidays",
+    "reset_from_facts": true,
+    "get": ["python3", "-IB", "{root}/rain/switch.py", "get"],
+    "set": ["bro", "holidays", "set", "{key}", "{value}"],
+    "unset": ["bro", "holidays", "unset", "{key}"]
+  },
+  "sections": [
+    {
+      "title": "Holiday effects",
+      "options": [
+        {
+          "key": "enabled",
+          "label": "Holiday effects",
+          "type": "toggle",
+          "scope": "machine",
+          "default": true,
+          "help": "Snow behind your windows from six on Christmas Eve. On New Year’s Eve, far-off fireworks from six and one show at midnight. In your Deck’s colors, without a sound.",
+          "aliases": ["holidays", "christmas", "snow", "fireworks", "new year", "new year's eve", "special days"],
+          "preview": {"image": "{root}/rain/customize/holidays/poster.jpg"}
+        }
+      ]
+    }
+  ]
+}

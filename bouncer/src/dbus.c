@@ -5,6 +5,7 @@
 //   notifications: a session-bus *monitor* connection counts Notify calls made while locked. Only the
 //                  replaces_id argument is read (to not count updates); summaries/bodies are never parsed.
 //                  The opt-in glint (notify_glint) also reads the urgency hint byte (glint.c), nothing more.
+//   reminders:   the org.bros.Reminder Due signal says which of three kinds came due, and nothing else
 //   LockedHint:  org.freedesktop.login1.Session.SetLockedHint on our session
 // SPDX-License-Identifier: MIT
 #include "hint.h"
@@ -340,6 +341,18 @@ static void monitor_dispatch(struct services *s) {
     }
 }
 
+// ------------------------------------------------------------------------------------------ reminders
+// One word of our own choosing for each kind. Nothing from the message is ever drawn.
+static int on_reminder(sd_bus_message *m, void *data, sd_bus_error *err) {
+    struct services *s = data;
+    const char *kind = "";
+    if (sd_bus_message_read(m, "s", &kind) < 0) kind = "";
+    s->L->ui.reminder = !strcmp(kind, "alarm") ? "Alarm" : !strcmp(kind, "timer") ? "Timer" : "Reminder";
+    s->L->ui.status_version++;
+    lk_dirty_all(s->L);
+    return 0;
+}
+
 // ------------------------------------------------------------------------------------------ api
 struct services *services_start(struct locker *L) {
     struct services *s = calloc(1, sizeof *s);
@@ -387,6 +400,7 @@ struct services *services_start(struct locker *L) {
             sd_bus_call_method_async(s->user, NULL, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames",
                                      on_list_names, s, "");
         }
+        sd_bus_match_signal(s->user, NULL, NULL, "/org/bros/Reminder", "org.bros.Reminder", "Due", on_reminder, s);
     } else LOGD("no session bus");
     if (sd_bus_open_system(&s->sys) >= 0) {
         if (L->cfg.battery && !s->fake_battery) {

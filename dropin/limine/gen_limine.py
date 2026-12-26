@@ -9,7 +9,10 @@ Style `neon` (default, dropin.limine.style): the wallpaper is a composed scene d
 bitmap font (limfont.py, JetBrains Mono based) and the terminal background is fully transparent so the scene shows
 exactly. Outputs: dropin-wallpaper.png, dropin-font.bin + dropin-font-OFL.txt (the font's license travels with it),
 limine-block.conf ("@WALLPAPER_HASH@" / "@FONT_HASH@" are filled in by install-root once the files are on the ESP).
-Style `minimal`: round 5's unlit ring and bottom wordmark with the stock font.
+look-WIDTHxHEIGHT.gz (limlook.py) are the pictures of the menu our own loader draws instead, for this screen and the
+smaller ones it may find. Their "@LOOK_HASH_WIDTHxHEIGHT@" is filled in the same way. Any other loader ignores them,
+and the text menu above is what shows when they cannot be used.
+Style `minimal`: round 5's unlit ring and bottom wordmark with the stock font, and always the text menu.
 
 Writes OUTDIR/dropin-wallpaper.png (panel resolution: the unlit ring, so the boot reads as "the ring powers
 on" when Plymouth lights it, with a small BrOS wordmark under it) and OUTDIR/limine-block.conf: the managed block of GLOBAL options that
@@ -18,7 +21,9 @@ touched. "@WALLPAPER_HASH@" in the block is replaced by install-root with the fi
 on the ESP.
 """
 import argparse
+import json
 import os
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,13 +42,14 @@ BEGIN = "# >>> hyprbro dropin: managed block (hooks/install-root writes it, --un
 END = "# <<< hyprbro dropin"
 
 # global options this block sets; install-root comments out earlier copies of exactly these keys
+INTER_LICENSE = "/usr/share/licenses/inter-font/LICENSE.txt"
 MANAGED_KEYS = [
     "wallpaper", "wallpaper_style", "backdrop", "interface_branding", "interface_branding_colour",
     "interface_branding_color", "interface_help_colour", "interface_help_color", "interface_help_colour_bright",
     "interface_help_color_bright", "interface_resolution", "term_palette", "term_palette_bright",
     "term_background", "term_foreground", "term_background_bright", "term_foreground_bright", "term_margin",
     "term_margin_gradient", "term_font_scale", "timeout", "skip_menu", "terse", "term_font", "term_font_size",
-    "term_font_spacing",
+    "term_font_spacing", "bros_look",
 ]
 
 
@@ -116,7 +122,38 @@ def menu_wait(choice):
     return ["timeout: %s" % ("no" if choice < 0 else choice)]
 
 
-def block(deck, size, wp_path, font_path=None, style="neon"):
+def start_looks(outdir, size, pal):
+    """The drawn menu's files, each made beside the scene by a program of its own: name -> (its size, the program)."""
+    try:
+        import limlook
+    except ImportError as e:
+        print("gen_limine: no drawn menu (%s)" % e, file=sys.stderr)
+        return {}
+    made = {}
+    for w, h in limlook.sizes(*size):
+        name = "look-%dx%d.gz" % (w, h)
+        job = subprocess.Popen([sys.executable, "-B", os.path.join(HERE, "limlook.py"), os.path.join(outdir, name),
+                                "%dx%d" % (w, h), "-"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
+        json.dump(pal, job.stdin)
+        job.stdin.close()
+        made[name] = job
+    return made
+
+
+def finish_looks(outdir, made):
+    """The ones that worked, largest first. Without any the text menu shows."""
+    good = []
+    for name, job in made.items():
+        if job.wait() == 0:
+            good.append(name)
+        else:
+            print("gen_limine: %s could not be made" % name, file=sys.stderr)
+            if os.path.exists(os.path.join(outdir, name)):
+                os.unlink(os.path.join(outdir, name))
+    return good
+
+
+def block(deck, size, wp_path, font_path=None, style="neon", looks=()):
     pal = deck["palette"]
     lim = deck["dropin"].get("limine") or {}
     bg, fg, muted = hex_rgb(pal["bg"]), hex_rgb(pal["fg"]), hex_rgb(pal["muted"])
@@ -151,6 +188,8 @@ def block(deck, size, wp_path, font_path=None, style="neon"):
             "term_font_spacing: %d" % g.spacing]
         if font_path:
             lines += ["term_font: %s#@FONT_HASH@" % font_path, "term_font_size: 8x%d" % g.font_h]
+        for name in looks:
+            lines.append("bros_look: %s/%s#@LOOK_HASH_%s@" % (os.path.dirname(wp_path), name, name[5:-3]))
     else:
         lines += [
             "interface_branding_colour: %s" % pal["accent"].lstrip("#").lower(),
@@ -192,8 +231,10 @@ def build(outdir, deck, size, wp_path, font_path, style=None):
         style = "neon"
     os.makedirs(outdir, exist_ok=True)
     W, H = size
-    files = ["dropin-wallpaper.png"]
+    files, licenses = ["dropin-wallpaper.png"], []
     font = None
+    # No artwork is no drawn menu either: the text on a plain color.
+    looks = start_looks(outdir, size, deck["palette"]) if style == "neon" and lim.get("wallpaper") is not False else {}
     if style == "neon":
         try:
             font = limfont.build()
@@ -205,11 +246,9 @@ def build(outdir, deck, size, wp_path, font_path, style=None):
             files.append("dropin-font.bin")
             ofl = limfont.ofl_text()
             if ofl:
-                with open(os.path.join(outdir, "dropin-font-OFL.txt"), "w") as f:
-                    f.write("dropin-font.bin is a bitmap rendering of JetBrains Mono NL Bold (code page 437, 8x16)\n"
-                            "made by HyprBro's dropin/limine/limfont.py, with hand-drawn line and arrow glyphs.\n"
-                            "It is distributed under the SIL Open Font License 1.1 below.\n\n" + ofl)
-                files.append("dropin-font-OFL.txt")
+                licenses.append("dropin-font.bin is a bitmap rendering of JetBrains Mono NL Bold (code page 437, 8x16)\n"
+                                "made by HyprBro's dropin/limine/limfont.py, with hand-drawn line and arrow glyphs.\n"
+                                "It is distributed under the SIL Open Font License 1.1 below.\n\n" + ofl)
     if lim.get("wallpaper") is False:
         wp = np.asarray([[hex_rgb(deck["palette"]["bg"])]])
     elif style == "neon":
@@ -217,8 +256,18 @@ def build(outdir, deck, size, wp_path, font_path, style=None):
     else:
         wp = wallpaper(W, H, deck["palette"], mark=lim.get("wordmark", True) is not False)
     ra.save_png(wp, os.path.join(outdir, "dropin-wallpaper.png"))
+    looks = finish_looks(outdir, looks)
+    files += looks
+    if looks and os.path.isfile(INTER_LICENSE):
+        with open(INTER_LICENSE, encoding="utf-8", errors="replace") as f:
+            licenses.append("The letters in %s are pictures of Inter's, made by dropin/limine/limlook.py.\n"
+                            "They are distributed under the SIL Open Font License 1.1 below.\n\n" % " and ".join(looks) + f.read())
+    if licenses:
+        with open(os.path.join(outdir, "dropin-font-OFL.txt"), "w") as f:
+            f.write("\n\n".join(licenses))
+        files.append("dropin-font-OFL.txt")
     with open(os.path.join(outdir, "limine-block.conf"), "w") as f:
-        f.write(block(deck, size, wp_path, font_path if font is not None else None, style))
+        f.write(block(deck, size, wp_path, font_path if font is not None else None, style, looks))
     return style, files
 
 

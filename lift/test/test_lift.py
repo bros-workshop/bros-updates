@@ -10,7 +10,9 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "lib"))
@@ -690,6 +692,23 @@ RIG = {"tier": "solid", "machine": {"vendor": "LENOVO", "product": "82KA"},
                 {"vendor_id": "0x17e9", "device_id": "0x6000", "driver": "evdi", "kind": "displaylink"}]}
 
 
+class PageTests(unittest.TestCase):
+    def said(self, gains=None, stopped=None):
+        with unittest.mock.patch.object(cli.E, "read_json", side_effect=[gains, stopped]):
+            return cli.page()
+
+    def test_what_its_page_says(self):
+        new = self.said()
+        self.assertEqual((new["title"], new["lamps"], sorted(new["off"])), ("Not measured yet", [1, 0], ["report", "resume"]))
+        gains = {"generated": "2026-12-20T21:04:00-0800", "scenarios": {"border": {}, "glass": {}, "plasma": {"skipped": "x"}}}
+        done = self.said(gains)
+        self.assertEqual((done["title"], done["detail"], sorted(done["off"])),
+                         ("Last Lift Dec 20, 2026", "2 measurements on this computer", ["resume"]))
+        paused = self.said(gains, {"run": {"scenarios": {"border": {}}}})
+        self.assertEqual((paused["title"], paused["off"]), ("Lift is paused", {}))
+        self.assertTrue(paused["detail"].startswith("1 measurement saved."))
+
+
 class GainsTests(unittest.TestCase):
     def test_fingerprint_stable_and_hardware_only(self):
         hw = G.hardware(RIG)
@@ -783,6 +802,26 @@ class GainsTests(unittest.TestCase):
         self.assertIn("spot", calls)
         from lift import env as E
         self.assertEqual(E.read_json(E.config_dir() / "rig-overrides.json")["tier"], "beast")
+
+    def test_the_results_offer_what_is_not_set_yet(self):
+        g = G.merge(None, synth_run(RIG, {"look": res("look", 1.0, 0.2, gpu_b=30.0)}))
+        rec = R.recommend(g, RIG)
+        changes = R.waiting(rec, {"window": {"border_fps": 15, "motion_blur_samples": 12}})
+        self.assertEqual([s["key"] for s in changes], ["tier", "window.border_fps"])
+        self.assertIn("·  The rainbow border at 30 frames a second", UI.suggested(changes))
+        self.assertTrue({s["key"] for cuts in R.CUTS.values() for s in cuts if s["kind"] == "deck"} <= set(UI.SUGGESTED))
+        self.assertEqual(R.waiting(rec | {"provisional": True}, {}), [])
+
+        shown, written = [], []
+        def dialog(screen, title, body, action, cancel="Cancel"):
+            shown.append((title, action))
+            return True
+        with mock.patch.multiple(cli, live_signature=lambda: "sig", instance_info=lambda sig: {"wl_socket": "w"},
+                                 Live=mock.Mock(), dialog=dialog, suggestions=lambda: (rec, changes)), \
+                mock.patch.object(R, "write", lambda rec, log: written.append([s["key"] for s in rec["suggestions"]]) or 0):
+            self.assertEqual(cli.open_desktop_report(), 0)
+        self.assertEqual(shown, [("Lift results", "Use Lift’s suggestions"), ("Lift’s suggestions", "Done")])
+        self.assertEqual(written, [["tier", "window.border_fps"]])
 
 
 if __name__ == "__main__":

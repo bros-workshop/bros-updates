@@ -292,42 +292,42 @@
       "source_date_epoch": 1791219045
     },
     "cups-filters": {
-      "builder_sha256": "4d7ee07aff8bebe475d4e4be408577dbb564aa4b3a754f80cdb425552c8fa3a8",
-      "fork_commit": "55f2d012eddcb546501e2dc731f7da6d9e47edcb",
+      "builder_sha256": "f5de57dac7fe36e9c98bdf99f97e5b398a258ee36e649e146bfc6e233927372b",
+      "fork_commit": "3b136a191006121e07e415e89ffa53f4753e58c5",
       "package": {
         "arch": "x86_64",
-        "filename": "bros-cups-filters-2.0.1-3-x86_64.pkg.tar.zst",
+        "filename": "bros-cups-filters-2.0.1-3.3-x86_64.pkg.tar.zst",
         "name": "bros-cups-filters",
         "origin": "bros",
-        "sha256": "c29a5638885c54de5b87f7a2707a8c11e3309171639a1d042b4bb0627180cb3a",
-        "size": 212778,
-        "version": "2.0.1-3"
+        "sha256": "228d5ece56fb2264139e208bda5b0baaaaf4f5db90e58b28d421cc8c914c41ee",
+        "size": 2557136,
+        "version": "2.0.1-3.3"
       },
       "source": {
-        "name": "bros-cups-filters-2.0.1-3-source.tar.gz",
-        "sha256": "d903757f26c7dbfd5047b3d1c015eda29bd8a0a79fd4a2a09bf506edfe7829fa",
-        "size": 467427
+        "name": "bros-cups-filters-2.0.1-3.3-source.tar.gz",
+        "sha256": "20bf80aeed92f4bedc9221b47e71107b97dcd1bc2c01817b1fe6273863679ae4",
+        "size": 41827244
       },
       "source_date_epoch": 1788934890
     },
     "hyprland": {
       "builder_sha256": "e4e84a0e6b3ae61cdb39eb22bf22f763c1f76363a3c1a9256f9461d6d8d4e21e",
-      "fork_commit": "073d5df71799bfd2707c04da29d466964192d743",
+      "fork_commit": "b7289e21d119279a0632fa1ca510c4bdf0b88dd8",
       "package": {
         "arch": "x86_64",
-        "filename": "bros-halfpipe-0.57.2-3-x86_64.pkg.tar.zst",
+        "filename": "bros-halfpipe-0.57.2-8-x86_64.pkg.tar.zst",
         "name": "bros-halfpipe",
         "origin": "bros",
-        "sha256": "e259c29f5c58caf78b6c634d4448c3e863e10088b0cb75c6f5cf2ce75b60c7e3",
-        "size": 7390046,
-        "version": "0.57.2-3"
+        "sha256": "cb1cb71d1d1423bd6ddc6081519e347d1e5c70107d8a673fc42b0050d4042123",
+        "size": 7757746,
+        "version": "0.57.2-8"
       },
       "source": {
-        "name": "halfpipe-073d5df71799-source.tar.gz",
-        "sha256": "55eb42a8db9cd0f73144c361d3c95ed6fbf749a78754a75895dfc5ce21bf5869",
-        "size": 10727528
+        "name": "halfpipe-b7289e21d119-source.tar.gz",
+        "sha256": "d6e0bef8afaebd1f298d8936d998564f26f54c3c5527fdd04f12b5cc8ad6a495",
+        "size": 11057642
       },
-      "source_date_epoch": 1798111348
+      "source_date_epoch": 1798263544
     },
     "ipp-usb": {
       "builder_sha256": "4d7ee07aff8bebe475d4e4be408577dbb564aa4b3a754f80cdb425552c8fa3a8",
@@ -349,23 +349,23 @@
       "source_date_epoch": 1789117887
     },
     "libcupsfilters": {
-      "builder_sha256": "4d7ee07aff8bebe475d4e4be408577dbb564aa4b3a754f80cdb425552c8fa3a8",
-      "fork_commit": "55f2d012eddcb546501e2dc731f7da6d9e47edcb",
+      "builder_sha256": "161103b9ecc371530b86130df3eab74400ed4604f2078a4d7f0a3d168e2b0c9a",
+      "fork_commit": "847945becc2779751422a4337aae28f6eb18f236",
       "package": {
         "arch": "x86_64",
-        "filename": "bros-libcupsfilters-2.2.1.r108.g3bf18925-1-x86_64.pkg.tar.zst",
+        "filename": "bros-libcupsfilters-2.2.1.r108.g3bf18925-3-x86_64.pkg.tar.zst",
         "name": "bros-libcupsfilters",
         "origin": "bros",
-        "sha256": "922eeb6fe562f30f928f05457339f8e5f28464c4cbcd61d44093f9d524af0ea4",
-        "size": 627488,
-        "version": "2.2.1.r108.g3bf18925-1"
+        "sha256": "480f2bb81336430ece9cc311852f4daace47d59e77faa79c90be2735015b59ac",
+        "size": 1703989,
+        "version": "2.2.1.r108.g3bf18925-3"
       },
       "source": {
-        "name": "bros-libcupsfilters-2.2.1.r108.g3bf18925-1-source.tar.gz",
-        "sha256": "7e5de0001f16a22264e4b831e75a943af78d562cd43f2bd8b62bb9f7c83ff0a4",
-        "size": 7185756
+        "name": "page-renderer-847945becc27-source.tar.gz",
+        "sha256": "eacadc4936b00f065fdaf4bd1fe08ffecdd08043e1b2d8bbc647734a37a3aff9",
+        "size": 14288436
       },
-      "source_date_epoch": 1795019560
+      "source_date_epoch": 1798210800
     },
     "libpaper": {
       "builder_sha256": "4d7ee07aff8bebe475d4e4be408577dbb564aa4b3a754f80cdb425552c8fa3a8",
@@ -407,22 +407,22 @@
     },
     "limine": {
       "builder_sha256": "0ad62ddb8aa0e14c7278173d49b75acf717d54df6e4252c1f6a9eaaf2e077c1d",
-      "fork_commit": "82eda6f13522afda1b0533e733a62aa2f34a74ba",
+      "fork_commit": "47624b5704623436006ae9597ea4b77641082d05",
       "package": {
         "arch": "x86_64",
-        "filename": "bros-limine-12.11.1-3-x86_64.pkg.tar.zst",
+        "filename": "bros-limine-12.11.1-6-x86_64.pkg.tar.zst",
         "name": "bros-limine",
         "origin": "bros",
-        "sha256": "557895d631dd514d13342ffcb2521bb6b337d477c985129acfe251e64a37995b",
-        "size": 1670087,
-        "version": "12.11.1-3"
+        "sha256": "af48c5182913cf3e89919bcc256d6328ef1231f863e118d6b6f7cfdfe6bb1a03",
+        "size": 2017218,
+        "version": "12.11.1-6"
       },
       "source": {
-        "name": "menu-skip-limine-82eda6f13522-source.tar.gz",
-        "sha256": "91b61b6a606ac04b7643b4a49af51dfd30dead36e276db22d0e70d853e041423",
-        "size": 2436248
+        "name": "last-good-limine-47624b570462-source.tar.gz",
+        "sha256": "baf23d025015e8b6d8129e983fa2bbf89d3e7fe3a298360fce78e7c9786332c8",
+        "size": 2494220
       },
-      "source_date_epoch": 1797986249
+      "source_date_epoch": 1798184199
     },
     "pdfio": {
       "builder_sha256": "4d7ee07aff8bebe475d4e4be408577dbb564aa4b3a754f80cdb425552c8fa3a8",
@@ -482,6 +482,9 @@
       "source_date_epoch": 1797984966
     }
   },
+  "included_groups": [
+    "steam"
+  ],
   "lexar_welcome": {
     "evidence": {
       "cache": "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64",
@@ -552,8 +555,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "c5d6328e1eedaff8e2980ddbdef37d3533cf5dbfcd45a47bef01edf0cbecca23",
-        "size": 360234
+        "sha256": "1f8bfeccc55c92fba38474f0faba09aafde7460cbe9305b6fc0e7a96969168fe",
+        "size": 361428
       },
       "steam+welcome": {
         "cache": [
@@ -566,8 +569,8 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "9dd48587e2e8a75878ef270edc6d2f24d8a3d1ec1cfc49a1413771a4b6cacb18",
-        "size": 357057
+        "sha256": "c095428998def51900a5c3971038cc0a8b7eab64478ba36881a292c14252c3db",
+        "size": 358219
       }
     }
   },
@@ -575,193 +578,13 @@
     "sha256": "f545f647e65042391a2ac1a1869d5eac3408b637172765521ac925c86a9ade12",
     "size": 1260716
   },
-  "minimum_base": 1,
+  "minimum_base": 5,
   "profiles": {
     "base": {
       "bros": {
         "cache": [],
-        "sha256": "cf9d25391c4cae10281ef53ba5c2e9cc6cfe2fa62477fa1687f50f902f01deb9",
-        "size": 2517
-      },
-      "cachyos": {
-        "cache": [
-          "https://archive.cachyos.org/archive/cachyos",
-          "https://build.cachyos.org/repo/x86_64/cachyos"
-        ],
-        "sha256": "0cc5f12e3db18e11cd7a0b225bb0d7c686809787ec9ed73253570e209c631514",
-        "size": 33848
-      },
-      "core": {
-        "cache": [
-          "https://archive.archlinux.org/repos/2026/11/26/core/os/x86_64"
-        ],
-        "sha256": "a658aff0f1a93fb4b951ca93dc049f783f79830bf800b587f8aac8d4b16651e4",
-        "size": 87604
-      },
-      "extra": {
-        "cache": [
-          "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
-        ],
-        "sha256": "91452dc5b3dc6cd46ed912968d841357554977c86a48a277255d8ce595fb23b6",
-        "size": 353567
-      },
-      "multilib": {
-        "cache": [
-          "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
-        ],
-        "sha256": "bae8b679ee640992b7b3254746d7472c1119bb8e00ccf2b263b916cc69bb1945",
-        "size": 1051
-      }
-    },
-    "nvidia": {
-      "bros": {
-        "cache": [],
-        "sha256": "cf9d25391c4cae10281ef53ba5c2e9cc6cfe2fa62477fa1687f50f902f01deb9",
-        "size": 2517
-      },
-      "cachyos": {
-        "cache": [
-          "https://archive.cachyos.org/archive/cachyos",
-          "https://build.cachyos.org/repo/x86_64/cachyos"
-        ],
-        "sha256": "9124e6c3992491ffa5ac97272510a324d107f2d9ef0bb4b2e1c47ece48f91e71",
-        "size": 39788
-      },
-      "core": {
-        "cache": [
-          "https://archive.archlinux.org/repos/2026/11/26/core/os/x86_64"
-        ],
-        "sha256": "390356f0eff898bee883641c1156157dd1e584f86a497d271f164dd4e6f666cf",
-        "size": 88202
-      },
-      "extra": {
-        "cache": [
-          "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
-        ],
-        "sha256": "d344160620c98a77dc1fa2f1acac82ed625716937d648fdd86ea1045ede51d8b",
-        "size": 356795
-      },
-      "multilib": {
-        "cache": [
-          "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
-        ],
-        "sha256": "fffa9bd69aa08c9ba022c32e79eb53f6ebc951b6ae9dd954f4c6deb667cfa781",
-        "size": 22548
-      }
-    },
-    "nvidia+steam": {
-      "bros": {
-        "cache": [],
-        "sha256": "cf9d25391c4cae10281ef53ba5c2e9cc6cfe2fa62477fa1687f50f902f01deb9",
-        "size": 2517
-      },
-      "cachyos": {
-        "cache": [
-          "https://archive.cachyos.org/archive/cachyos",
-          "https://build.cachyos.org/repo/x86_64/cachyos"
-        ],
-        "sha256": "e8e3d130fc5b35dd804f32a465c4d81827ef7c15c8bd71ff8ba5795bb34c6278",
-        "size": 41593
-      },
-      "core": {
-        "cache": [
-          "https://archive.archlinux.org/repos/2026/11/26/core/os/x86_64"
-        ],
-        "sha256": "0ce206a32aafcc231ed574ad8ec4629fcc4b497d94daceb787176c2acdee8bf5",
-        "size": 88403
-      },
-      "extra": {
-        "cache": [
-          "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
-        ],
-        "sha256": "2f4c74221b86dd054733756bd12b60f3069e26a8b5e8fa565af4a483e21f6bcc",
-        "size": 357960
-      },
-      "multilib": {
-        "cache": [
-          "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
-        ],
-        "sha256": "e0f884bdc813c1d7f4a6c81a9347277e6f891e7ac90caf1fcec0bde9e7406d89",
-        "size": 34395
-      }
-    },
-    "nvidia+steam+welcome": {
-      "bros": {
-        "cache": [],
-        "sha256": "3788e3bd242248fabda8b7eea19a7da75da85de449095875fcce4d91d2b4ba94",
-        "size": 2678
-      },
-      "cachyos": {
-        "cache": [
-          "https://archive.cachyos.org/archive/cachyos",
-          "https://build.cachyos.org/repo/x86_64/cachyos"
-        ],
-        "sha256": "e8e3d130fc5b35dd804f32a465c4d81827ef7c15c8bd71ff8ba5795bb34c6278",
-        "size": 41593
-      },
-      "core": {
-        "cache": [
-          "https://archive.archlinux.org/repos/2026/11/26/core/os/x86_64"
-        ],
-        "sha256": "0ce206a32aafcc231ed574ad8ec4629fcc4b497d94daceb787176c2acdee8bf5",
-        "size": 88403
-      },
-      "extra": {
-        "cache": [
-          "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
-        ],
-        "sha256": "1f8bfeccc55c92fba38474f0faba09aafde7460cbe9305b6fc0e7a96969168fe",
-        "size": 361428
-      },
-      "multilib": {
-        "cache": [
-          "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
-        ],
-        "sha256": "e0f884bdc813c1d7f4a6c81a9347277e6f891e7ac90caf1fcec0bde9e7406d89",
-        "size": 34395
-      }
-    },
-    "nvidia+welcome": {
-      "bros": {
-        "cache": [],
-        "sha256": "3788e3bd242248fabda8b7eea19a7da75da85de449095875fcce4d91d2b4ba94",
-        "size": 2678
-      },
-      "cachyos": {
-        "cache": [
-          "https://archive.cachyos.org/archive/cachyos",
-          "https://build.cachyos.org/repo/x86_64/cachyos"
-        ],
-        "sha256": "9124e6c3992491ffa5ac97272510a324d107f2d9ef0bb4b2e1c47ece48f91e71",
-        "size": 39788
-      },
-      "core": {
-        "cache": [
-          "https://archive.archlinux.org/repos/2026/11/26/core/os/x86_64"
-        ],
-        "sha256": "390356f0eff898bee883641c1156157dd1e584f86a497d271f164dd4e6f666cf",
-        "size": 88202
-      },
-      "extra": {
-        "cache": [
-          "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
-        ],
-        "sha256": "c5d6328e1eedaff8e2980ddbdef37d3533cf5dbfcd45a47bef01edf0cbecca23",
-        "size": 360234
-      },
-      "multilib": {
-        "cache": [
-          "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
-        ],
-        "sha256": "fffa9bd69aa08c9ba022c32e79eb53f6ebc951b6ae9dd954f4c6deb667cfa781",
-        "size": 22548
-      }
-    },
-    "steam": {
-      "bros": {
-        "cache": [],
-        "sha256": "cf9d25391c4cae10281ef53ba5c2e9cc6cfe2fa62477fa1687f50f902f01deb9",
-        "size": 2517
+        "sha256": "1b53beb01fba4b12450e86e9f93346da0ce42025d99161821a7eafac0ea1cbf9",
+        "size": 2525
       },
       "cachyos": {
         "cache": [
@@ -789,15 +612,195 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
         ],
-        "sha256": "e0f884bdc813c1d7f4a6c81a9347277e6f891e7ac90caf1fcec0bde9e7406d89",
-        "size": 34395
+        "sha256": "4d64631bcfe86bd9b5370fadda9c49ed9b8a5469a50c67c7cbf319dbcdf1bbb4",
+        "size": 33340
+      }
+    },
+    "nvidia": {
+      "bros": {
+        "cache": [],
+        "sha256": "1b53beb01fba4b12450e86e9f93346da0ce42025d99161821a7eafac0ea1cbf9",
+        "size": 2525
+      },
+      "cachyos": {
+        "cache": [
+          "https://archive.cachyos.org/archive/cachyos",
+          "https://build.cachyos.org/repo/x86_64/cachyos"
+        ],
+        "sha256": "e8e3d130fc5b35dd804f32a465c4d81827ef7c15c8bd71ff8ba5795bb34c6278",
+        "size": 41593
+      },
+      "core": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/core/os/x86_64"
+        ],
+        "sha256": "0ce206a32aafcc231ed574ad8ec4629fcc4b497d94daceb787176c2acdee8bf5",
+        "size": 88403
+      },
+      "extra": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
+        ],
+        "sha256": "2f4c74221b86dd054733756bd12b60f3069e26a8b5e8fa565af4a483e21f6bcc",
+        "size": 357960
+      },
+      "multilib": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
+        ],
+        "sha256": "4d64631bcfe86bd9b5370fadda9c49ed9b8a5469a50c67c7cbf319dbcdf1bbb4",
+        "size": 33340
+      }
+    },
+    "nvidia+steam": {
+      "bros": {
+        "cache": [],
+        "sha256": "1b53beb01fba4b12450e86e9f93346da0ce42025d99161821a7eafac0ea1cbf9",
+        "size": 2525
+      },
+      "cachyos": {
+        "cache": [
+          "https://archive.cachyos.org/archive/cachyos",
+          "https://build.cachyos.org/repo/x86_64/cachyos"
+        ],
+        "sha256": "e8e3d130fc5b35dd804f32a465c4d81827ef7c15c8bd71ff8ba5795bb34c6278",
+        "size": 41593
+      },
+      "core": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/core/os/x86_64"
+        ],
+        "sha256": "0ce206a32aafcc231ed574ad8ec4629fcc4b497d94daceb787176c2acdee8bf5",
+        "size": 88403
+      },
+      "extra": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
+        ],
+        "sha256": "2f4c74221b86dd054733756bd12b60f3069e26a8b5e8fa565af4a483e21f6bcc",
+        "size": 357960
+      },
+      "multilib": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
+        ],
+        "sha256": "4d64631bcfe86bd9b5370fadda9c49ed9b8a5469a50c67c7cbf319dbcdf1bbb4",
+        "size": 33340
+      }
+    },
+    "nvidia+steam+welcome": {
+      "bros": {
+        "cache": [],
+        "sha256": "8e53d58bbb5c9840c36ff13ff1422200231c587b1b8594d7e74f56483e0ea9e4",
+        "size": 2690
+      },
+      "cachyos": {
+        "cache": [
+          "https://archive.cachyos.org/archive/cachyos",
+          "https://build.cachyos.org/repo/x86_64/cachyos"
+        ],
+        "sha256": "e8e3d130fc5b35dd804f32a465c4d81827ef7c15c8bd71ff8ba5795bb34c6278",
+        "size": 41593
+      },
+      "core": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/core/os/x86_64"
+        ],
+        "sha256": "0ce206a32aafcc231ed574ad8ec4629fcc4b497d94daceb787176c2acdee8bf5",
+        "size": 88403
+      },
+      "extra": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
+        ],
+        "sha256": "1f8bfeccc55c92fba38474f0faba09aafde7460cbe9305b6fc0e7a96969168fe",
+        "size": 361428
+      },
+      "multilib": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
+        ],
+        "sha256": "4d64631bcfe86bd9b5370fadda9c49ed9b8a5469a50c67c7cbf319dbcdf1bbb4",
+        "size": 33340
+      }
+    },
+    "nvidia+welcome": {
+      "bros": {
+        "cache": [],
+        "sha256": "8e53d58bbb5c9840c36ff13ff1422200231c587b1b8594d7e74f56483e0ea9e4",
+        "size": 2690
+      },
+      "cachyos": {
+        "cache": [
+          "https://archive.cachyos.org/archive/cachyos",
+          "https://build.cachyos.org/repo/x86_64/cachyos"
+        ],
+        "sha256": "e8e3d130fc5b35dd804f32a465c4d81827ef7c15c8bd71ff8ba5795bb34c6278",
+        "size": 41593
+      },
+      "core": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/core/os/x86_64"
+        ],
+        "sha256": "0ce206a32aafcc231ed574ad8ec4629fcc4b497d94daceb787176c2acdee8bf5",
+        "size": 88403
+      },
+      "extra": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
+        ],
+        "sha256": "1f8bfeccc55c92fba38474f0faba09aafde7460cbe9305b6fc0e7a96969168fe",
+        "size": 361428
+      },
+      "multilib": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
+        ],
+        "sha256": "4d64631bcfe86bd9b5370fadda9c49ed9b8a5469a50c67c7cbf319dbcdf1bbb4",
+        "size": 33340
+      }
+    },
+    "steam": {
+      "bros": {
+        "cache": [],
+        "sha256": "1b53beb01fba4b12450e86e9f93346da0ce42025d99161821a7eafac0ea1cbf9",
+        "size": 2525
+      },
+      "cachyos": {
+        "cache": [
+          "https://archive.cachyos.org/archive/cachyos",
+          "https://build.cachyos.org/repo/x86_64/cachyos"
+        ],
+        "sha256": "a2030e446359423b6c5f7568fff8fc7354658236b32b5fc1676e6991f44c9e6b",
+        "size": 36637
+      },
+      "core": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/core/os/x86_64"
+        ],
+        "sha256": "0ce206a32aafcc231ed574ad8ec4629fcc4b497d94daceb787176c2acdee8bf5",
+        "size": 88403
+      },
+      "extra": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
+        ],
+        "sha256": "4daff7ab1ac3c2e4bb12efe923f281e2941bbeea57956f47323ef8f4001623bd",
+        "size": 354730
+      },
+      "multilib": {
+        "cache": [
+          "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
+        ],
+        "sha256": "4d64631bcfe86bd9b5370fadda9c49ed9b8a5469a50c67c7cbf319dbcdf1bbb4",
+        "size": 33340
       }
     },
     "steam+welcome": {
       "bros": {
         "cache": [],
-        "sha256": "3788e3bd242248fabda8b7eea19a7da75da85de449095875fcce4d91d2b4ba94",
-        "size": 2678
+        "sha256": "8e53d58bbb5c9840c36ff13ff1422200231c587b1b8594d7e74f56483e0ea9e4",
+        "size": 2690
       },
       "cachyos": {
         "cache": [
@@ -825,53 +828,53 @@
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
         ],
-        "sha256": "e0f884bdc813c1d7f4a6c81a9347277e6f891e7ac90caf1fcec0bde9e7406d89",
-        "size": 34395
+        "sha256": "4d64631bcfe86bd9b5370fadda9c49ed9b8a5469a50c67c7cbf319dbcdf1bbb4",
+        "size": 33340
       }
     },
     "welcome": {
       "bros": {
         "cache": [],
-        "sha256": "3788e3bd242248fabda8b7eea19a7da75da85de449095875fcce4d91d2b4ba94",
-        "size": 2678
+        "sha256": "8e53d58bbb5c9840c36ff13ff1422200231c587b1b8594d7e74f56483e0ea9e4",
+        "size": 2690
       },
       "cachyos": {
         "cache": [
           "https://archive.cachyos.org/archive/cachyos",
           "https://build.cachyos.org/repo/x86_64/cachyos"
         ],
-        "sha256": "0cc5f12e3db18e11cd7a0b225bb0d7c686809787ec9ed73253570e209c631514",
-        "size": 33848
+        "sha256": "a2030e446359423b6c5f7568fff8fc7354658236b32b5fc1676e6991f44c9e6b",
+        "size": 36637
       },
       "core": {
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/core/os/x86_64"
         ],
-        "sha256": "a658aff0f1a93fb4b951ca93dc049f783f79830bf800b587f8aac8d4b16651e4",
-        "size": 87604
+        "sha256": "0ce206a32aafcc231ed574ad8ec4629fcc4b497d94daceb787176c2acdee8bf5",
+        "size": 88403
       },
       "extra": {
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/extra/os/x86_64"
         ],
-        "sha256": "9dd48587e2e8a75878ef270edc6d2f24d8a3d1ec1cfc49a1413771a4b6cacb18",
-        "size": 357057
+        "sha256": "c095428998def51900a5c3971038cc0a8b7eab64478ba36881a292c14252c3db",
+        "size": 358219
       },
       "multilib": {
         "cache": [
           "https://archive.archlinux.org/repos/2026/11/26/multilib/os/x86_64"
         ],
-        "sha256": "bae8b679ee640992b7b3254746d7472c1119bb8e00ccf2b263b916cc69bb1945",
-        "size": 1051
+        "sha256": "4d64631bcfe86bd9b5370fadda9c49ed9b8a5469a50c67c7cbf319dbcdf1bbb4",
+        "size": 33340
       }
     }
   },
   "qoopa": {
     "arch": "x86_64",
     "name": "bros-qoopa",
-    "sha256": "1fe5d8ac2d14746044c2e6a80b9a6af829c270916658be5b64ce1f07f01d231e",
-    "size": 13654762,
-    "version": "5.6.0-1.21"
+    "sha256": "f5bbe304e1122175d23a3fd3d97bad1905e392dee3ee853f718b179c10ee35a9",
+    "size": 13843097,
+    "version": "5.6.0-1.24"
   },
   "retirements": [
     "aalib",
@@ -1066,5 +1069,5 @@
   ],
   "revision": "9dcf7121cc856a8026316c720321422d7c28119a",
   "root_hooks": true,
-  "sequence": 6
+  "sequence": 7
 }

@@ -1,0 +1,7 @@
+{
+  "name": "reader",
+  "title": "Read Aloud",
+  "description": "Reads the screen aloud. Off until someone turns it on, and fetched then.",
+  "order": 90,
+  "optional": true
+}

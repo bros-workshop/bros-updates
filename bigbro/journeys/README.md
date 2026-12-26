@@ -280,7 +280,7 @@ Read installed release records, the local updater state and bundled notes. Alway
 | BB175 | Idea | What changed in my last update? | Summarize the matching local release notes and offer the complete entry. |
 | BB176 | Idea | Is there a newer version for me? | Compare the configured channel’s last known offer with the installed version and date the check. |
 | BB177 | Idea | Is my update already downloaded? | Show a locally recorded staged version separately from installation. |
-| BB178 | Idea | Do I need to restart to finish updating? | Show pending restart evidence or explain that the updater has no such record. |
+| BB178 | Guarded | Do I need to restart to finish updating? | Say whether a Soft Reset or a full restart is waiting, from the updater's own record, with the sentence that does it. |
 | BB179 | Idea | Why did the last update stop? | Surface the updater’s last actionable error and offer its recovery page. |
 | BB180 | Idea | Which update channel am I on? | Identify the configured source without revealing credentials. |
 | BB181 | Idea | Did the last release change my shortcuts? | Compare the installed shortcut editions and identify affected personal choices. |

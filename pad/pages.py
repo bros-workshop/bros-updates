@@ -8,9 +8,25 @@ import stat
 import tempfile
 
 
-def export_page(path, text):
+def export_page(path, text, replace=False):
     # Never truncate an existing file, including a symlink or our own database.
-    with Path(path).open("x", encoding="utf-8") as stream:
+    path = Path(path)
+    if replace and path.is_file() and not path.is_symlink():
+        # The dialog asked. The old copy stays whole until the new one is on disk.
+        mode = path.stat().st_mode & 0o777
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+            temp = Path(stream.name)
+            try:
+                stream.write(text)
+                stream.flush()
+                os.fchmod(stream.fileno(), mode)
+                os.fsync(stream.fileno())
+                os.replace(temp, path)
+            except BaseException:
+                temp.unlink(missing_ok=True)
+                raise
+        return
+    with path.open("x", encoding="utf-8") as stream:
         stream.write(text)
         stream.flush()
         os.fsync(stream.fileno())
@@ -132,8 +148,14 @@ class TextFile:
         try:
             self.text = self.raw[len(self.bom):].decode(self.encoding)
         except UnicodeDecodeError:
-            raise ValueError("The Pad needs plain UTF-8 text or Unicode text with a byte order mark.") from None
-        if any(ord(c) < 32 and c not in "\r\n\t" for c in self.text):
+            try:  # A readme from an older Windows program. Every byte goes back as it came.
+                self.text = (b"" if self.bom else self.raw).decode("cp1252")
+            except UnicodeDecodeError:
+                self.text = ""
+            if not self.text:
+                raise ValueError("This doesn’t look like plain text. Try another app.") from None
+            self.encoding = "cp1252"
+        if any(ord(c) < 32 and c not in "\r\n\t\f" for c in self.text):
             raise ValueError("This doesn’t look like plain text. Try another app.")
         # GTK keeps existing separators, including mixed ones. Return inserts LF.
         rest = self.text.replace("\r\n", "")
@@ -153,7 +175,11 @@ class TextFile:
     def save(self, text):
         if self.newline != "\n":
             text = text.replace("\r\n", "\n").replace("\n", self.newline)
-        data = self.bom + text.encode(self.encoding)
+        try:
+            data = self.bom + text.encode(self.encoding)
+        except UnicodeEncodeError as error:
+            raise ValueError(f"This older text file can’t hold “{text[error.start]}”. "
+                             "Save a copy to keep every character.") from None
         if len(data) > self.LIMIT:
             raise ValueError("This sheet exceeds 1 MiB. Shorten it or save a copy.")
         if self.info.st_nlink != 1 or self.info.st_uid != os.getuid() or not os.access(self.path, os.W_OK):

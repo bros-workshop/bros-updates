@@ -118,163 +118,127 @@
      },
      {
       "text": " ",
-      "fg": "#ff3f99",
+      "fg": "#ff3f98",
       "bold": false,
       "dim": false
      },
      {
       "text": "⌘",
-      "fg": "#ff5ca6",
+      "fg": "#ff5da5",
       "bold": true,
       "dim": false
      },
      {
       "text": " ",
-      "fg": "#ff4094",
+      "fg": "#ff4091",
       "bold": false,
       "dim": false
      },
      {
       "text": "k",
-      "fg": "#ff5da2",
+      "fg": "#ff5d9f",
       "bold": true,
       "dim": false
      },
      {
       "text": "e",
-      "fg": "#ff5da0",
+      "fg": "#ff5d9c",
       "bold": true,
       "dim": false
      },
      {
       "text": "y",
-      "fg": "#ff5d9d",
+      "fg": "#ff5d9a",
       "bold": true,
       "dim": false
      },
      {
       "text": " ",
-      "fg": "#ff408a",
+      "fg": "#ff4085",
       "bold": false,
       "dim": false
      },
      {
       "text": "B",
-      "fg": "#ff5d99",
-      "bold": true,
-      "dim": false
-     },
-     {
-      "text": "r",
-      "fg": "#ff5d97",
-      "bold": true,
-      "dim": false
-     },
-     {
-      "text": "O",
       "fg": "#ff5e95",
       "bold": true,
       "dim": false
      },
      {
-      "text": "S",
-      "fg": "#ff5e93",
+      "text": "r",
+      "fg": "#ff5e91",
       "bold": true,
       "dim": false
      },
      {
-      "text": " ",
-      "fg": "#ff417d",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "S",
+      "text": "O",
       "fg": "#ff5e8f",
       "bold": true,
       "dim": false
      },
      {
-      "text": "t",
+      "text": "S",
       "fg": "#ff5e8c",
       "bold": true,
       "dim": false
      },
      {
+      "text": " ",
+      "fg": "#ff4175",
+      "bold": false,
+      "dim": false
+     },
+     {
+      "text": "S",
+      "fg": "#ff5e87",
+      "bold": true,
+      "dim": false
+     },
+     {
+      "text": "t",
+      "fg": "#ff5e85",
+      "bold": true,
+      "dim": false
+     },
+     {
       "text": "u",
-      "fg": "#ff5e8b",
+      "fg": "#ff5e82",
       "bold": true,
       "dim": false
      },
      {
       "text": "d",
-      "fg": "#ff5e88",
+      "fg": "#ff5e7f",
       "bold": true,
       "dim": false
      },
      {
       "text": "i",
-      "fg": "#ff5e86",
+      "fg": "#ff5f7c",
       "bold": true,
       "dim": false
      },
      {
       "text": "o",
-      "fg": "#ff5e84",
+      "fg": "#ff5f7a",
       "bold": true,
       "dim": false
      },
      {
       "text": " ",
-      "fg": "#ff426c",
+      "fg": "#ff435e",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ff4269",
+      "fg": "#ff445b",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ff4267",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ff4364",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ff4361",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ff435f",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ff445c",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ff4459",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ff4457",
+      "fg": "#ff4458",
       "bold": false,
       "dim": false
      },
@@ -286,25 +250,19 @@
      },
      {
       "text": "─",
-      "fg": "#ff4452",
+      "fg": "#ff4451",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ff454f",
+      "fg": "#ff454e",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ff454d",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ff454a",
+      "fg": "#ff454b",
       "bold": false,
       "dim": false
      },
@@ -316,25 +274,19 @@
      },
      {
       "text": "─",
-      "fg": "#ff4846",
+      "fg": "#ff4946",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ff4b45",
+      "fg": "#ff4d44",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ff4f43",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ff5242",
+      "fg": "#ff5142",
       "bold": false,
       "dim": false
      },
@@ -346,25 +298,19 @@
      },
      {
       "text": "─",
-      "fg": "#ff583f",
+      "fg": "#ff593f",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ff5b3e",
+      "fg": "#ff5d3d",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ff5f3c",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ff633b",
+      "fg": "#ff623b",
       "bold": false,
       "dim": false
      },
@@ -376,25 +322,19 @@
      },
      {
       "text": "─",
-      "fg": "#ff6a38",
+      "fg": "#ff6c38",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ff6e37",
+      "fg": "#ff7036",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ff7236",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ff7634",
+      "fg": "#ff7535",
       "bold": false,
       "dim": false
      },
@@ -406,19 +346,13 @@
      },
      {
       "text": "─",
-      "fg": "#ff7e32",
+      "fg": "#ff7f31",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ff8230",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ff852f",
+      "fg": "#ff8430",
       "bold": false,
       "dim": false
      },
@@ -436,19 +370,13 @@
      },
      {
       "text": "─",
-      "fg": "#ff912d",
+      "fg": "#ff922d",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ff952e",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ff982e",
+      "fg": "#ff972e",
       "bold": false,
       "dim": false
      },
@@ -460,79 +388,55 @@
      },
      {
       "text": "─",
-      "fg": "#ffa030",
+      "fg": "#ffa130",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ffa431",
+      "fg": "#ffa531",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ffa832",
+      "fg": "#ffaa33",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ffac33",
+      "fg": "#ffaf34",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ffb034",
+      "fg": "#ffb436",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ffb335",
+      "fg": "#ffb937",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ffb737",
+      "fg": "#ffbe39",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#ffbb38",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ffbf39",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ffc33a",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ffc63c",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#ffca3d",
+      "fg": "#ffc23a",
       "bold": false,
       "dim": false
      },
      {
       "text": "╮",
-      "fg": "#ffce3e",
+      "fg": "#ffc73c",
       "bold": false,
       "dim": false
      }
@@ -540,7 +444,7 @@
     [
      {
       "text": "│",
-      "fg": "#b16aff",
+      "fg": "#b06bff",
       "bold": false,
       "dim": false
      },
@@ -573,7 +477,7 @@
       "bg": "#161a22"
      },
      {
-      "text": "  open the desktop customization showroom                 ",
+      "text": "  open the desktop customization showroom ",
       "fg": "#e8ecf4",
       "bold": false,
       "dim": false,
@@ -581,7 +485,7 @@
      },
      {
       "text": "│",
-      "fg": "#ffd240",
+      "fg": "#ffcc3d",
       "bold": false,
       "dim": false
      }
@@ -589,12 +493,33 @@
     [
      {
       "text": "│",
-      "fg": "#ac6cff",
+      "fg": "#a96cff",
       "bold": false,
       "dim": false
      },
      {
-      "text": "                                                                      ",
+      "text": "                                                      ",
+      "fg": "#e8ecf4",
+      "bold": false,
+      "dim": false,
+      "bg": "#161a22"
+     },
+     {
+      "text": "│",
+      "fg": "#ffd13f",
+      "bold": false,
+      "dim": false
+     }
+    ],
+    [
+     {
+      "text": "│",
+      "fg": "#a36eff",
+      "bold": false,
+      "dim": false
+     },
+     {
+      "text": " Preview a Deck, wallpaper, cursor or effect in       ",
       "fg": "#e8ecf4",
       "bold": false,
       "dim": false,
@@ -610,33 +535,12 @@
     [
      {
       "text": "│",
-      "fg": "#a76dff",
+      "fg": "#9d70ff",
       "bold": false,
       "dim": false
      },
      {
-      "text": " Preview a Deck, wallpaper, cursor or effect in Studio. You can also  ",
-      "fg": "#e8ecf4",
-      "bold": false,
-      "dim": false,
-      "bg": "#161a22"
-     },
-     {
-      "text": "│",
-      "fg": "#ffda42",
-      "bold": false,
-      "dim": false
-     }
-    ],
-    [
-     {
-      "text": "│",
-      "fg": "#a26eff",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": " say ",
+      "text": " Studio. You can also say ",
       "fg": "#e8ecf4",
       "bold": false,
       "dim": false,
@@ -664,7 +568,7 @@
       "bg": "#161a22"
      },
      {
-      "text": ".                                                      ",
+      "text": ".                 ",
       "fg": "#e8ecf4",
       "bold": false,
       "dim": false,
@@ -672,7 +576,7 @@
      },
      {
       "text": "│",
-      "fg": "#fcdc44",
+      "fg": "#ffdb42",
       "bold": false,
       "dim": false
      }
@@ -680,12 +584,12 @@
     [
      {
       "text": "│",
-      "fg": "#9d70ff",
+      "fg": "#9671ff",
       "bold": false,
       "dim": false
      },
      {
-      "text": "                                                                      ",
+      "text": "                                                      ",
       "fg": "#e8ecf4",
       "bold": false,
       "dim": false,
@@ -693,7 +597,7 @@
      },
      {
       "text": "│",
-      "fg": "#f4dc46",
+      "fg": "#f8dc45",
       "bold": false,
       "dim": false
      }
@@ -701,7 +605,7 @@
     [
      {
       "text": "│",
-      "fg": "#9871ff",
+      "fg": "#9073ff",
       "bold": false,
       "dim": false
      },
@@ -727,7 +631,7 @@
       "bg": "#161a22"
      },
      {
-      "text": "                                                  ",
+      "text": "                                  ",
       "fg": "#e8ecf4",
       "bold": false,
       "dim": false,
@@ -735,7 +639,7 @@
      },
      {
       "text": "│",
-      "fg": "#ecdd48",
+      "fg": "#eedd48",
       "bold": false,
       "dim": false
      }
@@ -743,19 +647,7 @@
     [
      {
       "text": "╰",
-      "fg": "#9372ff",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#8e74ff",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#8975ff",
+      "fg": "#8a75ff",
       "bold": false,
       "dim": false
      },
@@ -767,25 +659,19 @@
      },
      {
       "text": "─",
-      "fg": "#7f78ff",
+      "fg": "#7d79ff",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#7a7aff",
+      "fg": "#777bff",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#757bff",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#707dff",
+      "fg": "#717cff",
       "bold": false,
       "dim": false
      },
@@ -797,19 +683,13 @@
      },
      {
       "text": "─",
-      "fg": "#6680ff",
+      "fg": "#6480ff",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#6181ff",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#5c83ff",
+      "fg": "#5e82ff",
       "bold": false,
       "dim": false
      },
@@ -821,25 +701,19 @@
      },
      {
       "text": "─",
-      "fg": "#5385ff",
+      "fg": "#5286ff",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#5089fe",
+      "fg": "#508afd",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#4f8dfc",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#4d91fb",
+      "fg": "#4e8ffb",
       "bold": false,
       "dim": false
      },
@@ -851,25 +725,19 @@
      },
      {
       "text": "─",
-      "fg": "#4b99f7",
+      "fg": "#4b9af7",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#4a9df6",
+      "fg": "#499ff5",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#48a1f4",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#47a6f2",
+      "fg": "#47a4f3",
       "bold": false,
       "dim": false
      },
@@ -881,25 +749,19 @@
      },
      {
       "text": "─",
-      "fg": "#45aeef",
+      "fg": "#44afef",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#43b3ed",
+      "fg": "#43b4ec",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#42b7eb",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#41bbea",
+      "fg": "#41baea",
       "bold": false,
       "dim": false
      },
@@ -911,25 +773,19 @@
      },
      {
       "text": "─",
-      "fg": "#3fc3e6",
+      "fg": "#3ec4e6",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#3ec7e4",
+      "fg": "#3dc9e3",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#3ccbe3",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#3bcfe1",
+      "fg": "#3bcee1",
       "bold": false,
       "dim": false
      },
@@ -941,25 +797,19 @@
      },
      {
       "text": "─",
-      "fg": "#39d6dd",
+      "fg": "#39d7dd",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#38d9da",
+      "fg": "#39d9d8",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#39d9d5",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#3ad9cf",
+      "fg": "#3ad9d1",
       "bold": false,
       "dim": false
      },
@@ -971,25 +821,19 @@
      },
      {
       "text": "─",
-      "fg": "#3bd9c5",
+      "fg": "#3bd9c3",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#3cd9bf",
+      "fg": "#3cd9bc",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#3dd9ba",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#3dd9b4",
+      "fg": "#3dd9b5",
       "bold": false,
       "dim": false
      },
@@ -1001,25 +845,19 @@
      },
      {
       "text": "─",
-      "fg": "#3ed9aa",
+      "fg": "#3fd9a8",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#3fdaa4",
+      "fg": "#3fdaa1",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#40da9f",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#40da9a",
+      "fg": "#40da9b",
       "bold": false,
       "dim": false
      },
@@ -1031,25 +869,19 @@
      },
      {
       "text": "─",
-      "fg": "#42da8f",
+      "fg": "#43da8e",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#44da8a",
+      "fg": "#44da87",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#45da85",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#47da80",
+      "fg": "#46da81",
       "bold": false,
       "dim": false
      },
@@ -1061,79 +893,61 @@
      },
      {
       "text": "─",
-      "fg": "#49da76",
+      "fg": "#4ada74",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#4bda71",
+      "fg": "#51da70",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#54da6f",
+      "fg": "#5cdb6d",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#5ddb6c",
+      "fg": "#68db6a",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#66db6a",
+      "fg": "#74db67",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#70db68",
+      "fg": "#7fdc64",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#79db65",
+      "fg": "#8bdc61",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#82dc63",
+      "fg": "#97dc5e",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#8cdc61",
+      "fg": "#a2dd5b",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#95dc5e",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#9edd5c",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#a7dd5a",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#b0dd58",
+      "fg": "#aedd58",
       "bold": false,
       "dim": false
      },
@@ -1145,25 +959,19 @@
      },
      {
       "text": "─",
-      "fg": "#c2de53",
+      "fg": "#c4de53",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#cbde51",
+      "fg": "#cfde50",
       "bold": false,
       "dim": false
      },
      {
       "text": "─",
-      "fg": "#d3de4f",
-      "bold": false,
-      "dim": false
-     },
-     {
-      "text": "─",
-      "fg": "#dbdd4d",
+      "fg": "#d9dd4d",
       "bold": false,
       "dim": false
      },
@@ -1892,7 +1700,7 @@
    ],
    "clipped": true,
    "why": "the funniest sincere question in the catalog, answered by the real phrasebook",
-   "lines_total": 1818,
+   "lines_total": 1896,
    "exit": 0,
    "ran": "lingo/bin/bro-how do i get rizz"
   },
@@ -3688,6 +3496,72 @@
    "lines_total": 4,
    "exit": 0,
    "ran": "lingo/bin/bro-say define tubular"
+  },
+  {
+   "say": "bro good night",
+   "typed_spans": [
+    {
+     "text": "b",
+     "fg": "#ff4545"
+    },
+    {
+     "text": "r",
+     "fg": "#ff6739"
+    },
+    {
+     "text": "o",
+     "fg": "#ff8c2d"
+    },
+    {
+     "text": " ",
+     "fg": "#ffae34"
+    },
+    {
+     "text": "g",
+     "fg": "#ffd240"
+    },
+    {
+     "text": "o",
+     "fg": "#c6dd52"
+    },
+    {
+     "text": "o",
+     "fg": "#73db67"
+    },
+    {
+     "text": "d",
+     "fg": "#42da8a"
+    },
+    {
+     "text": " ",
+     "fg": "#3cd9ba"
+    },
+    {
+     "text": "n",
+     "fg": "#3ccde3"
+    },
+    {
+     "text": "i",
+     "fg": "#47a6f2"
+    },
+    {
+     "text": "g",
+     "fg": "#5783ff"
+    },
+    {
+     "text": "h",
+     "fg": "#8676ff"
+    },
+    {
+     "text": "t",
+     "fg": "#b669ff"
+    }
+   ],
+   "typed_only": true,
+   "route": "bro peace shutdown",
+   "output_spans": [],
+   "clipped": false,
+   "why": "the outro"
   }
  ],
  "hellfire": [
@@ -11600,6 +11474,129 @@
    ],
    "typed_only": true,
    "route": "bro deck ride business",
+   "output_spans": [],
+   "clipped": false
+  }
+ ],
+ "gamergirl": [
+  {
+   "say": "bro ride the gamer girl deck",
+   "typed_spans": [
+    {
+     "text": "b",
+     "fg": "#ff4545"
+    },
+    {
+     "text": "r",
+     "fg": "#ff553f"
+    },
+    {
+     "text": "o",
+     "fg": "#ff663a"
+    },
+    {
+     "text": " ",
+     "fg": "#ff7834"
+    },
+    {
+     "text": "r",
+     "fg": "#ff882e"
+    },
+    {
+     "text": "i",
+     "fg": "#ff9a2e"
+    },
+    {
+     "text": "d",
+     "fg": "#ffaa33"
+    },
+    {
+     "text": "e",
+     "fg": "#ffbd39"
+    },
+    {
+     "text": " ",
+     "fg": "#ffcd3e"
+    },
+    {
+     "text": "t",
+     "fg": "#ffdf44"
+    },
+    {
+     "text": "h",
+     "fg": "#d8de4e"
+    },
+    {
+     "text": "e",
+     "fg": "#b0dd57"
+    },
+    {
+     "text": " ",
+     "fg": "#84dc62"
+    },
+    {
+     "text": "g",
+     "fg": "#5ddb6c"
+    },
+    {
+     "text": "a",
+     "fg": "#44da7d"
+    },
+    {
+     "text": "m",
+     "fg": "#41da94"
+    },
+    {
+     "text": "e",
+     "fg": "#3ed9ae"
+    },
+    {
+     "text": "r",
+     "fg": "#3bd9c5"
+    },
+    {
+     "text": " ",
+     "fg": "#38d9de"
+    },
+    {
+     "text": "g",
+     "fg": "#3dc7e5"
+    },
+    {
+     "text": "i",
+     "fg": "#43b5ec"
+    },
+    {
+     "text": "r",
+     "fg": "#48a2f4"
+    },
+    {
+     "text": "l",
+     "fg": "#4e90fb"
+    },
+    {
+     "text": " ",
+     "fg": "#5c82ff"
+    },
+    {
+     "text": "d",
+     "fg": "#717cff"
+    },
+    {
+     "text": "e",
+     "fg": "#8976ff"
+    },
+    {
+     "text": "c",
+     "fg": "#9e70ff"
+    },
+    {
+     "text": "k",
+     "fg": "#b669ff"
+    }
+   ],
+   "typed_only": true,
+   "route": "bro deck ride gamergirl",
    "output_spans": [],
    "clipped": false
   }

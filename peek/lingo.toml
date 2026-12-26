@@ -1,0 +1,75 @@
+format = 1
+component = "peek"
+title = "@file_peek"
+group = "system"
+summary = "see a file at once, large, without opening it"
+headline = "Just a look."
+body = """
+Pick a file in Files and press **Space**. It stands there, large, over everything. Space or Escape puts it away.
+
+- **Arrow keys** go on to the next file. The wheel and Page Down go further down a long one.
+- **Enter** opens it for real.
+- **Hold Space** to glance: it's gone when you let go.
+- Click a film for its sound, or a song to play it.
+
+It shows photos, films, music, PDF, Office files, books, text and code, folders, archives and fonts. What reads the file has no network and can't see your home folder, and nothing is written.
+"""
+names = ["preview", "quick look", "quicklook", "glance", "look at a file"]
+status = "live"
+
+[[command]]
+path = "peek"
+summary = "see the file picked in Files"
+body = "Pick a file in Files first. The arrow keys go on through its folder."
+safety = "read"
+say = ["peek", "@file_peek", "peek at this file", "peek at this", "peek at the file", "peek at this photo", "peek at this picture", "take a peek at this", "take a peek at this file", "take a peek at this photo|picture", "show me this file", "preview this file", "let me see this file"]
+validate = { kind = "source", files = ["peek/bin/bro-peek"], subs = "case" }
+examples = [["bro peek at this file", "see the file picked in Files"], ["bro peek at notes.txt", "see a file by its name"]]
+
+[[command]]
+path = "peek at"
+summary = "see a file, or several with the arrow keys"
+safety = "read"
+args = [{ name = "FILE", optional = true, summary = "a file or a folder" }]
+
+[[command]]
+path = "peek get"
+no_sentence = "Toggles reads this."
+summary = "the Quick Peek setting, for Toggles"
+safety = "read"
+args = [{ name = "NAME", values = ["space"], optional = true, summary = "print only this one" }]
+
+[[command]]
+path = "peek set"
+summary = "choose whether Space peeks at files"
+safety = "changes"
+args = [{ name = "NAME", values = ["space"] }, { name = "VALUE", values = ["on", "off"] }]
+
+[[command]]
+path = "peek unset"
+summary = "Space peeks at files again"
+safety = "changes"
+args = [{ name = "NAME", values = ["space"], optional = true }]
+
+[[phrase]]
+say = ["peek at {text}", "take a peek at {text}"]
+run = "peek at {text}"
+
+[[setting]]
+key = "peek.space"
+command = "peek set space"
+values = ["on", "off"]
+schema = { type = "boolean", default = true }
+summary = "press Space on a file to see it"
+
+[[phrase]]
+say = ["let space peek at files", "peek with space", "turn on @file_peek", "@file_peek on"]
+run = "peek set space on"
+
+[[phrase]]
+say = ["stop peeking with space", "space should not peek at files", "turn off @file_peek", "@file_peek off"]
+run = "peek set space off"
+
+[[phrase]]
+say = ["reset @file_peek"]
+run = "peek unset"

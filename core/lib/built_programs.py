@@ -2,6 +2,9 @@
 
 save TREE STATE LIB DATA    an update calls this just before the newer release's hooks replace the programs
 
+A desktop that follows the system back to an older release keeps the newer one's programs the same way, for the way
+forward (update.recover).
+
 The copies share disk space with the installed files until those change. They live inside the old release's own
 folder, so its place names the sources they came from, and the cleanup that removes the release removes them too.
 Going back uses a component's copies only when every one is unchanged and finds its libraries in the restored system.
@@ -82,7 +85,12 @@ def save(tree, state, lib, data):
     if (pending.get("generation_request", {}).get("commit") != tree.name or tree.parent != release
             or pending["old"]["id"] != old or not own_folder(release / old)):
         return
-    folder, staged = release / old / FOLDER, release / old / (FOLDER + ".new")
+    keep(release / old, state, lib, data)
+
+
+def keep(release, state, lib, data):
+    """Copy the installed programs into the folder of the RELEASE they belong to."""
+    folder, staged = release / FOLDER, release / (FOLDER + ".new")
     for path in (folder, staged):
         if path.exists():
             shutil.rmtree(path)

@@ -1,0 +1,8 @@
+{
+  "name": "phone",
+  "title": "Phone",
+  "description": "Photos, files and links between your phone and this PC, over your own Wi-Fi.",
+  "order": 74,
+  "optional": true,
+  "pacman": ["python", "openssl", "qrencode", "iproute2", "gcc", "make", "systemd-libs", "nftables", "iptables", "bubblewrap", "libseccomp", "ffmpeg"]
+}

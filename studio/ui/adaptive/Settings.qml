@@ -38,6 +38,7 @@ Item {
     readonly property var line:{
         const back={kind:"back",id:"back"}
         if(chosen)return [back,{kind:"band",id:"band:"+chosen.id,thing:chosen},...Groups.lines(chosen)]
+        if(opened&&shape.direct)return [back,...Groups.lines(shape.waiting[0])]
         if(opened)return [back,...shape.waiting.map(t=>({kind:"thing",id:"thing:"+t.id,thing:t}))]
         return shape.entries.filter(e=>["band","row","part"].includes(e.kind)||e.kind==="rest"&&!parted)
     }
@@ -196,6 +197,7 @@ Item {
                     }
                     Label {visible:entry.kind==="thing";text:entry.it.thing?.rows.length||"";height:parent.height;font.pixelSize:12;color:"#86a5b6";rightPadding:3}
                     Text {
+                        Accessible.ignored:true
                         width:17;height:parent.height;verticalAlignment:Text.AlignVCenter;horizontalAlignment:Text.AlignRight
                         font.family:"Symbols Nerd Font Mono";font.pixelSize:17;color:"#9dbbcb"
                         text:String.fromCodePoint(entry.it.open?0xf0140:0xf0142)
@@ -271,6 +273,7 @@ Item {
         id:more
         property bool back:false
         visible:list.strip&&(back?!view.atXBeginning:!view.atXEnd)
+        Accessible.ignored:true // for the mouse; Tab and the arrows reach every setting
         x:back?0:parent.width-width;y:view.y;width:44;height:36
         gradient:Gradient {
             orientation:Gradient.Horizontal

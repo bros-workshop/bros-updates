@@ -122,6 +122,21 @@ class InventoryTests(unittest.TestCase):
         self.replies[verb] = '{"service":"unavailable","devices":[]}'
         self.assertEqual(self.read()[0].state, "Service unavailable")
 
+    def test_a_wireless_controller_is_one_row_with_its_battery(self):
+        node = self.place("devices/virtual/misc/uhid/0005:045E:0B13.0007/input/input7", name="Xbox Wireless Controller",
+                          uniq="01:23:45:67:89:ab", **{"id/bustype": "0005"})
+        (self.place("class/input/event7", dev="13:7") / "device").symlink_to(node)
+        (self.udev / "c13:7").write_text("E:ID_INPUT_JOYSTICK=1\n")
+        pad = {"address": "01:23:45:67:89:AB", "name": "Xbox Wireless Controller", "connected": True, "battery": 80}
+        phone = {"address": "23:34:45:56:67:89", "name": "Headset", "connected": True}
+        self.replies["noctalia msg bluetooth-devices"] = json.dumps({"adapter": {"powered": True}, "devices": [pad, phone]})
+        rows = {d.name: d for d in self.read()}
+        self.assertEqual(sorted(rows), ["Bluetooth", "Headset", "Xbox Wireless Controller"])
+        one = rows["Xbox Wireless Controller"]
+        self.assertEqual((one.kind, one.state, one.facts, one.destination),
+                         ("controller", "Connected", ("Bluetooth", "Battery 80%"), "bluetooth"))
+        self.assertNotIn("01:23", str(rows))
+
     def test_only_effective_audio_route_in_use(self):
         self.replies["bro mixer state --json"] = json.dumps({
             "default": {"output": {"chosen": "missing", "effective": "usb:headset"}},
@@ -165,6 +180,31 @@ class InventoryTests(unittest.TestCase):
         self.assertNotIn("private", str(mouse))
         self.assertNotIn(node / "serial", seen)
         self.assertTrue(all(path.name in ("dev", "name", "c13:0", "c13:1", "c13:88") for path in seen))
+
+    def test_only_a_displaylink_screen_says_so(self):
+        rows = self.book.refresh(system={"monitors": [
+            {"connector": "HDMI-A-1", "displaylink": False}, {"connector": "DVI-I-1", "displaylink": True}]})
+        self.assertEqual({d.name: "DisplayLink" in d.facts for d in rows}, {"HDMI-A-1": False, "DVI-I-1": True})
+
+    def test_one_thing_with_several_input_nodes_is_one_row(self):
+        parts = {
+            "devices/pci/i2c-1/i2c-MSFT0001:01/0018:06CB:CD98.0004": (
+                "E:ID_BUS=i2c\nE:ID_INTEGRATION=internal\n", ("MSFT0001:01 06CB:CD98 Mouse", "MOUSE"),
+                ("MSFT0001:01 06CB:CD98 Touchpad", "TOUCHPAD")),
+            "devices/pci/usb1/1-3/1-3:1.3/0003:054C:0CE6.0005": (
+                "E:ID_BUS=usb\n", ("DualSense Wireless Controller", "JOYSTICK"),
+                ("DualSense Wireless Controller Touchpad", "TOUCHPAD")),
+            "devices/pci/usb1/1-4/1-4:1.0/0003:046D:C077.0006": ("E:ID_BUS=usb\n", ("Desk mouse", "MOUSE"))}
+        at = 0
+        for device, (props, *nodes) in parts.items():
+            for name, kind in nodes:
+                node = self.place(f"{device}/input/input{at}", name=name)
+                (self.place(f"class/input/event{at}", dev=f"13:{at}") / "device").symlink_to(node)
+                (self.udev / f"c13:{at}").write_text(f"{props}E:ID_INPUT_{kind}=1\n")
+                at += 1
+        self.assertEqual({(d.kind, d.name, d.built_in) for d in self.read()},
+                         {("touchpad", "Touchpad", True), ("controller", "DualSense Wireless Controller", False),
+                          ("mouse", "Desk mouse", False)})
 
     def test_camera_and_sparse_metadata(self):
         self.assertFalse(self.read())

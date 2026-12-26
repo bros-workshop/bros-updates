@@ -375,7 +375,7 @@ def rig(p) -> tuple[list[str], int]:
     se = R.get("session") or {}
     rows.append(("boot · login", f"{bt.get('loader', '?')} + {bt.get('initramfs', '?')}" +
                  (" + plymouth" if bt.get("plymouth") else "") + f" · {se.get('display_manager', '?')}"))
-    rows.append(("software", f"{(R.get('os') or {}).get('name', '?')} · Hyprland {se.get('hyprland', '?')} · Noctalia {se.get('noctalia', '?')}"))
+    rows.append(("software", f"{(R.get('os') or {}).get('name', '?')} · Hyprland {se.get('hyprland', '?')} · Qoopa {se.get('noctalia', '?')}"))
     for c in ((R.get("gpu") or {}).get("caveats") or []):
         rows.append(("heads up", c))
     out.append(ui.header(p, "the rig", "rig", W))

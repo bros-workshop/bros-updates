@@ -50,21 +50,26 @@ def replace(path, data, mode=0o644):
     os.replace(tmp.name, path)
 
 
-def managed(path, body, mode=0o644):
-    """Never replace an administrator's edits or a deleted managed configuration."""
+def managed(path, body, mode=0o644, *, ours=False):
+    """Never replace an administrator's edits or a deleted managed configuration.
+
+    Undo restores the marks but not everything outside its own folders. A file that already
+    says the right thing, or a program that only BrOS writes, is never taken for an edit.
+    """
     mark = STATE / path.relative_to("/")
     if path.is_symlink() or path.resolve() != path:
         raise ValueError(f"Unexpected printing configuration link at {path}")
     if mark.exists():
-        if path.is_file() and hashlib.sha256(path.read_bytes()).digest() == mark.read_bytes():
+        now = path.read_bytes() if path.is_file() else None
+        if ours or now is not None and (now == body or hashlib.sha256(now).digest() == mark.read_bytes()):
             if body is None:
-                path.unlink()
+                path.unlink(missing_ok=True)
                 mark.unlink()
                 return
         else:
             print(f"Kept local changes to {path}. Check printing settings before use.", file=sys.stderr)
             return
-    elif path.exists() or body is None:
+    elif body is None or path.exists() and not ours:
         return
     replace(path, body, mode)
     replace(mark, hashlib.sha256(body).digest(), 0o600)
@@ -188,8 +193,9 @@ RestrictAddressFamilies=AF_UNIX
 MemoryDenyWriteExecute=yes
 """)
     for target, script in ((local / "official", "print_official.py"), (local / "search", "print_search.py"),
-                           (Path("/usr/lib/cups/filter/bros-hp"), "print_filter.py")):
-        managed(target, None if remove else Path(__file__).with_name(script).read_bytes(), 0o755)
+                           *((Path("/usr/lib/cups/filter") / name, "print_filter.py")
+                             for name in ("bros-hp", "bros-brlaser", "bros-epson"))):
+        managed(target, None if remove else Path(__file__).with_name(script).read_bytes(), 0o755, ours=True)
     for path in ("driver/gutenprint.5.3", "filter/rastertogutenprint.5.3"):
         program = TEMPLATES / "pack/usr/lib/cups" / path
         if program.exists() or remove:
@@ -201,7 +207,9 @@ exec {program} "$@"
 """.encode(), 0o755)
     backend = Path("/usr/lib/cups/backend")
     for scheme in ("brosipp", "brosipps"):
-        managed(backend / scheme, None if remove else Path(__file__).with_name("print_backend.py").read_bytes(), 0o755)
+        managed(backend / scheme, None if remove else Path(__file__).with_name("print_backend.py").read_bytes(), 0o755, ours=True)
+    for part in sorted(Path(__file__).with_name("engine").glob("*.py")):
+        managed(local / "engine" / part.name, None if remove else part.read_bytes())
     managed(local / "ipp", None if remove else (backend / "ipp").read_bytes(), 0o755)
     managed(local / "printer-info.test", None if remove else Path(__file__).with_name("printer-info.test").read_bytes())
     managed(Path("/etc/tmpfiles.d/bros-print-jobs.conf"), None if remove else
@@ -252,4 +260,5 @@ def discovery(remove):
 if __name__ == "__main__":
     if os.geteuid() or sys.argv[1:] not in ([], ["--uninstall"]):
         raise SystemExit(2)
+    os.umask(0o022)  # The cups account must be able to read what this installs.
     install(bool(sys.argv[1:]))

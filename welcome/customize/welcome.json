@@ -122,7 +122,7 @@
           "type": "choice",
           "label": "Motion",
           "aliases": ["Welcome motion", "reduced motion", "animations", "entrance ring", "guide", "Drip effects", "motion preference"],
-          "help": "Less motion calms the lock screen, window effects, the desktop pet, games and notices.",
+          "help": "Less motion calms the lock screen, window effects, Little Bro, games and notices.",
           "layout": "tiles",
           "default": "full",
           "choices": [
@@ -138,7 +138,7 @@
             {
               "value": "less",
               "label": "Less motion",
-              "help": "Calms the lock screen, window effects, the desktop pet, games and notices.",
+              "help": "Calms the lock screen, window effects, Little Bro, games and notices.",
               "preview": {
                 "image": "{root}/welcome/customize/previews/motion-less.jpg"
               }

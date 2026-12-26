@@ -68,4 +68,22 @@ check "ordinary spot refreshes the connected monitor" jq -e 'any(.monitors[]; .l
 echo '{"tier":"beast","caps":{"gestures":false}}' >"$out/ov.json"
 python3 -I "$REPO/core/spotter/spot.py" --root "$out/vm-qemu/root" --overrides "$out/ov.json" --out "$out/ov-rig.json"
 check "override tier" jq -e '.tier == "beast" and .caps.gestures == false and .overridden == true and .caps.vm == true' "$out/ov-rig.json"
+# Two displays arriving together start two looks: each remembers what the other saw.
+race=$(mktemp -d "$TMPDIR/race-XXXX")
+mkdir -p "$race/bin" "$race/state" "$race/config"
+cat >"$race/bin/python3" <<'PY'
+#!/usr/bin/env bash
+# spot.py's own order: read the history, look, write the history through one .tmp name, then the rig
+while [ $# -gt 0 ]; do case "$1" in --history) hist=$2 ;; --out) out=$2 ;; esac; shift; done
+seen=$(cat "$hist" 2>/dev/null || echo '[]')
+sleep 0.5
+jq -c --arg me "$SEES" '. + [$me]' <<<"$seen" >"$hist.tmp" && mv "$hist.tmp" "$hist"
+jq -n --slurpfile all "$hist" '{monitors: $all[0]}' >"$out"
+PY
+chmod +x "$race/bin/python3"
+look() { SEES=$1 PATH="$race/bin:$PATH" HYPRBRO_ROOT="$REPO" HYPRBRO_STATE="$race/state" HYPRBRO_CONFIG="$race/config" HYPRBRO_RIG="$race/rig.json" bash "$REPO/core/libexec/bro-spot" --quiet; }
+look DP-1 & look DP-2 &
+wait
+check "two displays at once: both are remembered" jq -e 'sort == ["DP-1", "DP-2"]' "$race/state/rig-history.json"
+check "two displays at once: the rig has both" jq -e '(.monitors | sort) == ["DP-1", "DP-2"]' "$race/rig.json"
 t_done

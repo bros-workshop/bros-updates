@@ -54,15 +54,13 @@ def png_size(path: Path) -> list:
 
 
 def boot_lines() -> list:
-    """What a start says: the units of a usual one, and this computer's own readings."""
+    """What a start says: the parts of a recorded one, and what this computer is and does."""
     said = re.findall(r"'([\d.]+):(status|root-mounted|progress)(?::([^']*))?'", (COMP / "tools/plyshot/boot-status.sh").read_text())
-    lines = [[float(at), what, text] for at, what, text in said if "sys-devices" not in text]
-    at = iter((1.8, 3.4, 5.0, 6.6))
+    lines = [[float(at), what, text] for at, what, text in said]
+    at = iter((1.6, 2.3, 3.0, 3.7))
     for row in subprocess.run(["bash", str(COMP / "plymouth/boot-metrics"), "--preview"], capture_output=True, text=True,
                               timeout=20).stdout.splitlines():
-        when = 1.8 if row.startswith("hyprbro:gpu ") else next(at, None)
-        if when:
-            lines.append([when, "status", row])
+        lines.append([next(at, 3.7) if row.startswith("hyprbro:now ") else 1.6, "status", row])
     return sorted(lines, key=lambda line: line[0])
 
 
@@ -77,8 +75,10 @@ def splash() -> dict:
 
     def make(where):
         import gen_plymouth
-        gen_plymouth.build(str(where), deck, SIZE, str(where), "shuffle")
-    where = made("splash", about(deck, COMP / "plymouth/gen_plymouth.py", COMP / "plymouth/hyprbro.script.in"), make)
+        # Every act has a tile, in the pool or not.
+        every = {**deck, "dropin": {**deck["dropin"], "rotation": list(gen_plymouth.ALL_ACTS)}}
+        gen_plymouth.build(str(where), every, SIZE, str(where), "shuffle")
+    where = made("splash", about(deck, *(COMP / "plymouth" / name for name in ("gen_plymouth.py", "hyprbro.script.in", "console.py", "units.tsv"))), make)
     return {"dir": str(where), "sizes": {p.name: png_size(p) for p in where.glob("*.png")}, "rotation": deck["dropin"]["rotation"]}
 
 
@@ -119,7 +119,7 @@ def signin() -> dict:
 
 
 def menu(deck, font, ask):
-    """The boot menu as Limine draws it, with the settings asked about."""
+    """The boot menu as the loader draws it, with the settings asked about."""
     import gen_limine
     import limlayout
     import limscene
@@ -128,6 +128,10 @@ def menu(deck, font, ask):
     from PIL import Image
     neon, limine = ask["style"] == "neon", deck["dropin"]["limine"]
     limine.update({k: ask[k] for k in ("branding", "wallpaper", "wordmark")})
+    wait = limine.get("timeout") or 0
+    if neon and ask["wallpaper"]:
+        import limdial
+        return limdial.titled(limdial.dial(*MENU, deck["palette"], wait), ask["branding"])
     says = dict(row.split(": ", 1) for row in gen_limine.block(deck, MENU, "", style=ask["style"]).splitlines() if ": " in row)
 
     def color(value):
@@ -137,18 +141,6 @@ def menu(deck, font, ask):
     grid = gen_limine.menu_grid(*MENU) if neon else limlayout.Grid(*MENU, sx=2, sy=2, margin=margin)
     if not ask["wallpaper"]:
         canvas = np.full((MENU[1], MENU[0], 3), back, np.uint8)
-    elif neon:
-        # Only the nameplate follows the title.
-        def scene(where):
-            where.mkdir()
-            regions = limlayout.layout(grid, limlayout.example_tree(), selected=1, branding="BrOS")[1]
-            regions.pop("branding")
-            Image.fromarray(limscene.dither(limscene.compose(grid, deck["palette"], regions)[0])).save(where / "scene.png")
-        parts = [COMP / "limine" / name for name in ("gen_limine.py", "limscene.py", "limlayout.py")]
-        canvas = np.asarray(Image.open(made("scene", about(deck, *parts), scene) / "scene.png")) / 255
-        limscene.nameplate(canvas, grid, deck["palette"], limlayout.layout(grid, limlayout.example_tree(), selected=1,
-                                                                           branding=says["interface_branding"])[1], font)
-        canvas = (np.clip(canvas, 0, 1) * 255).round().astype(np.uint8)
     else:
         canvas = limscene.dither(gen_limine.wallpaper(*MENU, deck["palette"], mark=ask["wordmark"]))
         # The text's own background thins out over the margin.
@@ -156,7 +148,6 @@ def menu(deck, font, ask):
         thin = np.clip(1 - np.hypot(past[0][None], past[1][:, None]) / int(says["term_margin_gradient"]), 0, 1)
         thin = (thin * (1 - int(says["term_background"][:2], 16) / 255))[..., None]
         canvas = (canvas * (1 - thin) + np.array(back) * thin).round().astype(np.uint8)
-    wait = limine.get("timeout") or 0
     texts, _ = limlayout.layout(grid, limlayout.example_tree(), selected=1, branding=says["interface_branding"],
                                 timeout_running=wait > 0, timeout_text=str(wait))
     return Image.fromarray(limlayout.render(canvas, grid, texts, font, {

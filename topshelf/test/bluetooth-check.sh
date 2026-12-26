@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
-# topshelf/test/bluetooth-check.sh QOOPA_BIN OUT_DIR via-nested-run [bar|explore|keys|controls] - the Bluetooth panel and the `noctalia msg bluetooth-*` verbs against the
+# topshelf/test/bluetooth-check.sh QOOPA_BIN OUT_DIR via-nested-run [bar|explore|keys|controls|phones] - the Bluetooth panel and the `noctalia msg bluetooth-*` verbs against the
 # mock BlueZ, in a nested test bed, driven by REAL input (virtual pointer click on the bar's Bluetooth widget, virtual
 # keyboard for everything in the panel). Shots land in $BT_OUT/shots.
 #
@@ -21,7 +21,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 T="$HERE/testbed.sh"
 FIXT="$HERE/fixtures/bluetooth"
-USAGE="usage: bluetooth-check.sh /path/to/candidate/noctalia OUT_DIR via-nested-run [bar|explore|keys|controls] (run it through nested-run)"
+USAGE="usage: bluetooth-check.sh /path/to/candidate/noctalia OUT_DIR via-nested-run [bar|explore|keys|controls|phones] (run it through nested-run)"
 QOOPA="${1:?$USAGE}"
 BT_OUT="${2:?$USAGE}"
 [ "${3:-}" = via-nested-run ] || { echo "bluetooth-check: refusing: not invoked through nested-run. $USAGE" >&2; exit 2; }
@@ -199,7 +199,7 @@ if not data["adapter"] or data["service"] != "available": sys.exit(1)
 dev = next((r for r in data["devices"] if r["address"] == address), None)
 if not dev: sys.exit(0 if target == "gone" else 1)
 if dev["busy"]: sys.exit(1)
-if target == "paired": sys.exit(not (dev["connected"] and dev["trusted"] and dev["paired"]))
+if target == "paired": sys.exit(not (dev["connected"] and (dev["trusted"] or dev["access"]) and dev["paired"]))
 if target == "unsupported": sys.exit(not (dev["paired"] and not dev["connected"] and (dev["last_error"] or {}).get("unsupported")))
 sys.exit(dev["group"] != target)' "$addr" "$target"; then
             ok "$addr reached $target"; return 0
@@ -309,6 +309,39 @@ controller_checks() {
     if calls | grep -q .; then bad "controller settings caused an unexpected Bluetooth call"; fi
 }
 
+# A phone's two switches stand on its pairing question, one press answers all of it, and its details keep them.
+phone_checks() {
+    local phone=00:1B:DC:0F:00:31
+    access() { ipc bluetooth-devices | python3 -I -c '
+import json, sys
+d = json.load(sys.stdin)
+if d["pairing"]: sys.exit("still asking")
+a = next(r for r in d["devices"] if r["address"] == sys.argv[1])["access"]
+print("sound", a["sound"], "mic", a["mic"])' "$phone"; }
+    asks() { for _ in $(seq 20); do [ -n "$(pairing_id)" ] && return 0; sleep 0.3; done; bad "no pairing question"; exit 1; }
+    load phones; sleep 1.5
+    ipc bluetooth-scan-start 8 >/dev/null || exit 1; sleep 2
+    ipc bluetooth-pair "$phone" >/dev/null || exit 1; asks
+    close_panel; open_by_click
+    shot bt-phone-question 1.4
+    keys Tab Tab Tab Tab Return
+    shot bt-phone-question-mic
+    vi "click:${PHONE_PAIR:-0.385,0.567}"
+    device_reached "$phone" paired
+    [[ $(access) == "sound True mic True" ]] && ok "one press on Pair kept both choices" || bad "after Pair: $(access)"
+    shot bt-phone-paired 1.2
+    ipc bluetooth-pair 00:1B:DC:0F:00:32 >/dev/null || exit 1; asks
+    shot bt-phone-no-code 1.2
+    ipc bluetooth-pairing-cancel "$(pairing_id)" >/dev/null
+    close_panel; open_by_click
+    keys Tab Tab Tab Return
+    shot bt-phone-details 1.2
+    ipc bluetooth-access "$phone" mic off >/dev/null || exit 1
+    shot bt-phone-details-off 2.5
+    [[ $(access) == "sound True mic False" ]] && ok "the switch holds" || bad "after mic off: $(access)"
+    close_panel
+}
+
 # ---------------------------------------------------------------------------------------------------------- start
 say "starting the bed (private system bus, candidate shell $QOOPA)"
 rm -f "$ADDR_FILE"
@@ -361,6 +394,12 @@ if [[ -z ${4:-} || ${4:-} == controls ]]; then
     controller_checks
 fi
 if [[ ${4:-} == controls ]]; then
+    stop_bed || bad "the bed left processes behind"
+    [[ $REAL_FAIL == 0 ]] || exit 1
+    exit 0
+fi
+if [[ ${4:-} == phones ]]; then
+    phone_checks
     stop_bed || bad "the bed left processes behind"
     [[ $REAL_FAIL == 0 ]] || exit 1
     exit 0
@@ -489,6 +528,8 @@ done
 ipc bluetooth-pair "$LAMP" >/dev/null || exit 1
 device_reached "$LAMP" unsupported
 shot bt-unsupported 2.5
+phone_checks
+open_by_click
 
 # ---------------------------------------------------------------------------------------------------------- other states
 load empty-scan; sleep 3

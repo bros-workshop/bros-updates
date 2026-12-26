@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# bro-help: the worn edges around your screens while the battery runs down
+set -euo pipefail
+here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-${here%/*/*}}"
+exec python3 -I "$here/../lib/low_hp.py" "$@"

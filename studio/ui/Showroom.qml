@@ -69,6 +69,7 @@ Flickable {
         readonly property bool lit: visualFocus || hovered
         readonly property bool imageReady: art.status === Image.Ready
         focusPolicy: Qt.StrongFocus
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
         padding: hero ? 24 : 13
         onActiveFocusChanged: if (activeFocus)
             showroom.reveal(this)

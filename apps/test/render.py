@@ -64,7 +64,7 @@ INSTRUMENT = """
                         (!app.yours && results.height < 68)) {
                     console.error("Missing Flatpak should still leave room for local results");
                     Qt.quit();
-                } else if (step === 0 && app.rows.length === 9) {
+                } else if (step === 0 && app.rows.length === 10) {
                     app.capture("missing-discover", () => {
                         field.text = "discord";
                         app.search();
@@ -86,7 +86,7 @@ INSTRUMENT = """
             if (step === 0 && app.scenario === "failure" && app.rows.length === 2) {
                 app.dispatch("details", app.rows[0].ref, "user", false);
                 app.captureStep = 2;
-            } else if (step === 0 && app.rows.length === 9) {
+            } else if (step === 0 && app.rows.length === 10) {
                 app.capture("discover", () => {
                     field.text = "discord";
                     app.search();

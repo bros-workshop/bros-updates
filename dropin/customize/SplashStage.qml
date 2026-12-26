@@ -29,7 +29,7 @@ Item {
     property real t: 0
     property int next: 0
     // Seconds until it hands over to the sign-in screen, and until it starts again.
-    readonly property real over: act.startsWith("verbose") ? 8.6 : 7.4
+    readonly property real over: act.startsWith("verbose") ? 5.2 : 7.4
     // How it ends, for the sign-in transition (SignInStage.qml): only its last seconds, once.
     property string ending: ""
     signal ended
@@ -40,7 +40,7 @@ Item {
         if (!scene) return
         calls = Splash.start(source, field, scene)
         // Without motion, the frame that shows it best.
-        const from = ending ? over - 1.8 : moving ? 0 : scene.startsWith("verbose") ? 6.5 : 3.6
+        const from = ending ? over - 1.8 : moving ? 0 : scene.startsWith("verbose") ? 4.0 : 3.6
         while (calls && t < from) step()
     }
     function step() {
@@ -108,7 +108,7 @@ Item {
         Text {
             visible: stage.none; anchors { left: parent.left; top: parent.top; margins: 14 }
             text: stage.lines.filter(l => l[1] === "status" && l[2][0] === "[").map(l => l[2]).join("\n")
-            color: "#c8c8c8"; font { family: "JetBrainsMono Nerd Font"; pixelSize: 11 }
+            color: "#c8c8c8"; font { family: "JetBrains Mono"; pixelSize: 11 }
         }
     }
     TextMetrics { id: words }
@@ -127,6 +127,7 @@ Item {
                 Image {
                     readonly property var it: sprite.image
                     source: it?.name ? "file://" + stage.made.dir + "/" + it.name : ""
+                    sourceClipRect: it?.cut ? Qt.rect(it.cut[0], it.cut[1], it.tile ? it.tile[0] : it.w, it.tile ? it.tile[1] : it.h) : Qt.rect(0, 0, 0, 0)
                     width: it?.w ?? 0; height: it?.h ?? 0
                     rotation: (it?.turn ?? 0) * 180 / Math.PI
                     fillMode: it?.tile ? Image.Tile : Image.Stretch

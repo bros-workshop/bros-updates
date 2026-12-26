@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. "${HYPRBRO_ROOT:?}/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=mixer
+bro_env_sane || exit 3
+sysd() {
+    if bro_live_ok && [[ -z ${HYPRBRO_STAGED_UPDATE:-} && ${HYPRBRO_NO_SYSTEMCTL:-0} != 1 ]]; then
+        bro_run systemctl --user "$@" || :
+    fi
+}
+if [[ ${1:-} == --uninstall ]]; then
+    sysd stop bros-mic-question.path
+    bro_unput_all
+    sysd daemon-reload
+    exit 0
+fi
+
+# WirePlumber reads these when it next starts, with the session. The person's own settings; no system file.
+for part in mics phones; do
+    bro_put "$HYPRBRO_ROOT/mixer/wireplumber/$part.lua" "${XDG_DATA_HOME:-$HOME/.local/share}/wireplumber/scripts/bros/$part.lua"
+    bro_put "$HYPRBRO_ROOT/mixer/wireplumber/bros-$part.conf" \
+        "${XDG_CONFIG_HOME:-$HOME/.config}/wireplumber/wireplumber.conf.d/bros-$part.conf"
+done
+
+units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+root=$(bro_release_root)
+bro_put_text "$units/bros-mic-question.path" <<'UNIT'
+[Unit]
+Description=Ask about a microphone when mics.lua can't tell
+PartOf=graphical-session.target
+
+[Path]
+PathExists=%S/wireplumber/bros-mic-question
+UNIT
+bro_put_text "$units/bros-mic-question.service" <<UNIT
+[Unit]
+Description=Ask about a microphone once
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=150
+Environment="HYPRBRO_ROOT=${root//%/%%}"
+ExecStart=/usr/bin/python3 -IB "${root//%/%%}/core/lib/run.py" "${root//%/%%}/mixer/mic_question.py"
+UNIT
+bro_put_link "../bros-mic-question.path" "$units/graphical-session.target.wants/bros-mic-question.path"
+sysd daemon-reload

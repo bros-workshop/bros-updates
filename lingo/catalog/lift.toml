@@ -147,6 +147,12 @@ safety = "read"
 usage = "bro lift setup rapl"
 
 [[command]]
+path = "lift last"
+summary = "when Lift last measured this computer, and whether a run is paused"
+safety = "read"
+flags = [{ name = "--json", summary = "for Toggles: the same as JSON" }]
+
+[[command]]
 path = "lift doctor"
 summary = "one status line (budget check)"
 safety = "read"
@@ -215,6 +221,12 @@ say = ["do you even lift", "run the benchmark", "benchmark", "measure the effect
 run = "lift"
 theme = "power"
 summary = "measure the main effects in about 4 minutes"
+
+[[phrase]]
+say = ["when did lift last run", "when was my last lift", "when did i last measure the effects"]
+run = "lift last"
+theme = "power"
+summary = "when Lift last measured this computer"
 
 [[phrase]]
 say = ["deep lift", "run a full benchmark", "run the long benchmark", "measure every effect"]

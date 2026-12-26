@@ -3,6 +3,7 @@
 #include "capture.hpp"
 #include "config.hpp"
 #include "pass.hpp"
+#include "turn.hpp"
 
 #include <hyprland/src/config/ConfigValue.hpp>
 #include <hyprland/src/desktop/state/FadingOutState.hpp>
@@ -57,6 +58,11 @@ namespace kickflip {
 
         double nowSeconds() {
             return std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
+        }
+
+        // the same clock the way a touchpad's events carry it
+        uint32_t handMs(double seconds) {
+            return (uint32_t)(std::fmod(seconds, 4000000.0) * 1000.0);
         }
 
         bool isSpecial(const PHLWORKSPACE& ws) {
@@ -125,6 +131,11 @@ namespace kickflip {
             nullptr);
         g_pEventLoopManager->addTimer(m_timer);
         initWindowDrag();
+        using EventType = Event::CEventBus::CCustomEvent;
+        std::vector ARGS(turn::FIELDS, EventType::TYPE_DOUBLE);
+        ARGS[0] = EventType::TYPE_MONITOR, ARGS[1] = ARGS[2] = EventType::TYPE_INT;
+        if (auto event = makeShared<EventType>(turn::TURN_EVENT, ARGS); Event::bus()->addPluginEvent(event))
+            m_turnEvent = std::move(event);
         return true;
     }
 
@@ -133,6 +144,9 @@ namespace kickflip {
         makeCurrent();
         while (!m_transitions.empty())
             endAt(m_transitions.size() - 1, "plugin unloading", true);
+        if (m_turnEvent)
+            (void)Event::bus()->removePluginEvent(turn::TURN_EVENT);
+        m_turnEvent.reset();
         m_walls.shutdown();      // flag file away: bro-sendd switches the wallpaper client again
         m_wallpapers.shutdown(); // never unload with the decoder thread inside our code
         m_wallpapers.clear();    // textures, GL current
@@ -346,6 +360,7 @@ namespace kickflip {
         m_transitions.erase(m_transitions.begin() + (long)i);
         postEnd(*t, abort ? "aborted" : "settled");
         const auto MON = t->monitor.lock();
+        postTurn(*t, MON, abort ? 0 : turn::SETTLED);
         const auto DUR = seconds(t->started, Time::steadyNow());
         m_stats.maxDurationS = std::max(m_stats.maxDurationS, DUR);
         m_stats.lastEnd      = std::format("{} on {} after {:.3f}s ({} frames): {}", abort ? "aborted" : "settled", MON ? MON->m_name : std::string{"?"}, DUR, t->frames, why);
@@ -433,6 +448,11 @@ namespace kickflip {
             if (!MON) {
                 endAt(i, "monitor gone", true);
                 continue;
+            }
+            if (t.hand && t.dragging && seconds(t.lastSampleWall, NOW) > hand::GONE) {
+                gestureEnd(handMs(nowSeconds()), true); // the helper is gone: the cube goes back
+                if (i >= m_transitions.size() || m_transitions[i].get() != &t)
+                    continue; // and that ended the turn
             }
             if (AGE > config::timeout() && !t.dragging && !t.posePos) {
                 m_stats.watchdog++;
@@ -581,12 +601,14 @@ namespace kickflip {
                         t->pos -= 1.0;
                         t->target -= 1;
                         t->startPos -= 1.0;
+                        t->base += 1;
                     }
                     for (const auto& ws : path) {
                         t->faces.insert(t->faces.begin(), SFace{.ws = ws, .seed = faceSeed(ws, 0)});
                         t->pos += 1.0;
                         t->target += 1;
                         t->startPos += 1.0;
+                        t->base -= 1;
                     }
                     idx = 0;
                 }
@@ -708,8 +730,13 @@ namespace kickflip {
                 t.vel = 0;
             }
             t.visualPos = t.target + physics::limitOvershoot(t.pos - t.target, t.travelSign, OVERSHOOT_MAX);
-        } else
+        } else {
+            if (t.hand) { // pictures come more slowly than frames: the cube moves on between them
+                const double RAW = t.dragOrigin + hand::reach(t.hand->at(nowSeconds(), DT));
+                t.pos            = t.wrap ? RAW : physics::rubberBand(RAW, 0.0, N - 1.0);
+            }
             t.visualPos = t.pos;
+        }
         if (!t.wrap)
             t.visualPos = std::clamp(t.visualPos, -0.49, N - 0.51);
 
@@ -1118,6 +1145,7 @@ namespace kickflip {
         }
         step(*t, NOW);
         postProgress(*t);
+        postTurn(*t, mon, turn::TURNING);
         if (config::debug() >= 2)
             logInfo(std::format("frame {} t={:.3f} pos {:.4f} vis {:.4f} vel {:.4f} target {} k {:.4f}{}", t->frame, seconds(t->started, NOW), t->pos, t->visualPos, t->vel,
                                 t->target, t->k, t->dragging ? " drag" : ""));
@@ -1145,6 +1173,31 @@ namespace kickflip {
         requestNextFrame(*t);
     }
 
+    // Where the cube stands this frame: what the renderer draws and what turn.hpp tells Little Bro.
+    SCubeFrame CKickflip::geometry(const STransition& t, const PHLMONITOR& mon, double& step) const {
+        const int N = (int)t.faces.size();
+        // 90-degree turns (a cube, whatever the number of workspaces), or with wrap + prism a true N-sided
+        // prism of the ring (360/N degrees per face; N = 2 is a card flipping over)
+        const bool PRISM = t.wrap && config::prism() && N >= 2 && N <= 6;
+        step             = PRISM ? 2.0 * std::numbers::pi / N : std::numbers::pi / 2.0;
+
+        SCubeFrame f;
+        f.W        = mon->m_transformedSize.x;
+        f.H        = mon->m_transformedSize.y;
+        f.k        = t.k;
+        f.ringN    = PRISM ? N : 0;
+        f.focal    = (f.H / 2.0) / std::tan(config::fov() * std::numbers::pi / 360.0);
+        // pull-back: at full presence the edge nearest the camera (at 45 degrees) stays inside the screen
+        f.pullback = t.k * config::zoom() * (0.42 * f.W / 2.0 + 0.16 * f.focal) * (1.0 + 0.7 * t.holdAmt);
+        if (PRISM) {
+            // a prism whose edges stick out further than a cube's (N = 2, 3) pulls back by the difference
+            const double A_N = N == 2 ? 0.0 : (f.W / 2.0) / std::tan(std::numbers::pi / N), R_N = (f.W / 2.0) / std::sin(std::numbers::pi / N);
+            const double EXTRA = std::max(0.0, (R_N - A_N) - (std::numbers::sqrt2 - 1.0) * f.W / 2.0);
+            f.pullback += t.k * config::zoom() * EXTRA * 0.6;
+        }
+        return f;
+    }
+
     bool CKickflip::onRenderWorkspace(Render::CRenderContext& ctx, PHLMONITOR mon, PHLWORKSPACE ws, const Time::steady_tp& now) {
         if (!isActive() || m_transitions.empty())
             return false;
@@ -1152,30 +1205,13 @@ namespace kickflip {
         if (!t || t->faces.empty())
             return false;
 
-        const int N  = (int)t->faces.size();
-        const int F0 = (int)std::floor(t->visualPos);
-        // geometry: 90-degree turns (a cube, whatever the number of workspaces), or with wrap + prism a true N-sided
-        // prism of the ring (360/N degrees per face; N = 2 is a card flipping over)
-        const bool   PRISM = t->wrap && config::prism() && N >= 2 && N <= 6;
-        const double STEP  = PRISM ? 2.0 * std::numbers::pi / N : std::numbers::pi / 2.0;
-
-        SCubeFrame f;
-        f.W        = mon->m_transformedSize.x;
-        f.H        = mon->m_transformedSize.y;
-        f.k        = t->k;
-        f.focal    = (f.H / 2.0) / std::tan(config::fov() * std::numbers::pi / 360.0);
-        // pull-back: at full presence the edge nearest the camera (at 45 degrees) stays inside the screen
-        f.pullback = t->k * config::zoom() * (0.42 * f.W / 2.0 + 0.16 * f.focal) * (1.0 + 0.7 * t->holdAmt);
-        if (PRISM) {
-            // a prism whose edges stick out further than a cube's (N = 2, 3) pulls back by the difference
-            const double A_N = N == 2 ? 0.0 : (f.W / 2.0) / std::tan(std::numbers::pi / N), R_N = (f.W / 2.0) / std::sin(std::numbers::pi / N);
-            const double EXTRA = std::max(0.0, (R_N - A_N) - (std::numbers::sqrt2 - 1.0) * f.W / 2.0);
-            f.pullback += t->k * config::zoom() * EXTRA * 0.6;
-        }
+        const int  N  = (int)t->faces.size();
+        const int  F0 = (int)std::floor(t->visualPos);
+        double     STEP;
+        SCubeFrame f = geometry(*t, mon, STEP);
         f.spin     = t->visualPos - t->startPos;
         f.time     = seconds(t->started, now);
         f.monitorId = (int)mon->m_id;
-        f.ringN     = PRISM ? N : 0;
         f.holo      = config::holo();
         f.rays      = config::rays();
         f.raysMix   = config::raysMix();
@@ -1271,16 +1307,27 @@ namespace kickflip {
             access::renderWindow(ctx, w, mon, w->presentation().renderPresentation(MON_MODE), now, true, Render::RENDER_PASS_ALL);
         }
 
+        // Little Bro is on no face (config::excludedLayer) and is drawn once, in front of the cube: by his own module
+        // while it rides along, else flat, here
+        const bool RIDES = Event::bus()->m_events.plugin.contains(turn::RIDER_EVENT);
+        auto       rider = [](const PHLLS& ls) { return ls->m_namespace == turn::RIDER_LAYER; };
+        for (int layer = 0; !RIDES && layer < 4; ++layer) {
+            for (auto const& weak : mon->m_layerSurfaceLayers[layer]) {
+                if (const auto LS = weak.lock(); LS && rider(LS))
+                    access::renderLayer(ctx, LS, mon, now, false, false, false);
+            }
+        }
+
         // shell above the cube: the bar (fixed mode), overlay layers, every popup, drag icon
         if (config::bar() == config::eBar::FIXED) {
             for (auto const& weak : mon->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_TOP]) {
-                if (const auto LS = weak.lock(); LS)
+                if (const auto LS = weak.lock(); LS && !rider(LS))
                     access::renderLayer(ctx, LS, mon, now, false, false, false);
             }
             access::renderFadeouts(ctx, mon, Desktop::FADEOUT_PLANE_LAYER_TOP, nullptr, MON_MODE);
         }
         for (auto const& weak : mon->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY]) {
-            if (const auto LS = weak.lock(); LS)
+            if (const auto LS = weak.lock(); LS && !rider(LS))
                 access::renderLayer(ctx, LS, mon, now, false, false, false);
         }
         access::renderFadeouts(ctx, mon, Desktop::FADEOUT_PLANE_LAYER_OVERLAY, nullptr, MON_MODE);
@@ -1331,6 +1378,7 @@ namespace kickflip {
             const auto NEARWS = t->faces.empty() ? nullptr : faceAt(*t, NEAR).ws.lock();
             const auto ITN    = NEARWS ? std::ranges::find(ORDER, NEARWS) : ORDER.end();
             startPos          = ITN != ORDER.end() ? (double)(ITN - ORDER.begin()) + (t->pos - NEAR) : ACTIVEIDX;
+            t->base += NEAR - (int)std::lround(startPos);
             for (auto& nf : faces) {
                 for (auto& of : t->faces)
                     if (!of.isNew && !nf.isNew && of.ws == nf.ws && of.fb) {
@@ -1347,6 +1395,7 @@ namespace kickflip {
                 if (of.fb)
                     makeCurrent(), of.fb->release();
             t->faces = std::move(faces);
+            t->carryBefore.reset(); // it belongs to a face of the old strip
             m_stats.retargets++;
         } else {
             t        = create(MON, WRAP ? "swipe (ring)" : "swipe");
@@ -1358,6 +1407,7 @@ namespace kickflip {
         t->wrap       = WRAP;
         t->keyboard   = false;
         t->dragging   = true;
+        t->hand.reset(); // fingers take over from a hand, never the other way round
         t->hold       = config::holdFingers() > 0 && (int)fingers == config::holdFingers();
         t->pos        = WRAP ? startPos : std::clamp(startPos, -0.4, (double)t->faces.size() - 0.6);
         t->visualPos  = t->pos;
@@ -1404,18 +1454,29 @@ namespace kickflip {
         // velocity at lift-off (libinput's end event carries the lift time); robust: lift-off tail trimmed
         const double TEND = timeMs / 1000.0;
         const auto   REL  = canceled ? physics::SRelease{} : t->tracker.release(TEND);
-        const double V    = std::clamp(REL.vel, -40.0, 40.0);
+        const double V    = std::clamp(t->hand && !canceled ? t->hand->velocity() : REL.vel, -40.0, 40.0);
         int          LO = 0, HI = (int)t->faces.size() - 1;
         if (t->wrap)
             LO = 1, HI = 0; // no ends
-        // a flick never creates a workspace: the "new" face is only a target if the fingers dragged onto it
-        else if (!t->faces.empty() && t->faces.back().isNew && t->pos < HI - 0.5)
+        // a flick never creates a workspace: the "new" face is only a target if the fingers, or the hand, dragged onto it
+        else if (!t->faces.empty() && t->faces.back().isNew && (t->hand ? t->dragOrigin + hand::decide(t->hand->place()) : t->pos) < HI - 0.5)
             HI--;
-        const bool              MOMENTUM = config::momentumFlick();
+        const bool              MOMENTUM = config::momentumFlick() && !t->hand;
         physics::SFlickDecision D;
+        // a hand counts from the desktop in use, even while the cube is still on its way there
+        const int TURNS = (int)t->faces.size();
+        const int FROM  = !t->hand ? (int)std::lround(t->dragOrigin) :
+            t->wrap                ? t->dragWorkspace + TURNS * (int)std::lround((t->dragOrigin - t->dragWorkspace) / TURNS) :
+                                     t->dragWorkspace;
         if (canceled) {
-            D.base = D.target = t->wrap ? (int)std::lround(t->dragOrigin) : std::clamp((int)std::lround(t->dragOrigin), LO, HI);
+            D.base = D.target = t->wrap ? FROM : std::clamp(FROM, LO, HI);
             D.why             = "canceled";
+        } else if (t->hand) {
+            D.base = D.target = FROM + hand::decide(t->hand->place());
+            if (LO <= HI)
+                D.target = std::clamp(D.target, LO, HI);
+            D.projected = t->pos;
+            D.why       = "hand";
         } else if (MOMENTUM)
             D = physics::flickDecide(t->pos, V, config::flickParams(), LO, HI);
         else
@@ -1446,7 +1507,7 @@ namespace kickflip {
         L.rel        = REL;
         L.dec        = D;
         L.from       = MOMENTUM || canceled ? (int)std::lround(t->dragOrigin) : t->dragWorkspace;
-        L.preset     = MOMENTUM ? config::flickPresetName() : "one";
+        L.preset     = t->hand ? "hand" : MOMENTUM ? config::flickPresetName() : "one";
         L.canceled   = canceled;
         L.wrap       = t->wrap;
         L.carried    = t->vel;
@@ -1466,7 +1527,53 @@ namespace kickflip {
                       "swipe");
         }
         commitTarget(*t);
-        damage(*t);
+        if (t = find(MON); t) // its desktop may have gone to another monitor meanwhile, which ends the turn
+            damage(*t);
+    }
+
+    // "pick TIME" "move TIME FACES" "drop TIME FACES" "cancel", from High Five's helper (highfive/helper/main.cpp). TIME is
+    // when the picture was taken, on the clock nowSeconds() reads; FACES is how far the hand has turned the cube, to the
+    // person's right. The same way round as a finger on the touchpad, with the same setting to turn it around.
+    std::string CKickflip::handCommand(const std::string& args) {
+        std::istringstream in(args);
+        std::string        what;
+        double             taken = 0, faces = 0;
+        in >> what >> taken >> faces;
+        const bool PLACE = !in.fail() && std::isfinite(faces);
+        const double NOW = nowSeconds();
+        taken            = std::clamp(taken, NOW - 0.5, NOW);
+        const auto   MON = m_dragMonitor.lock();
+        STransition* t   = MON ? find(MON) : nullptr;
+        if (what == "pick") {
+            if (t && t->dragging)
+                return "no: something else is turning the cube";
+            if (!gestureBegin(handMs(taken), 0))
+                return "no: there is nothing to turn here";
+            t = find(m_dragMonitor.lock());
+            t->hand.emplace();
+            t->hand->sample(taken, 0);
+            return "ok";
+        }
+        if (!t || !t->dragging || !t->hand)
+            return "no: the hand does not hold the cube";
+        if (what == "cancel") {
+            gestureEnd(handMs(NOW), true);
+            return "ok";
+        }
+        if (what == "move" || what == "drop") {
+            static auto  PINVERT = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_invert");
+            const double X       = (PINVERT.good() && *PINVERT) ? -faces : faces;
+            if (!PLACE)
+                return "no: that is not a place";
+            t->hand->sample(taken, X);
+            t->lastSampleT    = taken;
+            t->lastSampleWall = Time::steadyNow();
+            damage(*t);
+            if (what == "drop")
+                gestureEnd(handMs(NOW), false);
+        } else
+            return "no: pick, move, drop or cancel";
+        return "ok";
     }
 
     // switch the monitor to the face the cube settles on (like the stock swipe: at release)
@@ -1512,13 +1619,15 @@ namespace kickflip {
         }
         const auto OLD = MON->m_activeWorkspace;
         armHandoff(t, MON);
-        MON->changeWorkspace(ws);
+        // A hand is nowhere near the mouse. Like a key, it leaves the display in use alone, wherever the pointer lies.
+        MON->changeWorkspace(ws, false, t.hand.has_value());
         ws->ready();
         warpStock(ws);
         warpStock(OLD);
         m_lastActive[MON.get()] = {MON->m_activeWorkspace}; // our own switch: not a new spin
         g_pInputManager->unconstrainMouse();
-        g_pInputManager->refocus();
+        if (!t.hand)
+            g_pInputManager->refocus();
     }
 
     // ------------------------------------------------------------------------------------- status
@@ -1565,6 +1674,30 @@ namespace kickflip {
         if (t.wrap && !ORDER.empty())
             pos = std::fmod(std::fmod(pos, (double)ORDER.size()) + ORDER.size(), (double)ORDER.size());
         post(std::format("progress,{},{:.3f}", MON ? MON->m_name : std::string{"?"}, pos));
+    }
+
+    void CKickflip::postTurn(const STransition& t, const PHLMONITOR& mon, int flags) const {
+        if (!m_turnEvent || !mon || t.faces.empty())
+            return;
+        turn::STurn out;
+        const auto  F  = geometry(t, mon, out.step);
+        const auto  ST = config::settle();
+        const auto  SP = t.chained && ST.chainCritical ? physics::chained(ST.spring) : ST.spring;
+        const double M = std::max(SP.mass, 0.0001), TS = t.keyboard ? config::spinSpeed() : 1.0;
+        const bool  DRAG = t.dragging || t.posePos;
+        out.flags     = flags | (DRAG ? turn::DRAGGING : 0) | (t.hold && DRAG ? turn::HOLD : 0) | (t.keyboard ? turn::KEYBOARD : 0);
+        out.target    = t.target + t.base;
+        out.pos       = t.pos + t.base;
+        out.visual    = t.visualPos + t.base;
+        out.vel       = t.vel;
+        out.ring      = F.ringN;
+        out.w         = F.W;
+        out.h         = F.H;
+        out.focal     = F.focal;
+        out.pullback  = F.pullback;
+        out.stiffness = SP.stiffness / M * TS * TS;
+        out.damping   = SP.damping / M * TS;
+        (void)m_turnEvent->emit(turn::pack<Event::CEventBus::CCustomEvent::ValidVariant>(PHLMONITORREF{mon}, out));
     }
 
     std::string CKickflip::statusJson() {

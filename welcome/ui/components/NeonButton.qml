@@ -15,6 +15,10 @@ FocusScope {
     implicitWidth: row.implicitWidth + 36
     implicitHeight: 42
     activeFocusOnTab: enabled_
+    enabled: enabled_
+    Accessible.role: Accessible.Button
+    Accessible.name: text
+    Accessible.onPressAction: if (enabled_) clicked()
     opacity: enabled_ ? 1 : 0.35
     readonly property bool hot: ma.containsMouse || activeFocus
 

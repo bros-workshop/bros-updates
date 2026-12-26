@@ -5,7 +5,7 @@
 # Cursors: a theme the deck needs that isn't built yet is drawn by the detached worker (still variant first, then
 # the animated set; fit_cursor_follow). In a sandbox everything is built before the hook returns.
 set -euo pipefail
-. "$(dirname "$(readlink -f "$0")")/_common"
+. "${0%/*}/_common"
 fit_guard_home
 [ -n "${1:-}" ] && export HYPRBRO_DECK="$1"
 if [[ ${2:-} == --finish ]]; then

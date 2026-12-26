@@ -432,7 +432,7 @@ def status():
     if state.get("NTP") == "yes":
         print("The clock sets itself from the internet. It asks " + server() + ".")
     else:
-        print("The clock is set by hand. “bro set the clock from the internet” has " + SERVER + " set it.")
+        print("The time comes from this PC’s own clock. “bro set the clock from the internet” has " + SERVER + " set it.")
     return 0
 
 

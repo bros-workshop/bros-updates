@@ -1,18 +1,18 @@
 """Launch Toggles and Hardware, and read the same owners as Top Shelf and Studio."""
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+from threading import Thread
 import time
 
 ROOT = Path(os.environ.get("HYPRBRO_ROOT") or Path(__file__).resolve().parents[1])
 sys.path.insert(0, str(ROOT / "studio"))
 sys.path.insert(0, str(ROOT / "afterglow/lib"))
-from model import Catalog, options
+sys.path.append(str(ROOT / "core/lib"))
 import afterglow
 
 PANELS = {"mixer": "audio", "wifi": "wifi", "bluetooth": "bluetooth"}
@@ -34,10 +34,10 @@ OWN = {
 # The first five are the large ones. A new page file joins the last group until it is given a place here.
 FIRST = ("wifi", "bluetooth", "mixer", "hardware", "afterglow")
 GROUPS = (
-    ("Sound and alerts", ("boombox", "notifications", "notices", "osd", "bigbro", "arcade")),
-    ("Desktop", ("shortcuts", "caps", "launcher", "fit", "drip", "motion", "studio")),
-    ("This computer", ("saving", "clock", "updates", "boot", "roam", "apps", "backpack")),
-    ("Privacy and help", ("privacy", "password", "walkthrough", "report")),
+    ("Sound and alerts", ("boombox", "notifications", "notices", "osd", "bigbro", "speakeasy", "highfive", "arcade")),
+    ("Desktop", ("shortcuts", "caps", "launcher", "fit", "drip", "motion", "reader", "studio")),
+    ("This computer", ("saving", "clock", "keyboard", "updates", "boot", "power", "roam", "apps", "peek", "backpack")),
+    ("Privacy and help", ("privacy", "password", "home-base", "walkthrough", "report")),
 )
 # No card: Hardware and Afterglow lead to these.
 WITHIN = {"lift": "hardware", "kickflip": "hardware", "appearance": "hardware", "longboard": "afterglow"}
@@ -69,8 +69,15 @@ def desktop_capability():
     return True if installed else None
 
 
+def settings():
+    """Every registered page. Opening a window and reading the radios do without them."""
+    from model import Catalog
+    return Catalog()
+
+
 def home(catalog):
     """The home cards under their headings, and a result for every setting. No providers, no writes."""
+    from model import options
     desktop = desktop_capability()
     cards = {name: dict(id=name, title=title, detail=detail, terms=terms) for name, (title, detail, terms) in OWN.items()
              if desktop or name not in DESKTOP_PAGES}
@@ -94,6 +101,9 @@ def home(catalog):
             label = opt.get("label") or opt["key"]
             results.append(dict(open_at(window, at, key), title=title, detail=label, terms=" ".join(
                 (label, opt["key"], opt.get("help", ""), *opt.get("aliases", []), catalog.names(page_id, window)[2]))))
+    for page in catalog.missing():
+        results.append(dict(id="", key=page["id"], title=page["title"], detail=page["why"],
+                            terms=f"{page['subtitle']} {page['words']}"))
     placed = {name for _, names in GROUPS for name in names} | set(FIRST)
     groups = [dict(title=title, cards=[cards[name] for name in names if name in cards]) for title, names in GROUPS]
     groups[-1]["cards"] += [card for name, card in cards.items() if name not in placed]
@@ -107,7 +117,7 @@ def open_at(window, page, key=""):
 def shell(*args):
     ok, out, _ = afterglow.msg(*args, timeout=3.0)
     if not ok or out.startswith("error:"):
-        raise ValueError("The desktop service couldn’t do that. Check Top Shelf and try again.")
+        raise ValueError("The desktop didn’t answer. Try again in a moment.")
     return out.strip()
 
 
@@ -129,7 +139,7 @@ def bluetooth():
     on = radio["powered"]
     count = sum(dev.get("group") == "connected" for dev in data["devices"])
     return {"on": on, "connected": on and count > 0,
-            "label": f"{count} connected" if on and count else "On · Not connected" if on else "Radio off"}
+            "label": f"{count} connected" if on and count else "On · Not connected" if on else "Bluetooth is off"}
 
 
 def network_read(*fields):
@@ -153,8 +163,8 @@ def wifi():
         raise ValueError("Wi-Fi state unavailable")
     on = radio == "enabled"
     connected = on and any(s in ("connected", "connected (externally)") for s in states)
-    label = "Radio off" if not on else "Connected" if connected else (
-        "On · Not connected" if all(s == "disconnected" for s in states) else "Radio on")
+    label = "Wi-Fi is off" if not on else "Connected" if connected else (
+        "On · Not connected" if all(s == "disconnected" for s in states) else "Wi-Fi is on")
     # Changes still go through Qoopa. A missing or stale IPC snapshot must
     # not authorize a write, even when the panel has a valid reading.
     try:
@@ -201,7 +211,23 @@ def tint():
     result["label"] = labels[state]
     if info.get("pending"):
         result.update(state="pending", label="Waiting for display")
+    # A Deck can hold the tint on or off, so ask what the screen has.
+    result["worn"] = state == "warming" or state == "held" and (info.get("shown") or {}).get("warmth", 0) > 0
     return result
+
+
+def try_tint(lines):
+    """The whole screen wears each "WARMTH SOFTNESS" line while a slider is held. The shell saves none of it and goes
+    back by itself. Says whether the screen shows it."""
+    for line in lines:
+        asked = line.split()
+        good = len(asked) == 2 and asked[0].isdigit() and (asked[1].isdigit() or asked[1] == "matched")
+        done, said, _ = afterglow.msg("afterglow-try", *asked) if good else (False, "", "")
+        try:
+            shown = done and not json.loads(said).get("error")
+        except ValueError:
+            shown = False
+        print(json.dumps(shown), flush=True)
 
 
 def afterglow_editor(args):
@@ -248,7 +274,7 @@ def bar_clock():
     except (ValueError, KeyError):
         return None, {}
     font = subprocess.run(["fc-match", "-f", "%{family[0]}", "sans-serif"], capture_output=True, text=True).stdout
-    return forms.twelve(some), dict(now, lines=forms.lines(some, now["style"]), font=font,
+    return forms.twelve(some), dict(now, twelve=forms.twelve(some), lines=forms.lines(some, now["style"]), font=font,
                                     less=forms.shortened(some, now["style"], now["rooms"]),
                                     ready=[dict(form=f, line=forms.tokens(forms.parts(f))) for f in forms.READY])
 
@@ -273,6 +299,24 @@ def clock(args):
     result["current"] = dict(zone=now["clock.zone"], internet=now["clock.internet"], server=now["clock.server"],
                              twelve=twelve is not False, bar=bar)
     return result
+
+
+def home_base(args):
+    """Saved Wi-Fi networks where a swipe unlocks. The lock screen's own program lists, checks and saves them."""
+    def bro(*words):
+        done = subprocess.run([ROOT / "bouncer/bin/bro-home-base", *words], stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True)
+        if done.returncode:
+            # Only an answer to a change is meant for people. A program that isn't there answers for the shell.
+            raise ValueError("The lock screen’s settings couldn’t be read."
+                             if words == ("read",) or done.returncode in (126, 127) or not done.stderr.strip() else done.stderr.strip())
+        return done.stdout.strip()
+    said = ""
+    if args == ["clear"] or len(args) == 3 and args[0] == "set" and args[1] in ("connected", "range", "off"):
+        said = bro(*args)
+    elif args != ["read"]:
+        raise ValueError("Choose a network and a rule.")
+    return {"said": said.splitlines()[0] if said else "", "current": json.loads(bro("read"))}
 
 
 READ = {"wifi": wifi, "bluetooth": bluetooth, "mixer": mixer, "afterglow": tint}
@@ -326,7 +370,10 @@ def route(area, key="", option=""):
         # Links to a page or a setting outlive a move. Studio and Toggles both open what lives in the other one.
         wanted = "studio" if area == "@studio" else "toggles"
         page, name = (key, option) if area == "@studio" else (area, key)
-        catalog = None if page in OWN else Catalog()
+        catalog = None if page in OWN else settings()
+        for one in catalog.missing() if catalog else ():
+            if page == one["id"] or said in (one["title"].casefold(), one["subtitle"].casefold()):
+                raise ValueError(f"{one['why']}, so {one['title']} has nothing to show.")
         if catalog:
             named = page not in catalog.pages and next((other for other in catalog.pages if said in map(
                 str.casefold, catalog.names(other, "toggles")[:2])), "")
@@ -348,6 +395,8 @@ def route(area, key="", option=""):
         qml = ROOT_QML / "toggles/shell.qml"
     else:
         raise ValueError("Try bro toggles, bro hardware or bro studio.")
+    # Home Base shows the real lock screen in its page. This is how its frames stay on the graphics card.
+    os.environ["QT_WAYLAND_HARDWARE_INTEGRATION"] = "linux-dmabuf-v1"
     os.execvp("qs", ["qs", "-p", str(qml)])
 
 
@@ -360,18 +409,29 @@ def main(args):
     if args == ["desktop-capability"]:
         print("1" if desktop_capability() else "0")
         return
+    if args == ["light", "try"]:
+        return try_tint(sys.stdin)
     if args and args[0] == "light":
         print(json.dumps(afterglow_editor(args[1:])))
         return
     if args and args[0] == "clock":
         print(json.dumps(clock(args[1:])))
         return
+    if args and args[0] == "home-base":
+        print(json.dumps(home_base(args[1:])))
+        return
     if args in (["home-data"], ["status"]):
         if args == ["home-data"]:
-            print(json.dumps(home(Catalog())))
+            catalog = settings()
+            print(json.dumps(dict(home(catalog), less_motion=catalog.less_motion(), wallpaper=catalog.wallpaper())))
         else:
-            with ThreadPoolExecutor(max_workers=len(READ)) as pool:
-                print(json.dumps(dict(zip(READ, pool.map(snapshot, READ)))))
+            found = {}
+            readers = [Thread(target=lambda which: found.update({which: snapshot(which)}), args=(which,)) for which in READ]
+            for reader in readers:
+                reader.start()
+            for reader in readers:
+                reader.join()
+            print(json.dumps({which: found[which] for which in READ}))
         return
     if len(args) == 3 and args[0] == "radio" and args[2] in ("on", "off"):
         change_radio(args[1], args[2] == "on")

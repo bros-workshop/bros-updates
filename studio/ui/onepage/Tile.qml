@@ -9,6 +9,9 @@ AbstractButton {
     required property var value
     property string picture:""
     property string help:""
+    // A line under the name, for choices that differ in more than their picture.
+    property string note:""
+    readonly property int noteHeight:!note?0:width<290?40:22
     property bool kept:false
     property bool multiple:false
     property bool playable:false
@@ -16,7 +19,8 @@ AbstractButton {
     readonly property bool meter:panel.bar&&ref==="meters"
     property int artHeight:80
     signal step(int by)
-    height:artHeight+(multiple?41:31);hoverEnabled:true;activeFocusOnTab:multiple||kept||activeFocus||!panel.value(ref)
+    height:artHeight+(multiple?41:31)+noteHeight;hoverEnabled:true;activeFocusOnTab:multiple||kept||activeFocus||!panel.value(ref)
+    HoverHandler {cursorShape:Qt.PointingHandCursor}
     Accessible.role:multiple?Accessible.CheckBox:Accessible.RadioButton
     Accessible.name:(panel.fields[ref]?.label||"")+", "+text
     Accessible.description:(recommended?"Recommended. ":"")+help;Accessible.checked:kept
@@ -70,6 +74,11 @@ AbstractButton {
             wrapMode:tile.multiple?Text.Wrap:Text.NoWrap;maximumLineCount:tile.multiple?2:1
             horizontalAlignment:Text.AlignHCenter;text:(tile.recommended?"★  ":"")+tile.text;font.pixelSize:14
             font.weight:tile.kept?Font.Bold:Font.DemiBold;color:tile.kept?tile.panel.glow:"#dcebf5"
+        }
+        A.Label {
+            visible:!!tile.note;x:8;y:tile.artHeight+29;width:parent.width-16;height:tile.noteHeight-4
+            text:tile.note;font.pixelSize:13;fontSizeMode:Text.FixedSize;color:"#a9c6d6";wrapMode:Text.Wrap;maximumLineCount:2
+            horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignTop
         }
         Rectangle {
             visible:tile.kept;z:2;x:parent.width-25;y:8;width:18;height:18;radius:9;color:tile.panel.glow

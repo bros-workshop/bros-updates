@@ -79,14 +79,9 @@ class Successor(unittest.TestCase):
         pending = self.commit({"sequence": 6, "minimum_base": 4}, "v2026.12.3")
         self.authorize(pending)
 
-    def test_welcome_can_skip_from_december_zero_to_toolkit_generation(self):
-        self.active["authorization"] = self.commit({"sequence": 1}, "v2026.12.0")
-        pending = self.commit({"sequence": 5, "minimum_base": 1}, "v2026.12.3")
-        self.authorize(pending)
-
     def test_refuses_if_installed_base_is_older_than_signed_minimum(self):
         pending = self.commit({"sequence": 6, "minimum_base": 5}, "v2026.12.3")
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "needs BrOS v2026.12.4 or newer. Run bro update --to v2026.12.4, then run"):
             self.authorize(pending)
 
     def test_signed_successor_cannot_change_profile_factory_or_channel(self):
@@ -194,14 +189,7 @@ class Successor(unittest.TestCase):
         self.git("add", "--", candidate.relative_to(self.repo), candidate_lib.relative_to(self.repo))
 
     def launch_installed(self, stage, pending, action, *, replace_input=False, expected=0):
-        if action == "--apply-legacy":
-            path = self.state / "pending.json"
-            path.write_text(json.dumps(pending))
-            path.chmod(0o600)
-            arguments = [str(stage)]
-        else:
-            arguments = [action, str(stage), pending["tag"], pending["commit"], self.active["authorization"]["commit"]]
-
+        arguments = [action, str(stage), pending["tag"], pending["commit"], self.active["authorization"]["commit"]]
         authenticate = self.fixed_release_trust.authenticate_tag
 
         def verify(private, fd, request):
@@ -225,26 +213,15 @@ class Successor(unittest.TestCase):
             self.launcher.main()
         self.assertEqual(status.exception.code, expected)
 
-    def test_installed_launcher_delegates_both_entries_to_private_signed_runtime(self):
+    def test_installed_launcher_delegates_to_private_signed_runtime(self):
         if os.geteuid() != 0:
             self.skipTest("The installed launcher fixture runs in the root test namespace")
         self.setup_installed_launcher()
         pending = self.commit({"sequence": 5, "minimum_base": 4}, "v2026.12.2")
-        for action in ("--apply-legacy", "--apply-generation"):
-            with self.subTest(action=action):
-                stage = self.signed_stage(pending)
-                previous = []
-                if action == "--apply-legacy":
-                    protected = self.state / "legacy-stage"
-                    shutil.copytree(stage, protected)
-                    stage = protected
-                else:
-                    previous = [self.active["authorization"]["commit"]]
-                self.launch_installed(stage, pending, action, replace_input=True)
-                self.assertEqual(json.loads(self.marker.read_bytes()),
-                                 ["signed candidate policy", action, pending["tag"], pending["commit"],
-                                  previous, "1000"])
-                self.marker.unlink()
+        self.launch_installed(self.signed_stage(pending), pending, "--apply-generation", replace_input=True)
+        self.assertEqual(json.loads(self.marker.read_bytes()),
+                         ["signed candidate policy", "--apply-generation", pending["tag"], pending["commit"],
+                          [self.active["authorization"]["commit"]], "1000"])
         self.assertEqual({file: file.read_bytes() for file in self.launcher.INSTALL.iterdir()}, self.installed_bytes)
         self.assertEqual(list(self.state.glob("verified-*")), [])
 

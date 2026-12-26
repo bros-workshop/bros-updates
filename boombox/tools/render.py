@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 from events import CHIMES, EVENTS, MEDLEY, PACKS, RECORDED_PACKS, WELCOME_CHIMES
 from tools.art import cover
 from tools.desktop_synth import synth as desktop_synth
+from tools.long_tail import ring_on
 from tools.voices import RATE, fade, instrument, noise
 
 COLORS = {
@@ -256,6 +257,7 @@ def main():
             tiles.append(f'<article><h3>{label}</h3><img src="waveforms/{pack}-{event}.png" '
                          f'alt="{event} waveform"><audio controls preload="none" '
                          f'src="../packs/{pack}/{event}.wav"></audio></article>')
+        wav(directory / "charger-in-long.wav", ring_on(pack, clips["charger-in"], true_peak))
         cover(directory / "preview.png", pack, COLORS[pack])
         wav(directory / "medley.wav", join_cues([clips[event] for event in MEDLEY], .20))
         if pack in RECORDED_PACKS:

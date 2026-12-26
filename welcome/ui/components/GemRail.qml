@@ -22,6 +22,12 @@ Item {
             model: rail.chapters
             Item {
                 id: gem
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Button
+                Accessible.name: modelData.title + ", " + (here ? "you’re here" : st === "done" ? "done" : st === "skipped" ? "skipped" : "ahead")
+                Accessible.onPressAction: rail.jump(modelData.id)
+                Keys.onReturnPressed: rail.jump(modelData.id)
+                Keys.onSpacePressed: rail.jump(modelData.id)
                 width: 18; height: 26
                 property string st: rail.status[modelData.id] || "todo"
                 property bool here: modelData.id === rail.current
@@ -49,7 +55,7 @@ Item {
                     onClicked: rail.jump(modelData.id)
                 }
                 Rectangle {
-                    visible: gma.containsMouse
+                    visible: gma.containsMouse || gem.activeFocus
                     anchors.bottom: parent.top
                     anchors.bottomMargin: 6
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -70,6 +76,6 @@ Item {
         width: pillText.implicitWidth + 22; height: 24
         color: Theme.alpha(Theme.bg, 0.8)
         border.color: Theme.alpha(Theme.accent, 0.7)
-        Text { id: pillText; anchors.centerIn: parent; text: rail.extra; color: Theme.fg; font.family: Theme.fontHud; font.pixelSize: 12; font.letterSpacing: 1 }
+        Text { id: pillText; Accessible.role: Accessible.StaticText; Accessible.name: text; anchors.centerIn: parent; text: rail.extra; color: Theme.fg; font.family: Theme.fontHud; font.pixelSize: 12; font.letterSpacing: 1 }
     }
 }

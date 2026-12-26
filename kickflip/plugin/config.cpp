@@ -1,4 +1,5 @@
 #include "config.hpp"
+#include "turn.hpp"
 
 #include <hyprland/src/animation/AnimationManager.hpp>
 #include <hyprland/src/config/ConfigValue.hpp>
@@ -403,6 +404,9 @@ namespace kickflip::config {
     }
 
     bool excludedLayer(const std::string& ns) {
+        // whatever the setting says: he is drawn once, in front of the cube (manager.cpp, renderOverlays)
+        if (ns == turn::RIDER_LAYER)
+            return true;
         const auto SRC = str(g_v.excludeLayers, DEFAULT_EXCLUDE);
         if (SRC != g_cache.excludeSrc) {
             g_cache.excludeSrc = SRC;

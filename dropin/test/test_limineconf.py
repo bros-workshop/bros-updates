@@ -88,6 +88,28 @@ check("real file: exactly one active wallpaper (ours)", lc.active_globals(rnew)[
 check("real file: timeout/default_entry/remember_last_entry untouched",
       all(x in lc.split(rnew)[0] for x in ["timeout: 5\n", "default_entry: 2\n", "remember_last_entry: yes\n"]))
 check("real file: remove restores it byte for byte", lc.remove(rnew) == real)
+# the drawn menu's pictures: one line per screen size, all of them ours
+looks = [ln for ln in rblock.splitlines() if ln.startswith("bros_look: ")]
+check("two pictures of the drawn menu, the larger first, both files made", [ln.split("#")[0] for ln in looks] == [
+      "bros_look: boot():/hyprbro/look-%s.gz" % size for size in ("1920x1080", "800x600")]
+      and all(os.path.isfile(os.path.join(gen_dir, ln.split("#")[0].rsplit("/", 1)[1])) for ln in looks))
+check("real file: both stay active", lc.active_globals(rnew)["bros_look"] == looks)
+stray = real.replace("timeout: 5\n", "timeout: 5\nbros_look: boot():/other.gz\n")
+snew = lc.apply(stray, rblock)
+lc.verify(stray, snew, expect_block=True)
+check("one from outside is commented out and comes back", lc.active_globals(snew)["bros_look"] == looks and lc.remove(snew) == stray)
+try:
+    lc.verify(stray, snew.replace(lc.MARK + "bros_look:", "bros_look:"), expect_block=True)
+    check("verify refuses one more than our block has", False)
+except ValueError:
+    check("verify refuses one more than our block has", True)
+plain = dict(gen_limine.load_deck("/nonexistent", include_local=False))
+for limine in ({"style": "minimal"}, {"wallpaper": False}):
+    plain["dropin"] = dict(plain["dropin"], limine=limine)
+    plain_dir = tempfile.mkdtemp(prefix="dropin-t-")
+    _, files = gen_limine.build(plain_dir, plain, (800, 600), "boot():/hyprbro/w.png", "boot():/hyprbro/f.bin")
+    check("%s: the text menu" % limine, not any(f.startswith("look-") for f in files)
+          and "bros_look" not in lc.read_text(os.path.join(plain_dir, "limine-block.conf")))
 crlf = real.replace("\n", "\r\n")
 cnew = lc.apply(crlf, rblock)
 lc.verify(crlf, cnew, expect_block=True)

@@ -120,8 +120,7 @@ def desktop(data, lib):
         u.check_tree(tree, components)
         waiting = u.component_plan(tree, components, system_applied=True)
         components += list(waiting)
-        extra = {"HYPRBRO_UPDATE_MEDIA": "1", "HYPRBRO_SHOWOFF_NO_FETCH": "1",
-                 "HYPRBRO_SHOWOFF_ARCHIVE": str(HERE / "showoff-assets.tar")}
+        extra = {"HYPRBRO_UPDATE_MEDIA": "1"}
         if waiting:
             activation = u.start_component_activation(ident, waiting)
             extra["HYPRBRO_UPDATE_COMPONENT_INSTANCE"] = activation["adding_instance"]

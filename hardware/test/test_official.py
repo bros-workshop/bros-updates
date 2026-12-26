@@ -38,7 +38,7 @@ class Official(unittest.TestCase):
             fetch.assert_not_called()
 
     def test_install_remove_refuse_changed_or_busy(self):
-        ppd = b'*cupsFilter: "application/vnd.cups-raster 0 hpcups"'
+        ppd = b'*cupsFilter: "application/vnd.cups-raster 0 hpcups"\n*ColorModel RGB/Color: "<</cupsColorSpace 17/cupsBitsPerColor 8>>"'
         self.enterContext(patch.object(hp, "FILTER", hp.digest(b"ok")))
         self.enterContext(patch.dict(hp.MODELS, {"3700": hp.digest(ppd)}))
         body = (2).to_bytes(4) + b"ok" + ppd
@@ -46,7 +46,9 @@ class Official(unittest.TestCase):
             hp.configure(self.api, self.name, body + b"extra", admin=self.admin)
         self.admin.assert_not_called()
         hp.configure(self.api, self.name, body, admin=self.admin)
-        self.assertIn(b"bros-hp", (self.root / self.name / "driver.ppd").read_bytes())
+        ready = (self.root / self.name / "driver.ppd").read_bytes()
+        self.assertIn(b"bros-hp", ready)
+        self.assertIn(b"<</cupsColorSpace 1/", ready)  # Or black never reaches the paper.
         self.api.getPrinters.return_value[self.name] = {"device-uri": self.uri}
         with self.assertRaises(ValueError):
             hp.configure(self.api, self.name, None, admin=self.admin)
@@ -60,9 +62,20 @@ class Official(unittest.TestCase):
         for forbidden in ("private", "secret", "/home", "/run", "--share-net"):
             self.assertNotIn(forbidden, cmd)
         self.assertIn("--unshare-all", cmd)
+        self.assertEqual(cmd[cmd.index("--hostname") + 1], "localhost")  # HP's driver puts the PC's name in every job.
         self.assertIn("--clearenv", cmd)
         with self.assertRaises(ValueError):
             print_filter.command("../bad", [""] * 5)
+        queue = "Desk-10-local-" + "a" * 16
+        for driver, program in (("bros-brlaser", "/filters/rastertobrlaser"), ("bros-epson", "/filters/epson-escpr-wrapper")):
+            cmd = print_filter.command(queue, ["7", "private", "secret", "1", ""], driver)
+            self.assertEqual(cmd[cmd.index("--") + 1:], [program, "7", "cups", "Document", "1", ""])
+            seen = {cmd[i + 1] for i, word in enumerate(cmd) if word == "--ro-bind"}
+            self.assertLessEqual(seen, {"/usr/lib", "/usr/bin/sh", "/usr/share/bros-print/pack/filters", f"/etc/cups/ppd/{queue}.ppd"})
+            for forbidden in ("private", "secret", "--share-net", "--bind"):
+                self.assertNotIn(forbidden, cmd)
+            with self.assertRaises(ValueError):
+                print_filter.command(self.name, [""] * 5, driver)
 
     def test_cancel_failed_download_and_retry(self):
         offers = ui.Offers(self.api, lambda: True)
@@ -99,3 +112,7 @@ class Official(unittest.TestCase):
             select.assert_called_with("Desk")
             self.assertEqual(fetch.call_count, 1)
             self.assertEqual(elevated.call_count, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

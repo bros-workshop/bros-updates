@@ -275,6 +275,14 @@ print(json.dumps(s))
             self.assertFalse(quiet.read().on)
             self.assertIn("off", self.owner("bro notices status"))
 
+    def test_what_its_page_says(self):
+        until = int(time.time()) + 1500
+        timed = quiet.page(quiet.Status(True, until, 1))
+        self.assertEqual((timed["hide"], timed["until"], timed["lamps"]), (["quiet"], until, [1, 1]))
+        self.assertRegex(timed["title"], r"^Quiet until \d{1,2}:\d\d [AP]M$")
+        self.assertEqual(quiet.page(quiet.Status(True, 0, 1))["title"], "Do Not Disturb is on")
+        self.assertEqual(quiet.page(quiet.Status(False, 0, 1))["hide"], ["resume"])
+
     def test_invalid_shell_response_is_not_a_timer(self):
         with patch.dict(os.environ, {"HYPRBRO_NOCTALIA": ""}), patch.object(subprocess, "run") as spawn:
             with self.assertRaises(quiet.Error):

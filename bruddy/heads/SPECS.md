@@ -1,4 +1,4 @@
-# Effect heads: specs for the live engine (round 6)
+# Effect heads: specs for the live engine (round 7)
 
 In the live engine, Little Bro's head is the deck's real mouse effect (`fluid/effects/*.c`) emitting from a head-shaped mask instead of the cursor's shape, so the head and the cursor cannot drift apart. **The face is made of the effect.** The face language is rendered each frame into a soft mask, and that mask is an input to the effect's own material; it is never a sticker drawn on top.
 
@@ -107,6 +107,83 @@ Not the awake fire turned down. Charcoal lumps fill the head disc with a crack n
 3. Light cells from a face mask.
 4. Type chosen text: bro mode picks random words.
 
+## Round 7: the heads match the mouse effect
+
+The owner, 2026-12-19: "The Little Bro heads match the mouse effect, yeah." Golden Era's pointer is Plasma and Gamer Girl's is Sakura, so those two Decks now wear `fx_plasma` and `fx_sakura`. The glass ring and the cat headset remain as alternatives.
+
+### Golden Era: Plasma (`fx_plasma`; face: obstacles in the flow)
+
+- **Real effect:** cursor-fluid's Plasma, classic look, the Deck's rainbow palette.
+- **Body.** A ball of dye with a cauliflower edge (two scales of noise, a fairly crisp front). Density peaks at the center, where per-channel saturation (`_burn`, cursor-fluid's classic tone) turns it yellow and then white-gold. The marbled curl folds are thin bright and dark veins, finest at the thin edge. They swirl with a rigid turn plus a bounded twist, so they never wind up.
+- **Color.** The hue walks the palette about once every 14 s. The edge carries the colors before it (older dye), as in the pointer.
+- **Face.** The eyes are obstacles. Dye is removed under the mask, piles up on the rim (`uFaceSoft`) and burns bright there. Inside is the dark of the flow with a trace of the hue. A catchlight is carved out of each eye.
+- **Motion.** Puffs are shed off the ball and left in the world, each carrying the color it had when it left. They cool toward dusk violet as they age. The rate goes up with speed and excitement.
+- **Asleep:** the dye cools to indigo, the swirl slows, and one warm ember breathes at the center.
+
+| Emotion | Parameters |
+|---|---|
+| `fx_excite` | dye gain +0.8, a 2 Hz pulse, faster swirl, more puffs, brighter eye rims |
+| `fx_think` | swirl ×5 |
+| `fx_sleep` | gain ×(1 − 0.55 s), cooling to indigo from 0.55, a breathing ember |
+| `fx_impact` | ball 1.28 : 0.78 for 0.2 s |
+
+**In the 3D figure:** style 9 in `bro.frag` (`src/figure/heads/plasma.glsl`). A procedural noise field held as a ball, with no simulation, the eyes as obstacles and a puff trail from the head's path. At rest everything loops with one breath, so the hue stays in one stretch of the palette. The ring is style 2, picked as `ring`.
+
+### Gamer Girl: Sakura (`fx_sakura`; face: petal light in rose glass)
+
+- **Real effect:** `sakura.c`. Every petal, on the head or falling, is drawn by `fxheads.petal`, which follows the effect's fragment shader (taper, tip notch, rose-to-pale ramp, vein, light edge, soft dark shade, `flip` for its turn in the air).
+- **The blossom.** Five broad petals give the sakura silhouette. Five smaller, deeper petals sit in their gaps behind them as the double blossom's second layer. All of them turn a little in the breeze, and the blossom sways about ±5°. Moving, the petals lean back.
+- **Face.** Dark rose-tinted glass (what is behind him, blurred, under a plum tint: Gamer Girl's acrylic) with a thin rose rim. The eyes are petal light, pale at the top and blushing pink at the bottom, with a soft hot-pink bloom.
+- **Peel and regrow.** Every 2.2 s one of the ten petals peels off and falls, and a new one unfurls in its slot over about 0.8 s.
+- **Falling petals.** These follow `sakura.c`: coast with drag, sway, flip and fall. They are slower than the pointer's (1.5 to 2.4 head radii per second) and carry 16% of the head's velocity, so a walk leaves a trail of petals in the world. About 0.7 a second fall at rest, more on the move. Some fall behind him and some in front.
+- **Asleep:** each petal pivots on its base and folds inward like a pinwheel closing, and the blossom shuts over his face. The broad petals fold first and the small ones land on top. It breathes, and a petal drifts down now and then. Waking, it blooms.
+
+| Emotion | Parameters |
+|---|---|
+| `fx_excite` | petals flare open (+0.07 r, ×1.08), faster flutter, a flurry (+4 petals a second), brighter bloom |
+| `fx_think` | the blossom turns (one petal step every 5 s) |
+| `fx_sleep` | petals droop from 0.1, the blossom folds from 0.55 and is shut at 0.95 |
+| `fx_impact` | blossom 1.25 : 0.8 for 0.2 s |
+
+**In the 3D figure:** style 10 in `bro.frag` (`src/figure/heads/sakura.glsl`). The petals are placed around a slightly smaller glass and fold over it on their own pivots. Falling petals pass behind him on the move, so none crosses his face. The cat headset is style 7, picked as `cats`. Arcade Survivors keeps its ring and cats worlds for these Decks (`arcade/src/store.c`) until it draws the new heads.
+
+## Abracadabro: the silk (`fx_silk`; face: the black glass the silk is gathered around)
+
+The owner, 2026-12-25: "Yes to silk head for Abracadabro, and of course he'll need his hat and wand."
+
+- **The silk** is the one in the Deck's wallpaper, gathered around his black glass the way it is around the mouth of the hat. Every fold is persimmon on one side and midnight on the other, with a thin run of light along its top and a lit hem. Two layers lean opposite ways, 13 folds in front and 11 deeper ones behind.
+- **Awake** it turns slowly: every wave closes after four seconds, so the drawings at rest are kept. It reaches farthest up and behind him, and streams out that way on the move.
+- **White stars**, the pointer's, sparkle around it and fall behind him when he walks.
+- **Face.** Plain white eyes in clear black glass, with a rim that runs from persimmon to blue.
+- **Asleep:** the front layer closes over the glass from its edge to the middle with the midnight side out, and breathes. Waking, it opens again.
+- **It is never cut.** Near the floor, or where his picture ends, the cloth draws itself in and stays round. The board under his arm, the wand and the hat are all in front of it.
+- **The hat and wand** come with the Deck (`"bruddy": {"hat": true}` in `deck.json`), whichever head he wears. They go again with the Deck, and nothing he wears is written over. Once somebody puts the hat on him or takes it off, that goes for every Deck.
+
+| Emotion | Parameters |
+|---|---|
+| `fx_excite`, `fx_impact` | the silk flares (+0.09 r) and light runs out along the folds |
+| `fx_sleep` | the folds dim, close over the glass from 0.5 and have shut at 0.96 |
+
+**In the 3D figure:** style 11 in `bro.frag` (`src/figure/heads/silk.glsl`). One pass over the folds for each layer, and what lies over the glass is kept until his face is drawn. It costs less than the Sakura head, standing, walking and asleep. Arcade Survivors keeps the world it has for this Deck.
+
+### Moonshine: Fairy dust (`fx_fairydust`; face: lit eyes in a bottle)
+
+The owner picked this from a sketch on December 25 (`docs/sketches/moonshine/little-bro-head.png`).
+
+- **Real effect:** `fairydust.c`. Seven gold specks at a time come off the wings, fall and go out.
+- **The ball** is smoked glass, 0.88 r like Sakura's, with a little of the light still in it. The light lies level while he leans.
+- **The wings** are the moth's, held behind him: two upper ones with an eye each, two lower ones, all folded light. They beat about once every 2 s, lean back when he moves, and turn a little with his gaze.
+- **The eyes** are lit, pale at the top and gold at the bottom. Closed, they stay two lines, and their glow pulls in so it never joins them.
+- **Room.** The wings fold in on whichever side is short of it: the edge of his window, the top of it, the floor.
+- **Asleep,** the wings lie down behind him the way a resting moth's do. The light in the ball dims and breathes.
+
+| Emotion | Parameters |
+|---|---|
+| `fx_excite` | wings open wider and brighter |
+| `fx_sleep` | wings fold from 0.5 and lie flat at 0.96, light dimmed to about 0.4, no dust |
+
+**In the 3D figure:** style 12 in `bro.frag` (`src/figure/heads/moonshine.glsl`). It loops with his breath, so his drawings can be kept while he stands still.
+
 ## Golden Era: the glass ring (`glass_ring`; face: neon light in the glass)
 
 The owner: "Maybe if Golden Era's dark spot were tinted glass blur instead of full dark? Matching the OS a little bit there."
@@ -159,7 +236,7 @@ The owner's named exception keeps its drawn face. Round 6 replaces the call-cent
 
   The wrap follows the neck and shoulders. Arms are not colliders yet. Written for Little Bro from published methods (see `LICENSES.md`); about 70 lines.
 - **Earpiece.** Business's own, available to any head (`outfit={"kind": "headset"}`).
-- **Hoodie: dropped.** At the default chubby 0.2 it dresses a torso about 8 px wide at 96 px, and the effect head hides the hood: `shots/hoodie-decision.webp`. It stays in the code for heavier bodies.
+- **Hoodie: dropped here, back in 3D.** The costumes in `src/figure/costume.glsl` replace this study. In this drawing, at the default chubby 0.2 it dresses a torso about 8 px wide at 96 px, and the effect head hides the hood: `shots/hoodie-decision.webp`. It stays in the code for heavier bodies.
 - **Scope view:** one or two signature pieces per deck, tied to its personality; no wardrobe system.
 
 ## Cost

@@ -34,6 +34,7 @@ FocusScope {
         privacy: "Choose which desktop features can use the internet and whether to keep what you copied.",
         updates: "Check your release and choose how you get updates.",
         password: "Choose when to ask for a password and when to pause after wrong guesses.",
+        "home-base": "Pick Wi-Fi networks where you swipe to unlock in place of typing your password.",
         saving: "Choose power levels, when the screen locks and sleeps, and what the power button does.",
         clock: "Set the date, the time and the time zone, or have the internet set the clock.",
         report: "Choose what to include when asking for support.",
@@ -45,11 +46,11 @@ FocusScope {
         drip: "Leave windows out of the effects by app, title or size.",
         motion: "Calm the lock screen, window effects, Little Bro, games and notices.",
         studio: "Choose whether Studio waits for Keep or saves each change.",
-        boot: "Set how long the boot menu waits and how startup hands over to the desktop.",
+        boot: "Skip or show the startup menu, and choose how startup hands over to the desktop.",
         apps: "Find, install, remove and update apps.",
         backpack: "Back up your files to a USB drive, or bring them back.",
         walkthrough: "Play a lesson again, change its pace or choose your first-setup route.",
-        roam: "Choose how Wi-Fi moves between access points."
+        roam: "Keep Wi-Fi on the strongest signal as you move around."
     })
     property string pointed: ""
     property int start: 0
@@ -85,7 +86,7 @@ FocusScope {
         const card = first.children.find(c => c.objectName === "quick-" + id)
         return card ? Qt.rect(body.x + first.x + card.x, body.y + first.y + card.y, card.width, card.height) : Qt.rect(0,0,0,0)
     }
-    function go(e) { if (e) navigate(e.id,e.key || "", e.option || "") }
+    function go(e) { if (e?.id) navigate(e.id,e.key || "", e.option || "") }
     function resetSearch() {
         if (!find.text) return false
         find.clear(); find.forceActiveFocus()
@@ -104,8 +105,8 @@ FocusScope {
         Column {
             spacing: 1
             Layout.preferredWidth: home.slim ? 121 : 197
-            Text { text: "Toggles";font.family: "Inter";font.pixelSize: home.slim ? 24 : 29; font.bold: true; color: "#eff6ff" }
-            Text { text: "System settings";font.family: "Inter";font.pixelSize: home.slim ? 12 : 14; color: "#a7bcd1" }
+            Text { text: "Toggles";font.family: "Inter";font.pixelSize: home.slim ? 24 : 29; font.bold: true; color: "#eff6ff"; Accessible.role:Accessible.Heading; Accessible.name:text }
+            Text { text: "System settings";font.family: "Inter";font.pixelSize: home.slim ? 12 : 14; color: "#a7bcd1"; Accessible.role:Accessible.StaticText; Accessible.name:text }
         }
         Item { Layout.fillWidth: true; visible: !home.slim }
         TextField {
@@ -113,16 +114,17 @@ FocusScope {
             Layout.fillWidth: true; Layout.maximumWidth: 418; Layout.preferredHeight: 42
             leftPadding: 41; rightPadding: text ? 34 : 74
             font.family: "Inter";font.pixelSize: home.slim ? 13 : 15
-            color: "#f0f6ff"; placeholderText: "Find a setting"; placeholderTextColor: "#aec5de"
+            color: "#f0f6ff"; placeholderText: "Find a setting"; Accessible.name: placeholderText; placeholderTextColor: "#aec5de"
             focus: true
             background: Glass { focused: find.activeFocus; lit: find.activeFocus }
             SignalArt { x:9; width:26;height:26;anchors.verticalCenter: parent.verticalCenter;name:"search" }
             Text {
                 visible: !find.text
                 anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-                text: "Ctrl+F"; color: "#bee1f3"; font.family: "Inter"; font.pixelSize: 12
+                text: "Ctrl+F"; Accessible.ignored: true; color: "#bee1f3"; font.family: "Inter"; font.pixelSize: 12
             }
             AbstractButton {
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
                 visible: !!find.text
                 width: 32; height: parent.height; anchors.right: parent.right
                 text: "Clear"; onClicked: home.resetSearch()
@@ -220,6 +222,7 @@ FocusScope {
         Text {
             anchors.centerIn: parent; color:"#c4d6e8"; visible: !home.cards.length || (home.searching && !home.matches.length)
             text: !home.cards.length ? "Reading settings…" : "No matches. Try a device name or what you want to change."
+            Accessible.role: Accessible.StaticText; Accessible.name: text; onVisibleChanged: if (visible) Accessible.announce(text)
             font.family: "Inter"; font.pixelSize: 14
         }
         Column {
@@ -230,6 +233,10 @@ FocusScope {
                 Text {
                     Layout.fillWidth: true; color:"#b7c9e6"; font.family:"Inter";font.pixelSize:14
                     text: home.matches.length + (home.matches.length === 1 ? " match" : " matches")
+                    // The arrows move the choice while the typing stays in the search field, so say what they land on.
+                    readonly property var chosen: home.searching && home.matches[home.index] || null
+                    onChosenChanged: if (chosen) Accessible.announce(chosen.title + ", " + chosen.detail + ". " + (home.index + 1) + " of " + text)
+                    Accessible.role: Accessible.StaticText; Accessible.name: text
                 }
                 ControlButton { text:"Previous"; visible: home.matches.length>home.limit; enabled: home.start>0;onClicked:home.move(-home.limit) }
                 ControlButton { text:"Next"; visible: home.matches.length>home.limit; enabled: home.start+home.limit<home.matches.length;onClicked:home.move(home.limit) }
@@ -242,17 +249,19 @@ FocusScope {
                     required property var modelData
                     objectName: "match-" + index
                     width: body.width;height:58; hoverEnabled:true
+                    HoverHandler {cursorShape:Qt.PointingHandCursor}
                     Accessible.name: modelData.title + ", " + modelData.detail
                     background: Glass { lit: hit.hovered || hit.activeFocus; focused: hit.visualFocus || (find.activeFocus && hit.index+home.start === home.index) }
                     contentItem: RowLayout {
                         spacing: 11
-                        SignalArt {Layout.leftMargin:10;Layout.preferredWidth:32;Layout.preferredHeight:34;name:hit.modelData.id}
+                        SignalArt {Layout.leftMargin:10;Layout.preferredWidth:32;Layout.preferredHeight:34;name:hit.modelData.id || hit.modelData.key}
                         Column {
                             Layout.fillWidth:true;spacing:2
                             Text {text:hit.modelData.title; textFormat:Text.PlainText;font.family:"Inter";font.pixelSize:15;font.bold:true;color:"#f0f6ff";width:parent.width;elide:Text.ElideRight}
                             Text {text:hit.modelData.detail;textFormat:Text.PlainText;font.family:"Inter";font.pixelSize:13;color:"#b8cbe0";width:parent.width;elide:Text.ElideRight}
                         }
                         Text {
+                            visible:!!hit.modelData.id
                             text:(hit.modelData.id === "@studio" ? "Studio" : hit.modelData.id === "hardware" ? "Hardware" :
                                 ["mixer","bluetooth","wifi"].includes(hit.modelData.id) ? "Top Shelf" : "Toggles") + "   ›"
                             font.family:"Inter";font.pixelSize:13;color:"#63ebdc";Layout.rightMargin:15
@@ -272,6 +281,8 @@ FocusScope {
             text:home.message || (home.searching ? "↑ ↓  Choose     Enter  Open     Esc  Clear" :
                 home.hints[home.pointed] || "Choose a control or search by name.")
             color:home.message ? "#ffbc85" : "#b4c6db"
+            Accessible.role: Accessible.StaticText; Accessible.name: text
+            readonly property string trouble: home.message; onTroubleChanged: if (trouble) Accessible.announce(trouble)
             wrapMode:Text.WordWrap; maximumLineCount:2;elide:Text.ElideRight
         }
         ControlButton { text:"Refresh"; textSize:12;implicitHeight:34;onClicked:home.refresh() }

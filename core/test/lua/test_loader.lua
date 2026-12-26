@@ -442,6 +442,15 @@ do
     check("no index: falls back to ls", IDX2 == true and st2.listing == "ls", st2.listing)
 end
 
+-- A broken file of yours goes by its name in the status, and only Hyprland's own notice tells about it.
+do
+    local o = world { ["local"] = { ["10-fine.lua"] = "return 1", ["monitors.lua"] = "error('mine')" } }
+    local h = stub()
+    local mine = L.run(o, h)["local"]
+    check("local: the broken file has its name", mine[1].ok and not mine[2].ok and mine[2].file == "monitors.lua", mine[2].file)
+    check("local: no second notice", #h.notes == 0, h.notes[1])
+end
+
 -- 18. Run Little Bro's actual fragment on startup and on config reload.
 do
     HyprShortcuts = nil -- an adopted desktop has no edition-aware shortcut registry

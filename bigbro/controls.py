@@ -41,6 +41,16 @@ CLOSEUPS = {"workspaces", "meter_style", "meter_colors", "battery_skin", "batter
             "values", "spark_style", "net_spark", "sparklines", "island", "power_button"}
 
 
+# Settings that guard something: the choice that tightens it, and what every other choice loosens. A new setting
+# of these owners that isn't here waits, whichever way it goes.
+GUARDS = {
+    "bigbro.hey-bro": (False, "microphone"), "bigbro.t3-aloud": (False, "aloud"), "bigbro.do-it": (False, "say-so"),
+    "bigbro.wake-phrase": (None, "say-so"), "privacy.forget": (True, "privacy"), "copies.check-every-file": (True, "checks"),
+}
+GUARDED = {"bigbro", "copies", "privacy"}
+FREE = {"bigbro.voice"}
+
+
 class Unavailable(ValueError):
     """Missing or inconsistent observations cannot authorize a write."""
 
@@ -161,6 +171,11 @@ class Control:
                 return v
         raise Unavailable
 
+    def say(self, moment, **facts):
+        """A setting's own words for one moment, laid over the general ones: read, same, refused, review, back,
+        done or undone. Each is a dict of card fields."""
+        return {}
+
     def validate(self, value):
         if type(value) is not bool and self.kind == "boolean":
             raise Unavailable
@@ -201,6 +216,13 @@ class Control:
                 return dict(image=Path(path).as_uri(), closeup=self.area == "bar" and self.owner_key in CLOSEUPS)
         return {}
 
+    def guard(self, value):
+        """What this choice loosens, or nothing."""
+        if self.area not in GUARDED or self.id in FREE:
+            return ""
+        tight, loosens = GUARDS.get(self.id, (None, "unstated"))
+        return "" if tight is not None and value == tight else loosens
+
     def token(self, value):
         self.validate(value)
         if self.kind == "boolean":
@@ -224,8 +246,8 @@ class Control:
     def read(self):
         key = self.owner_key
         if self.area == "bigbro":
-            data = voice_setting.read()
-            return Observed(data.get(key, False), data.get(key, INHERIT), False)
+            data, default = voice_setting.read(), voice_setting.DEFAULTS.get(key, False)
+            return Observed(data.get(key, default), data.get(key, INHERIT), default)
         if store := STORES.get(self.area):
             stored = store.explicit(key)
             default = store.DEFAULTS[key]
@@ -273,8 +295,8 @@ class Control:
         if value is not INHERIT:
             self.validate(value)
         if self.area == "bigbro":
-            setters = {"voice": voice_setting.save, "hey_bro": voice_setting.set_wake,
-                       "t3_aloud": voice_setting.set_aloud}
+            setters = {"voice": voice_setting.save, "do_it": voice_setting.set_do_it, "hey_bro": voice_setting.set_wake,
+                       "t3_aloud": voice_setting.set_aloud, "wake_phrase": voice_setting.set_phrase}
             if self.owner_key not in setters:
                 raise Unavailable
             try:
@@ -360,6 +382,9 @@ def lookup(area, key):
         return None
     if control.kind in ("integer", "number"):
         return control if None not in control.bounds() else None
+    if control.id == "bigbro.wake-phrase":
+        from wake_choice import WakePhrase
+        return WakePhrase(area, key, row, option, path)
     if control.kind == "boolean" or control.kind == "enum" and control.choices():
         return control
     return None

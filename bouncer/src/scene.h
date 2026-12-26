@@ -31,6 +31,7 @@ struct scene_rt {
     const struct scene_def *def;
     int quality;             // 0..2
     bool ambient;
+    float market_yaw;        // optional camera turn in radians, zero for the normal walk
     float fps;               // pacing chosen by the locker (<= def->fps)
     unsigned fbo, tex;       // render target (GL names)
     int w, h;

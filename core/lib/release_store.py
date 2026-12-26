@@ -223,6 +223,7 @@ class Store:
         unfinished = ("pending", "component_activation", "source_migration_pending")
         if (any(record.get(name) for name in unfinished) or (self.updates / "route.json").exists()
                 or (self.updates / "undo-source.json").exists()
+                or (self.updates / "follow.json").exists()  # the desktop only visits this release
                 or Path(f"/run/bros-promotion-login/{os.getuid()}/request.json").exists()):
             return None
         current = os.readlink(self.release / "current")
@@ -331,7 +332,8 @@ class Store:
 
     def old_show(self, kept):
         """The show's films from before releases carried them, once neither kept release plays them."""
-        if not kept or not all((self.release / name / "showoff/media/boot.mp4").is_file() for name in kept):
+        own = "boot.mp4", "score/cues.json"  # through 2026.12.5, and since
+        if not kept or not all(any((self.release / name / "showoff/media" / file).is_file() for file in own) for name in kept):
             return
         folder = self.data / "hyprbro/showoff"
         for part in (folder, folder / "clips", folder / "brand"):

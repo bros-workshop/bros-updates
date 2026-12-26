@@ -16,7 +16,8 @@ from longboard import deck, env
 binary = Path(os.getenv("ARCADE_TEST_BIN") or ROOT / "arcade/build/hyprbro-arcade")
 styles = {"glass_ring": "ring", "ring": "ring", "fx_fire": "fire", "fx_code": "code",
           "fx_fog": "fog", "adhd_sun": "sun", "cat_headset": "cats", "mullet": "mullet",
-          "zalgo_prism": "prism"}
+          "zalgo_prism": "prism", "fx_plasma": "ring", "fx_sakura": "cats",
+          "fx_silk": "fog", "fx_fairydust": "ring"}
 
 
 def check(path, resolved, reduced=False):

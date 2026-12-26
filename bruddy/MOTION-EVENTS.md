@@ -42,7 +42,7 @@ with one JSON object, for example `{"action":"hacky sack"}`. The worker consumes
 and removes it. Send one at a time. The short names `sack` and `board` work too.
 
 * `hacky sack` plays the six-second routine. Allow 1.1 seconds to stand up if seated.
-* `longboard` rides the clear upper edge for 7.1 seconds including the dismount.
+* `longboard` rides the clear upper edge for 12 seconds, from the hop on to putting the board away.
   It can follow the sack once the bag stops moving, 4.5 seconds into the trick.
 * `nod` plays the 0.6-second nod in place.
 
@@ -56,6 +56,19 @@ quiet spot. The board can still follow the sack directly. Keep overlay windows
 sized to their content. Geometry treats even a transparent panel as an obstacle.
 The worker skips unsafe moves, sampled camps, games and reduced motion. It never
 queues a trick to play later on a different window.
+
+## Places kept for apps
+
+While BrOS brings the apps of the last session back, `peaceout/lib/bring_back.py` keeps a place in the split for each one.
+It writes the ones that are still empty to `$XDG_RUNTIME_DIR/hyprbro/kept-places.$HYPRLAND_INSTANCE_SIGNATURE`:
+
+```json
+{"open": [{"place": 2, "screen": 0, "box": [963, 44, 949, 511], "since": 512.4, "until": 532.4}]}
+```
+
+`box` is in the compositor's logical pixels and the times are on the system monotonic clock. The file changes when a place
+fills or closes and is gone when the return is over. It names no app. The worker already watches that folder, so hearing
+about a place costs nothing until there is one.
 
 ## Local subscription
 

@@ -38,7 +38,8 @@ ShellRoot {
     property string activeRef: ""
     property string activeScope: ""
     property bool preserveStatus: false
-    readonly property bool changing: ["add", "remove", "refresh", "import"].includes(operation)
+    property string wanted: ""
+    readonly property bool changing: ["add", "remove", "refresh", "import", "use"].includes(operation)
 
     function luminance(color) {
         const linear = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
@@ -133,6 +134,24 @@ ShellRoot {
         reloadRows(false);
     }
 
+    // Apps was asked for again while it is open. An add or remove in progress stays on screen.
+    IpcHandler {
+        target: "apps"
+        function find(words: string): void { app.find(words) }
+    }
+
+    function find(words) {
+        if (!words || changing)
+            return;
+        field.text = words;
+        if (worker.running) {
+            wanted = words;
+            return;
+        }
+        yours = false;
+        search();
+    }
+
     function reloadRows(keep, reloadCatalog = false) {
         if (!keep)
             offline = false;
@@ -219,9 +238,19 @@ ShellRoot {
                 app.selected = Object.assign({}, app.selected, { installed: true });
                 app.rows = app.rows.map(row => row.ref === ref ? Object.assign({}, row, { installed: true }) : row);
                 app.ready = true;
+            } else if (code === 0 && action === "use" && app.selected) {
+                // The games are in BrOS's Steam. Offer to remove the app they came from.
+                app.selected = Object.assign({}, app.selected, { movable: false, moved: app.status });
+                app.confirmingRemoval = app.selected.scope === "user";
+                Qt.callLater(() => backButton.forceActiveFocus(Qt.TabFocusReason));
             } else if (refresh && code === 0 && (action === "remove" || !app.selected)) {
                 app.selected = null;
                 Qt.callLater(() => app.reloadRows(true));
+            }
+            if (app.wanted) {
+                const words = app.wanted;
+                app.wanted = "";
+                Qt.callLater(() => app.find(words));
             }
         }
     }
@@ -270,7 +299,7 @@ ShellRoot {
             }
             contentItem: ColumnLayout {
                 spacing: 12
-                Text {
+                Says {
                     Layout.fillWidth: true
                     color: app.ink
                     font.family: app.face
@@ -278,7 +307,7 @@ ShellRoot {
                     font.weight: Font.DemiBold
                     text: "Add a portable app"
                 }
-                Text {
+                Says {
                     Layout.fillWidth: true
                     color: app.muted
                     font.family: app.face
@@ -307,7 +336,7 @@ ShellRoot {
                         portableFile.open();
                     }
                 }
-                Text {
+                Says {
                     Layout.fillWidth: true
                     color: app.muted
                     font.family: app.face
@@ -336,7 +365,7 @@ ShellRoot {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 9
-                    Text {
+                    Says {
                         text: "Apps"
                         Layout.fillWidth: true
                         font.family: app.face
@@ -378,6 +407,7 @@ ShellRoot {
                         font.family: app.face
                         font.pixelSize: 15
                         placeholderText: "Search apps by name or purpose"
+                        Accessible.name: placeholderText
                         placeholderTextColor: app.muted
                         color: app.ink
                         selectByMouse: true
@@ -411,14 +441,14 @@ ShellRoot {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 4
-                        Text {
+                        Says {
                             color: app.caution
                             font.family: app.face
                             font.pixelSize: 15
                             font.weight: Font.DemiBold
                             text: "Flatpak is missing"
                         }
-                        Text {
+                        Says {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
                             color: app.ink
@@ -437,7 +467,7 @@ ShellRoot {
                 RowLayout {
                     Layout.fillWidth: true
                     visible: app.yours && !app.selected
-                    Text {
+                    Says {
                         Layout.fillWidth: true
                         color: app.muted
                         font.family: app.face
@@ -463,7 +493,7 @@ ShellRoot {
                 RowLayout {
                     Layout.fillWidth: true
                     visible: app.offline && !app.selected
-                    Text {
+                    Says {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                         font.family: app.face
@@ -510,7 +540,7 @@ ShellRoot {
                                     source: app.selected?.icon || ""
                                     fillMode: Image.PreserveAspectFit
                                 }
-                                Text {
+                                Says {
                                     Layout.fillWidth: true
                                     font.family: app.face
                                     font.pixelSize: 23
@@ -520,7 +550,7 @@ ShellRoot {
                                     text: app.selected?.name || ""
                                 }
                             }
-                            Text {
+                            Says {
                                 Layout.fillWidth: true
                                 color: app.ink
                                 font.family: app.face
@@ -529,7 +559,7 @@ ShellRoot {
                                 textFormat: Text.PlainText
                                 text: app.selected?.description || ""
                             }
-                            Text {
+                            Says {
                                 Layout.fillWidth: true
                                 font.family: app.face
                                 font.pixelSize: 14
@@ -540,7 +570,7 @@ ShellRoot {
                                 text: (app.selected?.publisher || "Publisher not listed") + " · Flathub"
                                     + (app.selected?.verified ? " verified" : "")
                             }
-                            Text {
+                            Says {
                                 Layout.fillWidth: true
                                 color: app.ink
                                 font.family: app.face
@@ -552,7 +582,7 @@ ShellRoot {
                                     ? app.selected.size + " app download. The first app may take longer to download."
                                     : "Download size unavailable."
                             }
-                            Text {
+                            Says {
                                 Layout.fillWidth: true
                                 color: app.muted
                                 font.family: app.face
@@ -565,7 +595,7 @@ ShellRoot {
                                         " · " + app.portableSize(app.selected.size_bytes)
                                     : app.selected?.access ? "Declared access · " + app.selected.access : ""
                             }
-                            Text {
+                            Says {
                                 Layout.fillWidth: true
                                 visible: !!app.selected?.installed && !!app.selected?.access &&
                                     app.selected.scope !== "portable"
@@ -575,7 +605,16 @@ ShellRoot {
                                 wrapMode: Text.WordWrap
                                 text: "Your settings and permissions granted while using the app can change its access."
                             }
-                            Text {
+                            Says {
+                                Layout.fillWidth: true
+                                visible: !!app.selected?.movable && !app.changing
+                                color: app.ink
+                                font.family: app.face
+                                font.pixelSize: 14
+                                wrapMode: Text.WordWrap
+                                text: "BrOS comes with Steam now. Your games, saves and sign-in can move over in a moment. Everything stays on this drive, and nothing is downloaded again."
+                            }
+                            Says {
                                 Layout.fillWidth: true
                                 visible: !!app.selected && (!app.selected.installed || app.ready)
                                 color: app.ink
@@ -584,7 +623,7 @@ ShellRoot {
                                 wrapMode: Text.WordWrap
                                 text: "Installs in your account. No system changes or password."
                             }
-                            Text {
+                            Says {
                                 Layout.fillWidth: true
                                 visible: !!text
                                 color: app.error || app.confirmingRemoval ? app.caution : app.accent
@@ -593,7 +632,11 @@ ShellRoot {
                                 font.weight: Font.DemiBold
                                 wrapMode: Text.WordWrap
                                 textFormat: Text.PlainText
-                                text: app.error || app.detail || (app.confirmingRemoval
+                                id: said
+                                onTextChanged: if (visible && said.text) Accessible.announce(said.text)
+                                text: app.error || app.detail || (app.confirmingRemoval && app.selected?.moved
+                                    ? app.selected.moved + " Remove the other Steam? Nothing you need is left in it."
+                                    : app.confirmingRemoval
                                     ? "Remove " + (app.selected?.name || "") + "? " +
                                         (app.selected?.scope === "portable"
                                             ? "Apps removes its copy and launcher. Your app data stays in your account."
@@ -618,7 +661,7 @@ ShellRoot {
                                         !(app.cancelPending && worker.running)
                                     text: app.selected?.installed ? "Open" : app.error ? "Try again" : "Install"
                                     accent: app.accent; ink: app.ink
-                                    prominent: true
+                                    prominent: !app.selected?.movable
                                     enabled: !worker.running
                                     onClicked: {
                                         if (app.selected.installed)
@@ -628,7 +671,15 @@ ShellRoot {
                                     }
                                 }
                                 AppButton {
-                                    visible: app.yours && app.selected?.scope === "user" && !app.confirmingRemoval
+                                    visible: !!app.selected?.movable && !app.confirmingRemoval
+                                    text: "Use the Steam in BrOS"; accent: app.accent; ink: app.ink
+                                    prominent: true
+                                    enabled: !worker.running
+                                    onClicked: app.dispatch("use", "steam", "", false)
+                                }
+                                AppButton {
+                                    visible: app.yours && app.selected?.scope === "user" && !app.confirmingRemoval &&
+                                        !app.selected?.movable
                                     text: "Check and update"; accent: app.accent; ink: app.ink
                                     enabled: !worker.running
                                     onClicked: app.dispatch("refresh", app.selected.ref, "user", false)
@@ -677,7 +728,7 @@ ShellRoot {
                                     }
                                 }
                             }
-                            Text {
+                            Says {
                                 Layout.fillWidth: true
                                 visible: app.confirmingRemoval && app.selected?.scope === "portable"
                                 text: "Enter or Esc keeps the app."
@@ -705,6 +756,7 @@ ShellRoot {
                     delegate: Rectangle {
                         id: tile
                         required property var modelData
+                        required property int index
                         readonly property var entry: modelData
                         readonly property bool working: app.changing && app.activeRef === entry.ref &&
                             app.activeScope === entry.scope
@@ -727,6 +779,7 @@ ShellRoot {
                                 color: Qt.alpha(tone, 0.08)
                                 border.color: Qt.alpha(tone, 0.31)
                                 Text {
+                                    Accessible.ignored: true
                                     anchors.centerIn: parent
                                     visible: icon.status !== Image.Ready
                                     color: parent.tone
@@ -749,7 +802,7 @@ ShellRoot {
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: app.lineSpacing
-                                Text {
+                                Says {
                                     Layout.fillWidth: true
                                     color: app.ink
                                     font.family: app.face
@@ -760,7 +813,7 @@ ShellRoot {
                                         + (tile.entry.branch && tile.entry.branch !== "stable" ? " · " + tile.entry.branch : "")
                                     textFormat: Text.PlainText
                                 }
-                                Text {
+                                Says {
                                     Layout.fillWidth: true
                                     color: tile.entry.id.endsWith("Canary") ? app.problem : app.muted
                                     font.family: app.face
@@ -770,7 +823,7 @@ ShellRoot {
                                         : tile.entry.description || (app.flatpakMissing ? "Saved result" : "Installed Flatpak app")
                                     textFormat: Text.PlainText
                                 }
-                                Text {
+                                Says {
                                     Layout.fillWidth: true
                                     visible: tile.entry.scope === "system" || !!text
                                     color: app.muted
@@ -779,7 +832,7 @@ ShellRoot {
                                     elide: Text.ElideRight
                                     textFormat: Text.PlainText
                                     text: tile.entry.scope === "native" ? (app.activeScope === "native" && app.activeRef === tile.entry.ref
-                                        && app.status ? "BrOS app · " + app.status : "BrOS app")
+                                        && app.status ? "In BrOS · " + app.status : "In BrOS")
                                         : tile.entry.scope === "system" ? "System Flatpak"
                                         : tile.entry.scope === "portable" ? "Portable app"
                                         : tile.entry.id === "com.valvesoftware.Steam" && tile.entry.installed ? "Flatpak"
@@ -787,7 +840,7 @@ ShellRoot {
                                            tile.entry.verified ? "Flathub verified" : ""].filter(Boolean).join(" · ")
                                 }
                             }
-                            Text {
+                            Says {
                                 visible: app.flatpakMissing && !tile.entry.installed
                                 color: app.muted
                                 font.family: app.face
@@ -797,11 +850,16 @@ ShellRoot {
                             AppButton {
                                 visible: app.yours && ["user", "system", "portable"].includes(tile.entry.scope)
                                 text: "Manage"; accent: app.accent; ink: app.ink
+                                Accessible.name: "Manage " + tile.entry.name
+                                onActiveFocusChanged: if (activeFocus) results.positionViewAtIndex(tile.index, ListView.Contain)
                                 enabled: !worker.running
                                 onClicked: app.selectInstalled(tile.entry)
                             }
                             AppButton {
                                 text: tile.openingNative ? "Opening…" : tile.entry.installed ? "Open" : "Details"
+                                Accessible.name: tile.openingNative ? "Opening " + tile.entry.name
+                                    : tile.entry.installed ? "Open " + tile.entry.name : "Details of " + tile.entry.name
+                                onActiveFocusChanged: if (activeFocus) results.positionViewAtIndex(tile.index, ListView.Contain)
                                 accent: app.accent; ink: app.ink
                                 prominent: true
                                 visible: tile.entry.installed || (!app.flatpakMissing && !app.offline)
@@ -832,7 +890,7 @@ ShellRoot {
                         anchors.verticalCenterOffset: -18
                         spacing: 10
 
-                        Text {
+                        Says {
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
                             font.family: app.face
@@ -843,7 +901,7 @@ ShellRoot {
                                 : app.flatpakMissing ? (app.yours ? "No portable apps yet" : "No matches")
                                 : app.yours ? "No apps installed yet" : "Nothing found"
                         }
-                        Text {
+                        Says {
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.WordWrap
@@ -874,7 +932,7 @@ ShellRoot {
                     visible: !app.selected && !!statusLine.text
                     color: Qt.alpha(app.ink, 0.13)
                 }
-                Text {
+                Says {
                     id: statusLine
                     Layout.fillWidth: true
                     Layout.minimumHeight: 22
@@ -887,7 +945,7 @@ ShellRoot {
                         app.error || app.detail || (app.activeScope === "native" ? "" : app.status) ||
                         (worker.running && app.activeScope !== "native" ? "Working…" : "")
                     textFormat: Text.PlainText
-                    Accessible.role: Accessible.StatusBar
+                    onTextChanged: if (visible) Accessible.announce(statusLine.text)
                 }
             }
         }

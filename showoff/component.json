@@ -1,7 +1,7 @@
 {
   "name": "showoff",
   "title": "Show Off",
-  "description": "bro show off: the BrOS show, played live on stage compositors of its own with the real renderers (decks, mouse effects, the bar, Drip, Kickflip, Zone, Bouncer) and a score. Any key ends it; never writes a setting.",
+  "description": "bro show off: the BrOS show, played live on stage compositors of its own with the real renderers (Studio, Decks, Little Bro, Top Shelf, Drip, Kickflip, Arcade, Bouncer) and a score. Any key ends it; never writes a setting.",
   "order": 92,
   "plugin": true,
   "pacman": [
@@ -15,14 +15,14 @@
     "lua",
     "pipewire",
     "pipewire-audio",
+    "libpulse",
+    "ffmpeg",
     "wireplumber",
     "dbus",
     "util-linux",
     "python-gobject"
   ],
-  "optional_pacman": [
-    "libpulse"
-  ],
+  "optional_pacman": [],
   "aur": [],
   "optional": true
 }

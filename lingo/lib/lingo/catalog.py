@@ -6,6 +6,7 @@ Sources (TOML, format in lingo/catalog/FORMAT.md), one home per component (`bro 
 plus lingo/catalog/hyprbro.toml (project-wide ideas, base-config keys, cross-component recipes).
 Compiled to one marshal cache ($XDG_CACHE_HOME/hyprbro/lingo/catalog.marshal) keyed on the source names and contents.
 """
+from functools import lru_cache
 import hashlib
 import marshal
 import os
@@ -15,7 +16,7 @@ from pathlib import Path
 from . import env
 
 FORMAT = 1
-CACHE_FORMAT = 3
+CACHE_FORMAT = 4
 KINDS = ("command", "concept", "key", "component", "recipe", "place", "phrase", "slot", "setting")
 SAFETY = ("read", "changes", "careful")
 _cache_mem = None
@@ -98,6 +99,9 @@ def _norm_pairs(v, where: str) -> list[list[str]]:
 def _item(kind: str, raw: dict, comp: str, src: str) -> dict:
     it = dict(raw)
     it["kind"] = kind
+    for key in ("title", "summary", "headline", "body"):     # "@hand_control" is High Five, whatever it is called later
+        if isinstance(it.get(key), str) and "@" in it[key]:
+            it[key] = re.sub(r"@([a-z]+(?:_[a-z]+)*)", lambda m: env.products.NAMES.get(m[1], m[0]), it[key])
     it["comp"] = raw.get("comp", comp)
     it["src"] = src
     if kind == "command":
@@ -147,6 +151,7 @@ def _item(kind: str, raw: dict, comp: str, src: str) -> dict:
 def compile_sources(paths: list[Path], previous=None, parsed=None, inputs=None) -> dict:
     import tomllib
     items, tips, files = [], [], []
+    said = []  # each phrase's compiled patterns, in the order of the phrase items
     docs = []
     if inputs is None:
         inputs = _read_sources(paths)
@@ -177,13 +182,14 @@ def compile_sources(paths: list[Path], previous=None, parsed=None, inputs=None) 
         if comp != "hyprbro":
             head = {k: d[k] for k in ("title", "summary", "headline", "body", "group", "icon", "see", "names",
                                       "status", "dir", "primary") if k in d}
-            head.setdefault("title", comp)
+            head["title"] = env.products.named(head.get("title", comp))
             items.append(_item("component", head, comp, src))
         for kind in ("command", "concept", "key", "recipe", "place", "phrase", "slot", "setting"):
             for n, raw in enumerate(d.get(kind, [])):
                 if kind == "phrase":
                     try:
-                        raw = dict(raw, _n=n, _toks=[grammar.compile_pattern(t) for t in raw.get("say", [])])
+                        raw = dict(raw, _n=n)
+                        said.append(grammar.compile_patterns(raw.get("say", [])))
                     except ValueError as e:
                         raise CatalogError(f"{src}: {e}") from None
                 items.append(_item(kind, raw, comp, src))
@@ -195,8 +201,8 @@ def compile_sources(paths: list[Path], previous=None, parsed=None, inputs=None) 
                             "say": raw["say"],
                             "theme": raw.get("theme", "other"),
                             "summary": raw.get("summary", ""),
-                            "_toks": [grammar.compile_pattern(text) for text in raw["say"]],
                         }
+                        said.append(grammar.compile_patterns(raw["say"]))
                     except ValueError as e:
                         raise CatalogError(f"{src}: {e}") from None
                     items.append(_item("phrase", phrase, comp, src))
@@ -213,11 +219,14 @@ def compile_sources(paths: list[Path], previous=None, parsed=None, inputs=None) 
             except (KeyError, ValueError) as exc:
                 raise CatalogError(f"{path}: {exc}") from None
             items.append(_item("setting", row, path.parent.parent.name, env.tilde(path)))
-    return {"format": FORMAT, "items": items, "tips": tips, "files": files}
+    return {"format": FORMAT, "items": items, "tips": tips, "files": files,
+            "sentences": grammar.index_sentences(said)}
 
 
 def load(use_cache: bool = True) -> "Catalog":
     global _cache_mem
+    if _cache_mem and env.one_command:
+        return _cache_mem
     paths = sources()
     inputs = _read_sources(paths)
     stamp = _stamp(inputs)
@@ -284,6 +293,7 @@ def chord_id(chord: str) -> str:
 _WORD = re.compile(r"[a-z0-9]+")
 
 
+@lru_cache(maxsize=1 << 14)
 def norm(s: str) -> str:
     from .spelling import us
     return " ".join(us(w) for w in _WORD.findall(s.lower().replace("_", "-")))
@@ -296,6 +306,8 @@ def _lev1(a: str, b: str, limit: int) -> int:
     if limit == 1:
         if a == b:
             return 0
+        if min(len(a), len(b)) > 2 and a[0] != b[0] and a[-1] != b[-1]:
+            return 2  # one edit leaves the first or the last letter alone
         i = next((i for i, (left, right) in enumerate(zip(a, b)) if left != right), min(len(a), len(b)))
         if len(a) != len(b):
             short, long = (a, b) if len(a) < len(b) else (b, a)
@@ -360,10 +372,11 @@ def score(q: str, s: str) -> int:
             return min(500, 150 + total * 4 // max(qn, 1) - min(len(s), 60))
     # typos (only for real words)
     if len(q) >= 4:
+        most = 1 if len(q) < 6 else 2
         for w in [s] + words:
-            if abs(len(w) - len(q)) <= 2:
-                d = _lev1(q, w, 2)
-                if d <= (1 if len(q) < 6 else 2):
+            if abs(len(w) - len(q)) <= most:
+                d = _lev1(q, w, most)
+                if d <= most:
                     return 300 - 60 * d
     return 0
 
@@ -375,6 +388,7 @@ class Catalog:
         self.items = data["items"]
         self.tips = data["tips"]
         self.files = data["files"]
+        self.sentences = data["sentences"]
         self.by_id = {}
         for it in self.items:
             self.by_id.setdefault(it["id"], it)

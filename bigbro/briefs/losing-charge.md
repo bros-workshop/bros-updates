@@ -27,7 +27,7 @@ do = [
 [commands]
 "bro how much battery is left" = "battery"
 "bro what is draining my battery" = "hogs"
-"bro remind me in 15 minutes to check the battery" = "bar timer 15m check the battery"
+"bro remind me in 15 minutes to check the battery" = "remind me in 15 minutes to check the battery"
 +++
 # Plugged in and still draining
 

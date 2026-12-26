@@ -101,7 +101,8 @@ ts_prism_capable() {
     local feature=${1:-prism_toast}
     ts_prism_marker "$feature" && return 0
     ts_live || return 1
-    timeout 2 noctalia msg status 2>/dev/null | grep -Eq "\"bros_${feature}\":[[:space:]]*1"
+    # Read to the end: with -q grep leaves at the first match, the shell's next write fails, and pipefail makes that a no.
+    timeout 2 noctalia msg status 2>/dev/null | grep -E "\"bros_${feature}\":[[:space:]]*1" >/dev/null
 }
 
 # ts_prism_tier LEVEL: Send level -> the toast's runtime motion tier (not persisted). Never fails, never blocks

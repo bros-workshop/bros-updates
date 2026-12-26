@@ -27,6 +27,7 @@ Peace Out only keeps programs with administrator-installed service declarations.
 | What changed | What to do |
 | --- | --- |
 | The desktop, sound service or a system app was updated | Choose **Soft Reset** to load the new services and sign in again. Audio stops and Bluetooth devices may reconnect. |
+| A BrOS update has just finished | Do what its last line says. Soft Reset can be the update's first start. If the new desktop does not come up after it, the next full restart brings the previous release back, as it does after a Restart. |
 | A kernel, firmware or graphics driver update is waiting | **Restart** to load it. Soft Reset leaves the current kernel and its drivers in memory. |
 | You chose a restore point or another system | **Restart** to start from that copy. |
 | The screen, wireless adapter or Bluetooth controller is stuck | **Restart** to reset the hardware. Soft Reset only resets the software that talks to it. |
@@ -37,7 +38,7 @@ Peace Out only keeps programs with administrator-installed service declarations.
 
 ## Level 3 recommendation
 
-**Build “Reopen my work” first.** It would help after a kernel update, a crash or a flat battery. Save the person's chosen apps, project paths and thread IDs privately. Reopen them once after a successful sign-in. Let each app recover its own unsaved files. A new kernel drops every old process and connection. T3 can restore thread history, but resuming a task safely requires a saved checkpoint and a way to tell whether the last action completed. Never replay an arbitrary terminal command or repeat a payment, upload or deletion.
+**Your apps come back** after a restart, a Soft Reset, a crash or a flat battery (how). Each app recovers its own unsaved files. A new kernel drops every old process and connection. T3 can restore thread history, but resuming a task safely requires a saved checkpoint and a way to tell whether the last action completed. Never replay an arbitrary terminal command or repeat a payment, upload or deletion.
 
 **Use it for updates.** Kernel and graphics driver changes need a full restart. Verify the new versions after boot and keep the last working system available for recovery. Offer unattended overnight updates only after that works, with opt-in scheduling, reliable power, enough data and disk space, and a way to defer if someone is still working. Leave the machine at sign-in. An encrypted machine can still need its owner at boot.
 

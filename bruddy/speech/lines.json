@@ -402,6 +402,102 @@
   {
    "after": [],
    "bubbles": [
+    "Can't tell the time by this sun. Suits me."
+   ],
+   "delivery": "beats",
+   "family": "daypart",
+   "id": "27",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "deck:totality"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Dark out. I like what they've done with the sun."
+   ],
+   "delivery": "beats",
+   "family": "daypart",
+   "id": "28",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "deck:totality"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "The rabbit has the wand again today. Fine by me."
+   ],
+   "delivery": "beats",
+   "family": "daypart",
+   "id": "29",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "deck:abracadabro"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Everything here came out of a wand. I walked in."
+   ],
+   "delivery": "beats",
+   "family": "daypart",
+   "id": "30",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "deck:abracadabro"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Somebody left the bottle open. Wasn't me."
+   ],
+   "delivery": "beats",
+   "family": "daypart",
+   "id": "31",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "deck:moonshine"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Everything's lit like it's late. I like late."
+   ],
+   "delivery": "beats",
+   "family": "daypart",
+   "id": "32",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": [
+    "deck:moonshine"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
     "Long sit. Good company, though."
    ],
    "delivery": "",
@@ -834,6 +930,1107 @@
    "when": []
   },
   {
+   "after": [],
+   "bubbles": [
+    "Yoga. I know three poses."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "22",
+   "lvl": "Q",
+   "owner": "",
+   "then": "yoga",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Going to hold a pose and think about nothing."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "23",
+   "lvl": "Q",
+   "owner": "",
+   "then": "yoga",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Going to do twenty push-ups."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "24",
+   "lvl": "Q",
+   "owner": "",
+   "then": "push_ups",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Push-ups. I've seen it done."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "25",
+   "lvl": "Q",
+   "owner": "",
+   "then": "push_ups",
+   "weight": "rare",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Hat's on. Might as well use it."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "26",
+   "lvl": "Q",
+   "owner": "",
+   "then": "magic_trick",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "I know a trick. Most of one."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "27",
+   "lvl": "Q",
+   "owner": "",
+   "then": "magic_trick",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "The hat wants to do a trick. I'll help."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "28",
+   "lvl": "Q",
+   "owner": "",
+   "then": "magic_trick",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "stretched"
+   ],
+   "bubbles": [
+    "Limber."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "29",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "stretched"
+   ],
+   "bubbles": [
+    "All warmed up. For what, I'll find out."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "30",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "stretched"
+   ],
+   "bubbles": [
+    "Felt taller for a second."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "31",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "stretched"
+   ],
+   "bubbles": [
+    "Good stretch. I can reach everything I could reach before."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "32",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "yoga_wobble"
+   ],
+   "bubbles": [
+    "Rooted."
+   ],
+   "delivery": "last",
+   "family": "idle",
+   "id": "33",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "yoga_wobble"
+   ],
+   "bubbles": [
+    "Trees sway too."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "34",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "yoga_floats"
+   ],
+   "bubbles": [
+    "Too calm."
+   ],
+   "delivery": "last",
+   "family": "idle",
+   "id": "35",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "yoga_floats"
+   ],
+   "bubbles": [
+    "Forgot to stay down."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "36",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "yoga_lunge"
+   ],
+   "bubbles": [
+    "That looked noble. I assume."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "37",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "yoga_lunge"
+   ],
+   "bubbles": [
+    "Big step. Went nowhere. Felt great."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "38",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "push_ups_give_up"
+   ],
+   "bubbles": [
+    "Plenty."
+   ],
+   "delivery": "last",
+   "family": "idle",
+   "id": "39",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "push_ups_give_up"
+   ],
+   "bubbles": [
+    "Good floor. I had a close look."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "40",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "push_ups_no_floor"
+   ],
+   "bubbles": [
+    "Overshot."
+   ],
+   "delivery": "last",
+   "family": "idle",
+   "id": "41",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "push_ups_no_floor"
+   ],
+   "bubbles": [
+    "The floor couldn't keep up."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "42",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "push_ups_one_hand"
+   ],
+   "bubbles": [
+    "Half a push-up. One hand, though."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "43",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "push_ups_one_hand"
+   ],
+   "bubbles": [
+    "Almost had it."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "44",
+   "lvl": "Q",
+   "owner": "bible",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "push_ups_tiny"
+   ],
+   "bubbles": [
+    "I lost count. It was a lot."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "45",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "push_ups_tiny"
+   ],
+   "bubbles": [
+    "The small ones add up."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "46",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_cards_burst"
+   ],
+   "bubbles": [
+    "Nothing to pick up. That's the best part."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "47",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_cards_burst"
+   ],
+   "bubbles": [
+    "On purpose, that time."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "48",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_your_card"
+   ],
+   "bubbles": [
+    "Not your card. A better one."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "49",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_your_card"
+   ],
+   "bubbles": [
+    "It's always this one."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "50",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_card_on_face"
+   ],
+   "bubbles": [
+    "Found your card."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "51",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_balloon"
+   ],
+   "bubbles": [
+    "Short flight."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "52",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_balloon"
+   ],
+   "bubbles": [
+    "I'll draw the next one thicker."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "53",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_butterfly"
+   ],
+   "bubbles": [
+    "It liked the hat."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "54",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_rain_cloud"
+   ],
+   "bubbles": [
+    "Good cloud, though."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "55",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_rain_cloud"
+   ],
+   "bubbles": [
+    "I do own an umbrella."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "56",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_rain_cloud"
+   ],
+   "bubbles": [
+    "I drew a cloud.",
+    "It did what clouds do."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "57",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_board_from_hat"
+   ],
+   "bubbles": [
+    "I don't have a rabbit. I have a board."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "58",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_board_from_hat"
+   ],
+   "bubbles": [
+    "So that's where I left it."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "59",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_own_hand"
+   ],
+   "bubbles": [
+    "I knew that was me."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "60",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_scarves"
+   ],
+   "bubbles": [
+    "More in there than I packed."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "61",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_scarves"
+   ],
+   "bubbles": [
+    "It works this way up too."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "62",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_two_of_him"
+   ],
+   "bubbles": [
+    "Good guy. Hard head."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "63",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_two_of_him"
+   ],
+   "bubbles": [
+    "He's got my timing."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "64",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_he_floats"
+   ],
+   "bubbles": [
+    "One of us floated."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "65",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_he_floats"
+   ],
+   "bubbles": [
+    "The hat and I are still working it out."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "66",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_no_hat"
+   ],
+   "bubbles": [
+    "Thought I had it on."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "67",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "trick_no_hat"
+   ],
+   "bubbles": [
+    "Not without the hat. It knows the tricks."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "68",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "board_sit"
+   ],
+   "bubbles": [
+    "Brought my own chair."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "69",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "board_sit"
+   ],
+   "bubbles": [
+    "Good seat. It rolls."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "70",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "board_sit"
+   ],
+   "bubbles": [
+    "An inch forward, an inch back. Busy day."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "71",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "board_carry"
+   ],
+   "bubbles": [
+    "My turn to carry."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "72",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "board_carry"
+   ],
+   "bubbles": [
+    "Walked it. Boards like a walk."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "73",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "board_scoot"
+   ],
+   "bubbles": [
+    "Didn't have to get up."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "74",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "board_scoot"
+   ],
+   "bubbles": [
+    "Whole trip sitting down. Ideal."
+   ],
+   "delivery": "last",
+   "family": "idle",
+   "id": "75",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "board_bridge"
+   ],
+   "bubbles": [
+    "Bridge held."
+   ],
+   "delivery": "last",
+   "family": "idle",
+   "id": "76",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "board_bridge"
+   ],
+   "bubbles": [
+    "Tested it first. I'm not reckless."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "77",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "board_bridge"
+   ],
+   "bubbles": [
+    "Good board. Decent bridge."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "78",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "board_surf"
+   ],
+   "bubbles": [
+    "Good wave."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "79",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "board_surf"
+   ],
+   "bubbles": [
+    "Free ride. Thanks."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "80",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "board_surf"
+   ],
+   "bubbles": [
+    "Smooth window."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "81",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "board_slip"
+   ],
+   "bubbles": [
+    "Caught it."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "82",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "board_slip"
+   ],
+   "bubbles": [
+    "It didn't want to stay. So it came."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "83",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": []
+  },
+  {
+   "after": [
+    "board_slip"
+   ],
+   "bubbles": [
+    "It's not a leaning board."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "84",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "occasional",
+   "when": []
+  },
+  {
+   "after": [
+    "yoga_lunge"
+   ],
+   "bubbles": [
+    "That was for the sun. It's had a day."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "85",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "deck:totality"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "Going to do one for the rabbit. Tough room."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "86",
+   "lvl": "Q",
+   "owner": "",
+   "then": "magic_trick",
+   "weight": "rare",
+   "when": [
+    "deck:abracadabro"
+   ]
+  },
+  {
+   "after": [
+    "trick_cards_burst"
+   ],
+   "bubbles": [
+    "The rabbit didn't clap. He's holding a wand."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "87",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "deck:abracadabro"
+   ]
+  },
+  {
+   "after": [
+    "trick_scarves"
+   ],
+   "bubbles": [
+    "The rabbit does that one with windows."
+   ],
+   "delivery": "",
+   "family": "idle",
+   "id": "88",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "deck:abracadabro"
+   ]
+  },
+  {
+   "after": [
+    "trick_no_hat"
+   ],
+   "bubbles": [
+    "No hat on. Then again, we're in one."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "89",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "deck:abracadabro"
+   ]
+  },
+  {
+   "after": [
+    "yoga_floats"
+   ],
+   "bubbles": [
+    "Floated a little. The moth does it all day."
+   ],
+   "delivery": "beats",
+   "family": "idle",
+   "id": "90",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "usual",
+   "when": [
+    "deck:moonshine"
+   ]
+  },
+  {
    "after": [
     "doze"
    ],
@@ -965,6 +2162,78 @@
    "when": []
   },
   {
+   "after": [
+    "doze"
+   ],
+   "bubbles": [
+    "Slept through the eclipse. It's still going."
+   ],
+   "delivery": "beats",
+   "family": "doze_wake",
+   "id": "09",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "deck:totality"
+   ]
+  },
+  {
+   "after": [
+    "doze"
+   ],
+   "bubbles": [
+    "Good nap. Somebody already got the lights."
+   ],
+   "delivery": "beats",
+   "family": "doze_wake",
+   "id": "10",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "deck:totality"
+   ]
+  },
+  {
+   "after": [
+    "doze"
+   ],
+   "bubbles": [
+    "Good nap. Nobody sawed me in half. I checked."
+   ],
+   "delivery": "beats",
+   "family": "doze_wake",
+   "id": "11",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "deck:abracadabro"
+   ]
+  },
+  {
+   "after": [
+    "doze"
+   ],
+   "bubbles": [
+    "Good nap. The moth kept the light on."
+   ],
+   "delivery": "beats",
+   "family": "doze_wake",
+   "id": "12",
+   "lvl": "Q",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "deck:moonshine"
+   ]
+  },
+  {
    "after": [],
    "bubbles": [
     "Something new. I'll go look."
@@ -1064,6 +2333,54 @@
    "weight": "occasional",
    "when": [
     "opens_right"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "New window. It lets a little day in."
+   ],
+   "delivery": "beats",
+   "family": "window_open",
+   "id": "08",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "deck:totality"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "New window. Wasn't me. The rabbit has the wand."
+   ],
+   "delivery": "beats",
+   "family": "window_open",
+   "id": "09",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "deck:abracadabro"
+   ]
+  },
+  {
+   "after": [],
+   "bubbles": [
+    "New window. The moth lent it some light."
+   ],
+   "delivery": "beats",
+   "family": "window_open",
+   "id": "10",
+   "lvl": "C",
+   "owner": "",
+   "then": "",
+   "weight": "rare",
+   "when": [
+    "deck:moonshine"
    ]
   },
   {

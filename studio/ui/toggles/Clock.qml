@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import QtQuick.Window
 import Quickshell
 import Quickshell.Io
+import "../adaptive" as A
 
 // The system's own clock, read and set through its owner, bro clock. A change brings up the password window by itself.
 FocusScope {
@@ -16,6 +17,7 @@ FocusScope {
     property string notice: ""
     property string warning: ""
     property bool busy: false
+    property bool reducedMotion: true
     property double tick: Date.now()
     readonly property bool slim: width < 900
     readonly property bool ready: saved.zone !== undefined && !busy
@@ -87,8 +89,9 @@ FocusScope {
     component Words: Text {
         color:"#c5d6e9"; font.family:"Inter"; font.pixelSize:page.slim?13:14; textFormat:Text.PlainText
         wrapMode:Text.WordWrap; Layout.fillWidth:true
+        Accessible.role:Accessible.StaticText; Accessible.name:text
     }
-    component Title: Words { color:"#eaf5ff"; font.pixelSize:16; font.bold:true }
+    component Title: Words { color:"#eaf5ff"; font.pixelSize:16; font.bold:true; Accessible.role:Accessible.Heading }
     component Field: TextField {
         color:"#f1f6ff"; font.family:"Inter"; font.pixelSize:15; placeholderTextColor:"#aec3d8"; selectByMouse:true
         Layout.preferredHeight:40; leftPadding:12; rightPadding:12; enabled:page.saved.zone !== undefined
@@ -114,8 +117,8 @@ FocusScope {
             ControlButton {text:"‹  Back"; onClicked:page.backRequested()}
             Column {
                 spacing:1
-                Text {text:"Clock"; color:"#eef6ff"; font.family:"Inter"; font.pixelSize:25; font.bold:true}
-                Text {text:"Date and time"; color:"#a4bed9"; font.family:"Inter"; font.pixelSize:13}
+                Text {text:"Clock"; color:"#eef6ff"; font.family:"Inter"; font.pixelSize:25; font.bold:true; Accessible.role:Accessible.Heading; Accessible.name:text}
+                Text {text:"Date and time"; color:"#a4bed9"; font.family:"Inter"; font.pixelSize:13; Accessible.role:Accessible.StaticText; Accessible.name:text}
             }
         }
         GridLayout {
@@ -124,33 +127,35 @@ FocusScope {
             ColumnLayout {
             Layout.fillWidth:true; Layout.fillHeight:!page.slim; Layout.preferredWidth:480; spacing:page.slim?10:16
             Item {
-                Layout.fillWidth:true; Layout.fillHeight:!page.slim
-                Layout.preferredHeight:page.slim?104:300
-                Glass {anchors.fill:parent; large:true; accent:"#ffcd78"}
+                id: pane
+                readonly property bool tight: width < 620
+                Layout.fillWidth:true; Layout.preferredHeight:page.slim?132:tight?172:250
+                A.Prism {anchors.fill:parent; edge:"#ffcd78"; side:"#ff8f7a"; body:"#081322"; beam:true; rays:.45; calm:page.reducedMotion}
                 SignalArt {
-                    visible:!page.slim; name:"clock"; poster:true; accent:"#ffcd78"; level:page.now.getUTCHours()*60+page.now.getUTCMinutes()
-                    x:24; width:parent.width-48; anchors.bottom:face.top; anchors.bottomMargin:18; height:Math.min(150,face.y-40)
+                    id: dial
+                    name:"clock"; accent:"#ffcd78"; level:page.now.getUTCHours()*60+page.now.getUTCMinutes()
+                    x:pane.tight?18:30; width:page.slim?104:pane.tight?120:190; height:width; anchors.verticalCenter:parent.verticalCenter
                 }
                 Column {
                     id: face
                     visible:page.saved.zone !== undefined
-                    x:24; width:parent.width-48; spacing:page.slim?2:7
-                    anchors.verticalCenter:parent.verticalCenter; anchors.verticalCenterOffset:page.slim?0:62
+                    x:dial.x+dial.width+(pane.tight?14:28); width:parent.width-x-(pane.tight?18:28); spacing:pane.tight?2:5; anchors.verticalCenter:parent.verticalCenter
                     Text {
-                        width:parent.width; horizontalAlignment:Text.AlignHCenter; text:page.hours(page.now)
-                        color:"#ffffff"; font.family:"Inter"; font.bold:true; font.pixelSize:page.slim?38:68; font.features:({tnum:1})
+                        width:parent.width; text:page.hours(page.now); fontSizeMode:Text.HorizontalFit
+                        color:"#ffffff"; font.family:"Inter"; font.weight:Font.DemiBold; font.pixelSize:page.slim?40:pane.tight?50:76; font.features:({tnum:1}); Accessible.role:Accessible.StaticText; Accessible.name:text
                     }
                     Words {
-                        width:parent.width; horizontalAlignment:Text.AlignHCenter; font.pixelSize:page.slim?14:18; color:"#eaf5ff"
+                        width:parent.width; font.pixelSize:pane.tight?14:18; color:"#eaf5ff"
                         text:page.days[page.now.getUTCDay()]+", "+page.day(page.now)+(page.place ? "  ·  "+page.place.label : "")
                     }
                     Words {
-                        width:parent.width; horizontalAlignment:Text.AlignHCenter; font.pixelSize:page.slim?13:15; color:"#ffcd78"
-                        text:page.saved.internet ? "Set from the internet" : "Set by hand"
+                        width:parent.width; font.pixelSize:pane.tight?13:15; color:"#ffcd78"
+                        text:page.saved.internet ? "Set from the internet" : "This PC’s own clock"
                     }
                 }
             }
-            BarClock {id:onBar; page:page; Layout.fillWidth:true}
+            BarClock {id:onBar; page:page; Layout.fillWidth:true; Layout.topMargin:page.slim?0:8}
+            Item {visible:!page.slim; Layout.fillHeight:true}
             }
             ColumnLayout {
                 Layout.fillWidth:true; Layout.fillHeight:true; Layout.preferredWidth:560; spacing:page.slim?8:12
@@ -170,7 +175,8 @@ FocusScope {
                 }
                 Rectangle {Layout.fillWidth:true; implicitHeight:1; color:"#39485d"}
                 RowLayout {
-                    Title {text:"Set it by hand"}
+                    Title {text:"Set this PC’s time by hand"; Layout.fillWidth:false}
+                    Words {text:"Asks for your password"; color:"#a4bed9"; wrapMode:Text.NoWrap; elide:Text.ElideRight}
                     Words {
                         visible:page.saved.internet === true && (date.typed || time.typed); horizontalAlignment:Text.AlignRight
                         text:"Turns off the internet"; color:"#ffcf94"; wrapMode:Text.NoWrap
@@ -218,8 +224,12 @@ FocusScope {
                         required property int index
                         readonly property var at: list.found[index] || ({label:"",help:"",minutes:0})
                         readonly property bool mine: at === page.place
+                        // Typing stays in the search field while the arrows move this, so say it.
+                        readonly property bool aimed: ListView.isCurrentItem
+                        onAimedChanged: if (aimed && city.activeFocus) Accessible.announce(at.label+", "+at.help+", "+page.hours(page.wall(at)))
                         width:list.width-12; height:38; hoverEnabled:true; enabled:page.ready; focusPolicy:Qt.NoFocus
-                        Accessible.name:at.label+", "+at.help
+                        HoverHandler {cursorShape:Qt.PointingHandCursor}
+                        Accessible.name:at.label+", "+at.help+(mine ? ", in use" : "")
                         onClicked:page.change("zone",at.value)
                         background: Rectangle {
                             radius:6; anchors.fill:parent; anchors.margins:1
@@ -227,12 +237,12 @@ FocusScope {
                         }
                         contentItem: RowLayout {
                             spacing:10
-                            Words {Layout.fillWidth:false; Layout.leftMargin:8; text:(row.mine?"✓  ":"")+row.at.label; font.bold:true; color:row.mine?"#ffcd78":"#eaf5ff"; wrapMode:Text.NoWrap}
-                            Words {text:row.at.help; font.pixelSize:13; color:"#a4bed9"; wrapMode:Text.NoWrap; elide:Text.ElideRight}
-                            Words {Layout.fillWidth:false; Layout.rightMargin:8; text:page.hours(page.wall(row.at)); wrapMode:Text.NoWrap; font.features:({tnum:1})}
+                            Words {Accessible.ignored:true; Layout.fillWidth:false; Layout.leftMargin:8; text:(row.mine?"✓  ":"")+row.at.label; font.bold:true; color:row.mine?"#ffcd78":"#eaf5ff"; wrapMode:Text.NoWrap}
+                            Words {Accessible.ignored:true; text:row.at.help; font.pixelSize:13; color:"#a4bed9"; wrapMode:Text.NoWrap; elide:Text.ElideRight}
+                            Words {Accessible.ignored:true; Layout.fillWidth:false; Layout.rightMargin:8; text:page.hours(page.wall(row.at)); wrapMode:Text.NoWrap; font.features:({tnum:1})}
                         }
                     }
-                    Words {visible:!list.count && !!city.text; x:10; y:10; width:list.width-20; text:"No city by that name. Try a bigger one nearby."}
+                    Words {visible:!list.count && !!city.text; x:10; y:10; width:list.width-20; text:"No city by that name. Try a bigger one nearby."; onVisibleChanged:if (visible) Accessible.announce(text)}
                 }
             }
         }
@@ -240,6 +250,7 @@ FocusScope {
             Layout.preferredHeight:20; wrapMode:Text.NoWrap; elide:Text.ElideRight
             text:page.warning || (page.busy ? (page.saved.zone === undefined ? "Reading the clock…" : "Setting the clock…") : page.notice)
             color:page.warning ? "#ffca8e" : "#d1e9f7"
+            onTextChanged:if (text) Accessible.announce(text)
         }
     }
 }

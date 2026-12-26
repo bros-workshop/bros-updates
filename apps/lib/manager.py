@@ -20,6 +20,10 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import portable
+import steam_move
+
+sys.path.append(str(Path(__file__).resolve().parents[2] / "core/lib"))
+from quick_args import Parser
 
 MISSING = ("Flatpak is missing. BrOS can’t check which Flatpaks are installed, open them or make changes. "
            "You can still browse and use portable apps in Your apps.")
@@ -29,10 +33,11 @@ FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 APP_REF = re.compile(r"(?:app/)?([\w-]+(?:\.[\w-]+){2,})/([\w-]+)/([\w.-]+)", re.ASCII)
 REMOTE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*")
 CONTROL = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|[\x00-\x1f\x7f]")
-ACTIONS = ["browse", "search", "details", "add", "remove", "list", "refresh", "open", "import"]
+ACTIONS = ["browse", "search", "details", "add", "remove", "list", "refresh", "open", "import", "use"]
 FEATURED = Path(__file__).resolve().parents[1] / "featured.json"
 STEAM = Path("/usr/local/bin/steam")
 STEAM_CLIENT = Path("/usr/bin/steam")
+STEAM_MARK = b"#!/bin/sh\n# BrOS starts Steam here."
 STEAM_FLATPAK = "com.valvesoftware.Steam"
 
 
@@ -117,10 +122,10 @@ def failure(output, otherwise):
     return AppError(otherwise)
 
 
-def read(argv, error, *, network=False):
+def read(argv, error, *, network=False, timeout=60):
     try:
         result = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
-                                env=tool_env(), timeout=60)
+                                env=tool_env(), timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         raise (Offline(OFFLINE) if network else AppError(error)) from exc
     if result.returncode:
@@ -198,15 +203,22 @@ def executable(path):
 
 
 def steam_launcher():
-    """The BrOS launcher picks the NVIDIA card on hybrid laptops. Other computers,
-    like a desktop with one graphics card, start the client directly."""
+    """BrOS's launcher is Steam on its own. A PC that doesn't have it yet has the distribution's client."""
     return STEAM if executable(STEAM) else STEAM_CLIENT
+
+
+def bros_steam():
+    try:
+        with STEAM.open("rb") as stream:
+            return executable(STEAM) and stream.read(len(STEAM_MARK)) == STEAM_MARK
+    except OSError:
+        return False
 
 
 def native_steam():
     if os.environ.get("HYPRBRO_NO_LIVE") == "1":
         return None
-    if executable(STEAM_CLIENT):
+    if executable(STEAM_CLIENT) or bros_steam():
         return {"id": "steam", "ref": "steam", "name": "Steam", "description": "Open your Steam library",
                 "branch": "", "source": "BrOS", "scope": "native", "installed": True}
     return None
@@ -226,7 +238,8 @@ def catalog(remote, emit, *, force=False):
         emit("Getting the Flathub catalog…", progress=True)
         try:
             read(flatpak("update", "--appstream", "--noninteractive", "--", remote),
-                 "Could not refresh the Flathub catalog. Try again.", network=True)
+                 "Could not refresh the Flathub catalog. Try again.", network=True,
+                 timeout=60 if path.is_file() else 600)  # The first one is the whole list, on any internet.
         except AppError as exc:
             if not path.is_file():
                 raise
@@ -394,7 +407,7 @@ def saved_matches(term):
         return []  # A missing or damaged index must not hide the built-in picks.
 
 
-def discover(action, query, installed, emit, *, show_early=False, force=False, local_only=False):
+def discover(action, query, installed, emit, *, steam=None, show_early=False, force=False, local_only=False):
     picks = json.loads(FEATURED.read_text())
     ids = {app_id for group in picks.values() for app_id in group}
     browse = action == "browse"
@@ -406,20 +419,24 @@ def discover(action, query, installed, emit, *, show_early=False, force=False, l
         found.update({ref: row for ref, row in have.items() if ref not in found and
                       (row["id"] in ids if browse else search_rank(row, term) is not None)})
         if browse:
-            return featured_rows(picks, found.values())
+            return [{**steam, "category": row["category"]} if steam and row["id"] == STEAM_FLATPAK else row
+                    for row in featured_rows(picks, found.values())]
         rows = list(found.values())
         if include_picks:
             existing = {row["id"] for row in rows}
             rows.extend(row for row in featured_rows(picks, []) if row["id"] not in existing
                         and search_rank(row, term) is not None)
-        return sorted(rows, key=lambda row: ranking(row, term))[:100]
+        if steam:  # The Steam that came with BrOS, not a second one.
+            rows = [row for row in rows if row["id"] != STEAM_FLATPAK]
+        rows = sorted(rows, key=lambda row: ranking(row, term))[:100]
+        return [steam, *rows] if steam and matches(steam, term) else rows
 
     if not browse and not term:
         return [], None
     if local_only:
         rows = results([] if browse else saved_matches(term), include_picks=True)
         for row in rows:
-            if row["scope"] != "portable":
+            if row["scope"] not in {"native", "portable"}:
                 row.update(installed=None, ref="")
         return rows, None
     remote, missing = matching_remote()
@@ -627,11 +644,20 @@ def run(args, emit):
         row = portable.import_app(args.portable_kind, query)
         emit(f"{row['name']} is installed. Open it here or from the launcher.")
         return
+    if args.action == "use":
+        if not steam or normalize(query) not in {"steam", STEAM_FLATPAK.lower()}:
+            raise AppError(UNAVAILABLE)
+        with lock("operation"):
+            try:
+                emit(steam_move.moved(steam_move.move(lambda text: emit(text, progress=True))))
+            except steam_move.Problem as exc:
+                raise AppError(str(exc)) from exc
+        return
     if args.scope == "native":
         if args.action != "open" or query != "steam":
             raise AppError(UNAVAILABLE)
         if not steam:
-            raise AppError("The BrOS Steam launcher or native client is unavailable.")
+            raise AppError("Steam isn’t on this PC.")
         open_app([steam_launcher()], steam["name"], emit, launching=True)
         return
     if steam and not args.scope and normalize(query) == "steam":
@@ -681,6 +707,8 @@ def perform(args, emit, steam):
         return
     if action == "list":
         rows = installed_metadata(installed)
+        if steam and steam_move.other():
+            rows = [{**row, "movable": True} if row["id"] == STEAM_FLATPAK else row for row in rows]
         if steam:
             rows = [steam, *rows]
         if missing:
@@ -689,12 +717,8 @@ def perform(args, emit, steam):
             emit("" if rows else "No apps installed yet.", rows=rows)
         return
     if action in {"browse", "search"}:
-        rows, notice = discover(action, query, installed, emit, show_early=args.json,
+        rows, notice = discover(action, query, installed, emit, steam=steam, show_early=args.json,
                                 force=getattr(args, "reload_catalog", False), local_only=bool(missing))
-        if steam and action == "search":
-            rows = [row for row in rows if row["id"] != STEAM_FLATPAK]
-            if matches(steam, normalize(query)):
-                rows.insert(0, steam)
         if missing:
             emit(MISSING, rows=rows, flatpak_missing=True)
         else:
@@ -745,7 +769,7 @@ def perform(args, emit, steam):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="bro apps", description="Find apps and manage your installed apps.")
+    parser = Parser(prog="bro apps", description="Find apps and manage your installed apps.")
     parser.add_argument("action", choices=ACTIONS)
     parser.add_argument("--json", action="store_true", help="stream app results and progress as JSON")
     parser.add_argument("--reload-catalog", action="store_true", help=argparse.SUPPRESS)
@@ -753,7 +777,7 @@ def main():
     parser.add_argument("--scope", choices=("user", "system", "native", "portable"), help="select an exact app installation")
     parser.add_argument("app", nargs="*")
     args = parser.parse_intermixed_args()
-    if (args.action in {"search", "details", "add", "remove", "open"} and not args.app
+    if (args.action in {"search", "details", "add", "remove", "open", "use"} and not args.app
             or args.action in {"list", "browse"} and args.app or args.scope and len(args.app) != 1
             or args.action == "import" and (len(args.app) != 1 or not args.portable_kind or args.scope)
             or args.action != "import" and args.portable_kind):

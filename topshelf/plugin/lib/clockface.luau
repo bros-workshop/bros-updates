@@ -4,7 +4,8 @@ local M = {}
 
 local function label(words, look)
   return ui.label({ text = words, fontSize = look.size, fontWeight = look.weight, fontFamily = look.family,
-    baseline = "textFixedHeight", maxLines = 1 })
+    baseline = "textFixedHeight", maxLines = 1, textAlign = look.at,
+    centerInk = look.centerInk })
 end
 
 -- A text nobody sees, ten times over, once with every digit in the places `marks` names. It holds the width open.
@@ -50,9 +51,17 @@ end
 
 -- Two lines: the time, and the rest small and centered under it. A row is as high as the capitals in it, so the pair
 -- is centered on what is seen. `mark` is the height of the whole, from the top of the digits to the foot of the date.
+-- `dot` is given when a dot stands for PM: its color after noon, "" in the morning. It hangs beside the digits, at their
+-- top, and the row holds its place on both sides all day, so the clock is as wide in the morning as after noon. A lit
+-- dot counts for half of its place when the time is centered over the date: that looks centered, digits alone don't.
 local CAPS = 0.727
-function M.stack(top, half, under, mark, family)
-  local function look(tall, weight) return { size = tall / CAPS, height = tall, weight = weight, family = family } end
+function M.stack(top, half, under, mark, family, dot, centered)
+  local seen = centered and ui.can and ui.can.centerInk
+  local function look(tall, weight, text)
+    local center = seen and not string.find(text, "\2", 1, true)
+    return { size = tall / CAPS, height = tall, weight = weight, family = family,
+      at = if center then "center" else nil, centerInk = center or nil }
+  end
   if string.upper(under) == under and string.lower(under) ~= under and not family then
     local letters = {}      -- capitals stand a hair apart
     for _, code in utf8.codes(under) do table.insert(letters, utf8.char(code)) end
@@ -61,14 +70,25 @@ function M.stack(top, half, under, mark, family)
   local small = mark * 0.27
   local rows = { ui.row({ height = if mark > 29 then 1 else 2 }, {}) }      -- a low bar has its middle under the shell's
   if top ~= "" then
-    local big, side = look(if under == "" then mark * 0.8 else mark * 0.6, "bold"), look(small, "bold")
-    local time, room = { ink(top, big) }, { widest(top, big, "[\1\2]") }
-    if half ~= "" then table.insert(time, ink(half, side)); table.insert(room, label(half, side)) end
-    table.insert(rows, ui.row({ gap = small * 0.4, align = "start" }, time))
+    local big, side = look(if under == "" then mark * 0.8 else mark * 0.6, "bold", top), look(small, "bold", "\2")
+    big.at = if dot then "center" else big.at      -- half a unit off shows beside a dot
+    local time, room, gap, aside = { ink(top, big) }, { widest(top, big, "[\1\2]") }, small * 0.4, nil
+    if dot then
+      local wide = math.max(2.5, mark * 0.15)
+      local place = wide + mark * 0.07
+      local function beside(kids) return ui.row({ width = place, height = big.height, justify = "end", align = "start" }, kids) end
+      time = { beside({}), time[1], beside(if dot ~= "" then { ui.box({ width = wide, height = wide, radius = wide / 2, fill = dot }) } else {}) }
+      room = { ui.box({ width = place, height = 1 }), room[1], ui.box({ width = place, height = 1 }) }
+      gap, aside = 0, if dot ~= "" then -place / 4 else 0
+    elseif half ~= "" then
+      table.insert(time, ink(half, side))
+      table.insert(room, label(half, side))
+    end
+    table.insert(rows, ui.row({ gap = gap, align = "start", translateX = aside }, time))
     if under ~= "" then table.insert(rows, ui.row({ height = mark * 0.13 }, {})) end
-    table.insert(rows, hidden(room, small * 0.4))
+    table.insert(rows, hidden(room, gap))
   end
-  if under ~= "" then table.insert(rows, ink(under, look(if top == "" then mark * 0.48 else small, "semibold"))) end
+  if under ~= "" then table.insert(rows, ink(under, look(if top == "" then mark * 0.48 else small, "semibold", under))) end
   return ui.column({ gap = 0, align = "center" }, rows)
 end
 

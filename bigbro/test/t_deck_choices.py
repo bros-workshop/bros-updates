@@ -137,6 +137,11 @@ class Looks(SessionCase):
         self.assertEqual(lookup("windows", "opacity-active").read().stored, .8)
         self.owner("bro set deck name golden era")
 
+    def test_the_deck_in_use_is_named_as_such(self):
+        for request in ("ride the golden era deck", "switch my deck to the golden era deck", "ride golden era"):
+            self.assertEqual(self.ask(request)["body"], w.SETTING_SAME, request)
+        self.assertEqual(self.review("ride the business deck")["source"], "Golden Era")
+
     def test_later_changes_and_hidden_local_overrides_win(self):
         card = self.review("Give the windows square corners")
         self.owner("bro deck ride business --no-hooks")

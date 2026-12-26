@@ -28,6 +28,7 @@ import tomllib
 
 TOP = Path(__file__).resolve().parents[1]
 LAYER = runpy.run_path(str(TOP / "tools/gen-noctalia.py"))
+BAR = LAYER["shelf_bar"]()
 NOT_LIVE = "Changes here are saved without trying them on."
 CHANGED = "Something else changed the bar meanwhile."
 # About how wide each part of the bar is. What has nothing to show takes no room.
@@ -94,6 +95,10 @@ def spots(made):
         return next((k for k in ("ts_clock", "ts_spaces") if name.startswith(k + "_")), name.removesuffix("_c"))
 
     def broad(name):
+        if name.startswith("ts_m") and "meters" in made.get("widget", {}).get(name, {}):      # a bar of somebody's own
+            parts, some = LAYER["shelf_bar"](), made["widget"][name]
+            return sum(map(parts.wide, some.get("pieces") or [
+                ":" + ("arcade" if some.get("headline") else "labels-right" if some["compact"] else "hud") for _ in some["meters"]]))
         return 80 if made.get("widget", {}).get(name, {}).get("style") == "two-lines" else WIDTHS.get(called(name), 0)
     for lanes in ({"match": ""}, *bar.get("monitor", {}).values()):
         here = out[lanes["match"]] = {}
@@ -118,6 +123,8 @@ class Fitting:
         self.room = self.runtime / f"bros-bar-try-{os.getpid()}"
         self.on, self.tell = False, lambda on: None
         self.timers, self.toasted = [], 0
+        self.screen = ""
+        self.pads = {}
         self.fresh()
 
     # ---- the saved settings, and the outfit on top of them
@@ -145,15 +152,18 @@ class Fitting:
             settings = {}
         self.shell = settings.get("plugin_settings", {}).get(LAYER["PLUGIN"], {})
         self.outfit, self.picked = copy.deepcopy(self.saved), []
+        self.past = self.state / "topshelf/bar-undo.json"
+        self.history = []
         self.before = self.view(self.saved)
         self.shown = self.saved
         self.settle()
 
     def settle(self):
         try:
-            self.spots, self.island = drawn((self.config / "topshelf.toml").read_text())
+            self.layer = (self.config / "topshelf.toml").read_text()
+            self.spots, self.island = drawn(self.layer)
         except OSError:
-            self.spots, self.island = {}, False
+            self.spots, self.island, self.layer = {}, False, ""
 
     def view(self, own):
         """Every setting as Studio shows it."""
@@ -170,11 +180,56 @@ class Fitting:
             out["island_events"] = LAYER["island_events_for"](every.get(profile, every["cockpit"]), plan["effective"], profile)
         return {k: v for k, v in out.items() if k in self.options}
 
+    def pieces(self, choices):
+        made = io.StringIO()
+        with contextlib.redirect_stdout(made):
+            LAYER["main"]([*self.args, "--pieces"], choices=choices, screen=self.screen)
+        return json.loads(made.getvalue())
+
+    def page(self):
+        shown = self.pieces(self.outfit)
+        name = shown["from"]
+        if not name:  # An imported bar may not say which preset it started on.
+            name = self.pieces({k: v for k, v in self.outfit.items() if k != "bar"})["from"]
+        saved = self.outfit.get("bars") or {}
+        changed = bool(shown["own"] or self.outfit.get("looks"))
+        if name in saved:
+            changed = BAR.differs(self.outfit, shown, name)
+        return dict(lanes=BAR.catalog(shown), name=BAR.title(name), preset=name, changed=changed, saved=list(saved),
+                    battery=shown["battery"], watts=shown["watts"], undo=bool(self.history or BAR.steps(self.past)))
+
+    def do_piece(self, request):
+        if self.stamps() != self.seen:
+            return self.ended()
+        if request["op"] == "undo":
+            if self.history:
+                self.outfit, self.picked = self.history.pop()
+                return self.show()
+            if self.moved(self.outfit):
+                return self.do_off(None)
+            mine = copy.deepcopy(self.saved)
+            left = BAR.undo(self.past, mine)
+            moved = self.moved(mine)
+            return self.save(moved, {k: BAR.here(self.saved, k) for k in moved}, left)
+        self.still()
+        own = copy.deepcopy(self.outfit)
+        shown = self.pieces(own)
+        BAR.edit(own, shown, request)
+        if request.get("peek"):
+            if self.live:
+                self.put_on(own) if self.moved(own) else self.home()
+            return {}
+        if own != self.outfit:
+            self.history = [*self.history, (self.outfit, self.picked)][-BAR.KEPT:]
+            self.outfit = own
+        self.picked = [k for k in self.picked if k != "bar"] + ["bar"]
+        return self.show()
+
     def change(self, own, key, value, clear=False):
         if key not in self.options:
             raise Problem(f"no setting {key!r} here")
         clear = clear or value is None and key not in self.blank
-        if not clear and value == self.before[key]:     # its saved value again: exactly as it was stored
+        if not clear and value == self.before[key] and not (key in ("profile", "meter_layout") and ("bar" in own or "looks" in own)):     # its saved value again: exactly as it was stored
             clear, value = key not in self.saved, self.saved.get(key)
         LAYER["change_local"](own, "unset" if clear else "set", key, value)
 
@@ -205,6 +260,7 @@ class Fitting:
             LAYER["main"]([*self.args, "--local", str(choices)])
         text = made.getvalue()
         self.spots, self.island = drawn(text)
+        self.layer = text
         if hush or any(k.startswith(TOASTS) for k in moved):
             text = hushed(text)
         if self.on and (layer / "topshelf.toml").read_text() == text:
@@ -257,25 +313,31 @@ class Fitting:
         self.tell(False)
 
     # ---- what Studio says
-    def do_hello(self, _):
-        self.fresh()
-        return {"live": True} if self.live else {"live": False, "why": NOT_LIVE}
+    def do_hello(self, screen):
+        self.screen = screen if isinstance(screen, str) else ""
+        return {"live": self.live, "why": "" if self.live else NOT_LIVE, "book": BAR.BOOK}
 
     def show(self):
         moved = self.moved(self.outfit)
         now = self.view(self.outfit)
-        self.picked = [k for k in self.picked if k in moved]
+        self.picked = [k for k in self.picked if k in moved or k == "bar" and moved]
+        if not moved:
+            self.history.clear()
         try:
-            self.put_on(self.outfit) if moved else self.home()
+            if self.live:
+                self.put_on(self.outfit) if moved else self.home()
         except OSError:
             self.do_off(None)
             return {"live": False, "why": NOT_LIVE}
         worn = {k: {"saved": self.before[k], "now": now[k]} for k in now if now[k] != self.before[k] or k in moved}
-        return {"live": True, "worn": worn, "picked": self.picked}
+        if moved and ("bar" in self.picked or not worn):
+            worn["bar"] = {"saved": None, "now": True}
+        return {"live": self.live, "worn": worn, "picked": self.picked}
 
     def dress(self, values, clear=False):
         if not self.picked:
             self.fresh()
+        previous = copy.deepcopy(self.outfit), self.picked
         wrong = []
         for key, value in values.items():
             try:
@@ -283,6 +345,8 @@ class Fitting:
                 self.picked = [k for k in self.picked if k != key] + [key]
             except ValueError as error:
                 wrong.append(str(error))
+        if previous[0] != self.outfit:
+            self.history = [*self.history, previous][-BAR.KEPT:]
         return self.show() | ({"ok": False, "error": wrong[0]} if wrong else {})
 
     def do_wear(self, values):
@@ -300,6 +364,28 @@ class Fitting:
             self.change(own, key, value)
         self.put_on(own) if self.moved(own) else self.home()
         return {}
+
+    def do_pad(self, active):
+        for port, buttons in self.pads.values():
+            port.close()
+        self.pads = {}
+        if active:
+            import barpad
+            self.pads = barpad.open_pads()
+        return {}
+
+    def do_strip(self, screen):
+        if not self.live or not self.layer:
+            return {}
+        from barcuts import take
+        moved = self.screen != screen["name"]
+        self.screen = screen["name"]
+        widgets = tomllib.loads(self.layer).get("widget", {})
+        lanes = BAR.catalog(self.pieces(self.shown))
+        result = take(screen, self.ask, self.copies, widgets, lanes)
+        if moved:
+            result["bar"] = self.page()
+        return result
 
     def do_copies(self, _):
         self.copies()
@@ -365,7 +451,7 @@ class Fitting:
         self.do_off(None)
         return {"ok": True, "worn": {}, "picked": [], "ended": True}
 
-    def save(self, moved, expected):
+    def save(self, moved, expected, left=None):
         """One write for everything. The try stays on until the saved bar takes over."""
         def change(saved):
             if any(([saved[k]] if k in saved else []) != v for k, v in expected.items()):
@@ -376,7 +462,11 @@ class Fitting:
                 else:
                     saved.pop(key, None)
 
-        LAYER["edit_local"](self.local, change)
+        saved = LAYER["edit_local"](self.local, change)
+        if left is None:
+            BAR.remember(self.past, self.saved, saved, moved.keys())
+        else:
+            self.past.write_text(json.dumps(left))
         with self.resetting(moved):
             subprocess.run([str(TOP / "hooks/deck"), str(self.deck)], stdin=subprocess.DEVNULL, check=False,
                            env=os.environ | {"TS_SAVED": "1"})
@@ -391,7 +481,10 @@ class Fitting:
         return self.save(after, before) | {"receipt": {"before": before, "after": after}}
 
     def do_undo(self, receipt):
-        return self.save(receipt["before"], receipt["after"])
+        steps = BAR.steps(self.past)
+        if not steps or steps[-1]["now"] != receipt["after"] or steps[-1]["was"] != receipt["before"]:
+            raise Problem(CHANGED)
+        return self.save(receipt["before"], receipt["after"], steps[:-1])
 
 
 def guard(fit):
@@ -428,17 +521,27 @@ def main():
     def answer(line):
         try:
             (word, what), = json.loads(line).items()
-            if word not in ("hello", "wear", "peek", "unset", "play", "copies", "off", "keep", "undo"):
+            if word not in ("hello", "piece", "wear", "peek", "unset", "play", "copies", "strip", "pad", "off", "keep", "undo"):
                 raise Problem("Unknown word " + word)
-            return {"ok": True} | getattr(fit, "do_" + word)(what) | {"spots": fit.spots}
+            reply = {"ok": True} | getattr(fit, "do_" + word)(what) | {"spots": fit.spots}
+            if word == "hello" or "worn" in reply:
+                reply["bar"] = fit.page()
+            return reply
         except (ValueError, KeyError, OSError) as error:
             return {"ok": False, "error": str(error)}
 
     heard = b""
     while True:
-        if not select.select([0], [], [], LOOK if fit.on else None)[0]:
+        ready = select.select([0, *fit.pads], [], [], LOOK if fit.on else None)[0]
+        if not ready:
             if fit.stamps() != fit.seen:
                 say(fit.ended())
+            continue
+        if 0 not in ready:
+            import barpad
+            for fd in ready:
+                for action, held in barpad.receive(fit.pads, fd):
+                    say({"pad": action, "held": held})
             continue
         chunk = os.read(0, 65536)
         if not chunk:

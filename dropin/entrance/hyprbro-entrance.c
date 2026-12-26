@@ -5,7 +5,12 @@
 // center on the deck background), holds it until the shell's layers (wallpaper, bar) are up or a timeout
 // passes, plays the reveal once (iris: the ring expands and the desktop appears through it with a bloom;
 // crt-warmup: the ring collapses to a dot, a scanline stretches and opens like an old tube), then destroys
-// its surfaces and exits. No input is taken (empty input region), nothing runs afterwards.
+// its surfaces and exits. Nothing runs afterwards.
+//
+// The plain deck background goes up first: the compositor paints the wallpaper as soon as it has read it. It also shows
+// a new screen's first frames at twice their size, so the ring waits for those. Then a still of it, made by the deck
+// hook, stands in while EGL starts, which can take half a second. The pointer is hidden while the ring holds. So the surface is under the pointer
+// until the reveal starts, and takes no input from then on. The keyboard is never touched.
 //
 // On a new account --wait-welcome keeps the ring below windows. With a cached tile the first
 // usable Welcome frame replaces it directly, without initializing EGL or running the reveal.
@@ -61,7 +66,7 @@ static struct {
     float ring_r, ring_w, glow_sigma, bloom_sigma, key_bloom;
     float glow_col[3];
     bool duration_set;
-    char first_frame[512];  // optional cached center tile for the first Welcome
+    char first_frame[512];  // the ring's still, made by hooks/deck
     char wordmark[512];     // BrOS wordmark (PGM alpha, rendered by hooks/deck for the panel's short side)
     float wordmark_ref;     // the short side (px) it was rendered for
     float fg[3];
@@ -477,6 +482,7 @@ struct out {
 static struct wl_display *dpy;
 static struct wl_compositor *comp;
 static struct wl_shm *shm;
+static struct wl_seat *seat;
 static struct zwlr_layer_shell_v1 *shell;
 static struct wp_viewporter *viewporter;
 static struct wp_fractional_scale_manager_v1 *fracmgr;
@@ -504,6 +510,25 @@ static void layer_configure(void *data, struct zwlr_layer_surface_v1 *l, uint32_
 static void layer_closed(void *data, struct zwlr_layer_surface_v1 *l) { (void)l; ((struct out *)data)->closed = true; }
 static const struct zwlr_layer_surface_v1_listener layer_listener = {.configure = layer_configure, .closed = layer_closed};
 
+// The pointer is ours while the ring holds: no picture for it. When this program ends, it is back.
+static void p_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y)
+{
+    wl_pointer_set_cursor(p, serial, NULL, 0, 0);
+}
+static void p_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) {}
+static void p_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {}
+static void p_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t b, uint32_t st) {}
+static void p_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t a, wl_fixed_t v) {}
+static const struct wl_pointer_listener pointer_listener = {
+    .enter = p_enter, .leave = p_leave, .motion = p_motion, .button = p_button, .axis = p_axis};
+static void seat_caps(void *d, struct wl_seat *s, uint32_t caps)
+{
+    static struct wl_pointer *pointer;
+    if (!pointer && (caps & WL_SEAT_CAPABILITY_POINTER))
+        wl_pointer_add_listener(pointer = wl_seat_get_pointer(s), &pointer_listener, NULL);
+}
+static const struct wl_seat_listener seat_listener = {.capabilities = seat_caps};
+
 static void o_geometry(void *d, struct wl_output *w, int32_t x, int32_t y, int32_t pw, int32_t ph, int32_t sp,
                        const char *mk, const char *md, int32_t tr) { ((struct out *)d)->transform = tr; }
 static void o_mode(void *d, struct wl_output *w, uint32_t f, int32_t wd, int32_t h, int32_t r)
@@ -520,7 +545,9 @@ static const struct wl_output_listener output_listener = {o_geometry, o_mode, o_
 static void reg_global(void *data, struct wl_registry *r, uint32_t name, const char *iface, uint32_t ver)
 {
     if (!strcmp(iface, wl_compositor_interface.name)) comp = wl_registry_bind(r, name, &wl_compositor_interface, 4);
-    else if (wait_for_welcome && !strcmp(iface, wl_shm_interface.name)) shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
+    else if (!strcmp(iface, wl_shm_interface.name)) shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
+    else if (!seat && !strcmp(iface, wl_seat_interface.name))
+        wl_seat_add_listener(seat = wl_registry_bind(r, name, &wl_seat_interface, 1), &seat_listener, NULL);
     else if (!strcmp(iface, zwlr_layer_shell_v1_interface.name)) shell = wl_registry_bind(r, name, &zwlr_layer_shell_v1_interface, 1);
     else if (!strcmp(iface, wp_viewporter_interface.name)) viewporter = wl_registry_bind(r, name, &wp_viewporter_interface, 1);
     else if (!strcmp(iface, wp_fractional_scale_manager_v1_interface.name))
@@ -589,9 +616,6 @@ static void make_surface(struct out *o)
         o->frac = wp_fractional_scale_manager_v1_get_fractional_scale(fracmgr, o->surf);
         wp_fractional_scale_v1_add_listener(o->frac, &frac_listener, o);
     }
-    struct wl_region *empty = wl_compositor_create_region(comp);
-    wl_surface_set_input_region(o->surf, empty);
-    wl_region_destroy(empty);
     // On the first login only cover the wallpaper. A window, recovery
     // prompt or Welcome itself must always be able to appear above us.
     uint32_t level = wait_for_welcome ? ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM : ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY;
@@ -603,6 +627,40 @@ static void make_surface(struct out *o)
     zwlr_layer_surface_v1_set_exclusive_zone(o->layer, -1);
     zwlr_layer_surface_v1_set_keyboard_interactivity(o->layer, 0);
     wl_surface_commit(o->surf);
+}
+
+// W x H pixels in FD, shown over the whole output. Closes FD.
+static void show_pixels(struct out *o, int fd, int w, int h)
+{
+    struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, w * h * 4);
+    close(fd);
+    struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, w, h, w * 4, WL_SHM_FORMAT_XRGB8888);
+    wl_shm_pool_destroy(pool);
+    wp_viewport_set_destination(o->vp, o->w, o->h);
+    wl_surface_attach(o->surf, buffer, 0, 0);
+    wl_surface_damage(o->surf, 0, 0, o->w, o->h);
+    wl_surface_commit(o->surf);
+    wl_buffer_destroy(buffer);
+}
+
+static void set_opaque(struct out *o, bool on)
+{
+    struct wl_region *r = on ? wl_compositor_create_region(comp) : NULL;
+    if (r) wl_region_add(r, 0, 0, o->w, o->h);
+    wl_surface_set_opaque_region(o->surf, r);
+    if (r) wl_region_destroy(r);
+    o->opaque = on;
+}
+
+// One pixel of the deck background, stretched over the whole output.
+static void show_plain(struct out *o)
+{
+    uint32_t pixel = 0;
+    for (int c = 0; c < 3; c++) pixel = pixel << 8 | (uint32_t)lroundf(cfg.bg[c] * 255);
+    int fd = memfd_create("bros-cover", MFD_CLOEXEC);
+    if (fd < 0) return;
+    if (write(fd, &pixel, sizeof pixel) != sizeof pixel) { close(fd); return; }
+    show_pixels(o, fd, 1, 1);
 }
 
 // The new account opens straight into Welcome. Reuse the deck's resolved
@@ -638,18 +696,41 @@ static bool show_tile(struct out *o)
     for (int y = 0; y < TILE; y++)
         memcpy(pixels + ((h - TILE) / 2 + y) * w + (w - TILE) / 2, tile[y], sizeof tile[y]);
     munmap(pixels, size);
-    struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
-    close(fd);
-    struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, w, h, w * 4, WL_SHM_FORMAT_XRGB8888);
-    wl_shm_pool_destroy(pool);
-    wp_viewport_set_destination(o->vp, o->w, o->h);
-    wl_surface_attach(o->surf, buffer, 0, 0);
-    wl_surface_damage(o->surf, 0, 0, o->w, o->h);
-    wl_surface_commit(o->surf);
-    wl_buffer_destroy(buffer);
+    show_pixels(o, fd, w, h);
     o->bw = o->w;
     o->bh = o->h;
     return true;
+}
+
+// What needs no EGL: the plain background, then the still.
+static void cover(struct out *o, bool still)
+{
+    if (!shm || !o->vp || !o->configured || o->closed || o->w < 1 || o->h < 1) return;
+    set_opaque(o, true);
+    if (!still) show_plain(o);
+    else show_tile(o);
+    o->bw = o->bh = 0;   // the next picture is EGL's, in the output's own pixels
+}
+
+// Halfpipe draws a screen's first five frames at twice their size (CMonitor::m_zoomAnimFrameCounter).
+static void first_frames(struct out *o)
+{
+    const double end = now() + 0.3;
+    for (int i = 0; i < 5 && o->configured && !o->closed; i++) {
+        wl_callback_add_listener(wl_surface_frame(o->surf), &frame_listener, o);
+        o->frame_pending = true;
+        wl_surface_commit(o->surf);
+        while (o->frame_pending) {
+            struct pollfd p = {.fd = wl_display_get_fd(dpy), .events = POLLIN};
+            while (wl_display_prepare_read(dpy) != 0)
+                if (wl_display_dispatch_pending(dpy) < 0) return;
+            wl_display_flush(dpy);
+            int left = (int)((end - now()) * 1000);
+            if (left > 0 && poll(&p, 1, left) > 0) wl_display_read_events(dpy);
+            else wl_display_cancel_read(dpy);
+            if (wl_display_dispatch_pending(dpy) < 0 || left <= 0) return;
+        }
+    }
 }
 
 static bool render_out(struct out *o, double u, double hold)
@@ -690,16 +771,15 @@ static bool render_out(struct out *o, double u, double hold)
     // While the keyframe holds, the surface is fully opaque: tell Hyprland, so it culls the desktop that is
     // starting up underneath instead of rendering (and blurring) it every frame. The reveal shows the desktop
     // through the ring, so the region goes away with its first frame. Applied by the eglSwapBuffers commit.
+    // The pointer reaches the desktop again from there on.
     const bool want_opaque = u <= 0.0;
     if (want_opaque != o->opaque) {
-        if (want_opaque) {
-            struct wl_region *r = wl_compositor_create_region(comp);
-            wl_region_add(r, 0, 0, o->w, o->h);
-            wl_surface_set_opaque_region(o->surf, r);
-            wl_region_destroy(r);
-        } else
-            wl_surface_set_opaque_region(o->surf, NULL);
-        o->opaque = want_opaque;
+        set_opaque(o, want_opaque);
+        if (!want_opaque) {
+            struct wl_region *empty = wl_compositor_create_region(comp);
+            wl_surface_set_input_region(o->surf, empty);
+            wl_region_destroy(empty);
+        }
     }
     struct wl_callback *cb = wl_surface_frame(o->surf);
     wl_callback_add_listener(cb, &frame_listener, o);
@@ -731,10 +811,18 @@ static int run_wayland(void)
     wl_display_roundtrip(dpy);
     wl_display_roundtrip(dpy);
     if (!comp || !shell || nouts == 0) { fprintf(stderr, "hyprbro-entrance: no layer shell/outputs\n"); return 1; }
-    bool first = wait_for_welcome && load_tile();
-    if (!first && !egl_init(EGL_PLATFORM_WAYLAND_KHR, dpy)) { fprintf(stderr, "hyprbro-entrance: EGL init failed\n"); return 1; }
+    bool still = load_tile(), first = wait_for_welcome && still;
     for (int i = 0; i < nouts; i++) make_surface(&outs[i]);
     wl_display_roundtrip(dpy);
+    if (!first) {
+        for (int i = 0; i < nouts; i++) cover(&outs[i], false);
+        for (int i = 0; still && i < nouts; i++) {
+            first_frames(&outs[i]);
+            cover(&outs[i], true);
+        }
+        wl_display_roundtrip(dpy);   // also hears that the pointer is over it
+        if (!egl_init(EGL_PLATFORM_WAYLAND_KHR, dpy)) { fprintf(stderr, "hyprbro-entrance: EGL init failed\n"); teardown(); return 1; }
+    }
 
     double t0 = now(), reveal_t0 = -1, ready_at = -1, last_poll = 0;
     const double frame = 1.0 / (cfg.fps > 0 ? cfg.fps : 60);

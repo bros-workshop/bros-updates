@@ -1,0 +1,80 @@
+format = 1
+component = "reader"
+title = "@read_aloud"
+group = "system"
+summary = "have the screen read to you"
+headline = "Listen up."
+body = """
+**Read Aloud** is a voice that reads whatever the keyboard lands on. It’s off until you turn it on.
+
+- **Turn it on**: `bro read the screen to me`. The first time, it downloads 18 MB and takes 40 MB of disk space. It comes back each time you sign in, and when an update needs a newer voice, that downloads by itself.
+- **Turn it off**: `bro stop reading the screen`. The voice closes completely.
+- **Free the space**: `bro remove the reading voice`.
+
+It can’t read the bar, notices, power menu or lock screen yet.
+"""
+names = ["read aloud", "reader", "orca", "blind", "accessibility"]
+status = "live"
+
+[[command]]
+path = "reader"
+summary = "see whether the screen is being read aloud"
+safety = "read"
+body = "Without a word after it, says whether the screen is being read aloud and what can’t be read yet."
+validate = { kind = "source", files = ["reader/reader.py"], subs = "py:SUBS", ignore = ["--user", "--now", "--quiet", "--collect", "--unit"] }
+examples = [["bro read the screen to me", "a voice reads whatever the keyboard lands on"], ["bro stop reading the screen", "the voice closes"]]
+say = ["is the screen being read aloud", "is @read_aloud on", "is the screen reader on"]
+
+[[command]]
+path = "reader on"
+summary = "read the screen aloud, now and each time you sign in"
+safety = "changes"
+say = ["read the screen to me", "read the screen aloud", "turn on @read_aloud", "start @read_aloud", "turn on the screen reader", "start the screen reader"]
+
+[[command]]
+path = "reader off"
+summary = "stop reading the screen and close the voice"
+safety = "changes"
+say = ["stop reading the screen", "stop reading the screen to me", "stop reading the screen aloud", "turn off @read_aloud", "stop @read_aloud", "turn off the screen reader", "stop the screen reader"]
+
+[[command]]
+path = "reader remove"
+summary = "turn it off and free the space its voice takes"
+safety = "changes"
+say = ["remove the reading voice", "remove the voice that reads the screen", "delete the reading voice"]
+
+[[command]]
+path = "reader get"
+no_sentence = "Toggles reads this; people ask whether the screen is being read aloud."
+summary = "the switch, for Toggles"
+safety = "read"
+args = [{ name = "NAME", values = ["on"], optional = true, summary = "print only this one" }]
+
+[[command]]
+path = "reader set"
+no_sentence = "Toggles uses this; people ask to have the screen read."
+summary = "turn the switch on or off, for Toggles"
+safety = "changes"
+args = [{ name = "NAME", values = ["on"] }, { name = "VALUE", values = ["on", "off"], summary = "on or off" }]
+
+[[command]]
+path = "reader unset"
+no_sentence = "Toggles uses this; people ask to stop reading the screen."
+summary = "put the switch back to off"
+safety = "changes"
+args = [{ name = "NAME", values = ["on"], optional = true, summary = "only this one" }]
+
+[[setting]]
+key = "reader.on"
+command = "reader set on"
+values = ["on", "off"]
+schema = { type = "boolean", default = false }
+summary = "read the screen aloud"
+
+[[phrase]]
+say = ["turn on reading the screen aloud", "read my screen to me|aloud"]
+run = "reader set on on"
+
+[[phrase]]
+say = ["turn off reading the screen aloud", "don't read the screen to me|aloud", "stop reading my screen"]
+run = "reader set on off"

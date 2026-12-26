@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Simulate sign-in timing, late logins and safe fallback. No system calls to a session."""
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
+import contextlib
 from copy import deepcopy
 import json
 import os
@@ -47,6 +48,7 @@ class Base(unittest.TestCase):
         self.stub(s.time, "monotonic", side_effect=lambda: self.now)
         self.sleep = self.stub(s.time, "sleep", side_effect=self.tick)
         self.say = self.stub(s, "tell")
+        self.clear = self.stub(s, "clear_start")
         self.stub(s.recovery, "hide_retry_cursor")
         self.frame = self.stub(s, "frame", return_value=None)
         self.pending = self.stub(s, "password_pending", return_value=False)
@@ -440,6 +442,18 @@ class UpdateGuard(Base):
         self.record("promotion", {})
         self.assertFalse(s.can_restart_machine())
 
+    def test_a_finished_update_may_start_softly_but_never_restarts_by_itself(self):
+        self.record("promotion", {})
+        for code, allowed in ((0, True), (1, False)):
+            with patch.object(s.subprocess, "run", return_value=subprocess.CompletedProcess([], code)) as ask, s.ExitStack() as locks:
+                self.assertEqual(s.updates_clear(locks, first_start=True), allowed)
+                self.assertIn("promotion-runtime", str(ask.call_args.args[0][2]))
+                self.assertFalse(s.updates_clear(locks))
+        # The journal still has to agree.
+        with patch.object(s.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)), s.ExitStack() as locks:
+            self.record("journal", {"phase": "applying"})
+            self.assertFalse(s.updates_clear(locks, first_start=True))
+
 
 class Actions(Base):
     def setUp(self):
@@ -584,6 +598,14 @@ class Decision(Base):
 
     def check(self):
         return s.check("boot", self.state, lambda value: self.saved.append(deepcopy(value)), self.report)
+
+    def test_the_start_is_cleared_only_once_sign_in_works(self):
+        for seen, cleared in (([READY], True), ([HUNG, READY], True), ([HUNG, SECOND], False), ([UNKNOWN], False)):
+            self.clear.reset_mock()
+            self.state = {}
+            self.wait.side_effect = seen
+            self.check()
+            self.assertEqual(self.clear.mock_calls, [call(True)] if cleared else [])
 
     def test_no_replay_this_boot(self):
         self.state["boot"] = "boot"
@@ -765,17 +787,65 @@ class Decision(Base):
             self.assertEqual(list(path.parent.iterdir()), [path])
 
 
+class LastPicture(unittest.TestCase):
+    """The kernel's own picture memory holds an old frame of the splash. It showed after sign-in on 2026-12-24."""
+    def clear(self, graphics, printed, text):
+        r = s.recovery
+        with tempfile.TemporaryDirectory() as temp:
+            top, opened = Path(temp), []
+            for name in ("dev", "consoles/vtcon0", "consoles/vtcon1", "screens/fb0"):
+                (top / name).mkdir(parents=True)
+            (top / "consoles/vtcon0/name").write_text("(S) dummy device\n")
+            (top / "consoles/vtcon1/name").write_text("(M) frame buffer device\n" if printed else "(S) dummy device\n")
+            (top / "screens/fb0/stride").write_text("64\n")
+            (top / "screens/fb0/virtual_size").write_text("16,32\n")
+            (top / "dev/fb0").write_bytes(b"\x20" * 64 * 32)
+            (top / "dev/tty0").touch()
+            (top / "dev/tty1").write_bytes(b"")
+            real = os.open
+
+            def note(path, flags, *rest, **kwargs):
+                opened.append((Path(path).name, flags))
+                return real(path, flags, *rest, **kwargs)
+            with patch.object(r, "DEVICES", top / "dev"), patch.object(r, "CONSOLES", top / "consoles"), \
+                    patch.object(r, "SCREENS", top / "screens"), patch.object(r.os, "open", side_effect=note), \
+                    patch.object(r.fcntl, "ioctl", return_value=struct.pack("i", graphics)):
+                r.clear_start(text)
+            for name, flags in opened:
+                self.assertTrue(flags & os.O_NOCTTY, name + " would become the service's own, and sign-in would fail")
+            return not any((top / "dev/fb0").read_bytes()), (top / "dev/tty1").read_bytes()
+
+    def test_a_quiet_start_leaves_no_picture(self):
+        self.assertEqual(self.clear(graphics=0, printed=False, text=False), (True, b""))
+
+    def test_words_someone_may_be_reading_stay(self):
+        self.assertEqual(self.clear(graphics=0, printed=True, text=True), (False, b""))
+
+    def test_sign_in_empties_the_console_and_hides_its_cursor(self):
+        for printed in (False, True):
+            black, wrote = self.clear(graphics=1, printed=printed, text=True)
+            self.assertTrue(black)
+            self.assertEqual(wrote, b"\033[?25l\033[H\033[2J\033[3J")
+
+
+class PowerCut(Exception):
+    pass
+
+
 class StartRecord(unittest.TestCase):
     """What puts the loader's count of missed starts back to 0. Logins are a script of (seconds, desktop up)."""
 
-    def run_start(self, count, *, counted=True, ready=True, logins=(), stop=None, cmdline="rw quiet"):
+    def run_start(self, count, *, counted=True, ready=True, logins=(), stop=None, cut=None, cmdline="rw quiet",
+                  newest=None, point=None, unproven=False):
         with tempfile.TemporaryDirectory() as temp:
             temp = Path(temp)
             starts, seen = temp / "BrOSStart", temp / "BrOSStartCounted"
             if count is not None:
-                starts.write_bytes(b"\x07\0\0\0" + bytes([count]))
+                starts.write_bytes(b"\x07\0\0\0" + bytes([count]) + (struct.pack("<I", point) if point is not None else b""))
+            if unproven:
+                (temp / s.UNPROVEN).touch()
             if counted:
-                seen.touch()
+                seen.write_bytes(b"\6\0\0\0" + bytes([counted]))
             clock = [0.0]
             script = list(logins)
 
@@ -784,22 +854,29 @@ class StartRecord(unittest.TestCase):
 
             def wait(readers, _w, _x, limit):
                 changes = [at for at, _ in script if at > clock[0]]
-                moments = changes + ([stop] if stop is not None else []) + ([clock[0] + limit] if limit else [])
+                moments = changes + [at for at in (stop, cut) if at is not None] + ([clock[0] + limit] if limit else [])
                 self.assertTrue(moments, "waits forever with nothing left to happen")
                 clock[0] = min(moments)
+                if clock[0] == cut:
+                    raise PowerCut
                 if clock[0] == stop:
                     return [readers[0]], [], []
                 return ([readers[1]] if clock[0] in changes else []), [], []
 
             real = Path.read_text
-            with patch.object(s, "STARTS", starts), patch.object(s, "COUNTED", seen), \
+            whole = lambda path, flags, *mode: opened(path, flags | (os.O_TRUNC if flags & os.O_CREAT else 0), *mode)
+            opened = os.open
+            with patch.object(s, "STARTS", starts), patch.object(s, "COUNTED", seen), patch.object(s, "LOG", temp), \
+                    patch.object(s.os, "open", whole), contextlib.suppress(PowerCut), \
                     patch.object(s, "graphical_login", side_effect=up), \
                     patch.object(s, "session_events", return_value=99), patch.object(s.os, "read"), \
                     patch.object(s.time, "monotonic", side_effect=lambda: clock[0]), patch.object(s.time, "sleep"), \
                     patch.object(s.select, "select", side_effect=wait), patch.object(s.fcntl, "ioctl"), \
                     patch.object(s.Path, "read_text", lambda p, *a, **k: cmdline if str(p) == "/proc/cmdline" else real(p, *a, **k)):
-                s.start_record(ready)
-            return starts.read_bytes()[4] if starts.exists() else None, clock[0]
+                s.start_record(ready, newest)
+            self.record = starts.read_bytes()[4:] if starts.exists() else None
+            self.unproven = (temp / s.UNPROVEN).exists()
+            return self.record[0] if self.record else None, clock[0]
 
     def test_a_desktop_that_stays_a_minute_clears_the_count(self):
         self.assertEqual(self.run_start(1, logins=[(5, True)]), (0, 65))
@@ -822,6 +899,104 @@ class StartRecord(unittest.TestCase):
         self.assertEqual(self.run_start(0), (0, 0))
         self.assertEqual(self.run_start(2, counted=False), (2, 0))
         self.assertEqual(self.run_start(None, counted=False, cmdline="rootflags=subvol=/@/.snapshots/9/snapshot"), (None, 0))
+
+    def test_a_good_start_names_the_newest_restore_point_for_a_loader_that_reads_it(self):
+        self.run_start(1, counted=2, newest=56, logins=[(5, True)])
+        self.assertEqual(self.record, b"\0\x38\0\0\0")
+        self.run_start(1, counted=1, newest=56, logins=[(5, True)])
+        self.assertEqual(self.record, b"\0")
+        self.run_start(1, counted=2, newest=None, logins=[(5, True)])
+        self.assertEqual(self.record, b"\0")
+        self.run_start(1, counted=2, newest=56, ready=False, stop=60)
+        self.assertEqual(self.record, b"\1")
+
+    def test_a_cut_of_power_after_sign_in_is_forgiven_once_in_a_row(self):
+        for logins, cut in (((), 3600), ([(5, True)], 30)):
+            with self.subTest(cut=cut):
+                changed = dict(counted=2, point=56, newest=58, logins=logins, cut=cut)
+                self.run_start(1, **changed)
+                self.assertEqual((self.record, self.unproven), (b"\0\x38\0\0\0", True), "the number must not move")
+                self.run_start(1, unproven=True, **changed)
+                self.assertEqual((self.record, self.unproven), (b"\2\x38\0\0\0", True), "both count now")
+        self.run_start(1, counted=2, point=56, newest=58, unproven=True, logins=[(5, True)])
+        self.assertEqual((self.record, self.unproven), (b"\0\x3a\0\0\0", False))
+
+    def test_an_update_makes_its_first_start_count(self):
+        for before, after in ((None, b"\0\x38\0\0\0"), (b"\0", b"\0\x38\0\0\0"), (b"\2", b"\0\x38\0\0\0"),
+                              (b"\0\x20\0\0\0", b"\0\x20\0\0\0")):
+            with self.subTest(before=before), tempfile.TemporaryDirectory() as temp:
+                starts, opened = Path(temp) / "BrOSStart", os.open
+                if before is not None:
+                    starts.write_bytes(b"\7\0\0\0" + before)
+                whole = lambda path, flags, *mode: opened(path, flags | (os.O_TRUNC if flags & os.O_CREAT else 0), *mode)
+                with patch.object(s, "STARTS", starts), patch.object(s, "COUNTED", Path(temp) / "none"), \
+                        patch.object(s.os, "open", whole), patch.object(s.os, "geteuid", return_value=0), \
+                        patch.object(s.fcntl, "ioctl"), patch.object(s.sys, "argv", ["check", "updated", "57"]):
+                    self.assertEqual(s.main(), 0)
+                self.assertEqual(starts.read_bytes(), b"\7\0\0\0" + after)
+
+    def test_a_cut_of_power_before_sign_in_is_not_forgiven(self):
+        self.run_start(1, counted=2, point=56, newest=58, ready=False, cut=30)
+        self.assertEqual((self.record, self.unproven), (b"\1\x38\0\0\0", False))
+
+    def test_a_desktop_that_ends_at_once_is_a_failed_start_at_once(self):
+        self.run_start(1, counted=2, point=56, newest=58, logins=[(5, True), (9, False)], cut=300)
+        self.assertEqual(self.record, b"\1\x38\0\0\0")
+
+    def test_only_a_desktop_that_stays_moves_the_number(self):
+        for logins in ((), [(5, True)]):
+            self.run_start(1, counted=2, point=56, newest=58, logins=logins, stop=30)
+            self.assertEqual((self.record, self.unproven), (b"\0\x38\0\0\0", False))
+
+    def test_the_newest_restore_point(self):
+        with tempfile.TemporaryDirectory() as temp:
+            points = Path(temp)
+            with patch.object(s, "RESTORE_POINTS", points):
+                self.assertEqual(s.newest_restore_point(), 0)
+                for name in ("9", "10", "2", "notes", "11.old"):
+                    (points / name).mkdir()
+                self.assertEqual(s.newest_restore_point(), 10)
+            with patch.object(s, "RESTORE_POINTS", points / "none"):
+                self.assertIsNone(s.newest_restore_point())
+
+    def test_the_number_is_read_before_anyone_can_change_the_system(self):
+        order = []
+        for soft, expected in (("0", 57), ("1", 41)):
+            with tempfile.TemporaryDirectory() as temp, patch.object(s.os, "geteuid", return_value=0), \
+                    patch.object(s.sys, "argv", ["check"]), patch.object(s, "command", return_value=soft), \
+                    patch.object(s, "RUNTIME", Path(temp)), patch.object(s, "LOG", Path(temp) / "log"), \
+                    patch.object(s, "private_directory", lambda path, mode: path.mkdir(exist_ok=True)), \
+                    patch.object(s, "newest_restore_point", side_effect=lambda: order.append("read") or 57), \
+                    patch.object(s, "recorded_restore_point", return_value=41), \
+                    patch.object(s, "check", side_effect=lambda *a: order.append("check") or "ready"), \
+                    patch.object(s, "start_record") as recorded, patch("builtins.print"), \
+                    patch.object(s, "clear_start") as cleared:
+                self.assertEqual(s.main(), 0)
+                cleared.assert_called_once_with()
+                recorded.assert_called_once_with(True, expected)
+        self.assertEqual(order, ["read", "check", "check"])
+
+    def test_keeping_a_copy_ends_the_recovery(self):
+        for before, after in ((b"\1", b"\0"), (b"\0\x38\0\0\0", b"\0"), (None, None)):
+            with tempfile.TemporaryDirectory() as temp:
+                starts = Path(temp) / "BrOSStart"
+                if before:
+                    starts.write_bytes(b"\7\0\0\0" + before)
+                written = []
+                with patch.object(s.os, "geteuid", return_value=0), patch.object(s.sys, "argv", ["check", "kept"]), \
+                        patch.object(s, "STARTS", starts), patch.object(s, "COUNTED", Path(temp) / "none"), \
+                        patch.object(s, "LOG", Path(temp)), \
+                        patch.object(s.fcntl, "ioctl"), patch("builtins.print"), \
+                        patch.object(s.os, "write", side_effect=lambda fd, data: written.append(data)):
+                    self.assertEqual(s.main(), 0)
+                self.assertEqual(written, [b"\7\0\0\0" + after] if after else [])
+
+    def test_a_second_try_is_reported(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(s, "TRIED", Path(temp) / "BrOSStartTried"):
+            self.assertFalse(s.second_try())
+            for value, expected in ((1, False), (2, True)):
+                s.TRIED.write_bytes(b"\6\0\0\0" + bytes([value]))
+                self.assertEqual(s.second_try(), expected)
 
     def test_a_new_login_wakes_the_watch(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(s, "SESSIONS", Path(temp)), s.ExitStack() as scope:

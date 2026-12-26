@@ -33,7 +33,7 @@ if __name__ == "__main__" and not os.environ.get("WELCOME_BRO"):
 
 sys.path.insert(0, str(HERE.parent / "lib"))
 
-from welcome import apps, check, customize, env, journal, model, owned, picks, runner, serve, state  # noqa: E402
+from welcome import apps, check, customize, env, from_windows, journal, model, owned, picks, runner, serve, state  # noqa: E402
 
 HOME = Path(os.environ["HOME"])
 
@@ -411,6 +411,21 @@ class Resume(unittest.TestCase):
             self.assertIn("less_motion = false", fragment.read_text())
             self.assertEqual(env.deck_file().read_bytes(), before_deck)
 
+    def test_motion_reaches_a_floppy_pointer_only(self):
+        deck = json.loads(env.deck_file().read_text())
+        with tempfile.TemporaryDirectory() as folder:
+            root, home = Path(folder) / "root", Path(folder) / "deck.json"
+            command = root / "fit/lib/cursorcli"
+            command.parent.mkdir(parents=True)
+            command.write_text('#!/bin/sh\necho "$@" >>"$HYPRBRO_ROOT/asked"\n')
+            command.chmod(0o755)
+            with patch.object(env, "ROOT", root), patch.object(env, "deck_file", lambda: home):
+                for cursor in ({"pointer": "hand"}, {"floppy": False}, {"floppy": True}):
+                    home.write_text(json.dumps(deck | {"cursor": cursor}))
+                    state._refresh_pointer()
+                    self.assertEqual((root / "asked").exists(), cursor.get("floppy") is True, cursor)
+            self.assertEqual((root / "asked").read_text(), "apply\n")
+
     def test_switch_and_continue(self):
         e = serve.Engine()
         self.assertEqual(e.st["route"], "quick")
@@ -621,6 +636,77 @@ class Apps(unittest.TestCase):
         self.assertEqual(apps.status()["done"], 1)
 
 
+class FromWindows(unittest.TestCase):
+    """The apps setup found in Windows, added through a stand-in for bro-apps."""
+
+    def setUp(self):
+        reset_world()
+        self.enterContext(patch.dict(os.environ, {"WELCOME_APPS_BACKEND": "stub"}))
+        self.tree = HOME / "tree"
+        self.addCleanup(shutil.rmtree, self.tree, True)
+        (self.tree / "apps/bin").mkdir(parents=True, exist_ok=True)
+        self.list = env.hb_config() / "from-windows.json"
+        self.list.parent.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(self.list.unlink, True)
+
+    def had(self, *names):
+        self.list.write_text(json.dumps({"version": 1, "apps": names}))
+
+    def stand_in(self, body):
+        tool = self.tree / "apps/bin/bro-apps"
+        tool.write_text("#!/bin/bash\n" + body)
+        tool.chmod(0o755)
+
+    def test_nothing_to_offer_without_windows(self):
+        self.assertNotIn("from-windows", [b["id"] for b in apps.catalog()["bundles"]])
+        self.had("no-such-app", "../etc")
+        self.assertNotIn("from-windows", [b["id"] for b in apps.catalog()["bundles"]])
+        self.assertEqual(apps.status()["items"], {})
+
+    def test_known_ones_come_first_and_chosen(self):
+        self.had("spotify", "discord", "no-such-app")
+        first = apps.catalog()["bundles"][0]
+        self.assertEqual([(it["id"], it["chosen"], it["installed"]) for it in first["items"]], [("discord", True, False), ("spotify", True, False)])
+        (env.data_home() / "flatpak/app/com.spotify.Client").mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, env.data_home() / "flatpak")
+        self.assertTrue(apps.catalog()["bundles"][0]["items"][1]["installed"])
+
+    def test_they_install_one_after_another(self):
+        self.had("discord", "spotify")
+        log = self.tree / "calls"
+        self.stand_in(f'''echo "$*" >>{log}
+[[ $* == *spotify* ]] && {{ echo '{{"message": "There is no room.", "error": true}}'; exit 1; }}
+echo '{{"message": "", "percent": 40}}'; sleep .3''')
+        with patch.object(env, "ROOT", self.tree):
+            for app in ("discord", "spotify"):
+                from_windows._update(app)
+            ready, started = os.pipe()
+            os.close(ready)
+            from_windows.work(started)
+        self.assertEqual(log.read_text().splitlines(), ["add --json -- com.discordapp.Discord", "add --json -- com.spotify.Client"])
+        st = apps.status()
+        self.assertEqual((st["items"]["discord"]["state"], st["items"]["spotify"]["state"], st["items"]["spotify"]["why"]),
+                         ("done", "failed", "There is no room."))
+        self.assertEqual((st["total"], st["done"]), (2, 1))
+
+    def test_one_left_halfway_can_be_chosen_again(self):
+        self.had("discord")
+        from_windows._update("discord", state="downloading", progress=.4)
+        self.assertEqual(apps.status()["items"]["discord"]["state"], "failed")
+        with from_windows._lock("work"):
+            self.assertEqual(apps.status()["items"]["discord"]["state"], "downloading")
+
+    def test_queue_returns_with_the_worker_running(self):
+        self.had("discord")
+        with patch.object(from_windows.subprocess, "Popen") as started:
+            state = apps.queue(["discord"])
+        self.assertEqual(started.call_count, 1)
+        self.assertIn("discord", state["items"])
+        with self.assertRaises(ValueError), patch.object(from_windows, "queue") as asked:
+            apps.queue(["discord", "firefox"])
+        asked.assert_not_called()
+
+
 class RealBackend(unittest.TestCase):
     """The installer's app-queue interface (installer/apps/app-queue), through a stand-in with the same shapes."""
 
@@ -771,7 +857,9 @@ elif a[:1] == ["dispatch"]:
     m = re.search(r'workspace = (\d+)', a[1])
     if m:
         d["ws"] = int(m.group(1))
-    json.dump(d, open(st, "w"))
+    with open(st + ".new", "w") as f:  # the test reads it meanwhile
+        json.dump(d, f)
+    os.replace(st + ".new", st)
     print("ok")
 """
 
@@ -806,7 +894,13 @@ class Owned(unittest.TestCase):
         self.st.write_text(json.dumps({"clients": clients, "ws": ws}))
 
     def addrs(self):
-        return [c["address"] for c in json.loads(self.st.read_text())["clients"]]
+        # The fake hyprctl rewrites this file in place, so a read can land between its truncate and its write.
+        for _ in range(50):
+            try:
+                return [c["address"] for c in json.loads(self.st.read_text())["clients"]]
+            except json.JSONDecodeError:
+                time.sleep(0.02)
+        self.fail("The fake desktop's state never became readable.")
 
     def test_closes_only_the_window_the_step_got(self):
         self.world([client("0xa1", 10, "hypr-search"), client("0xb2", 11, "hypr-search")])
@@ -1018,6 +1112,20 @@ class Sound(unittest.TestCase):
         for gestures, words in ((True, "three fingers"), (False, "SUPER + CTRL")):
             with patch.object(env, "rig_get", lambda path, default=None: gestures if path == "caps.gestures" else default):
                 self.assertIn(words, model.resolve_chapter("cube", state.fresh(), only=set())["sub"])
+
+    def test_rows_are_about_what_the_pc_has(self):
+        def rows(chapter, battery, windows):
+            with patch.object(env, "rig_get", lambda path, default=None: battery if path == "caps.battery" else default), \
+                    patch.object(env, "windows_here", lambda: windows), \
+                    patch.object(runner, "run", lambda *a, **k: runner.Result(0, "off", "")):
+                return {row["id"] for row in model.resolve_chapter(chapter, state.fresh())["options"]}
+        charger = {"cue_charger_in", "cue_charger_out", "cue_low_battery", "sound-charger-in", "custom-low-battery"}
+        self.assertFalse(charger & rows("sound", False, False))
+        self.assertLessEqual(charger, rows("sound", True, False))
+        self.assertNotIn("keep_fire", rows("power", False, False))
+        self.assertIn("keep_fire", rows("power", True, False))
+        self.assertNotIn("move_in", rows("done", False, False))
+        self.assertIn("move_in", rows("done", False, True))
 
     def test_owners_are_asked_side_by_side(self):
         # A hundred commands one after another left Next looking dead on the Full tour.

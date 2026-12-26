@@ -1,6 +1,11 @@
 {
   "contract": 1,
   "id": "walkthrough",
+  "action_page": {
+    "sign": "steps", "color": "#efbb73", "side": "#ff6fa8", "title": "Learn your way around",
+    "detail": "A tour of the house, then Linux 101 on your own desktop.", "lamps": [1, 0],
+    "state": ["bro", "tutorial", "status", "--json"], "cards": ["house", "all", "files", "terminal", "fixing"]
+  },
   "window": "toggles",
   "borrow": [
     {"title": "First setup", "page": "welcome", "keys": ["route", "guide", "text_size"]}
@@ -21,33 +26,33 @@
     {
       "title": "Play it",
       "options": [
-        {"key": "house", "label": "Show Me Around", "help": "BrOS in about three minutes: Kickflip, Studio, Toggles, Hardware and the keys that open them; everything in it is practice", "type": "action", "icon": "home",
+        {"key": "house", "mark": "house", "button": "Play", "label": "Show Me Around", "help": "BrOS in about three minutes: Kickflip, Studio, Toggles, Hardware and the keys that open them. Everything in it is practice.", "type": "action", "icon": "home",
          "argv": ["bro", "tutorial", "house"], "preview": {"image": "{root}/walkthrough/customize/previews/house.jpg"}},
-        {"key": "all", "label": "All of Linux 101", "help": "all three parts, about twenty minutes; picks up where you stopped", "type": "action", "icon": "player-play",
+        {"key": "all", "mark": "play", "button": "Play", "label": "All of Linux 101", "help": "All three parts, about twenty minutes. It picks up where you stopped.", "type": "action", "icon": "player-play",
          "argv": ["bro", "tutorial"], "preview": {"image": "{root}/walkthrough/customize/previews/all.jpg"}},
-        {"key": "files", "label": "Where is everything", "help": "every folder on the computer, walked live in Dolphin", "type": "action", "icon": "folders",
+        {"key": "files", "mark": "folders", "button": "Play", "label": "Where is everything", "help": "Every folder on the computer, walked live in Dolphin.", "type": "action", "icon": "folders",
          "argv": ["bro", "tutorial", "files"], "preview": {"image": "{root}/walkthrough/customize/previews/files.jpg"}},
-        {"key": "terminal", "label": "Terminal commands", "help": "ls, cd, grep, pipes and the rest, typed in a practice terminal", "type": "action", "icon": "terminal-2",
+        {"key": "terminal", "mark": "console", "button": "Play", "label": "Terminal commands", "help": "The everyday ones: ls, cd, grep, pipes and the rest, typed in a practice terminal.", "type": "action", "icon": "terminal-2",
          "argv": ["bro", "tutorial", "terminal"], "preview": {"image": "{root}/walkthrough/customize/previews/terminal.jpg"}},
-        {"key": "fixing", "label": "How we fix things", "help": "the commands we ask you to type when something's off, and what each tells us", "type": "action", "icon": "stethoscope",
+        {"key": "fixing", "mark": "care", "button": "Play", "label": "How we fix things", "help": "The commands we ask you to type when something’s off, and what each one tells us.", "type": "action", "icon": "stethoscope",
          "argv": ["bro", "tutorial", "fixing"], "preview": {"image": "{root}/walkthrough/customize/previews/fixing.jpg"}}
       ]
     },
     {
       "title": "How it plays",
       "options": [
-        {"key": "pace", "label": "Pace", "help": "how long each explanation stays on screen; Space pauses any of them", "type": "choice", "default": "normal",
+        {"key": "pace", "label": "Pace", "help": "How long each explanation stays on screen. Space pauses any of them.", "type": "choice", "default": "normal",
          "choices": [
            {"value": "relaxed", "label": "Relaxed", "help": "explanations stay longer (1.4×)", "preview": {"image": "{root}/walkthrough/customize/previews/pace.jpg"}},
            {"value": "normal", "label": "Normal", "help": "about as long as reading takes", "preview": {"image": "{root}/walkthrough/customize/previews/pace.jpg"}},
            {"value": "quick", "label": "Quick", "help": "explanations go by faster (0.7×)", "preview": {"image": "{root}/walkthrough/customize/previews/pace.jpg"}}
          ]},
-        {"key": "turns", "label": "Your turns", "help": "a few small steps to try yourself; if you wait, it does them for you", "type": "choice", "default": true,
+        {"key": "turns", "label": "Your turns", "help": "A few small steps to try yourself. If you wait, it does them for you.", "type": "choice", "default": true,
          "choices": [
            {"value": true, "label": "On", "help": "it stops twice per part and lets you try", "preview": {"image": "{root}/walkthrough/customize/previews/turns-on.jpg"}},
            {"value": false, "label": "Off", "help": "it does every step itself", "preview": {"image": "{root}/walkthrough/customize/previews/turns-off.jpg"}}
          ]},
-        {"key": "voice", "label": "House tour voice", "help": "Bruddy talks you through Show Me Around; V turns it on or off while it plays", "type": "choice", "default": true,
+        {"key": "voice", "label": "House tour voice", "help": "Bruddy talks you through Show Me Around. V turns it on or off while it plays.", "type": "choice", "default": true,
          "choices": [
            {"value": true, "label": "On", "help": "he says it out loud, and the captions stay up", "preview": {"image": "{root}/walkthrough/customize/previews/voice-on.jpg"}},
            {"value": false, "label": "Off", "help": "just the captions", "preview": {"image": "{root}/walkthrough/customize/previews/voice-off.jpg"}}

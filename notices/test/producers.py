@@ -42,17 +42,18 @@ with tempfile.TemporaryDirectory(dir=scratch, prefix="producer-") as out:
     with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as server:
         server.bind(str(runtime / "bros-notices-fixture.sock"))
         server.listen()
-        server.settimeout(2)
+        server.settimeout(.5)
+        done = threading.Event()
         def serve():
-            try:
-                while True:
+            while not done.is_set():
+                try:
                     client, _ = server.accept()
-                    with client:
-                        rows.append(json.loads(client.recv(16384)))
-                        client.sendall(b"ok")
-            except TimeoutError:
-                pass
-        wait = threading.Thread(target=serve)
+                except TimeoutError:
+                    continue
+                with client:
+                    rows.append(json.loads(client.recv(16384)))
+                    client.sendall(b"ok")
+        wait = threading.Thread(target=serve, daemon=True)
         wait.start()
         def invoke(*args, **overrides):
             return subprocess.run([bro, *args], env={**env, **overrides}, capture_output=True, text=True)
@@ -72,5 +73,6 @@ with tempfile.TemporaryDirectory(dir=scratch, prefix="producer-") as out:
         assert result.returncode == 2 and "Doctor says" in result.stdout, result
         assert [row["source"] for row in rows] == ["bro", "doctor"], rows
         assert rows[-1]["severity"] == "error" and "config: no " in rows[-1]["raw"], rows
+        done.set()
         wait.join()
     print("Real bro lock absence failure and desktop doctor issue routed, terminal/redirected/JSON/no-live commands stayed silent")

@@ -535,7 +535,9 @@ class Reader(talk.Talk):
                 log("Selected highlights with the offline reader.")
             self.stop_picker()
             self.turn += 1
-            self.send([self.turn, announce(items, self.catchup)])
+            text = announce(items, self.catchup)
+            self.send([self.turn, text])
+            self.palm.watch(text)
             self.current = items[0]
             if self.current.progress:
                 log("Playing a progress update.")
@@ -575,7 +577,11 @@ class Reader(talk.Talk):
             self.interrupt()
         super().ended(child)
 
+    def palm_shown(self):
+        self.interrupt()
+
     def cut(self):
+        self.palm.rest()
         self.stop_picker()
         child = self.jean
         talk.kill(child)

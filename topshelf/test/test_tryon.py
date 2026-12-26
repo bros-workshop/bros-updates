@@ -86,6 +86,7 @@ class TryOn(unittest.TestCase):
 
     def read(self):
         """The bar's settings as the shell finds them: every regular *.toml, and what the link stands in for."""
+        self.read_at = time.time_ns()
         there = [p for p in sorted(self.config.glob("*.toml")) if p.is_file()]
         link = self.config / "topshelf.try.toml"
         if link not in there:
@@ -118,13 +119,55 @@ class TryOn(unittest.TestCase):
 
     def assert_home(self):
         """The saved bar is what the shell reads, and nothing of a try is left."""
-        for _ in range(200):
-            if not (self.config / "topshelf.try.toml").is_symlink() and self.drawn == self.written():
-                break
+        for _ in range(1000):      # up to 10 s on a busy computer
+            if not (self.config / "topshelf.try.toml").is_symlink():
+                if (self.config / "topshelf.toml").stat().st_mtime_ns > self.read_at:
+                    self.drawn = self.read()      # the shell reads a file that changes, without being asked
+                if self.drawn == self.written():
+                    break
             time.sleep(.01)
         self.assertEqual(self.drawn, self.written())
         self.assertFalse((self.config / "topshelf.try.toml").is_symlink())
         self.assertEqual([p.name for p in self.run.iterdir()], ["noctalia-wayland-t.sock"])
+
+    def test_bar_page_and_words_use_one_undo(self):
+        initial = dict(battery_skin="boost", notify_style="prism_deck", segments=7, prism_title="weave",
+                       prism_body="filament", prism_meta="dust", weather=False, meter_style="ring",
+                       meter_layout="four-questions", show_usage=True, clock_style="two-lines")
+        self.local.parent.mkdir(exist_ok=True, parents=True)
+        self.local.write_text(json.dumps(initial))
+        self.ride("golden-era")
+        unchanged, saved = self.local.read_bytes(), self.written()
+        w = self.wearer()
+        bar = w.say(hello=True)["bar"]
+        self.assertFalse(bar["changed"])
+        self.assertEqual(bar["name"], "Four questions")
+        self.assertIn("usage", [p["piece"] for p in bar["lanes"]["right"]])
+        self.assertEqual(self.written(), saved)
+        self.assertEqual(self.local.read_bytes(), unchanged)
+        look = dict(op="look", piece="internet", look="wakes-up")
+        w.say(piece=dict(look, peek=True))
+        self.assertIn("internet:wakes-up", self.drawn)
+        w.say(peek=None)
+        self.assert_home()
+        self.assertTrue(w.say(piece=look)["bar"]["changed"])
+        self.assertEqual(self.local.read_bytes(), unchanged)
+        moved = w.say(piece=dict(op="move", piece="clock", lane="middle"))
+        self.assertEqual(moved["bar"]["lanes"]["middle"][0]["piece"], "clock")
+        self.assertEqual(w.say(piece=dict(op="undo"))["bar"]["lanes"]["middle"], [])
+        self.assertTrue(w.say(keep=True)["ok"])
+        self.assertEqual(json.loads(self.local.read_text()), dict(initial, looks={"internet": "wakes-up"}))
+        w.end()
+        self.bro("undo")
+        self.assertEqual(json.loads(self.local.read_text()), initial)
+        self.bro("move", "clock", "middle")
+        w = self.wearer()
+        self.assertTrue(w.say(piece={"op": "undo"})["ok"])
+        self.assertEqual(json.loads(self.local.read_text()), initial)
+        w.say(piece=look)
+        w.end(kill=True)
+        self.assert_home()
+        self.assertEqual(self.written(), saved)
 
     def test_a_try_is_what_a_save_writes(self):
         picks = {"profile": "arcade", "opacity": 40, "corners": "cut", "battery_skin": "hearts", "notify_style": "island",

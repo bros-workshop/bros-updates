@@ -102,6 +102,7 @@ static struct {
     double color_every;          // seconds between brush color changes (original: 0.1)
     float color_walk;            // 0 = random pick (original); > 0 = step this far along the palette per change
     bool tone_hue;               // tone = hue: piled-up color keeps its hue; clip (original): channels clip
+    bool tone_pair;              // tone = pair: hue, and where two palette colors overlap the stronger one shows
     float contrast;              // >= 1: brightness falls off faster from the cores (thinner, sharper)
     float core;                  // 0..1: dye piled up past full strength burns white
     float body;                  // 0..1: smoked glass, the dye darkens what is behind it
@@ -205,7 +206,7 @@ static void load_config(void) {
         else if (!strcmp(k, "send_file")) snprintf(cfg.send_file, sizeof cfg.send_file, "%s", v);
         else if (!strcmp(k, "app_opacity")) snprintf(cfg.app_opacity, sizeof cfg.app_opacity, "%s", v);
         else if (!strcmp(k, "palette")) snprintf(cfg.palette, sizeof cfg.palette, "%s", v);  // HyprBro looks
-        else if (!strcmp(k, "tone")) cfg.tone_hue = !strcasecmp(v, "hue");
+        else if (!strcmp(k, "tone")) cfg.tone_pair = !strcasecmp(v, "pair"), cfg.tone_hue = cfg.tone_pair || !strcasecmp(v, "hue");
         else if (!strcmp(k, "color_every")) cfg.color_every = strtod(v, NULL);
         F(color_walk); F(contrast); F(core); F(body); F(sheen); F(deep);
         else if (fx_config_key(k, v)) {}  // HyprBro effects: effect, send_level, <effect>.<param>
@@ -514,7 +515,7 @@ static const char *display_src = FRAG_HEADER
 static const char *display_look_src = FRAG_HEADER
     "uniform sampler2D uTexture; uniform vec2 texelSize; uniform float shading; uniform float opacity;\n"
     "uniform float hueTone; uniform float contrast; uniform float core; uniform float body; uniform float sheen;\n"
-    "uniform float deep;\n"
+    "uniform float deep; uniform float pairTone; uniform vec3 pairA; uniform vec3 pairB;\n"
     "void main () {\n"
     "    vec3 C = texture(uTexture, vUv).rgb;\n"
     "    float m0 = max(C.r, max(C.g, C.b));\n"
@@ -531,6 +532,15 @@ static const char *display_look_src = FRAG_HEADER
     "    float m = max(C.r, max(C.g, C.b));\n"
     "    C = hueTone > 0.5 ? C / max(1.0, m) : clamp(C, 0.0, 1.0);\n"
     "    m = max(C.r, max(C.g, C.b));\n"
+    // Two dyes add up to a third color. How much of each is here says which one shows, with a dark fold between them.
+    "    if (pairTone > 0.5) {\n"
+    "        float aa = dot(pairA, pairA), bb = dot(pairB, pairB), ab = dot(pairA, pairB);\n"
+    "        float ca = dot(C, pairA), cb = dot(C, pairB);\n"
+    "        float a = max(ca * bb - cb * ab, 0.0), b = max(cb * aa - ca * ab, 0.0);\n"
+    "        float s = smoothstep(0.40, 0.60, b / max(a + b, 1e-6));\n"
+    "        C = mix(pairA, pairB, s) * m * (1.0 - 2.2 * s * (1.0 - s));\n"
+    "        m = max(C.r, max(C.g, C.b));\n"
+    "    }\n"
     "    if (contrast != 1.0) { C *= pow(max(m, 1e-6), contrast - 1.0); m = pow(max(m, 1e-6), contrast); }\n"
     "    C = mix(C, vec3(m), core * smoothstep(1.0, 3.0, m0));\n"
     "    vec3 S = vec3(0.0);\n"
@@ -1090,6 +1100,9 @@ static bool sim_set_dye(struct sim *s, int bw, int bh, int dye_res) {
     return true;
 }
 
+static float pal[16][3];  // HyprBro looks: the brush colors (parse_palette)
+static int pal_n;
+static void parse_palette(void);
 static GLuint display_fb = 0;  // 0 = the window; the self-test renders into an offscreen buffer
 // bw x bh = the buffer being drawn; lw x lh = the logical canvas the shading is defined on (the
 // original rendered every logical pixel; its 3D shading takes neighbors one logical pixel apart).
@@ -1105,6 +1118,10 @@ static void sim_display(struct sim *s, int bw, int bh, float lw, float lh) {
     glUniform1f(U("opacity"), cfg.opacity * display_fade);
     if (styled) {
         glUniform1f(U("hueTone"), cfg.tone_hue ? 1.0f : 0.0f);
+        if (cfg.tone_pair && pal_n < 0) parse_palette();
+        const bool pair = cfg.tone_pair && pal_n == 2;
+        glUniform1f(U("pairTone"), pair ? 1.0f : 0.0f);
+        if (pair) glUniform3fv(U("pairA"), 1, pal[0]), glUniform3fv(U("pairB"), 1, pal[1]);
         glUniform1f(U("contrast"), cfg.contrast);
         glUniform1f(U("core"), cfg.core);
         glUniform1f(U("body"), cfg.body);
@@ -1703,7 +1720,9 @@ static void registry_global(void *data, struct wl_registry *r, uint32_t name, co
         wl_list_insert(&outputs, &o->link);
         geometry_dirty = true;
     }
-    if (!idle_watch && idle_seat && idle_notifier) {
+    // Show Off moves its private cursor through compositor dispatch.
+    // These warps never resume an input-idle seat. Keep sampling them.
+    if (!idle_watch && idle_seat && idle_notifier && !getenv("HYPRBRO_SHOWOFF_STAGE")) {
         idle_watch = ext_idle_notifier_v1_get_input_idle_notification(idle_notifier, 150, idle_seat);
         ext_idle_notification_v1_add_listener(idle_watch, &input_listener, NULL);
     }

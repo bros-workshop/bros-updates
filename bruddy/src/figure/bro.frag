@@ -5,6 +5,13 @@ uniform vec2 headState; // sleep amount, reduced motion
 #define sleepMix headState.x
 #define stillHead (headState.y>.5 || sleepMix>.5)
 #define headTime (stillHead ? 0. : time)
+#ifdef HEAD_ONLY
+#define petalTime headTime
+#else
+uniform vec4 wear[24]; // costume, the breath's own clock, then its cloth, then the hat and wand
+uniform vec4 frame[5]; // the same all over the picture, so offscreen.c works it out: his shoes, ankles, chest and spine
+#define petalTime wear[0].y
+#endif
 uniform vec4 view; // origin in physical pixels, facing and optional alternate build
 out vec4 color;
 #define white u[18].z
@@ -16,6 +23,7 @@ out vec4 color;
 #define dimmer u[20].w
 #define power (u[1].w*(1.-dimmer))
 const float tau=6.2831853;
+float aa=.5;
 const vec3 cyan=vec3(.04,.94,1), blue=vec3(.09,.23,1), pink=vec3(1,.08,.94), ink=vec3(.11,.034,.21);
 float sat(float x){return clamp(x,0.,1.);}
 float sq(float x){return x*x;}
@@ -26,6 +34,7 @@ float tube(vec3 p,vec3 a,vec3 b,float ra,float rb){
 }
 #ifndef HEAD_ONLY
 // TORSO
+// COSTUME
 float body(vec3 p){
  vec3 h=u[3].xyz, s=u[4].xyz;
  float d=tube(p,h+vec3(0,5,0),s+vec3(0,2,0),10.7,8.);
@@ -49,14 +58,17 @@ float body(vec3 p){
      d=sm(d,roundBody,3.3);
    }
  }
+ float coat=d;
  for(int i=6;i<16;i+=5){
  vec3 a=u[i].xyz,k=u[i+1].xyz,f=u[i+2].xyz;
  float thigh=u[5].x;
  float leg=sm(tube(p,a,k,thigh,thigh*.89),tube(p,k,f,thigh*.89,min(thigh*.84,4.55)),1.5);
  vec3 q=p-f;
- q.xy=rot(q.xy,-u[i].w);
- float side=u[16].w==3.?u[21].x:(i==6?mix(-.67,1.,walking):1.);
- q.x-=side*3.65;q.y+=.05;
+ vec2 turn=i==6?frame[2].xy:frame[2].zw,way=i==6?frame[1].xy:frame[1].zw;
+ q.xy=vec2(dot(q.xy,turn),q.y*turn.x-q.x*turn.y);
+ q.y+=.05+.277*q.z*abs(way.y);         // the grip tips toward us, and his soles with it
+ q.xz-=i==6?frame[0].xy:frame[0].zw;
+ q.xz=vec2(dot(q.xz,way),q.z*way.x-q.x*way.y);
  float foot=(length(q/vec3(8.98*u[5].z,4.95,5.9))-1.)*4.75;
  d=sm(d,sm(leg,foot,2.1),2.5);
  vec3 sh=u[i+3].xyz,e=u[i+4].xyz,m=vec3(u[i+4].w,u[i+3].w,u[i+2].w);
@@ -67,10 +79,13 @@ float body(vec3 p){
     d=sm(d,tube(p,s,cap,7.45,5.63),2.55);
     arm=mix(arm,sm(arm,tube(p,cap,mix(sh,e,.63),r*1.67,r*1.04),1.30),strength);
  }
+ if(costume==2)coat=sm(coat,max(arm,dot(p-mix(e,m,.70),m-e)/max(.1,length(m-e))),2.4);
  vec3 size=mix(vec3(1),vec3(1.41,.57,1.1),u[16].y);
  arm=sm(arm,(length((p-m)/size)-u[5].y)*size.y,1.6);
  d=sm(d,arm,1.35);
  }
+ garb=100.;
+ if(clothed){garb=dressed(p,coat);d=min(d,garb);}
  return d;
 }
 #endif
@@ -78,35 +93,63 @@ vec3 rainbow(float a){return .53+.47*cos(a+vec3(0,-2.094,2.094));}
 vec4 layer=vec4(0);
 void over(vec3 rgb,float a){layer=mix(layer,vec4(rgb,1),sat(a));}
 void shine(vec3 rgb,float a){layer.rgb+=rgb*a*(1.-.32*layer.rgb);layer.a=max(layer.a,sat(max(rgb.r,max(rgb.g,rgb.b))*a));}
-float aa=.5;
 // MATERIALS
 #ifndef HEAD_ONLY
-void figure(vec2 p){
- if(p.y>max(74.,center.y+12.)||abs(p.x)>67.||p.y< -32.)return;
- float z=31.,nearest=100.;
- for(int i=0;i<(u[18].y>.5?84:48);i++){
- float d=body(vec3(p,z));nearest=min(nearest,d);
- if(d<.042||z< -21.)break;
- z-=max(.09,d*(u[18].y>.5?.61:.86));
+// One loop asks for every distance: down the ray to him, six more around the
+// spot for its slope, then one for the shade between his parts. A single call
+// keeps the first compile after an update short.
+float himZ=-1e3;        // how near he is at this pixel
+vec4 figure(vec2 p){
+ if(p.y>max(max(74.,center.y+12.),max(u[9].w,u[14].w)+7.)||abs(p.x)>67.||p.y< -32.)return vec4(0);
+ bool sculpted=u[18].y>.5;
+ int reach=sculpted?84:48,probe=-1;
+ float z=31.,nearest=100.,skin=0.,worn=100.,ao=0.;
+ vec3 pt=vec3(0),off=vec3(0),n=vec3(0);
+ for(int i=0;i<reach+8;i++){
+   float d=body(probe<0?vec3(p,z):pt+off);
+   if(probe<0){
+     if(d<nearest){nearest=d;himZ=z;}
+     if(d>=.042&&z>=-25.){
+       z-=max(.09,d*(sculpted?.61:.86));
+       if(i<reach-1)continue;
+     }
+     if(nearest>.55)break;
+     pt=vec3(p,z);
+   }else if(probe==0){
+     skin=d;worn=garb;
+     if(clothed)keepCloth();
+   }else if(probe<7){
+     n+=off*d;
+     if(probe==6)n=normalize(n);
+   }else{
+     ao=sat(1.-d/3.);
+     break;
+   }
+   probe++;
+   int axis=(probe-1)/2;
+   off=probe==0?vec3(0):probe<7?vec3(axis==0,axis==1,axis==2)*(probe%2==1?.14:-.14):n*3.;
  }
- if(nearest>1.45)return;
- over(ink,1.-smoothstep(.64-aa,.64+aa,nearest));
- if(nearest>.55)return;
- vec3 pt=vec3(p,z);
- vec2 e=vec2(.14,0);
- vec3 n=normalize(vec3(body(pt+e.xyy)-body(pt-e.xyy),body(pt+e.yxy)-body(pt-e.yxy),body(pt+e.yyx)-body(pt-e.yyx)));
+ if(nearest>1.45)return vec4(0);
+ vec4 him=vec4(ink,1)*sat(1.-smoothstep(.64-aa,.64+aa,nearest));
+ if(nearest>.55)return him;
  float shade=sat(.29+.67*n.z+.23*n.y-.16*n.x);
- vec3 c=mix(vec3(.52,.33,.76),vec3(1,.99,1),smoothstep(.07,.86,shade));
+ float light=smoothstep(.07,.86,shade);
+ vec3 c=mix(vec3(.52,.33,.76),vec3(1,.99,1),light);
+ float soak=1.;
+ if(worn<skin+.02){c=fabric(pt,light);soak=costume==2?.52:.85;}   // cloth takes less of the head's light
+ else if(clothed)c=mix(ink,c,.35+.65*smoothstep(.10,1.5,worn));   // where cloth meets skin
  c*=mix(vec3(.68,.58,.84),vec3(1),smoothstep(-10.,4.,z));
- float ao=sat(1.-body(pt+n*3.)/3.);
  c*=1.-.39*ao;
- float falloff=exp(-max(0.,center.y-p.y-radius)/9.)*power*(.59+.41*smoothstep(3.,10.,abs(p.x-u[4].x)));
+ // Its light falls off down his body. Once he lies level with it, that is distance and not height.
+ float level=1.-smoothstep(10.,16.,u[4].y-u[3].y);
+ float below=max(0.,max(center.y-p.y-radius,level*(length(p-center)-radius-9.)));
+ float falloff=soak*exp(-below/9.)*power*(.59+.41*smoothstep(3.,10.,abs(p.x-u[4].x)));
  vec3 spill=style==2?rainbow(4.9+.85*sin(time*1.57)+.09*p.x):mix(cyan,pink,smoothstep(-11.,14.,p.x));
  if(style==1)spill=mix(vec3(.06,1.,.72),vec3(.42,.24,1.),smoothstep(-10.,12.,p.x));
  if(style>=3)spill=deckDye(smoothstep(-13.,13.,p.x));
  c=mix(c,spill,falloff*(.42+.36*max(n.y,0.)));
  c+=falloff*spill*.33;
- over(c,1.-smoothstep(.045,.045+aa*.78,nearest));
+ return mix(him,vec4(c,1),sat(1.-smoothstep(.045,.045+aa*.78,nearest)));
 }
 #endif
 float along;
@@ -117,6 +160,10 @@ vec2 travel=vec2(1,0);
 // ECLIPSE
 // TRACKING
 // AUDIO
+// PLASMA
+// SAKURA
+// SILK
+// MOONSHINE
 void fire(vec2 p){
  // Stream coordinates run from the ball through the trailing tips.
  vec2 v=rot(vec2(dot(p,travel),p.y),.34-.11*walking);
@@ -201,6 +248,9 @@ void main(){
  vec2 p=(pixel-view.xy)*vec2(view.z,-1.)/u[0].w;
  p.x-=u[5].w;aa=.52/u[0].w;
  vec2 q=(p-center)/radius;
+ // The blossom shuts over a smaller glass and leaves only the neck behind it.
+ float cover=style==10?1.-bloomFold():1.,glassSize=style==10||style==12?.88:1.;
+ float opening=style==11?1.-silkShut():cover;
 #ifndef HEAD_ONLY
  if(u[16].w==5.) q/=vec2(1.+.18*u[21].x,1.-.22*u[21].x);
 #endif
@@ -209,14 +259,18 @@ void main(){
  if(style==1)rim=mix(vec3(.08,1.,.74),vec3(.48,.22,1.),sat(.5+.45*q.x+.13*sin(time*1.57)));
  if(style>=3)rim=deckDye(sat(.5+.41*q.x+.31*q.y));
  if(style==6)rim=vec3(.94,.97,1.);
- bool glow=style!=7&&style!=8;
+ bool glow=style<7;
  float awake=1.-sleepMix;
+#if defined(HAT) && !defined(HEAD_ONLY)
+ headRim=rim;
+ dressUp();
+ bool wand=wandOn;
+#endif
 #ifndef HEAD_ONLY
+ vec4 him=r>.96*glassSize*cover&&u[3].w>0.?figure(p):vec4(0);
  over(vec3(.075,.01,.17),.49*exp(-sq(p.x/21.)-sq(p.y/2.3))*(1.-u[16].z));
  if(white>1.5){
-   layer=vec4(0);
-   if(r>.96&&u[3].w>0.)figure(p);
-   color=vec4(vec3(.076,.06,.14),max(layer.a,1.-smoothstep(.98,1.02,r)));
+   color=vec4(vec3(.076,.06,.14),max(him.a,1.-smoothstep(.98,1.02,r)));
    return;
  }
 #endif
@@ -248,7 +302,7 @@ void main(){
  if(plane==0 && style!=2)fx*=1.+.25*smoothstep(.95,1.76,r);
  if(plane!=2){
 #endif
- if(r<4.36&&r>.96&&dimmer<.99){
+ if(r<4.36&&r>.96*glassSize*opening&&dimmer<.99){
  if(style==0||style==3){
     float behind=(view.z*yaw>0.?pixel.x:canvas.x-pixel.x)/u[0].w;
     float stretch=sq(max(0.,1.-behind/39.))*2.05*smoothstep(1.,1.85,-fx.x);
@@ -259,8 +313,17 @@ void main(){
  if(style==4){codeRain(q,0.); codeRain(q,1.);}
  if(style==5)eclipse(fx);
  if(style==6)tracking(fx,false);
- if(style==7)headset(q,false);
+ if(style==7){
+#ifdef HAT
+   headband(p);
+#endif
+   headset(q,false);
+ }
  if(style==8)bluetooth(q,false);
+ if(style==9)dyeTrail(fx);
+ if(style==10){petalFall(q,false);corona(q,false);}
+ if(style==11)silkHead(q);
+ if(style==12){goldDust(q,false);wings(q);}
  if(style==1)curtains(fx,false);
  if(style==2){
    orbit(fx,false);
@@ -286,9 +349,9 @@ void main(){
  if(style==0||style==3)layer*=awake;
  layer*=fade*(1.-dimmer);
 #ifndef HEAD_ONLY
- if(u[16].w==1.)board(p);
- if(u[16].w==3.)kickboard(p);
  if(u[16].w==4.)umbrella(p);
+ if(u[16].w==1.||u[16].w==3.||u[16].w==6.)board(p);
+ vec4 held=boardOn||hatOn||wandOn?solid(p):vec4(0);
 #endif
  if((style==0||style==3)&&r>1.&&u[19].w>.5){
     float cursor=u[19].x<2.?sat((r-.91)/2.27):sat((.18-q.x)/3.15);
@@ -321,8 +384,10 @@ void main(){
      over(ink,.44*u[16].y*exp(-sq(v.x/11.)-sq(v.y/6.5)));
    }
  }
- if(r>.96&&u[3].w>0.)figure(p);
+ if(held.a>0.)him=solidZ>himZ?held+him*(1.-held.a):him+held*(1.-him.a);
+ layer=him+layer*(1.-him.a);
  if(u[16].w==2.)sack(p);
+ if(u[16].w==6.)whirl(p,1.-.75*held.a);
 #endif
  if(glow)shine(rim,awake*(.62-.4*white)*exp(-abs(r-1.)*7.)*power);
  if(u[19].w>.5){
@@ -332,14 +397,33 @@ void main(){
  vec3 normal=vec3(q,sqrt(max(0.,1.-r*r)));
  vec3 glass=vec3(.022,.011,.062)+vec3(.044,.008,.066)*sat(q.y+.22)+rim*.19*pow(1.-normal.z,2.)+.028*pow(max(0.,dot(normal,normalize(vec3(-.48,.7,.55)))),12.);
  if(style==4&&r<1.+px())glass=mix(glass,disco(q),1.-.78*sleepMix);
- over(glass,1.-smoothstep(1.-aa/radius,1.+aa/radius,r));
+ if(style==9){
+    shine(dyeColor(dyeHue()-.06),(.34-.2*white)*(1.-.6*sleepMix)*(1.-dimmer)*exp(-3.4*max(0.,r-.95)));
+    plasma(q);
+    cover=0.;
+ }
+ if(style==10){
+    glass=mix(vec3(.13,.032,.085),vec3(.29,.075,.18),sat(.5+.6*q.y))+vec3(1.,.8,.9)*.15*pow(max(0.,dot(normal,normalize(vec3(-.48,.7,.55)))),9.);
+ }
+ if(style==12&&r<1.)glass=honeyGlass(q,normal);
+ over(glass,cover*(1.-smoothstep(glassSize-aa/radius,glassSize+aa/radius,r)));
  float line=(style==2?.049+.016*white:.023)*(1.+.5*(power-1.));
  if(glow)shine(rim,awake*exp(-abs(r-1.)*27.)*power);
  if(style==3)rim=mix(rim,vec3(.93,.22,.01)*smoothstep(-.65,.18,sin(17.*a+2.*sin(7.*a))),sleepMix);
- over(mix(rim+.37,rim*.84,white)*(1.-.77*dimmer)*(1.-.45*sleepMix),1.-smoothstep(line*.5,line+aa/radius,abs(r-1.)));
+ over(mix(style==10||style==12?rim:rim+.37,rim*.84,white)*(1.-.77*dimmer)*(1.-.45*sleepMix),(style==11?sat(3.*opening-2.):cover)*(1.-smoothstep(line*.5,line+aa/radius,abs(r-glassSize))));
 
  if(u[19].w>.5)shine(rim,pulseAt(0.)*exp(-abs(r-1.)*18.));
- if(style>=4&&style!=5){
+ if(style==11)cover*=1.-silkLid();
+#ifdef HAT
+ // Whatever is nearer than the ball goes back over it, and later over his eyes.
+ float before=0.;
+ if(held.a>0.){
+   if(wear[17].w<.5&&r<1.)layer.rgb*=1.-.6*held.a-.5*(1.-held.a)*smoothstep(.12,.72,rot(q,-u[2].y).y);
+   if((boardOn&&r<1.1||hatOn||wandOn)&&solidZ>max(himZ,radius*sqrt(max(0.,1.-r*r))-.5)){before=held.a;layer=held+layer*(1.-held.a);}
+ }
+ vec4 bare=layer;
+#endif
+ if(style>=4&&style!=5&&style<9){
     vec4 under=layer;
     if(style==4){
        if(sleepMix<.5)glints(q);
@@ -360,18 +444,32 @@ void main(){
     curtains(fx,true);
     layer=mix(under,layer,fade*(1.-dimmer)*smoothstep(.97,1.05,r));
  }
- if(r<.98){
+ if(r<.98*glassSize){
  vec2 v=rot(q,-u[2].y);
  for(int j=-1;j<=1;j+=2){
  float x=u[2].x+.283*float(j);
  vec2 e=v-vec2(x,u[2].z);
- vec2 dim=vec2(.129*sqrt(max(.01,1.-x*x))+.01,.022+.257*u[2].w);
+ float open=u[2].w,face=u[18].x;
+ if(face>1.5){if((face>2.5)==(j>0))open=0.;face=0.;}   // one eye shut: 2 on the left, 3 on the right
+ vec2 dim=vec2(.129*sqrt(max(.01,1.-x*x))+.01,.022+.257*open);
+ if(style==12)dim=mix(vec2(.95*dim.x,.042),dim,sat(4.*open));   // lit eyes keep apart when they close
  float d=(length(e/dim)-1.)*min(dim.x,dim.y);
- if(u[18].x>0.){float arc=length(vec2(max(abs(e.x)-.12,0.),e.y-.063+.091*sq(min(abs(e.x),.12)/.12)))-.048; d=mix(d,arc,u[18].x);}
- if(u[18].x<0.)d=abs(e.x*float(j)+.09-abs(e.y))-.046+max(0.,abs(e.y)-.13)*2.;
- shine(vec3(.55,.46,.83),.24*exp(-18.*abs(d)));
- over(vec3(1),1.-smoothstep(-aa/radius,aa/radius,d));
+ if(face>0.){float arc=length(vec2(max(abs(e.x)-.12,0.),e.y-.063+.091*sq(min(abs(e.x),.12)/.12)))-.048; d=mix(d,arc,face);}
+ if(face<0.)d=abs(e.x*float(j)+.09-abs(e.y))-.046+max(0.,abs(e.y)-.13)*2.;
+ if(style==9){dyeEye(d,e,open);continue;}
+ vec3 eye=vec3(1),bloom=vec3(.55,.46,.83)*.24;
+ if(style==10){eye=mix(vec3(1.,.62,.80),vec3(1.,.97,.985),smoothstep(-.17,.08,e.y));bloom=vec3(1.,.24,.55)*.62;}
+ if(style==12){eye=mix(vec3(1.,.70,.25),vec3(1.,.97,.88),smoothstep(-.17,.08,e.y));bloom=vec3(1.,.46,.06)*.66;eye*=1.-.12*sleepMix;}
+ shine(bloom,cover*exp(-(style==12?mix(27.,11.,sat(2.*open)):style==10?11.:18.)*abs(d)));
+ over(eye,cover*(1.-smoothstep(-aa/radius,aa/radius,d)));
  }
  }
+#ifdef HAT
+ if(r<.98*glassSize)layer=mix(layer,bare,before);
+ wandOn=wand;
+ wandLight(p);
+#endif
+ if(style==10){corona(q,true);petalFall(q,true);}
+ if(style==12)goldDust(q,true);
  color=vec4(min(layer.rgb,vec3(layer.a)),layer.a)*smoothstep(.84,3.,margin);
 }

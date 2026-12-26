@@ -11,8 +11,12 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#ifndef FILM_BUFFER_COUNT
+#define FILM_BUFFER_COUNT 2
+#endif
+
 struct film_frame {
-    int w, h, fd[2], index;
+    int w, h, fd[FILM_BUFFER_COUNT], index;
     uint8_t *pixels;
 };
 
@@ -27,7 +31,7 @@ static int film_open(struct film_frame *p, int w, int h) {
     uint32_t size = 54 + 4 * w * h, fields[] = {54, 40, w, h, 1 | (32 << 16)};
     memcpy(header + 2, &size, 4);
     memcpy(header + 10, fields, sizeof fields);
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < FILM_BUFFER_COUNT; ++i) {
         p->fd[i] = syscall(SYS_memfd_create, "film", MFD_CLOEXEC);
         if (p->fd[i] < 0 || write(p->fd[i], header, sizeof header) != sizeof header) return 0;
     }
@@ -61,7 +65,7 @@ static void film_publish(struct film_frame *p, const uint8_t *under) {
             s[3] = 255;
         }
     }
-    int fd = p->fd[p->index ^= 1];
+    int fd = p->fd[p->index = (p->index + 1) % FILM_BUFFER_COUNT];
     if (pwrite(fd, p->pixels, 4*w*h, 54) != 4*w*h) exit(1);
     printf("frame /proc/%d/fd/%d\n", getpid(), fd);
     fflush(stdout);

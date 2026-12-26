@@ -16,7 +16,7 @@ near = { "my game has always run badly" = "game-choppy", "go back to the version
 abilities = ["changes.recent"]
 do = [
   { card = "play it through", when = "the graphics driver changed", use = "by hand: play for twenty minutes, through the places that hitch", back = "nothing" },
-  { card = "play it through", use = "bro remind me in 20 minutes to check if it's smooth", back = "itself" },
+  { card = "play it through", use = "bro remind me in 20 minutes to check how it runs", back = "itself" },
   { card = "go back", when = "it's just as rough tomorrow", use = "bro undo the update", back = "by hand: update again" },
 ]
 
@@ -25,7 +25,7 @@ do = [
 
 [commands]
 "bro what changed" = "changes"
-"bro remind me in 20 minutes to check if it's smooth" = "bar timer 20m check if 'it'\"'\"'s' smooth"
+"bro remind me in 20 minutes to check how it runs" = "remind me in 20 minutes to check how it runs"
 "bro undo the update" = "update undo"
 +++
 # It ran fine yesterday
@@ -54,7 +54,7 @@ If it hitches in places they've already been twice, the bags are unpacked and th
 ## Do
 
 1. **The driver changed.** Keep playing for twenty minutes, straight through the spots that hitch. Each one should only happen once.
-2. **Set a check.** `bro remind me in 20 minutes to check if it's smooth`. People forget to notice when things get better.
+2. **Set a check.** `bro remind me in 20 minutes to check how it runs`. People forget to notice when things get better.
 3. **Still rough tomorrow?** `bro undo the update` returns to the release before, if the driver came with a BrOS update.
 
 ## Say

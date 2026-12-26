@@ -6,7 +6,7 @@ group = "screens"
 summary = "the living top bar: LED meters, HyprBro chip, the island"
 headline = "Top shelf: everything you need to know, at a glance."
 body = """
-**Top Shelf** makes the Noctalia bar alive: the **rack** of LED meters (CPU, GPU, RAM, temperature, disk,
+**Top Shelf** is the bar, alive: the **rack** of LED meters (CPU, GPU, RAM, temperature, disk,
 network, real watts, battery with time left), the **chip** that shows HyprBro's state (Send level glyph,
 deck swatch, REC dot, a `BAILED` pill, timers), and the **island** — the middle of the bar morphs into
 volume, brightness, now playing, charging, Send and deck changes, then folds away. Choose a layout in Studio. Cockpit is the default. Meters slow down on battery, freeze in games and when nobody's looking.
@@ -42,10 +42,10 @@ safety = "read"
 body = """
 Machine-local options for the bar, on top of what the deck says (stored in `~/.config/hyprbro/topshelf.json`,
 the bar rebuilds at once). `bro bar` shows them; `set`/`unset` change any key; shortcuts for the common
-ones: the battery `skin`, meter `colors`, the LED spectrum (`viz`), the layout `profile`. `timer` starts an
-island timer, `demo` shows any island card.
+ones: the battery `skin`, meter `colors`, the LED spectrum (`viz`), the layout `profile`. `timer` sets a
+timer, `demo` shows any island card.
 """
-examples = [["bro bar profile hud", "all meters, no island"], ["bro bar colors heat", "meters go green → red"], ["bro bar timer 25m pizza", "a timer on the island"]]
+examples = [["bro bar profile hud", "all meters, no island"], ["bro bar colors heat", "meters go green → red"], ["bro bar timer 25m pizza", "a timer that rings"]]
 see = ["component:topshelf", "concept:chip"]
 validate = { kind = "source", files = ["topshelf/bin/bro-shelf"], subs = "case", ignore = [] }
 
@@ -58,7 +58,7 @@ safety = "read"
 path = "bar set"
 summary = "set one bar option for this machine"
 safety = "changes"
-args = [{ name = "KEY", values = ["profile", "pill_finish", "clock_style", "clock_format", "clock_date", "clock_size", "clock_position", "trim", "opacity", "corners", "top_margin", "side_margin", "placement", "meter_layout", "meter_style", "history_style", "meter_colors", "segments", "sparklines", "values", "period_ms", "island", "island_events", "viz", "toasts", "weather", "idle_seconds", "show_usage", "show_battery", "battery_skin", "battery_hearts", "battery_pixel", "extra_start", "extra_center", "extra_end", "spark_style", "net_spark", "accent_style", "app_icon_style", "battery_colors", "power_button", "panels", "replace_panels", "peace", "rack_split", "meter_color_overrides", "meters", "charger_sound", "workspaces", "island_hold_ms", "chill_factor", "island_width", "bar_height", "pause_fullscreen", "notify_style", "prism_speed", "prism_motion", "prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum"], summary = "option" }, { name = "VALUE", summary = "JSON or a bare string" }]
+args = [{ name = "KEY", values = ["profile", "pill_finish", "clock_style", "clock_pm", "clock_format", "clock_date", "clock_size", "clock_position", "trim", "opacity", "corners", "top_margin", "side_margin", "placement", "meter_layout", "meter_style", "history_style", "meter_colors", "segments", "sparklines", "values", "period_ms", "island", "island_events", "viz", "toasts", "weather", "idle_seconds", "show_usage", "show_battery", "battery_skin", "battery_hearts", "battery_pixel", "extra_start", "extra_center", "extra_end", "spark_style", "net_spark", "accent_style", "app_icon_style", "battery_colors", "power_button", "panels", "replace_panels", "peace", "rack_split", "meter_color_overrides", "meters", "charger_sound", "workspaces", "island_hold_ms", "chill_factor", "island_width", "bar_height", "pause_fullscreen", "notify_style", "prism_speed", "prism_motion", "prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum"], summary = "option" }, { name = "VALUE", summary = "JSON or a bare string" }]
 
 [[command]]
 path = "bar clock"
@@ -103,10 +103,116 @@ safety = "changes"
 args = [{ name = "PROFILE", values = [["cockpit", "meters both sides, island in the middle"], ["hud", "all meters, no island"], ["island", "minimal bar, everything from the island"], ["neon", "Floating glass with a glowing edge and values above the meters"], ["arcade", "Deck name, battery HP and a large clock over workspace dots"]], summary = "layout" }]
 
 [[command]]
-path = "bar timer"
-summary = "start an island timer, e.g. 25m pizza"
+path = "bar pieces"
+summary = "what is on the bar, from left to right"
+safety = "read"
+flags = [{ name = "--json", summary = "machine-readable" }]
+
+[[command]]
+path = "bar move"
+summary = "put a part of the bar somewhere else"
+body = """
+Every part of the bar can stand on the left, in the middle or on the right, or beside another part. The first move makes
+the bar yours: it keeps its order when you change Decks, and colors, corners and finish still follow the Deck.
+`bro go back to the bar as it was` ends that.
+"""
 safety = "changes"
-args = [{ name = "DURATION", summary = "e.g. 25m, 90s, 1h, or off to stop it" }, { name = "LABEL", optional = true, repeat = true, summary = "what it's for" }]
+args = [{ name = "PART", summary = "part of the bar" }, { name = "WHERE", values = ["left", "middle", "right", "before", "after"], summary = "where" }, { name = "OTHER", optional = true, summary = "before or after this one" }]
+examples = [["bro put the clock on the left", "left, in the middle or on the right"], ["bro move the battery after the clock", "beside another part"], ["bro undo the bar", "one step back"]]
+
+[[command]]
+path = "bar join"
+summary = "put a piece and its next neighbor in one pill"
+safety = "changes"
+args = [{ name = "PART", summary = "first part of the pill" }]
+
+[[command]]
+path = "bar apart"
+summary = "take a pill apart"
+safety = "changes"
+args = [{ name = "PART", summary = "any part of the pill" }]
+
+[[command]]
+path = "bar swap"
+summary = "swap two parts of the bar"
+safety = "changes"
+args = [{ name = "PART", summary = "part of the bar" }, { name = "OTHER", summary = "the other one" }]
+
+[[command]]
+path = "bar add"
+summary = "put a part on the bar"
+safety = "changes"
+args = [{ name = "PART", values = ["search", "shelf", "clock", "workspaces", "title", "weather", "song", "spectrum", "tray", "notices", "network", "bluetooth", "microphone", "camera", "load", "processor", "graphics", "heat", "memory", "internet", "power", "summary", "disk", "swap", "graphics-heat", "battery", "sound", "update", "usage", "power-button"], summary = "part of the bar" }, { name = "LOOK", optional = true, repeat = true, summary = "its look" }]
+
+[[command]]
+path = "bar remove"
+summary = "take a part off the bar"
+safety = "changes"
+args = [{ name = "PART", values = ["search", "shelf", "clock", "workspaces", "title", "weather", "song", "spectrum", "tray", "notices", "network", "bluetooth", "microphone", "camera", "load", "processor", "graphics", "heat", "memory", "internet", "power", "summary", "disk", "swap", "graphics-heat", "battery", "sound", "update", "usage", "power-button"], summary = "part of the bar" }]
+
+[[command]]
+path = "bar look"
+summary = "another look for one part of the bar"
+body = """
+The internet has the most: House, Matching pill, Two numbers, Mirror, Blocks, One number, Rings, and Wakes up, which is a
+globe until something moves. The rest of the meters stay as they are.
+"""
+safety = "changes"
+args = [{ name = "PART", summary = "part of the bar" }, { name = "LOOK", repeat = true, summary = "its look" }]
+examples = [["bro use Wakes up for the internet", "a globe until something moves"], ["bro use Rings for the internet", "upload outside, download inside"]]
+
+[[command]]
+path = "bar back"
+summary = "the bar as it was before you changed it"
+safety = "changes"
+args = [{ name = "NAME", optional = true, values = ["labels-right", "four-questions", "horizon", "wings", "twin-dials", "spine", "headline", "cockpit", "hud", "island", "arcade", "neon"], summary = "or one of BrOS's own" }]
+
+[[command]]
+path = "bar deck"
+summary = "the order and the looks the Deck gives the bar"
+safety = "changes"
+
+[[command]]
+path = "bar undo"
+summary = "undo the last change to the bar"
+safety = "changes"
+
+[[command]]
+path = "bar bars"
+summary = "the bars you saved"
+safety = "read"
+
+[[command]]
+path = "bar save"
+summary = "save the bar you have now under a name"
+safety = "changes"
+args = [{ name = "NAME", repeat = true, summary = "what to call it" }]
+examples = [["bro save this bar as Work", "the order and the looks"], ["bro use my Work bar", "and back again"]]
+
+[[command]]
+path = "bar use"
+summary = "put on a bar you saved"
+safety = "changes"
+args = [{ name = "NAME", repeat = true, summary = "its name" }]
+
+[[command]]
+path = "bar forget"
+summary = "delete a bar you saved"
+safety = "changes"
+args = [{ name = "NAME", repeat = true, summary = "its name" }]
+
+[[command]]
+path = "bar timer"
+summary = "set a timer, e.g. 25m pizza (alone: the ones running)"
+body = """
+Set as many as you like and give them names. A timer ends with a notice that stays until you close it and one short
+sound, your notification sound. During Do Not Disturb you get the sound and a card on the bar, and the notice waits in
+the history. It keeps running when the bar restarts. After a restart of the
+computer it carries on, and one that ended meanwhile rings when you sign in.
+"""
+safety = "changes"
+args = [{ name = "DURATION", optional = true, summary = "e.g. 25m, 90s, 1h, or off to cancel" }, { name = "LABEL", optional = true, repeat = true, summary = "what it's for, or which one to cancel (all: every one)" }]
+examples = [["bro set a timer for ten minutes", "it rings with a notice and a sound"], ["bro bar timer 25m pizza", "one with a name"], ["bro what timers are running", "the time left on each"], ["bro cancel the pizza timer", "or cancel all timers"]]
 
 [[command]]
 path = "bar demo"
@@ -139,19 +245,37 @@ edit = "yes — or `bro bar set KEY VALUE`"
 
 # ------------------------------------------------------------------------------------------- phrases
 [[phrase]]
-say = ["start|set a timer for {duration}", "timer (for) {duration}", "start|set a timer {duration}", "start|set a {duration} timer", "remind me in {duration}", "{duration} timer", "time {duration}"]
+say = ["start|set a timer for {duration}", "timer (for) {duration}", "start|set a timer {duration}", "start|set a {duration} timer", "{duration} timer", "time {duration}"]
 run = "bar timer {duration}"
 theme = "screens"
-summary = "a timer on the island"
+summary = "a timer that rings"
 
 [[phrase]]
-say = ["cancel|stop the timer", "turn off the timer", "turn the timer off", "forget the timer"]
+say = ["cancel|stop the|my timer", "turn off the timer", "turn the timer off", "forget the timer"]
 run = "bar timer off"
 theme = "screens"
-summary = "stop the island timer"
+summary = "cancel the timer"
 
 [[phrase]]
-say = ["start|set a {duration} timer for {rest}", "start|set a timer for {duration} for {rest}", "remind me in {duration} to|about {rest}", "remind me to|about {rest} in {duration}", "{duration} timer for {rest}"]
+say = ["cancel|stop all (of) (the|my) timers", "cancel|stop the|my timers", "turn off all the timers", "cancel every timer"]
+run = "bar timer off all"
+theme = "screens"
+summary = "cancel every timer"
+
+[[phrase]]
+say = ["cancel|stop|forget the|my {rest} timer", "turn off the {rest} timer"]
+run = "bar timer off {rest}"
+theme = "screens"
+summary = "cancel one timer by its name or its length"
+
+[[phrase]]
+say = ["what timers are running|set", "which timers are running|set", "show (me) the|my timers", "list the|my timers", "is a|my timer running", "are any timers running", "timers", "how long is left on the|my timer", "how much time is left on the|my timer", "how much longer on the|my timer", "when does the|my timer end|ring|go_off", "check the|my timer"]
+run = "bar timer"
+theme = "screens"
+summary = "the timers that are running, and the time left"
+
+[[phrase]]
+say = ["start|set a {duration} timer for {rest}", "start|set a timer for {duration} for {rest}", "{duration} timer for {rest}"]
 run = "bar timer {duration} {rest}"
 theme = "screens"
 summary = "a timer with a label"
@@ -386,7 +510,7 @@ run = "bar set net_spark split"
 theme = "the look"
 
 [[phrase]]
-say = ["mirror the network graph", "download up upload down", "mirrored net sparkline"]
+say = ["mirror the network graph", "upload up download down", "mirrored net sparkline"]
 run = "bar set net_spark mirror"
 theme = "the look"
 
@@ -528,7 +652,7 @@ run = "bar set panels house"
 theme = "the look"
 
 [[phrase]]
-say = ["noctalia's own panels", "leave the panels alone", "keep noctalia's panels"]
+say = ["leave the panels alone", "noctalia's own panels", "keep noctalia's panels"]
 run = "bar set panels keep"
 theme = "the look"
 
@@ -538,7 +662,7 @@ run = "bar set replace_panels true"
 theme = "the look"
 
 [[phrase]]
-say = ["use noctalia's volume and network panels", "don't replace the panels"]
+say = ["don't replace the panels", "use noctalia's volume and network panels"]
 run = "bar set replace_panels false"
 theme = "the look"
 
@@ -548,7 +672,7 @@ run = "bar set peace true"
 theme = "the look"
 
 [[phrase]]
-say = ["session buttons use noctalia", "don't use peace out from the bar"]
+say = ["don't use peace out from the bar", "session buttons use noctalia"]
 run = "bar set peace false"
 theme = "the look"
 
@@ -734,7 +858,7 @@ summary = "maximum island width in pixels"
 [[setting]]
 key = "topshelf.bar_height"
 command = "bar set bar_height"
-summary = "bar height used by the island, with zero following Noctalia's bar thickness"
+summary = "bar height used by the island, with zero following the bar itself"
 
 [[setting]]
 key = "topshelf.pause_fullscreen"
@@ -834,7 +958,7 @@ path = "bar get"
 summary = "read an island, polling, or Prism preference"
 safety = "read"
 args = [{ name = "KEY", optional = true, values = ["island_hold_ms", "chill_factor", "island_width", "bar_height", "pause_fullscreen", "prism_speed", "prism_motion", "prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum"], summary = "setting to read" }]
-flags = [{ name = "--json", summary = "print the four Noctalia plugin preferences as JSON" }]
+flags = [{ name = "--json", summary = "print the bar's four plugin preferences as JSON" }]
 
 [[phrase]]
 say = ["how long does the island hold a card"]
@@ -908,7 +1032,7 @@ run = "bar set charger_sound boombox"
 theme = "the look"
 
 [[phrase]]
-say = ["use noctalia for charger sounds"]
+say = ["use the built-in charger sounds", "use the built in charger sounds", "use noctalia for charger sounds"]
 run = "bar set charger_sound noctalia"
 theme = "the look"
 
@@ -1209,6 +1333,66 @@ say = ["open the battery power menu", "show send controls"]
 run = "bar send-panel"
 theme = "power"
 
+# Wi-Fi's switch. Picking a network and typing its password stay in the panel on the bar.
+[[command]]
+path = "wifi"
+exe = "wifi"
+default = "status"
+summary = "whether Wi-Fi is on, and its switch"
+safety = "read"
+body = """
+`bro wifi` says whether Wi-Fi is on and which network it uses. `bro wifi off` turns it off and `bro wifi on` brings it back. To pick a network, open the Wi-Fi panel on the bar: `bro show my wifi`.
+"""
+examples = [["bro wifi off", "turn Wi-Fi off"], ["bro wifi on", "turn it back on"], ["bro airplane mode on", "turn every network radio off"]]
+see = ["component:topshelf", "bluetooth"]
+validate = { kind = "source", subs = "case" }
+
+[[command]]
+path = "wifi status"
+summary = "whether Wi-Fi is on, and which network it uses"
+safety = "read"
+
+[[command]]
+path = "wifi on"
+summary = "turn Wi-Fi on"
+safety = "changes"
+
+[[command]]
+path = "wifi off"
+summary = "turn Wi-Fi off"
+safety = "changes"
+
+[[command]]
+path = "wifi airplane"
+summary = "airplane mode, the same as the tile in the Wi-Fi panel"
+safety = "changes"
+args = [{ name = "on|off", summary = "on turns every network radio off" }]
+
+[[phrase]]
+say = ["wifi|wi-fi|wi_fi", "is (my) (the) wifi|wi-fi|wi_fi on|off", "am I on wifi|wi-fi|wi_fi", "is airplane|flight mode on|off", "airplane|flight mode"]
+run = "wifi status"
+theme = "the machine"
+
+[[phrase]]
+say = ["wifi|wi-fi|wi_fi on", "turn (my) (the) wifi|wi-fi|wi_fi (back) on", "turn (back) on (my) (the) wifi|wi-fi|wi_fi", "switch|enable (on) (my) (the) wifi|wi-fi|wi_fi (on)"]
+run = "wifi on"
+theme = "the machine"
+
+[[phrase]]
+say = ["wifi|wi-fi|wi_fi off", "turn (my) (the) wifi|wi-fi|wi_fi off", "turn off (my) (the) wifi|wi-fi|wi_fi", "switch off (my) (the) wifi|wi-fi|wi_fi", "switch (my) (the) wifi|wi-fi|wi_fi off", "disable (my) (the) wifi|wi-fi|wi_fi"]
+run = "wifi off"
+theme = "the machine"
+
+[[phrase]]
+say = ["airplane|flight mode on", "turn on airplane|flight mode", "turn airplane|flight mode on", "go into airplane|flight mode"]
+run = "wifi airplane on"
+theme = "the machine"
+
+[[phrase]]
+say = ["airplane|flight mode off", "turn off airplane|flight mode", "turn airplane|flight mode off", "leave airplane|flight mode"]
+run = "wifi airplane off"
+theme = "the machine"
+
 # Bluetooth (sentences). Every action is one `noctalia msg bluetooth-...` verb, the same ones the panel uses.
 [[concept]]
 id = "bluetooth"
@@ -1220,6 +1404,8 @@ body = """
 The Bluetooth panel is the Bluetooth icon beside Wi-Fi on the bar. It shows three groups: **connected** devices, **remembered** devices that are paired but not connected right now, and **nearby** devices it found while looking. Anything BrOS needs to ask you, such as a code to confirm, appears in that panel.
 
 Try `bro find nearby devices` or `bro connect my headphones`. If several devices have the same name, expand a row and check its address.
+
+A phone has two switches, on the pairing question and later in its details in the panel. **Play its sound here** is its music, videos and games, and it's on. **Calls and Siri here, with this PC's mic** is off until you turn it on: then you hear calls and Siri here and talk here, both together, because Bluetooth carries a call as one line. They hold for that phone until you forget it. In words: `bro play my phone's sound here`, `bro stop using my mic for my phone`.
 
 **Forgetting** a device removes its saved pairing. To use it again, put it in pairing mode and pair it again. Disconnecting only lets go for now; the device stays remembered.
 """
@@ -1306,18 +1492,50 @@ safety = "careful"
 body = "Forgetting removes the saved pairing. To use the device again, put it in pairing mode and pair it again."
 args = [{ name = "NAME", repeat = true, summary = "everyday words: my Xbox controller" }]
 
+[[command]]
+path = "bluetooth sound"
+summary = "whether a phone's music, videos and games play here"
+safety = "changes"
+args = [{ name = "on|off", summary = "on plays them here, off leaves them on the phone" }, { name = "NAME", optional = true, repeat = true, summary = "everyday words, if you have more than one phone" }]
+
+[[command]]
+path = "bluetooth mic"
+summary = "whether a phone's calls and Siri come here, with this PC's mic"
+safety = "changes"
+args = [{ name = "on|off", summary = "on brings them here with this PC's mic, off leaves them on the phone" }, { name = "NAME", optional = true, repeat = true, summary = "everyday words, if you have more than one phone" }]
+
+[[phrase]]
+say = ["play my phone|iphone|phone's|iphone's|phones|iphones sound|audio|music (here|through|on) (this) (pc|computer)", "play (the) sound|audio|music from my phone|iphone (here)", "let my phone|iphone play (its) sound|audio|music here"]
+run = "bluetooth sound on phone"
+theme = "the machine"
+
+[[phrase]]
+say = ["stop playing my phone|iphone|phone's|iphone's|phones|iphones sound|audio|music (here)", "stop my phone|iphone (from) playing (its) sound|audio|music here", "keep my phone's|iphone's|phones|iphones sound|audio|music on my phone|iphone"]
+run = "bluetooth sound off phone"
+theme = "the machine"
+
+[[phrase]]
+say = ["use my|this mic|microphone for my phone|iphone|phone's|iphone's|phones|iphones (calls)", "take my phone|iphone|phone's|iphone's|phones|iphones calls here|on (this) (pc|computer)"]
+run = "bluetooth mic on phone"
+theme = "the machine"
+
+[[phrase]]
+say = ["stop using my|this mic|microphone for my phone|iphone|phone's|iphone's|phones|iphones (calls)", "dont let my phone|iphone use my|this mic|microphone"]
+run = "bluetooth mic off phone"
+theme = "the machine"
+
 [[phrase]]
 say = ["show (the) bluetooth controls", "open (the) bluetooth panel", "show (the) bluetooth panel"]
 run = "bluetooth open"
 theme = "the machine"
 
 [[phrase]]
-say = ["bluetooth on", "turn bluetooth on", "switch on bluetooth", "enable bluetooth"]
+say = ["bluetooth on", "turn bluetooth on", "turn on bluetooth", "switch on bluetooth", "enable bluetooth"]
 run = "bluetooth on"
 theme = "the machine"
 
 [[phrase]]
-say = ["bluetooth off", "turn bluetooth off", "switch off bluetooth", "disable bluetooth"]
+say = ["bluetooth off", "turn bluetooth off", "turn off bluetooth", "switch off bluetooth", "disable bluetooth"]
 run = "bluetooth off"
 theme = "the machine"
 
@@ -1337,8 +1555,13 @@ run = "bluetooth scan stop"
 theme = "the machine"
 
 [[phrase]]
-say = ["what bluetooth devices do i have", "show my bluetooth devices", "list my bluetooth devices", "bluetooth devices", "is bluetooth on"]
+say = ["what bluetooth devices do i have", "show my bluetooth devices", "list my bluetooth devices", "bluetooth devices", "is bluetooth on", "how much battery do my headphones have", "headphones|headset|earbuds battery"]
 run = "bluetooth status"
+theme = "the machine"
+
+[[phrase]]
+say = ["what is plugged in", "what is connected", "what devices are connected", "show my usb devices", "list my devices"]
+run = "hardware"
 theme = "the machine"
 
 [[phrase]]
@@ -1607,6 +1830,24 @@ theme = "the look"
 summary = "the clock on the bar on one line"
 
 [[setting]]
+key = "topshelf.clock_pm"
+command = "bar set clock_pm"
+summary = "AM and PM in letters, or a dot after noon."
+values = ["letters", "dot"]
+
+[[phrase]]
+say = ["(use) a dot for pm", "show|write|make pm (as) a dot", "use a dot instead of am and pm", "put a dot on the clock for pm|afternoon"]
+run = "bar set clock_pm dot"
+theme = "the look"
+summary = "a dot beside the time after noon"
+
+[[phrase]]
+say = ["write am and pm", "write am and pm in letters", "show am and pm as letters", "use letters for pm|(am and pm)", "no dot for pm"]
+run = "bar set clock_pm letters"
+theme = "the look"
+summary = "AM and PM in letters beside the time"
+
+[[setting]]
 key = "topshelf.clock_position"
 command = "bar set clock_position"
 summary = "Keep the layout position or move the clock."
@@ -1686,3 +1927,151 @@ sample = "matte"
 say = ["set bar pill finish {shelfpillfinish}", "set bar pill finish to {shelfpillfinish}"]
 run = "bar set pill_finish {shelfpillfinish}"
 theme = "the look"
+
+# ------------------------------------------------------------------------------------------- a bar of your own
+[[slot]]
+name = "barpart"
+values = [["search", "search"], ["shelf", "shelf button"], ["clock", "clock"], ["workspaces", "workspaces"], ["title", "window title"], ["weather", "weather"], ["song", "song"], ["spectrum", "spectrum"], ["tray", "tray"], ["notices", "notifications"], ["network", "network"], ["bluetooth", "bluetooth"], ["microphone", "microphone sign"], ["camera", "camera sign"], ["load", "processor and graphics"], ["processor", "processor"], ["graphics", "graphics"], ["heat", "heat"], ["memory", "memory"], ["internet", "internet"], ["power", "power use"], ["summary", "summary"], ["disk", "disk"], ["swap", "swap"], ["graphics-heat", "graphics heat"], ["battery", "battery"], ["sound", "sound"], ["update", "update"], ["usage", "usage"], ["power-button", "power button"]]
+synonyms = { "cpu" = "processor", "gpu" = "graphics", "ram" = "memory", "processor and graphics" = "load", "cpu and gpu" = "load", "graphics and processor" = "load", "temperature" = "heat", "temp" = "heat", "internet meter" = "internet", "internet speed" = "internet", "traffic" = "internet", "network traffic" = "internet", "upload and download" = "internet", "wifi" = "network", "wi-fi" = "network", "wi fi" = "network", "wifi icon" = "network", "network icon" = "network", "watts" = "power", "wattage" = "power", "power meter" = "power", "volume" = "sound", "speaker" = "sound", "mixer" = "sound", "search button" = "search", "launcher" = "search", "launcher button" = "search", "shelf" = "shelf", "bell" = "notices", "notification bell" = "notices", "notifications" = "notices", "music" = "song", "now playing" = "song", "song title" = "song", "cover" = "song", "visualizer" = "spectrum", "music visualizer" = "spectrum", "time" = "clock", "date" = "clock", "workspace dots" = "workspaces", "workspace" = "workspaces", "workspace indicator" = "workspaces", "tray icons" = "tray", "system tray" = "tray", "microphone" = "microphone", "camera" = "camera", "window name" = "title", "app title" = "title", "storage" = "disk", "gpu temperature" = "graphics-heat", "graphics temperature" = "graphics-heat", "session button" = "power-button", "battery meter" = "battery", "graphics meter" = "graphics", "disk meter" = "disk", "swap meter" = "swap", "graphics heat meter" = "graphics-heat", "bluetooth icon" = "bluetooth", "usage meter" = "usage", "updates" = "update", "processor meter" = "processor", "memory meter" = "memory", "heat meter" = "heat" }
+sample = "clock"
+
+[[slot]]
+name = "barother"
+values = [["search", "search"], ["shelf", "shelf button"], ["clock", "clock"], ["workspaces", "workspaces"], ["title", "window title"], ["weather", "weather"], ["song", "song"], ["spectrum", "spectrum"], ["tray", "tray"], ["notices", "notifications"], ["network", "network"], ["bluetooth", "bluetooth"], ["microphone", "microphone sign"], ["camera", "camera sign"], ["load", "processor and graphics"], ["processor", "processor"], ["graphics", "graphics"], ["heat", "heat"], ["memory", "memory"], ["internet", "internet"], ["power", "power use"], ["summary", "summary"], ["disk", "disk"], ["swap", "swap"], ["graphics-heat", "graphics heat"], ["battery", "battery"], ["sound", "sound"], ["update", "update"], ["usage", "usage"], ["power-button", "power button"]]
+synonyms = { "cpu" = "processor", "gpu" = "graphics", "ram" = "memory", "processor and graphics" = "load", "cpu and gpu" = "load", "graphics and processor" = "load", "temperature" = "heat", "temp" = "heat", "internet meter" = "internet", "internet speed" = "internet", "traffic" = "internet", "network traffic" = "internet", "upload and download" = "internet", "wifi" = "network", "wi-fi" = "network", "wi fi" = "network", "wifi icon" = "network", "network icon" = "network", "watts" = "power", "wattage" = "power", "power meter" = "power", "volume" = "sound", "speaker" = "sound", "mixer" = "sound", "search button" = "search", "launcher" = "search", "launcher button" = "search", "shelf" = "shelf", "bell" = "notices", "notification bell" = "notices", "notifications" = "notices", "music" = "song", "now playing" = "song", "song title" = "song", "cover" = "song", "visualizer" = "spectrum", "music visualizer" = "spectrum", "time" = "clock", "date" = "clock", "workspace dots" = "workspaces", "workspace" = "workspaces", "workspace indicator" = "workspaces", "tray icons" = "tray", "system tray" = "tray", "microphone" = "microphone", "camera" = "camera", "window name" = "title", "app title" = "title", "storage" = "disk", "gpu temperature" = "graphics-heat", "graphics temperature" = "graphics-heat", "session button" = "power-button", "battery meter" = "battery", "graphics meter" = "graphics", "disk meter" = "disk", "swap meter" = "swap", "graphics heat meter" = "graphics-heat", "bluetooth icon" = "bluetooth", "usage meter" = "usage", "updates" = "update", "processor meter" = "processor", "memory meter" = "memory", "heat meter" = "heat" }
+sample = "workspaces"
+
+[[slot]]
+name = "barside"
+values = [["left", ""], ["middle", ""], ["right", ""]]
+synonyms = { "center" = "middle", "far left" = "left", "far right" = "right", "left side" = "left", "right side" = "right", "left end" = "left", "right end" = "right" }
+sample = "left"
+
+[[slot]]
+name = "barorder"
+values = [["before", ""], ["after", ""]]
+synonyms = { "in front of" = "before", "left of" = "before", "to the left of" = "before", "behind" = "after", "next to" = "after", "beside" = "after", "right of" = "after", "to the right of" = "after" }
+sample = "after"
+
+[[slot]]
+name = "barmeter"
+values = [["load", "processor and graphics"], ["processor", "processor"], ["graphics", "graphics"], ["heat", "heat"], ["memory", "memory"], ["internet", "internet"], ["power", "power use"], ["summary", "summary"], ["disk", "disk"], ["swap", "swap"], ["graphics-heat", "graphics heat"]]
+synonyms = { "cpu" = "processor", "gpu" = "graphics", "ram" = "memory", "processor and graphics" = "load", "cpu and gpu" = "load", "graphics and processor" = "load", "temperature" = "heat", "temp" = "heat", "internet meter" = "internet", "internet speed" = "internet", "traffic" = "internet", "network traffic" = "internet", "upload and download" = "internet", "watts" = "power", "wattage" = "power", "power meter" = "power", "storage" = "disk", "gpu temperature" = "graphics-heat", "graphics temperature" = "graphics-heat", "processor meter" = "processor", "memory meter" = "memory", "heat meter" = "heat", "graphics meter" = "graphics", "disk meter" = "disk", "swap meter" = "swap", "graphics heat meter" = "graphics-heat" }
+sample = "internet"
+
+[[slot]]
+name = "barlook"
+values = [["four-questions", "four questions"], ["horizon", "horizon"], ["wings", "wings"], ["twin-dials", "twin dials"], ["spine", "spine"], ["labels-right", "labels right"], ["hud", "HUD"], ["arcade", "arcade"], ["tower", "tower"], ["house", "house"], ["matching-pill", "matching pill"], ["two-numbers", "two numbers"], ["mirror", "mirror"], ["blocks", "blocks"], ["one-number", "one number"], ["rings", "rings"], ["wakes-up", "wakes up"], ["headline", "headline"]]
+synonyms = { "wake up" = "wakes-up", "waking up" = "wakes-up", "ring" = "rings", "block" = "blocks", "number" = "one-number", "single number" = "one-number", "numbers" = "two-numbers", "matching" = "matching-pill", "pill" = "matching-pill", "towers" = "tower", "labels" = "labels-right" }
+sample = "wakes-up"
+
+[[slot]]
+name = "barpreset"
+values = [["labels-right", "labels right"], ["four-questions", "four questions"], ["horizon", "horizon"], ["wings", "wings"], ["twin-dials", "twin dials"], ["spine", "spine"], ["headline", "headline"], ["cockpit", "cockpit"], ["hud", "HUD"], ["island", "island"], ["arcade", "arcade"], ["neon", "neon"]]
+sample = "wings"
+
+[[phrase]]
+say = ["put|move (the|my) {barpart} on|in|to (the) {barside} (of the bar)", "{barpart} on|in the {barside} of the bar"]
+run = "bar move {barpart} {barside}"
+theme = "the look"
+summary = "put a part of the bar on the left, in the middle or on the right"
+
+[[phrase]]
+say = ["put|move (the|my) {barpart} on|to (the) right (side) (of the bar)", "{barpart} on the right (side) of the bar"]
+run = "bar move {barpart} right"
+theme = "the look"
+summary = "put a part of the bar on the right"
+
+[[phrase]]
+say = ["put|move (the|my) {barpart} {barorder} (the|my) {barother} (on the bar)"]
+run = "bar move {barpart} {barorder} {barother}"
+theme = "the look"
+summary = "put a part of the bar beside another one"
+
+[[phrase]]
+say = ["join (the|my) {barpart} and|with the next one in a pill", "put (the|my) {barpart} and the next one in one pill"]
+run = "bar join {barpart}"
+summary = "put a piece and its next neighbor in one pill"
+
+[[phrase]]
+say = ["take the {barpart} pill apart", "take (the|my) {barpart} out of the pill"]
+run = "bar apart {barpart}"
+summary = "take a pill apart"
+
+[[phrase]]
+say = ["swap (the|my) {barpart} and|with (the|my) {barother} (on the bar)", "switch the {barpart} and the {barother} on the bar"]
+run = "bar swap {barpart} {barother}"
+theme = "the look"
+summary = "swap two parts of the bar"
+
+[[phrase]]
+say = ["take (the|my) {barpart} off (of) (the|my) bar", "remove (the|my) {barpart} from (the|my) bar"]
+run = "bar remove {barpart}"
+theme = "the look"
+summary = "take a part off the bar"
+
+[[phrase]]
+say = ["add (the|a) {barpart} to (the|my) bar", "put (the|my) {barpart} on (the|my) bar", "put (the|my) {barpart} back on (the|my) bar"]
+run = "bar add {barpart}"
+theme = "the look"
+summary = "put a part on the bar"
+
+[[phrase]]
+say = ["use (the) {barlook} for (the|my) {barmeter} (on the bar)", "use the {barlook} {barmeter} (on the bar)", "show (the|my) {barmeter} as {barlook}", "make the {barmeter} (meter) {barlook} (on the bar)"]
+run = "bar look {barmeter} {barlook}"
+theme = "the look"
+summary = "another look for one meter"
+
+[[phrase]]
+say = ["go back to (the) {barpreset} (bar)", "put (the) {barpreset} bar back"]
+run = "bar back {barpreset}"
+theme = "the look"
+summary = "one of the bars BrOS comes with, as it comes"
+
+[[phrase]]
+say = ["go back to the bar as it was", "put the|my bar back (as|the_way it was)", "put the|my bar back the way it was", "undo all my bar changes"]
+run = "bar back"
+theme = "the look"
+summary = "the bar as it was before you changed it"
+
+[[phrase]]
+say = ["use the deck's (own) bar", "give me the deck's (own) bar", "go back to the deck's (own) bar", "let the deck decide the bar"]
+run = "bar deck"
+theme = "the look"
+summary = "the order and the looks the Deck gives the bar"
+
+[[phrase]]
+say = ["undo the|my|that bar (change)", "undo the|my last bar change", "undo the last change to the|my bar"]
+run = "bar undo"
+theme = "the look"
+summary = "undo the last change to the bar"
+
+[[phrase]]
+say = ["save this|my|the bar as {rest}", "save the|my|this bar under {rest}", "call this bar {rest}"]
+run = "bar save {rest}"
+theme = "the look"
+summary = "save the bar you have now under a name"
+
+[[phrase]]
+say = ["use my {rest} bar", "put on my {rest} bar", "switch to my {rest} bar", "bring back my {rest} bar"]
+run = "bar use {rest}"
+theme = "the look"
+summary = "put on a bar you saved"
+
+[[phrase]]
+say = ["forget|delete my {rest} bar", "forget|delete the {rest} bar"]
+run = "bar forget {rest}"
+theme = "the look"
+summary = "delete a bar you saved"
+
+[[phrase]]
+say = ["what bars have i saved", "show (me) my saved bars", "list my (saved) bars", "which bars do i have"]
+run = "bar bars"
+theme = "the look"
+summary = "the bars you saved"
+
+[[phrase]]
+say = ["what is on the|my bar", "what's on the|my bar", "what parts are on the|my bar", "list the parts of the|my bar"]
+run = "bar pieces"
+theme = "the look"
+summary = "what is on the bar, from left to right"

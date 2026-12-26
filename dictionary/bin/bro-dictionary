@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 # bro-help: look up an English definition or word origin offline
 set -eu
-exec python3 -I "$HYPRBRO_ROOT/hypr/scripts/word_lookup.py" "$@"
+exec python3 -I "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/hypr/scripts/word_lookup.py" "$@"

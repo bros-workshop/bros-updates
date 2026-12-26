@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# speakeasy hooks/doctor: one line. 0 ok, 1 degraded, 2 broken. It never opens the microphone.
+set -uo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+program=$HYPRBRO_LIB/speakeasy/speakeasy
+[[ -x $program ]] || { echo "Speak Easy: its program is missing. Run: bro install --only speakeasy"; exit 2; }
+ldd "$program" 2>/dev/null | grep -q 'not found' && { echo "Speak Easy: its program needs a rebuild. Run: bro install --only speakeasy"; exit 2; }
+[[ -x $HOME/.local/share/parakeet/venv/bin/python ]] || { echo "Speak Easy: ready, but this PC doesn't have the speech kit yet"; exit 0; }
+echo "Speak Easy: ready, microphone closed until you hold the key"

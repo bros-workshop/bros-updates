@@ -1228,6 +1228,16 @@ with patch("fixed_release_recovery.mount_points", return_value=[root_hook_esp]),
     with patch("fixed_release_recovery.verify_changed_efi") as signatures:
         verify_root_hook_boot(root_hook_root, root_hook_evidence)
         signatures.assert_called_once_with(root_hook_root, {"EFI/BOOT/grubx64.efi"}, None, checkpoint=None)
+        # The drawn menu's pictures come and go with the screen, and nothing else in that folder does.
+        look = wallpaper.with_name("look-2560x1600.gz")
+        look.write_text("pictures")
+        verify_root_hook_boot(root_hook_root, root_hook_evidence)
+        with_look = boot_evidence(root_hook_root)
+        look.rename(look.with_name("look-800x600.gz"))
+        verify_root_hook_boot(root_hook_root, with_look)
+        look.with_name("look-800x600.gz").rename(look.with_name("look-800x600.efi"))
+        expect_failure(partial(verify_root_hook_boot, root_hook_root, with_look), "protected boot files")
+        look.with_name("look-800x600.efi").unlink()
     for untouched_file in (root_hook_kernel, root_hook_shim):
         saved_contents = untouched_file.read_bytes()
         untouched_file.write_bytes(b"unexpected boot change")

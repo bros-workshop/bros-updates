@@ -25,7 +25,7 @@ do = [
 "in the order they were last used" = ["hypr/scripts/window-picker.py", "windows.sort(key=lambda w: w[\"focusHistoryID\"]"]
 
 [commands]
-"bro remind me in 20 minutes to get back to the mod list" = "bar timer 20m get back to the mod list"
+"bro remind me in 20 minutes to get back to the mod list" = "remind me in 20 minutes to get back to the mod list"
 +++
 # What was I doing?
 

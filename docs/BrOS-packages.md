@@ -1,6 +1,6 @@
 # BrOS package plan
 
-This is a proposal. The [factory inventory](../installer/factory/target-packages.txt) lists 19 names containing `cachyos`. The [current builder](../installer/factory/package-list.py) already excludes the first three. The inventory records versions, not repository origins. It also includes the CachyOS hardware detector and the two boot tools listed below. Keep the signed package set intact until each replacement passes upgrade and rollback tests.
+This is a proposal. The factory inventory lists 19 names containing `cachyos`. The current builder already excludes the first three. The inventory records versions, not repository origins. It also includes the CachyOS hardware detector and the two boot tools listed below. Keep the signed package set intact until each replacement passes upgrade and rollback tests.
 
 | Package | What it provides and whether BrOS needs it | Proposed action, safest visible changes first |
 |---|---|---|

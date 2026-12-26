@@ -150,6 +150,39 @@
               "color": "#ff9ecb"
             },
             {
+              "value": "sparkles",
+              "label": "Sparkles",
+              "help": "White stars snap open behind the moving pointer, twinkle and vanish. Click for a burst. Draw a circle for a rabbit.",
+              "preview": {
+                "image": "{root}/fluid/previews/mouse-sparkles.jpg",
+                "loop": "{root}/fluid/previews/mouse-sparkles.mp4"
+              },
+              "mark": "wand",
+              "color": "#e8eeff"
+            },
+            {
+              "value": "fairydust",
+              "label": "Fairy dust",
+              "help": "Fine gold powder shakes off your pointer, hangs in the air and settles. Click for a puff. Now and then the puff opens as a moth.",
+              "preview": {
+                "image": "{root}/fluid/previews/mouse-fairydust.jpg",
+                "loop": "{root}/fluid/previews/mouse-fairydust.gif"
+              },
+              "mark": "dust",
+              "color": "#ffc45c"
+            },
+            {
+              "value": "blackhole",
+              "label": "Black hole",
+              "help": "A small black hole follows your pointer and bends everything around it: the wallpaper, your windows, the bar. Click and a ripple runs through the screen.",
+              "preview": {
+                "image": "{root}/fluid/previews/mouse-blackhole.jpg",
+                "loop": "{root}/fluid/previews/mouse-blackhole.mp4"
+              },
+              "mark": "hole",
+              "color": "#ffbe45"
+            },
+            {
               "value": "none",
               "label": "Nothing",
               "help": "Nothing follows the mouse.",
@@ -3192,6 +3225,535 @@
               "{output}"
             ]
           }
+        }
+      ]
+    },
+    {
+      "title": "Sparkles",
+      "for": {
+        "key": "effect",
+        "value": "sparkles"
+      },
+      "options": [
+        {
+          "key": "sparkles.amount",
+          "label": "Star amount",
+          "help": "How many stars leave your pointer when you move.",
+          "type": "slider",
+          "default": 0.6,
+          "min": 0.15,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-sparkles.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "sparkles.amount",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "sparkles.size",
+          "label": "Star size",
+          "help": "How big the stars are; their points stay sharp at any size.",
+          "type": "slider",
+          "default": 1.0,
+          "min": 0.6,
+          "max": 1.8,
+          "step": 0.1,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-sparkles.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "sparkles.size",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "sparkles.twinkle",
+          "label": "Twinkle time",
+          "help": "How long each star twinkles before it vanishes.",
+          "type": "slider",
+          "default": 1.0,
+          "min": 0.5,
+          "max": 2.0,
+          "step": 0.1,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-sparkles.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "sparkles.twinkle",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "sparkles.stars",
+          "label": "Star shape",
+          "help": "How many points the stars have.",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "mixed",
+          "choices": [
+            {
+              "value": "mixed",
+              "label": "Mixed",
+              "help": "Mostly four points, some with six or eight.",
+              "preview": {
+                "image": "{root}/fluid/previews/sparkles-stars-mixed.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "four",
+              "label": "Four points",
+              "help": "The classic glint: tall and thin.",
+              "preview": {
+                "image": "{root}/fluid/previews/sparkles-stars-four.jpg"
+              }
+            },
+            {
+              "value": "six",
+              "label": "Six points",
+              "help": "Round and even, like frost.",
+              "preview": {
+                "image": "{root}/fluid/previews/sparkles-stars-six.jpg"
+              }
+            },
+            {
+              "value": "eight",
+              "label": "Eight points",
+              "help": "Four long points and four short ones.",
+              "preview": {
+                "image": "{root}/fluid/previews/sparkles-stars-eight.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "sparkles.click",
+          "label": "When you click",
+          "help": "What a click on the desktop throws.",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "cards",
+          "choices": [
+            {
+              "value": "cards",
+              "label": "Card suits",
+              "help": "A ring of stars, and now and then a spade, a heart, a club or a diamond.",
+              "preview": {
+                "image": "{root}/fluid/previews/sparkles-click-cards.jpg",
+                "loop": "{root}/fluid/previews/sparkles-click-cards.mp4"
+              },
+              "pick": true
+            },
+            {
+              "value": "ring",
+              "label": "Ring of stars",
+              "help": "A ring of stars every time.",
+              "preview": {
+                "image": "{root}/fluid/previews/sparkles-click-ring.jpg",
+                "loop": "{root}/fluid/previews/sparkles-click-ring.mp4"
+              }
+            },
+            {
+              "value": "off",
+              "label": "Nothing",
+              "help": "Clicks throw nothing.",
+              "preview": {
+                "image": "{root}/fluid/previews/sparkles-click-off.jpg",
+                "loop": "{root}/fluid/previews/sparkles-click-off.mp4"
+              }
+            }
+          ]
+        },
+        {
+          "key": "sparkles.rabbit",
+          "label": "Draw a circle",
+          "help": "A rabbit hops out when you draw a circle with the pointer.",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "on",
+          "choices": [
+            {
+              "value": "on",
+              "label": "Rabbit",
+              "help": "Light runs round your circle and a rabbit made of stars hops out.",
+              "preview": {
+                "image": "{root}/fluid/previews/sparkles-rabbit-on.jpg",
+                "loop": "{root}/fluid/previews/sparkles-rabbit-on.mp4"
+              },
+              "pick": true
+            },
+            {
+              "value": "off",
+              "label": "Just stars",
+              "help": "A circle is only a circle.",
+              "preview": {
+                "image": "{root}/fluid/previews/sparkles-rabbit-off.jpg",
+                "loop": "{root}/fluid/previews/sparkles-rabbit-off.mp4"
+              }
+            }
+          ]
+        },
+        {
+          "key": "sparkles.palette",
+          "label": "Colors",
+          "help": "The color of the stars' points; their middles stay white.",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "white",
+          "choices": [
+            {
+              "value": "white",
+              "label": "White",
+              "help": "Stage white, with the faintest cool edge.",
+              "preview": {
+                "image": "{root}/fluid/previews/sparkles-palette-white.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "deck",
+              "label": "Deck",
+              "help": "Points in your Deck's two accent colors.",
+              "preview": {
+                "image": "{root}/fluid/previews/sparkles-palette-deck.jpg"
+              }
+            },
+            {
+              "value": "rainbow",
+              "label": "Rainbow",
+              "help": "Every star takes one of your Deck's rainbow colors.",
+              "preview": {
+                "image": "{root}/fluid/previews/sparkles-palette-rainbow.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Fairy dust",
+      "subtitle": "used when Fairy dust follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "fairydust"
+      },
+      "options": [
+        {
+          "key": "fairydust.preset",
+          "label": "Presets",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "wingbeat",
+          "help": "a starting point: sets everything below in one go",
+          "choices": [
+            {
+              "value": "wingbeat",
+              "label": "Wingbeat",
+              "help": "the house look: a gold cloud behind every stroke",
+              "preview": {
+                "image": "{root}/fluid/previews/fairydust-preset-wingbeat.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "whisper",
+              "label": "Whisper",
+              "help": "a pinch of powder that is soon gone, and quiet clicks",
+              "preview": {
+                "image": "{root}/fluid/previews/fairydust-preset-whisper.jpg"
+              }
+            },
+            {
+              "value": "still",
+              "label": "Still air",
+              "help": "fine powder that hangs where you left it and slowly sinks",
+              "preview": {
+                "image": "{root}/fluid/previews/fairydust-preset-still.jpg"
+              }
+            },
+            {
+              "value": "treasure",
+              "label": "Treasure",
+              "help": "as much gold as the air can hold, with a deep glow",
+              "preview": {
+                "image": "{root}/fluid/previews/fairydust-preset-treasure.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "fairydust.palette",
+          "label": "Color",
+          "help": "what the powder is made of",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "gold",
+          "choices": [
+            {
+              "value": "gold",
+              "label": "Gold",
+              "help": "warm gold that turns pale where it catches the light",
+              "preview": {
+                "image": "{root}/fluid/previews/fairydust-palette-gold.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "rose",
+              "label": "Rose gold",
+              "help": "a blush of pink in the gold",
+              "preview": {
+                "image": "{root}/fluid/previews/fairydust-palette-rose.jpg"
+              }
+            },
+            {
+              "value": "copper",
+              "label": "Copper",
+              "help": "deep red copper with bright sparks",
+              "preview": {
+                "image": "{root}/fluid/previews/fairydust-palette-copper.jpg"
+              }
+            },
+            {
+              "value": "deck",
+              "label": "Deck colors",
+              "help": "your Deck's accent, whichever Deck you ride",
+              "preview": {
+                "image": "{root}/fluid/previews/fairydust-palette-deck.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "key": "fairydust.amount",
+          "label": "Dust",
+          "help": "how much powder shakes off your pointer",
+          "type": "slider",
+          "default": 0.6,
+          "min": 0.1,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-fairydust.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "fairydust.amount",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "fairydust.hang",
+          "label": "Hang time",
+          "help": "how long the powder stays in the air before it is gone",
+          "type": "slider",
+          "default": 3.2,
+          "min": 1.0,
+          "max": 6.0,
+          "step": 0.2,
+          "unit": "s",
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-fairydust.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "fairydust.hang",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "fairydust.glow",
+          "label": "Glow",
+          "help": "the soft light where the powder is thick",
+          "type": "slider",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-fairydust.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "fairydust.glow",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "fairydust.breeze",
+          "label": "Breeze",
+          "help": "how much the air carries it about (0 = still air, it only sinks)",
+          "type": "slider",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-fairydust.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "fairydust.breeze",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "fairydust.click",
+          "label": "When you click",
+          "help": "what a click on the desktop does to the powder",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "surprise",
+          "choices": [
+            {
+              "value": "surprise",
+              "label": "Surprise",
+              "help": "a soft puff, and once in a while the puff opens as a moth",
+              "preview": {
+                "image": "{root}/fluid/previews/fairydust-click-surprise.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "puff",
+              "label": "Puff",
+              "help": "a soft puff every time",
+              "preview": {
+                "image": "{root}/fluid/previews/fairydust-click-puff.jpg"
+              }
+            },
+            {
+              "value": "moth",
+              "label": "Moth",
+              "help": "the powder opens as a moth every time, beats its wings and falls",
+              "preview": {
+                "image": "{root}/fluid/previews/fairydust-click-moth.jpg"
+              }
+            },
+            {
+              "value": "off",
+              "label": "Nothing",
+              "help": "clicks leave the powder alone",
+              "preview": {
+                "image": "{root}/fluid/previews/fairydust-click-off.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Black hole",
+      "subtitle": "used when the Black hole follows the mouse",
+      "for": {
+        "key": "effect",
+        "value": "blackhole"
+      },
+      "options": [
+        {
+          "key": "blackhole.gravity",
+          "label": "Gravity",
+          "help": "how hard it bends what it passes; at zero it only floats by",
+          "type": "slider",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-blackhole.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "blackhole.gravity",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "blackhole.size",
+          "label": "Hole size",
+          "help": "how big the black hole is; over windows it is always a third of that",
+          "type": "slider",
+          "default": 1.0,
+          "min": 0.6,
+          "max": 1.8,
+          "step": 0.1,
+          "preview": {
+            "image": "{root}/fluid/previews/mouse-blackhole.jpg",
+            "argv": [
+              "bro",
+              "mouse",
+              "preview",
+              "blackhole.size",
+              "{value}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "blackhole.windows",
+          "label": "Over windows",
+          "help": "whether it comes along over your windows and the bar",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "on",
+          "choices": [
+            {
+              "value": "on",
+              "label": "Comes along",
+              "help": "small and beside the pointer's tip; what you point at stays where it is",
+              "preview": {
+                "image": "{root}/fluid/previews/blackhole-windows-on.jpg"
+              },
+              "pick": true
+            },
+            {
+              "value": "off",
+              "label": "Desktop only",
+              "help": "it slips away as soon as the pointer is over a window or the bar",
+              "preview": {
+                "image": "{root}/fluid/previews/blackhole-windows-off.jpg"
+              }
+            }
+          ]
         }
       ]
     }

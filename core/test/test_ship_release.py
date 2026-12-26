@@ -61,12 +61,12 @@ class PublisherTest(unittest.TestCase):
         self.root = Path(self.directory)
         self.plan = {"head": HEAD, "parent": PARENT, "tag": NAME, "previous_tag": "v2026.12.1",
                      "previous_oid": OLD_TAG, "signer": "SHA256:fixture", "title": f"BrOS {NAME}",
-                     "slug": "test/bros-updates", "source": SOURCE, "push": SOURCE, "remote": "public",
+                     "slug": "test/bros-updates", "source": SOURCE, "push": SOURCE, "remote": "origin",
                      "assets": [ship.artifact("source.tar", sha256(ASSET).hexdigest(), SOURCE, NAME,
                                               len(ASSET), upload=True)]}
         (self.root / "assets").mkdir()
         (self.root / "assets/source.tar").write_bytes(ASSET)
-        self.args = SimpleNamespace(remote="public", resume=True, secret_file=None)
+        self.args = SimpleNamespace(remote=None, resume=True, secret_file=None)
         self.state = {}
         self.remote = {ship.BRANCH: PARENT, "refs/tags/v2026.12.1": OLD_TAG,
                        "refs/tags/v2026.12.1^{}": PARENT}
@@ -121,6 +121,7 @@ class PublisherTest(unittest.TestCase):
         self.assertIn("--atomic", args)
         self.assertIn(f"--force-with-lease={ship.BRANCH}:{PARENT}", args)
         self.assertIn(f"--force-with-lease=refs/tags/{NAME}:", args)
+        self.assertEqual(args[args.index("--") + 1], self.plan["remote"])
         self.remote |= {ship.BRANCH: HEAD, f"refs/tags/{NAME}": TAG, f"refs/tags/{NAME}^{{}}": HEAD}
         if self.fail_push:
             raise subprocess.CalledProcessError(1, args, stderr="connection lost")
@@ -327,6 +328,21 @@ class QualificationTest(unittest.TestCase):
             trees[HEAD] = old + new.replace(HEAD, PARENT)
             ship.check_root_hook_generation(PARENT, HEAD)  # Body-only change, same executable layout.
 
+    def test_desktop_and_root_must_name_the_same_oldest_release(self):
+        oldest = ship.OLDEST_BASE
+        for route, minimum, stop in ((oldest, 5, None), (oldest, 1, "Set minimum_base"), ("v2026.12.0", 5, "route.json")):
+            def blob(commit, path, **kwargs):
+                if path.endswith("route.json"):
+                    return json.dumps({"minimum": route})
+                return json.dumps({"sequence": 7, "minimum_base": minimum} if commit == HEAD else {"sequence": 5})
+
+            with self.subTest(route=route, minimum=minimum), patch.object(ship, "blob", side_effect=blob):
+                if stop:
+                    with self.assertRaisesRegex(ship.UpdateError, stop):
+                        ship.check_oldest_base(HEAD, PARENT, oldest)
+                else:
+                    ship.check_oldest_base(HEAD, PARENT, oldest)
+
     def test_house_source_requires_a_matching_attachment(self):
         package = {"name": "bros-demo", "version": "1-1", "arch": "x86_64", "origin": "bros",
                    "filename": "bros-demo-1-1-x86_64.pkg.tar.zst", "sha256": "1" * 64, "size": 10}
@@ -350,6 +366,48 @@ class QualificationTest(unittest.TestCase):
             self.assertEqual(set(ship.house_artifacts(HEAD)), {f"{data}/packages/bros-demo.pkg.tar.zst"})
             pins = ship.assets_from_tree(HEAD, NAME, SOURCE, None, Path("/nonexistent"))
             self.assertEqual([(pin["name"], pin["upload"]) for pin in pins], [(source["name"], True)])
+
+    def test_the_compositor_package_was_built_from_this_release_s_module_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo, packaging, assets = root / "publisher", root / "fork/packaging", root / "assets"
+            for folder in (repo / "drip/effect", packaging, assets):
+                folder.mkdir(parents=True)
+            env = os.environ | {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
+                                "GIT_AUTHOR_NAME": "BrOS Fixture", "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
+                                "GIT_COMMITTER_NAME": "BrOS Fixture", "GIT_COMMITTER_EMAIL": "fixture@example.invalid"}
+
+            def git(*args, check=True):
+                return subprocess.run(["git", *args], cwd=repo, env=env, check=check, text=True, capture_output=True)
+
+            def commit(**files):
+                for name, text in files.items():
+                    (repo / "drip/effect" / f"{name}.hpp").write_text(text)
+                (repo / "README").write_text(str(files))  # not one of the package's files
+                git("add", "-A")
+                git("commit", "--quiet", "-m", "Fixture")
+                return git("rev-parse", "HEAD").stdout.strip()
+
+            git("init", "--quiet", "--template=")
+            (packaging / "pin-modules").write_text('git -C "$1" archive --prefix=modules/ "$2" -- drip/effect'
+                                                   ' | gzip -n >"$(dirname "$0")/modules.tar.gz"\n')
+            first = commit(silk="one")
+            subprocess.run(["bash", packaging / "pin-modules", repo, first], check=True)
+            archive = assets / "halfpipe-source.tar.gz"
+            subprocess.run(["tar", "-czf", archive, "-C", root, "fork"], check=True)
+            pin = {"name": archive.name, "sha256": sha256(archive.read_bytes()).hexdigest(), "size": archive.stat().st_size}
+            rows = {"hyprland": {"source": pin, "package": {"filename": "bros-halfpipe-1-6.pkg.tar.zst"}}}
+            with (patch.object(ship, "REPO", repo), patch.object(ship, "blob", return_value="{}"),
+                  patch.object(ship, "house_rows", return_value=rows)):
+                ship.check_module_sources(first, (None, assets))
+                for files, named in (({"silk": "two"}, "1 files differ: drip/effect/silk.hpp"),
+                                     ({"silk": "one", "pour": "new"}, "1 files differ: drip/effect/pour.hpp")):
+                    with self.assertRaisesRegex(ship.UpdateError, f"bros-halfpipe-1-6.*{named}"):
+                        ship.check_module_sources(commit(**files), (None, assets))
+                with self.assertRaisesRegex(ship.UpdateError, "Supply the pinned attachment"):
+                    ship.check_module_sources(first, (None, root))
+                rows.clear()
+                ship.check_module_sources(first, ())
 
     def test_the_plan_comes_from_the_exact_tree_and_approved_notes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -378,13 +436,13 @@ class QualificationTest(unittest.TestCase):
             git("add", "VERSION", "core/whats-new/releases/2026.12.2.txt")
             git("commit", "--quiet", "-m", "Qualified")
             commit, tree = git("rev-parse", "HEAD", "HEAD^{tree}").stdout.splitlines()
-            git("remote", "add", "public", SOURCE)
+            git("remote", "add", "origin", SOURCE)  # as release-compose.py names it
             receipt = root / "qualification.json"
             inputs = {"commit": commit, "tree": tree, "parent": parent, "notes_sha256": sha256(NOTES.encode()).hexdigest()}
             checks = {"commit": commit, "tree": tree, "checks": ["pinbuilds", "kickflip", "fluid"]}
             inputs["release_checks"] = checks
             receipt.write_text(json.dumps(inputs))
-            args = SimpleNamespace(remote="public", assets=None, qualification=receipt)
+            args = SimpleNamespace(remote=None, assets=None, qualification=receipt)
             with (patch.object(ship, "git", side_effect=git),
                   patch.object(ship, "verify_tag"),
                   patch.object(ship, "signing_fingerprint", return_value="SHA256:fixture")):
@@ -393,6 +451,7 @@ class QualificationTest(unittest.TestCase):
                 self.assertEqual(plan["tree"], tree)
                 self.assertEqual(plan["parent"], parent)
                 self.assertEqual(plan["assets"], [])
+                self.assertEqual(plan["remote"], "origin")
                 self.assertEqual(notes, NOTES)
                 receipt.write_text(json.dumps(inputs | {"notes_sha256": "0" * 64}))
                 with self.assertRaisesRegex(ship.UpdateError, "accepted receipt must match the exact candidate"):
@@ -400,6 +459,30 @@ class QualificationTest(unittest.TestCase):
                 receipt.write_text(json.dumps(inputs | {"release_checks": checks | {"checks": ["pinbuilds"]}}))
                 with self.assertRaisesRegex(ship.UpdateError, "approve its pinbuilds, Kickflip and Fluid checks"):
                     ship.derive_plan(args, commit, NAME, root, root / "fixture.pub")
+
+    def test_the_remote_is_the_only_one_or_public_or_the_chosen_one(self):
+        for remotes, chosen, expected in (("origin", None, "origin"), ("public", None, "public"),
+                                          ("origin\npublic", None, "public"), ("origin\npublic", "origin", "origin"),
+                                          ("origin\nbackup", None, None), ("origin", "public", None), ("", None, None)):
+            with (self.subTest(remotes=remotes, chosen=chosen),
+                  patch.object(ship, "git", return_value=SimpleNamespace(stdout=remotes))):
+                if expected:
+                    self.assertEqual(ship.publishing_remote(chosen), expected)
+                else:
+                    with self.assertRaisesRegex(ship.UpdateError, "Name the publishing one with --remote"):
+                        ship.publishing_remote(chosen)
+
+    def test_a_resumed_cut_keeps_the_remote_its_plan_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "ship-releases" / NAME
+            root.mkdir(parents=True)
+            (root / "state.json").write_text(json.dumps({"plan": {"remote": "mirror"}}))
+            args = SimpleNamespace(remote=None, resume=True, qualification=root / "receipt.json")
+            with (patch.object(ship, "STATE", Path(tmp)),
+                  patch.object(ship, "derive_plan", side_effect=ship.UpdateError("stop here"))):
+                with self.assertRaisesRegex(ship.UpdateError, "stop here"):
+                    ship.release(args, HEAD, NAME, key=None, pub=None, test_release=None, clean_head=None)
+            self.assertEqual(args.remote, "mirror")
 
 
 if __name__ == "__main__":

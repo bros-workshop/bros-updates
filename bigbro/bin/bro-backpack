@@ -3,23 +3,38 @@
 set -euo pipefail
 . "${HYPRBRO_ROOT:?}/core/lib/hooks.sh"
 bro_env_sane || exit 3
-[[ $# -le 1 ]] || exit 2
+[[ $# -le 1 || $* == 'status --json' ]] || exit 2
 case ${1:-backup} in
     -h|--help) echo 'bro back up my files | bro get back a file I deleted | bro when was my last backup'; exit ;;
-    backup|restore|status|offer) ;;
+    backup|restore|stop|status|offer) ;;
     *) exit 2 ;;
 esac
+if [[ ${2:-} == --json ]]; then
+    exec python3 -IB -c 'import json, sys; sys.path[:0] = sys.argv[1:]; import backpack_drive; print(json.dumps({"page": backpack_drive.page()}))' \
+        "$HYPRBRO_ROOT/bigbro" "$HYPRBRO_ROOT/lingo/lib" "$HYPRBRO_ROOT/core/lib"
+fi
 if [[ ${HYPRBRO_NO_LIVE:-0} == 1 ]]; then
     echo "Backpack would open ${1:-backup}."
     exit
 fi
 screen="$HYPRBRO_ROOT/bigbro/backpack_screen.py"
-if [[ ${1:-} == offer ]]; then
-    exec python3 -IB "$screen" offer
-fi
 if [[ ${1:-} == status ]]; then
     exec python3 -IB "$screen" status
 fi
-exec 9>"${XDG_RUNTIME_DIR:?}/bros-backpack.lock"
-flock -n 9 || { echo 'Backpack is already open.'; exit 0; }
+# Append, so asking again never wipes the open window's number.
+exec 9>>"${XDG_RUNTIME_DIR:?}/bros-backpack.lock"
+if ! flock -n 9; then
+    [[ ${1:-} != offer ]] || exit 0     # it already has this drive
+    echo 'Backpack is already open.'
+    window=$(hyprctl -j clients 2>/dev/null | python3 -Ic 'import json, sys
+pid = open(sys.argv[1]).read().split()[-1:]
+print(next((w["address"] for w in json.load(sys.stdin) if [str(w.get("pid"))] == pid), ""))' "$XDG_RUNTIME_DIR/bros-backpack.lock" 2>/dev/null) || exit 0
+    [[ -z $window ]] || hyprctl dispatch "hl.dsp.focus({ window = \"address:$window\" })" >/dev/null 2>&1 || true
+    exit 0
+fi
+if [[ ${1:-} == offer ]]; then
+    exec 9>&-
+    exec python3 -IB "$screen" offer
+fi
 python3 -IB "$screen" "${1:-backup}" </dev/null >/dev/null 2>&1 &
+echo "$!" > "$XDG_RUNTIME_DIR/bros-backpack.lock"

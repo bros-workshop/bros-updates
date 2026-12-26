@@ -1,0 +1,8 @@
+{
+  "name": "wordgrab",
+  "title": "Word Grab",
+  "description": "Copy the words out of anything on the screen, read on this PC.",
+  "order": 89,
+  "optional": true,
+  "pacman": ["zxing-cpp"]
+}

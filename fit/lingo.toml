@@ -9,7 +9,7 @@ body = """
 **Fit** dresses the rest of the desktop: the **HyprBro** cursors (sharp, big; the spinning rainbow by default, or
 deck, neon, hot pink or chrome — each with a left-handed "goofy" stance), the **HyprBro icons** (every app re-tiled onto a deck-tinted glass
 squircle, folders in tron neon glass), and one consistent look for GTK, libadwaita, Qt, KDE apps, kitty and
-fonts (Inter for the UI, JetBrains Mono for code). It layers on top of Noctalia's color templates instead of
+fonts (Inter for the UI, JetBrains Mono for code). It builds on the colors the bar hands to apps instead of
 fighting them, and records everything it changes so uninstalling restores it byte for byte.
 """
 see = ["bro style", "concept:cursor", "concept:icons"]
@@ -97,7 +97,7 @@ examples = [["bro cursor list", "what's on offer"]]
 path = "cursor set"
 summary = "pick a cursor look, or deck-default: each deck's own"
 safety = "changes"
-args = [{ name = "LOOK", values = [["rainbow", "the spinning deck rainbow"], ["deck", "your deck's two accent colors"], ["neon", "cyan edges on dark smoked glass"], ["pink", "solid hot pink"], ["chrome", "calm white chrome"], ["phosphor", "green-screen phosphor, pixel-sharp, scanlines"], ["brimstone", "a molten edge on charred obsidian"], ["ice", "black ice: frosted, cold white facets"], ["crosstalk", "cyan and magenta, out of register"], ["deck-default", "let each deck pick its own"]], summary = "the look (soft / sharp pick the rainbow's style)" }]
+args = [{ name = "LOOK", values = [["rainbow", "the spinning deck rainbow"], ["deck", "your deck's two accent colors"], ["twotone", "exactly two colors, named by the deck"], ["neon", "cyan edges on dark smoked glass"], ["pink", "solid hot pink"], ["chrome", "calm white chrome"], ["phosphor", "green-screen phosphor, pixel-sharp, scanlines"], ["brimstone", "a molten edge on charred obsidian"], ["ice", "black ice: frosted, cold white facets"], ["crosstalk", "cyan and magenta, out of register"], ["deck-default", "let each deck pick its own"]], summary = "the look (soft / sharp pick the rainbow's style)" }]
 examples = [["bro cursor set neon", "tron glass"], ["bro cursor set rainbow", "back to the house look"]]
 
 [[command]]
@@ -112,6 +112,19 @@ path = "cursor pointer"
 summary = "use the arrow or open hand as the main pointer"
 safety = "changes"
 args = [{ name = "SHAPE", values = ["arrow", "hand", "reset"] }]
+
+[[command]]
+path = "cursor floppy"
+summary = "your main pointer loses its stiffness, whatever its look and shape"
+safety = "changes"
+args = [{ name = "SWITCH", values = ["on", "off", "reset"] }]
+
+[[command]]
+path = "cursor floppiness"
+summary = "how floppy the pointer is"
+safety = "changes"
+args = [{ name = "AMOUNT", values = [["0", "a hint of jiggle"], ["5", "the house mix"], ["10", "very floppy"], ["more", "a step more"], ["less", "a step less"], "reset"] }]
+body = "Any number from 0 to 10."
 
 [[command]]
 path = "cursor stance"
@@ -199,17 +212,26 @@ summary = "usage"
 safety = "read"
 hidden = true
 
+[[key]]
+chord = "SUPER + ALT + P"
+action = "cursor.floppy_off"
+title = "Floppy pointer off"
+summary = "your pointer is stiff again, while Floppy is on"
+group = "look"
+names = ["straighten pointer", "stiff pointer"]
+
 [[concept]]
 id = "cursor"
 title = "The cursor"
-names = ["cursor", "pointer", "mouse pointer", "goofy", "stance", "left handed", "HyprBro-Rainbow", "cursor size", "cursor look", "neon cursor", "pink cursor", "chrome cursor", "phosphor cursor", "brimstone cursor", "black ice cursor", "crosstalk cursor", "cursor pairing"]
-summary = "big, sharp cursors in nine looks, each deck pairs one"
+names = ["cursor", "pointer", "mouse pointer", "goofy", "stance", "left handed", "HyprBro-Rainbow", "cursor size", "cursor look", "neon cursor", "pink cursor", "chrome cursor", "phosphor cursor", "brimstone cursor", "black ice cursor", "crosstalk cursor", "two tone cursor", "cursor pairing", "floppy pointer"]
+summary = "big, sharp cursors in ten looks, each deck pairs one"
 headline = "A big sharp arrow. Left-handed? Go goofy."
 body = """
 HyprBro draws its own cursors: every shape apps ask for (arrow, hand, text beam, busy ring, resize
-arrows…), faceted, with a crisp outline and a glow, 48 px by default. Nine looks:
+arrows…), faceted, with a crisp outline and a glow, 48 px by default. Ten looks:
 - **rainbow** (HyprBro-Rainbow, the house look): a spinning deck rainbow
 - **deck**: your deck's two accent colors, rebuilt when you ride another deck
+- **twotone** (Two-Tone): exactly two colors with a seam between them. A deck can name them, else its two accents
 - **neon**: electric cyan edges on dark smoked glass
 - **pink**: solid hot pink
 - **chrome**: calm white chrome
@@ -223,6 +245,10 @@ every deck until `bro cursor set deck-default`. Every look has the `goofy` stanc
 Each look has its own motion. Send can lower Full to Chill on battery or Still in games.
 Customize: SUPER+X → Customize → Cursor. Deck keys: `cursor.look`, `cursor.size`, `cursor.stance`,
 `cursor.lean`, `cursor.animation`.
+
+The main pointer can be the arrow or an open hand. **Floppy** is a switch on top of either, in every look and size: the
+pointer loses its stiffness. It droops when left alone, wobbles as you move, and stands up straight over anything you can
+click. While it is on, `SUPER + ALT + P` turns it off.
 """
 try = [["bro cursor list", "every look"], ["bro cursor goofy", "left-handed"], ["bro cursor size bigger", "bigger"]]
 see = ["bro cursor"]
@@ -283,6 +309,34 @@ theme = "the look"
 say = ["use (the) arrow as my pointer"]
 run = "cursor pointer arrow"
 theme = "the look"
+
+[[phrase]]
+say = ["make my|the pointer|cursor|arrow|hand floppy", "floppy pointer|cursor|arrow|hand", "use (the) floppy pointer|cursor", "give me (a|the) floppy pointer|cursor", "turn on (the) floppy pointer|cursor"]
+run = "cursor floppy on"
+theme = "the look"
+summary = "your pointer loses its stiffness and keeps its look and shape"
+
+[[phrase]]
+say = ["make my|the pointer|cursor|arrow|hand stiff (again)", "stiff pointer|cursor|arrow|hand", "straighten my|the pointer|cursor|arrow|hand", "stop the floppy pointer|cursor", "no (more) floppy pointer|cursor", "turn off (the) floppy pointer|cursor"]
+run = "cursor floppy off"
+theme = "the look"
+summary = "stiff again, same look and shape (SUPER + ALT + P does it too)"
+
+[[phrase]]
+say = ["make my|the pointer|cursor|arrow|hand floppier", "floppier pointer|cursor|arrow|hand", "make my|the pointer|cursor|arrow|hand more floppy", "more floppy pointer|cursor|arrow|hand"]
+run = "cursor floppiness more"
+theme = "the look"
+
+[[phrase]]
+say = ["make my|the pointer|cursor|arrow|hand less floppy", "less floppy pointer|cursor|arrow|hand", "make my|the pointer|cursor|arrow|hand stiffer", "stiffer pointer|cursor|arrow|hand"]
+run = "cursor floppiness less"
+theme = "the look"
+
+[[phrase]]
+say = ["set (the) floppiness to {number}", "floppiness {number}", "make my|the pointer|cursor floppiness {number}"]
+run = "cursor floppiness {number}"
+theme = "the look"
+summary = "0 is a hint of jiggle, 5 the house mix, 10 very floppy"
 
 [[phrase]]
 say = ["i am left handed", "left handed cursor", "lefty mode", "goofy cursor", "flip the cursor", "make the cursor goofy", "goofy stance", "go goofy"]
@@ -412,7 +466,7 @@ run = "deck set --all fit.colors deck"
 theme = "the look"
 
 [[phrase]]
-say = ["apps follow noctalia's colors", "apps follow noctalia colors", "noctalia colors in my apps", "let noctalia color my apps"]
+say = ["apps follow the bar's colors", "apps follow the bar colors", "bar colors in my apps", "apps follow noctalia's colors", "apps follow noctalia colors", "noctalia colors in my apps", "let noctalia color my apps"]
 run = "deck set --all fit.colors noctalia"
 theme = "the look"
 
@@ -433,13 +487,25 @@ theme = "the look"
 summary = "the interface font, family and size (\"Inter 11\")"
 
 [[phrase]]
-say = ["bigger|larger|huge text|font", "make the text|font bigger|larger|huge"]
-run = "style set fit.font_ui_size 13"
+say = ["bigger|larger|huge text|font", "make the text|font (a) (bit) bigger|larger|huge", "text|font is too small"]
+run = "style set fit.font_ui_size bigger"
+theme = "the look"
+summary = "words two points bigger in every app"
+
+[[phrase]]
+say = ["smaller|tiny text|font", "make the text|font (a) (bit) smaller|tiny", "text|font is too big"]
+run = "style set fit.font_ui_size smaller"
+theme = "the look"
+summary = "words two points smaller in every app"
+
+[[phrase]]
+say = ["normal|default text|font size", "reset the text|font size"]
+run = "style set fit.font_ui_size 11"
 theme = "the look"
 
 [[phrase]]
-say = ["smaller|tiny text|font", "make the text|font smaller|tiny", "normal text|font size"]
-run = "style set fit.font_ui_size 11"
+say = ["normal|default font", "reset the font", "go back to the normal|default font", "use the normal|default font"]
+run = "deck unset fit.font_ui --all"
 theme = "the look"
 
 [[phrase]]
@@ -486,8 +552,8 @@ theme = "the look"
 # ======================================================================================= round 7: looks, sizes, stance
 [[slot]]
 name = "cursorlook"
-values = [["rainbow", "the spinning deck rainbow"], ["deck", "the deck's accent colors"], ["neon", "cyan edges on dark glass"], ["pink", "solid hot pink"], ["chrome", "calm white chrome"], ["phosphor", "green-screen phosphor"], ["brimstone", "a molten edge on obsidian"], ["ice", "black ice"], ["crosstalk", "cyan and magenta"]]
-synonyms = { "hot pink" = "pink", "magenta" = "pink", "tron" = "neon", "glass" = "neon", "white" = "chrome", "silver" = "chrome", "accent" = "deck", "rgb" = "rainbow", "green" = "phosphor", "green screen" = "phosphor", "matrix" = "phosphor", "fire" = "brimstone", "lava" = "brimstone", "ember" = "brimstone", "frost" = "ice", "black ice" = "ice", "frosty" = "ice", "cross talk" = "crosstalk", "cyan and magenta" = "crosstalk", "zalgo" = "crosstalk" }
+values = [["rainbow", "the spinning deck rainbow"], ["deck", "the deck's accent colors"], ["twotone", "exactly two colors"], ["neon", "cyan edges on dark glass"], ["pink", "solid hot pink"], ["chrome", "calm white chrome"], ["phosphor", "green-screen phosphor"], ["brimstone", "a molten edge on obsidian"], ["ice", "black ice"], ["crosstalk", "cyan and magenta"]]
+synonyms = { "hot pink" = "pink", "magenta" = "pink", "tron" = "neon", "glass" = "neon", "white" = "chrome", "silver" = "chrome", "accent" = "deck", "two tone" = "twotone", "two color" = "twotone", "two colors" = "twotone", "rgb" = "rainbow", "green" = "phosphor", "green screen" = "phosphor", "matrix" = "phosphor", "fire" = "brimstone", "lava" = "brimstone", "ember" = "brimstone", "frost" = "ice", "black ice" = "ice", "frosty" = "ice", "cross talk" = "crosstalk", "cyan and magenta" = "crosstalk", "zalgo" = "crosstalk" }
 sample = "neon"
 
 [[slot]]
@@ -532,13 +598,13 @@ run = "cursor set {cursorlook}"
 theme = "the look"
 
 [[phrase]]
-say = ["make the pointer|mouse bigger|larger", "bigger pointer|mouse", "grow the cursor|pointer", "cursor one size up", "step the cursor up"]
+say = ["make the pointer|mouse|mouse_pointer bigger|larger", "bigger pointer|mouse|mouse_pointer", "cursor|pointer|mouse|mouse_pointer is too small", "grow the cursor|pointer", "cursor one size up", "step the cursor up"]
 run = "cursor size bigger"
 theme = "the look"
 summary = "one size up (32 · 48 · 64 · 72 · 96 · 128), every deck"
 
 [[phrase]]
-say = ["make the pointer|mouse smaller", "smaller pointer|mouse", "shrink the cursor|pointer", "cursor one size down", "step the cursor down"]
+say = ["make the pointer|mouse|mouse_pointer smaller", "smaller pointer|mouse|mouse_pointer", "cursor|pointer|mouse|mouse_pointer is too big", "shrink the cursor|pointer", "cursor one size down", "step the cursor down"]
 run = "cursor size smaller"
 theme = "the look"
 summary = "one size down, every deck"
@@ -617,6 +683,12 @@ theme = "the look"
 summary = "black ice: frosted, cold white facets (hyperborea)"
 
 [[phrase]]
+say = ["make the cursor|pointer|mouse two tone", "two tone cursor|pointer", "two color cursor|pointer", "make the cursor|pointer|mouse two colors"]
+run = "cursor set twotone"
+theme = "the look"
+summary = "exactly two colors with a seam between them; your deck names them"
+
+[[phrase]]
 say = ["make the cursor|pointer|mouse crosstalk", "crosstalk cursor|pointer", "cross talk cursor", "cyan and magenta cursor|pointer", "magenta and cyan cursor|pointer", "make the cursor|pointer|mouse cyan and magenta", "zalgo cursor|pointer", "give me the zalgo cursor"]
 run = "cursor set crosstalk"
 theme = "the look"
@@ -688,7 +760,7 @@ run = "deck set --all fit.gtk {text}"
 theme = "the look"
 
 [[phrase]]
-say = ["set the interface font size to {number}", "make the interface text {number} points", "make the font (size) {number}", "change the font (size) to {number}"]
+say = ["set the interface font size to {number}", "make the interface text {number} points", "make the font|text (size) {number}", "change|set the font|text (size) to {number}"]
 run = "style set fit.font_ui_size {number}"
 theme = "the look"
 

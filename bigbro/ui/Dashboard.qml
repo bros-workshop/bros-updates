@@ -16,7 +16,7 @@ Item {
     function focusField() { input.forceActiveFocus() }
     function focusReply() {
         if (session.view.picking && !input.text && detail.resumePick()) return
-        if (session.reviewing && !input.text) detail.focusApproval()
+        if (session.reviewing && !input.text) (session.couchCard ? couch : detail).focusApproval()
         else if (!session.closing) focusField()
     }
     // Exclusive layer focus can deliver the chord here instead of to Hyprland.
@@ -40,7 +40,7 @@ Item {
         session.quiet()
     }
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_B && event.modifiers === Qt.MetaModifier && microphone.visible) {
+        if (event.key === Qt.Key_B && event.modifiers === Qt.MetaModifier) {
             event.accepted = true
             if (!event.isAutoRepeat && !localHold) {
                 localHold = true
@@ -116,6 +116,7 @@ Item {
         y: dash.heading + 20
         width: parent.width
         height: parent.height - y - dash.footer - dash.jobSpace
+        visible: !dash.session.couchCard
         Rectangle { x: dash.split; height: parent.height; width: 1; color: Theme.hairline }
         Trace {
             id: plot
@@ -152,6 +153,15 @@ Item {
             }
         }
     }
+    CouchCard {
+        id: couch
+        visible: dash.session.couchCard
+        x: dash.edge
+        y: content.y
+        width: parent.width - 2*x
+        height: content.height
+        session: dash.session
+    }
     JobStrip {
         id: strip
         session: dash.session
@@ -169,7 +179,7 @@ Item {
         radius: 16
         Row {
             anchors.fill: parent
-            anchors.leftMargin: microphone.visible ? 58 : 16
+            anchors.leftMargin: 58
             anchors.rightMargin: 16
             spacing: 14
             Ink {
@@ -193,7 +203,6 @@ Item {
     Action {
         id: microphone
         readonly property bool active: dash.session.requestingMic || dash.session.listening || dash.session.decoding
-        visible: !!Theme.setup.microphone
         enabled: !dash.session.failed && !dash.session.waiting && !dash.session.view.meter
         z: 6
         anchors.verticalCenter: prompt.verticalCenter
@@ -226,11 +235,6 @@ Item {
         radius: 16
         color: Theme.alpha(Theme.ink, 0.045)
         border.color: input.activeFocus ? Theme.alpha(Theme.accent, 0.77) : Theme.hairline
-        Ink {
-            visible: !microphone.visible
-            x: 17; height: parent.height
-            icon: "message-circle"; color: Theme.bright; font.pixelSize: 22
-        }
         TextField {
             id: input
             x: 50
@@ -249,6 +253,7 @@ Item {
             Accessible.name: Theme.w.ask || ""
             onPressed: dash.session.interruptList()
             onTextEdited: {
+                dash.session.couch = false
                 dash.session.quiet()
                 dash.session.interrupt()
                 dash.session.interruptList()

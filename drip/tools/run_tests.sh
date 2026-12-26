@@ -25,6 +25,14 @@ skp()  { skip=$((skip + 1)); printf '\033[33mSKIP\033[0m %s\n' "$*"; }
 t()    { local name=$1; shift; if "$@"; then ok "$name"; else bad "$name"; fi; }
 # A PC with Halfpipe loads Drip from its package and never builds one here.
 packaged() { compgen -G "/usr/lib/bros-halfpipe/*/hypr-drip.so" >/dev/null; }
+# Building and installing one takes Hyprland's headers, which such a PC doesn't have. An old build left in build/ is no use there.
+headers() { [ -f "${HYPRLAND_HEADERS:-/usr/include/hyprland}/src/plugins/PluginAPI.hpp" ]; }
+# The Hyprland commit this PC runs: from the headers, or the folder its package put the module in.
+running_commit() {
+    local so
+    if headers; then sed -n 's/^#define GIT_COMMIT_HASH *"\(.*\)"/\1/p' "${HYPRLAND_HEADERS:-/usr/include/hyprland}/src/version.h"
+    else so=$(compgen -G "/usr/lib/bros-halfpipe/*/hypr-drip.so" | head -n 1); basename "$(dirname "$so")"; fi
+}
 hdr()  { printf '\n\033[1m## %s\033[0m\n' "$*"; }
 # a clean environment for hooks: throwaway HOME, no Hyprland reachable
 jail() { # HOME_DIR cmd...
@@ -53,7 +61,9 @@ export HYPRBRO_STATE="$T/never-real-state" XDG_STATE_HOME="$T/never-real-xdg-sta
 
 # ------------------------------------------------------------------------------------------------------
 hdr "1. unit: safety gate (versionAllowed, ABI) + option parsers"
-if make -s -f plugin/plugin.mk test-safety >"$T/test-safety.build.log" 2>&1; then
+if packaged && ! headers; then
+    skp "safety gate and crash guard: this PC has the packaged module and no Hyprland headers"
+elif make -s -f plugin/plugin.mk test-safety >"$T/test-safety.build.log" 2>&1; then
     t "versions table" $B/test_safety versions
     t "ABI-hash mismatch refused" $B/test_safety abi-mismatch
 else bad "build test_safety (see $T/test-safety.build.log)"; fi
@@ -61,42 +71,47 @@ if g++ -std=c++23 -O1 -o $B/test_rules tools/test_rules.cpp plugin/rules.cpp eff
     out=$($B/test_rules); echo "$out" | tail -n 3 | sed 's/^/    /'
     t "per_app rules, random pools (glitch opt-in only), palette, kinds" grep -q "RULES TEST PASSED" <<<"$out"
 else bad "build test_rules (see $T/test-rules.build.log)"; fi
+if make -s BUILD=$B $B/test_silk >"$T/test-silk.build.log" 2>&1; then
+    out=$($B/test_silk); echo "$out" | tail -n 5 | sed 's/^/    /'
+    t "every silk trick stays a cloth, starts as the window and leaves nothing behind" grep -q "^silk: ok" <<<"$out"
+else bad "build test_silk (see $T/test-silk.build.log)"; fi
 
 # ------------------------------------------------------------------------------------------------------
 hdr "2. crash-guard sentinel (static ctor/dtor in safety.cpp; file shared with HyprBro's loader)"
-S1=$T/sentinel-clean
-out=$(HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S1 $B/test_safety sentinel-hold "$S1/armed")
-t "armed while loaded (1 line, own pid)" grep -q "armed-lines-while-loaded=1 " <<<"$out"
-t "line format: boot_id pid starttime time so" grep -Eq "^armed-line: [0-9a-f-]{36} [0-9]+ [0-9]+ [0-9]+ [^ ]+$" <<<"$out"
-t "clean exit -> destructor removed the line" test ! -e "$S1/armed"
-S2=$T/sentinel-crash
-(ulimit -c 0; HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S2 exec $B/test_safety sentinel-crash) >"$T/crash.out" 2>&1
-rc=$?
-crashed_pid=$(sed -n 's/.*pid=\([0-9]*\).*/\1/p' "$T/crash.out")
-t "simulated crash died by SIGABRT (rc $rc)" test "$rc" -eq 134
-t "crash -> line for pid $crashed_pid left behind" grep -q " $crashed_pid " "$S2/armed"
-S3=$T/sentinel-notcompositor
-HYPRBRO_DRIP_STATE_DIR=$S3 $B/test_safety sentinel-hold "$S3/armed" >/dev/null
-t "not a Hyprland process (no force) -> inactive" test ! -e "$S3"
-S4=$T/sentinel-off
-HYPRBRO_SENTINEL=off HYPRBRO_DRIP_STATE_DIR=$S4 $B/test_safety sentinel-hold "$S4/armed" >/dev/null
-t "HYPRBRO_SENTINEL=off -> inactive" test ! -e "$S4"
-HYPRBRO_DRIP_SENTINEL=off HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S4 $B/test_safety sentinel-hold "$S4/armed" >/dev/null
-t "HYPRBRO_DRIP_SENTINEL=off beats HYPRBRO_SENTINEL" test ! -e "$S4"
-S5=$T/sentinel-hbstate
-HYPRBRO_SENTINEL=force HYPRBRO_STATE=$S5 $B/test_safety sentinel-hold "$S5/armed" >"$T/hbstate.out"
-t "default state dir follows \$HYPRBRO_STATE (HyprBro's armed file)" grep -q "armed-lines-while-loaded=1 " "$T/hbstate.out"
-cp "$S2/armed" "$T/two-armed"
-HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S2 $B/test_safety sentinel-hold "$S2/armed" >"$T/hold2.out"
-t "clean session disarms only itself (crashed line kept)" bash -c "cmp -s '$T/two-armed' '$S2/armed' && grep -q 'armed-lines-while-loaded=2 ' '$T/hold2.out'"
-S6=$T/sentinel-peer
-HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S6 $B/test_safety sentinel-peer "$S6/armed" >"$T/peer.out"
-t "two plugins in one process: our exit keeps the other plugin's line" bash -c "[[ \$(wc -l <'$S6/armed') == 1 ]] && grep -q 'hypr-kickflip' '$S6/armed'"
-# HyprBro's loader (core) must parse our line and judge it the way the crash ladder expects: the line alone
-# is no proof of a crash, a crash report of the same process is
-if [ -f "$root/hypr/hyprbro.lua" ]; then
-    mkdir -p "$T/crash-cache/hyprland"; echo "test crash" >"$T/crash-cache/hyprland/hyprlandCrashReport$crashed_pid.txt"
-    out=$(HYPRBRO_NO_AUTORUN=1 "$LUA" - "$root/hypr/hyprbro.lua" "$S2" "$crashed_pid" "$T/crash-cache" <<'EOF'
+if [ -x $B/test_safety ]; then
+    S1=$T/sentinel-clean
+    out=$(HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S1 $B/test_safety sentinel-hold "$S1/armed")
+    t "armed while loaded (1 line, own pid)" grep -q "armed-lines-while-loaded=1 " <<<"$out"
+    t "line format: boot_id pid starttime time so" grep -Eq "^armed-line: [0-9a-f-]{36} [0-9]+ [0-9]+ [0-9]+ [^ ]+$" <<<"$out"
+    t "clean exit -> destructor removed the line" test ! -e "$S1/armed"
+    S2=$T/sentinel-crash
+    (ulimit -c 0; HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S2 exec $B/test_safety sentinel-crash) >"$T/crash.out" 2>&1
+    rc=$?
+    crashed_pid=$(sed -n 's/.*pid=\([0-9]*\).*/\1/p' "$T/crash.out")
+    t "simulated crash died by SIGABRT (rc $rc)" test "$rc" -eq 134
+    t "crash -> line for pid $crashed_pid left behind" grep -q " $crashed_pid " "$S2/armed"
+    S3=$T/sentinel-notcompositor
+    HYPRBRO_DRIP_STATE_DIR=$S3 $B/test_safety sentinel-hold "$S3/armed" >/dev/null
+    t "not a Hyprland process (no force) -> inactive" test ! -e "$S3"
+    S4=$T/sentinel-off
+    HYPRBRO_SENTINEL=off HYPRBRO_DRIP_STATE_DIR=$S4 $B/test_safety sentinel-hold "$S4/armed" >/dev/null
+    t "HYPRBRO_SENTINEL=off -> inactive" test ! -e "$S4"
+    HYPRBRO_DRIP_SENTINEL=off HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S4 $B/test_safety sentinel-hold "$S4/armed" >/dev/null
+    t "HYPRBRO_DRIP_SENTINEL=off beats HYPRBRO_SENTINEL" test ! -e "$S4"
+    S5=$T/sentinel-hbstate
+    HYPRBRO_SENTINEL=force HYPRBRO_STATE=$S5 $B/test_safety sentinel-hold "$S5/armed" >"$T/hbstate.out"
+    t "default state dir follows \$HYPRBRO_STATE (HyprBro's armed file)" grep -q "armed-lines-while-loaded=1 " "$T/hbstate.out"
+    cp "$S2/armed" "$T/two-armed"
+    HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S2 $B/test_safety sentinel-hold "$S2/armed" >"$T/hold2.out"
+    t "clean session disarms only itself (crashed line kept)" bash -c "cmp -s '$T/two-armed' '$S2/armed' && grep -q 'armed-lines-while-loaded=2 ' '$T/hold2.out'"
+    S6=$T/sentinel-peer
+    HYPRBRO_SENTINEL=force HYPRBRO_DRIP_STATE_DIR=$S6 $B/test_safety sentinel-peer "$S6/armed" >"$T/peer.out"
+    t "two plugins in one process: our exit keeps the other plugin's line" bash -c "[[ \$(wc -l <'$S6/armed') == 1 ]] && grep -q 'hypr-kickflip' '$S6/armed'"
+    # HyprBro's loader (core) must parse our line and judge it the way the crash ladder expects: the line alone
+    # is no proof of a crash, a crash report of the same process is
+    if [ -f "$root/hypr/hyprbro.lua" ]; then
+        mkdir -p "$T/crash-cache/hyprland"; echo "test crash" >"$T/crash-cache/hyprland/hyprlandCrashReport$crashed_pid.txt"
+        out=$(HYPRBRO_NO_AUTORUN=1 "$LUA" - "$root/hypr/hyprbro.lua" "$S2" "$crashed_pid" "$T/crash-cache" <<'EOF'
 local M = dofile(arg[1])
 local p = M.paths({ state = arg[2], home = "/nonexistent", cache = arg[4] })
 local list = M.read_armed(p)
@@ -109,19 +124,23 @@ local d = M.decide(p, me, { crashed }, list)
 print("found=" .. tostring(crashed ~= nil) .. " alone=" .. alone.decision .. " decision=" .. d.decision)
 EOF
 )
-    echo "    $out"
-    t "core loader reads the crashed drip line and benches the next session" grep -q "found=true alone=ok decision=bench$" <<<"$out"
-else skp "core loader not present"; fi
+        echo "    $out"
+        t "core loader reads the crashed drip line and benches the next session" grep -q "found=true alone=ok decision=bench$" <<<"$out"
+    else skp "core loader not present"; fi
+fi
 
 # ------------------------------------------------------------------------------------------------------
 hdr "3. check_so: load-safety check of a built .so"
-if [ -f $B/hypr-drip.so ]; then
-    t "check_so passes on $B/hypr-drip.so (exports, built for this Hyprland, all symbols resolve)" bash -c "tools/check_so.sh $B/hypr-drip.so >'$T/check-ok.out' 2>&1"
-    own=$(nm -D --defined-only $B/hypr-drip.so | c++filt | grep -cE 'hyprdrip::|drip::|burn::|hbsafety' || true)
+# the one this PC loads: its package's, or the one built here
+so=$B/hypr-drip.so
+packaged && ! headers && so=$(compgen -G "/usr/lib/bros-halfpipe/*/hypr-drip.so" | head -n 1)
+if [ -f $so ]; then
+    t "check_so passes on $so (exports, built for this Hyprland, all symbols resolve)" bash -c "tools/check_so.sh $so >'$T/check-ok.out' 2>&1"
+    own=$(nm -D --defined-only $so | c++filt | grep -cE 'hyprdrip::|drip::|burn::|hbsafety' || true)
     t "none of our own symbols are exported (hidden visibility)" test "$own" = 0
-    t "exports pluginInit/pluginExit/pluginAPIVersion" bash -c "nm -D --defined-only $B/hypr-drip.so | grep -qw pluginInit && nm -D --defined-only $B/hypr-drip.so | grep -qw pluginExit"
-    t "linked with -z now (BIND_NOW)" bash -c "readelf -d $B/hypr-drip.so | grep -qE 'BIND_NOW|FLAGS.*NOW'"
-else skp "$B/hypr-drip.so not built (make build)"; fi
+    t "exports pluginInit/pluginExit/pluginAPIVersion" bash -c "nm -D --defined-only $so | grep -qw pluginInit && nm -D --defined-only $so | grep -qw pluginExit"
+    t "linked with -z now (BIND_NOW)" bash -c "readelf -d $so | grep -qE 'BIND_NOW|FLAGS.*NOW'"
+else skp "$so not built (make build)"; fi
 mkdir -p "$T/neg"
 cat >"$T/neg/missing_sym.cpp" <<'EOF'
 #include <string>
@@ -135,9 +154,9 @@ t "check_so rejects an unresolvable symbol" grep -q "hyprland_function_removed_i
 printf 'int x;\n' >"$T/neg/noexp.cpp" && g++ -shared -fPIC -o "$T/neg/noexp.so" "$T/neg/noexp.cpp"
 out=$(tools/check_so.sh "$T/neg/noexp.so" 2>&1)
 t "check_so rejects a .so without pluginInit / build info" grep -q 'does not export pluginInit' <<<"$out"
-if [ -f $B/hypr-drip.so ]; then
+if [ -f $so ]; then
     /usr/bin/Hyprland --version-json | sed 's/"commit": "[0-9a-f]*"/"commit": "0123456789abcdef0123456789abcdef01234567"/' >"$T/fake-upgraded.json"
-    out=$(HYPRBRO_DRIP_VERSION_JSON=$T/fake-upgraded.json HYPR_BURN_VERSION_JSON=$T/fake-upgraded.json tools/check_so.sh $B/hypr-drip.so 2>&1)
+    out=$(HYPRBRO_DRIP_VERSION_JSON=$T/fake-upgraded.json HYPR_BURN_VERSION_JSON=$T/fake-upgraded.json tools/check_so.sh $so 2>&1)
     t "check_so rejects a .so built for another Hyprland commit" grep -q "rebuild needed" <<<"$out"
 fi
 
@@ -148,7 +167,7 @@ if make -s harness >"$T/harness.build.log" 2>&1; then
     [ $B/assets/window-terminal.rgba -nt assets/window-terminal.png ] || magick assets/window-terminal.png -depth 8 rgba:$B/assets/window-terminal.rgba
     [ $B/assets/bg.rgba -nt assets/bg.png ] || magick assets/bg.png -depth 8 rgba:$B/assets/bg.rgba
     WS=$(magick assets/window-terminal.png -format '%wx%h' info:)
-    for fx in burn scatter glitch-out stardust liquid portal glitch spiral smoke shatter slime; do
+    for fx in burn scatter glitch-out stardust liquid portal glitch spiral smoke shatter slime unravel silk sleeve pour nightcap; do
         out=$($B/harness --window $B/assets/window-terminal.rgba --wsize "$WS" --bg $B/assets/bg.rgba --fb 960x540 --box 120,80,640,380 \
               --scale 1 --effect "$fx" --progress 0.4 --out "$T/frames" 2>&1); rc=$?
         out=$(sed -E '/^MESA-EGL: warning: (egl: failed to create dri2 screen|DRI2: failed to create screen)$/d' <<<"$out")
@@ -174,12 +193,14 @@ else skp "set DRIP_BURN_REF to a separate reference component tree to compare Bu
 
 # ------------------------------------------------------------------------------------------------------
 hdr "6. make install: per-build file, current, builds"
-if [ -f $B/hypr-drip.so ]; then
+if packaged && ! headers; then
+    skp "make install: this PC has the packaged module and no Hyprland headers"
+elif [ -f $B/hypr-drip.so ]; then
     P=$T/lib/drip
     make -s install PREFIX="$P" >"$T/install1.out" 2>&1
     cur=$(cat "$P/current" 2>/dev/null)
     t "current names a per-build file (hypr-drip-<sha12>.so)" bash -c "[[ '$cur' =~ ^hypr-drip-[0-9a-f]{12}\.so$ ]] && [[ -f '$P/$cur' ]]"
-    commit=$(sed -n 's/^#define GIT_COMMIT_HASH *"\(.*\)"/\1/p' /usr/include/hyprland/src/version.h)
+    commit=$(running_commit)
     t "builds maps it to the Hyprland commit it was built for (Pin's format: file, commit, version, time)" grep -qP "^$cur\t$commit\t[0-9][^\t]*\t[0-9]+\$" "$P/builds"
     marker=$(python3 tools/embed_shaders.py --source-id)
     t "staged binary carries this release's native source ID" env LC_ALL=C grep -aFq "$marker" "$P/$cur"
@@ -326,9 +347,9 @@ mv "$T/original-overrides.json" "$deck_overrides"
 for descriptor in "$repo/customize/drip.json" "$root/topshelf/plugin/assets/customize/drip.json"; do
     t "public opening choices in $(basename "$(dirname "$descriptor")")" jq -e '
         ([.sections[0].options[] | select(.key == "open_pool").choices[].value] |
-          contains(["spiral", "smoke"]) and (index("pebbles") | not) and (index("ink") | not)) and
+          contains(["spiral", "smoke", "silk", "pour"]) and (index("pebbles") | not) and (index("ink") | not)) and
         ([.sections[0].options[] | select(.key == "close_pool").choices[].value] |
-          contains(["shatter", "slime"]))
+          contains(["shatter", "slime", "unravel", "sleeve", "nightcap"]))
     ' "$descriptor"
 done
 t "Shatter starts with Punchy force" test "$(pool fx get shatter_force)" = 0.5
@@ -369,10 +390,50 @@ for invalid in 0 4 1.5 true; do
 done
 pool fx unset combo >/dev/null
 t "unsetting Slime cuts restores one" test "$(pool fx get combo)" = 1
+pool fx set open_duration 0.4 >/dev/null
+t "an optional setting reaches the Lua fragment under its own name" grep -Fq '{ open_duration = 0.4 }' "$P/.config/hypr/hyprbro/60-drip.lua"
+t "no style is taken for an optional setting" bash -c '! grep -Eq "plugin\.drip\.(freestyle|neat|showtime|sleight)" "$1"' _ "$P/.config/hypr/hyprbro/60-drip.lua"
+pool fx unset open_duration >/dev/null
 pool fx set close only slime >/dev/null
 t "Slime can be the sole close effect" test "$(pool fx get close_pool | jq -c .)" = '["slime"]'
 pool fx set close shuffle >/dev/null
 t "Slime stays out of the default close rotation" test "$(pool fx get close_pool | jq -c .)" = '["burn","scatter"]'
+pool fx set close only unravel >/dev/null
+t "Unravel can be the sole close effect" test "$(pool fx get close_pool | jq -c .)" = '["unravel"]'
+t "Unravel reaches the Lua fragment" grep -Fq 'close = [==[unravel]==]' "$P/.config/hypr/hyprbro/60-drip.lua"
+t "Unravel starts as Freestyle" test "$(pool fx get unravel)" = '"freestyle"'
+pool fx set unravel plain >/dev/null
+t "the plain knit reaches the Lua fragment" grep -Fq '{ unravel = "plain" }' "$P/.config/hypr/hyprbro/60-drip.lua"
+if pool fx set unravel fancy >"$T/unravel-invalid.log" 2>&1; then
+    bad "reject an unknown Unravel style"
+else
+    t "a rejected Unravel style keeps the saved one" test "$(pool fx get unravel)" = '"plain"'
+fi
+pool fx unset unravel >/dev/null
+t "unsetting the Unravel style brings Freestyle back" grep -Fq '{ unravel = "freestyle" }' "$P/.config/hypr/hyprbro/60-drip.lua"
+pool fx set close shuffle >/dev/null
+t "Pour starts as Freestyle" test "$(pool fx get pour)" = '"freestyle"'
+pool fx set pour neat >/dev/null
+t "a neat pour reaches the Lua fragment" grep -Fq '{ pour = "neat", pour_spots = "" }' "$P/.config/hypr/hyprbro/60-drip.lua"
+if pool fx set pour shaken >"$T/pour-invalid.log" 2>&1; then
+    bad "reject an unknown Pour style"
+else
+    t "a rejected Pour style keeps the saved one" test "$(pool fx get pour)" = '"neat"'
+fi
+pool fx unset pour >/dev/null
+t "unsetting the Pour style brings Freestyle back" test "$(pool fx get pour)" = '"freestyle"'
+t "Unravel stays out of the default close rotation" test "$(pool fx get close_pool | jq -c .)" = '["burn","scatter"]'
+pool fx set close only silk >/dev/null
+t "closing with silk means Sleeve" test "$(pool fx get close_pool | jq -c .)" = '["sleeve"]'
+pool fx set open only silk >/dev/null
+t "Silk can be the sole opening effect" grep -Fq 'open = [==[silk]==]' "$P/.config/hypr/hyprbro/60-drip.lua"
+t "Silk starts as Showtime, with no point of its own" grep -Fq '{ silk = "showtime", silk_point = "" }' "$P/.config/hypr/hyprbro/60-drip.lua"
+pool fx set silk sleight >/dev/null
+t "the quiet pull reaches the Lua fragment" grep -Fq '{ silk = "sleight", silk_point = "" }' "$P/.config/hypr/hyprbro/60-drip.lua"
+if pool fx set silk loud >"$T/silk-invalid.log" 2>&1; then bad "reject an unknown Silk style"
+else t "a rejected Silk style keeps the saved one" test "$(pool fx get silk)" = '"sleight"'; fi
+pool fx unset silk >/dev/null; pool fx unset open >/dev/null; pool fx set close shuffle >/dev/null
+t "Silk and Sleeve stay out of the default rotations" test "$(pool fx get open_pool | jq -c .)$(pool fx get close_pool | jq -c .)" = '["stardust"]["burn","scatter"]'
 pool fx set open only pebbles >/dev/null
 t "the public only route accepts the hidden Pebbles alias" test "$(pool fx get open | jq -r .)" = spiral
 pool fx set open only ink >/dev/null
@@ -444,11 +505,11 @@ pool deck ride golden-era >/dev/null
 t "leaving the opt-in deck preserves personally selected glitch" test "$(pool drip get open_pool | jq -c .)" = '["stardust","liquid","portal","glitch"]'
 
 hdr "8. the fragment under HyprBro's loader (core's plugin_path + gate stubbed hl)"
-if [ -f "$root/hypr/hyprbro.lua" ] && [ -f $B/hypr-drip.so ]; then
+if [ -f "$root/hypr/hyprbro.lua" ] && { [ -f $B/hypr-drip.so ] || packaged; }; then
     H2=$T/home2; mkdir -p "$H2"
     jail "$H2" HYPRBRO_DECK="$T/deck.json" bash hooks/install --fragment >/dev/null 2>&1
-    make -s install PREFIX="$H2/.local/lib/hyprbro/drip" >/dev/null 2>&1
-    commit=$(sed -n 's/^#define GIT_COMMIT_HASH *"\(.*\)"/\1/p' /usr/include/hyprland/src/version.h)
+    if headers; then make -s install PREFIX="$H2/.local/lib/hyprbro/drip" >/dev/null 2>&1; fi
+    commit=$(running_commit)
     run_frag() { # SIG LOADED(true/false)
         env -i HOME="$H2" PATH=/usr/bin:/bin HYPRBRO_NO_AUTORUN=1 HYPRLAND_INSTANCE_SIGNATURE="$1" \
             "$LUA" - "$root/hypr/hyprbro.lua" "$H2" "$H2/.config/hypr/hyprbro/60-drip.lua" "$2" <<'EOF'
@@ -481,8 +542,10 @@ EOF
     t "a round-1 build (no max_fps option): the fragment never sets it" grep -q 'open=portal quality=1.0 enabled=true max_fps=nil' <<<"$(run_frag "${commit}_1_2" true)"
     out=$(run_frag "${commit}_1_2" false)
     t "first parse (options not registered yet): load only, no config call" bash -c "grep -q 'loads=1' <<<\"\$1\" && ! grep -q '^open=' <<<\"\$1\"" _ "$out"
+    # with only the packaged module there is no build of our own to call old
+    why='built for a different Hyprland'; headers || why='not built'
     out=$(run_frag "0123456789abcdef0123456789abcdef01234567_1_2" true); echo "$out" | sed 's/^/    /'
-    t "a build for another Hyprland is NOT loaded (relogin hint recorded)" bash -c "grep -q 'loads=0' <<<\"\$1\" && grep -q 'notloaded=built for a different Hyprland' <<<\"\$1\"" _ "$out"
+    t "a build for another Hyprland is NOT loaded (relogin hint recorded)" bash -c "grep -q 'loads=0' <<<\"\$1\" && grep -q 'notloaded=$why' <<<\"\$1\"" _ "$out"
     out=$(env -i HOME="$H2" PATH=/usr/bin:/bin HYPRBRO_NO_AUTORUN=1 "$LUA" -e 'hl = { plugin = { load = function() error("must not load") end }, get_config = function() return nil end }' \
           -e "dofile('$H2/.config/hypr/hyprbro/60-drip.lua') print('ok-no-loader')" 2>&1)
     t "without HyprBro's loader the fragment does nothing (no error, no load)" grep -q "ok-no-loader" <<<"$out"

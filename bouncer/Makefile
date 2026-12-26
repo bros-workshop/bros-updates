@@ -19,7 +19,7 @@ PROTOS   := ext-session-lock-v1 wlr-screencopy-unstable-v1 wlr-layer-shell-unsta
 PROTO_H  := $(PROTOS:%=$(BUILD)/proto/%-client-protocol.h)
 PROTO_C  := $(PROTOS:%=$(BUILD)/proto/%-protocol.c)
 
-COMMON   := main util config toml supervisor watch locker wl gl ui plain auth dbus image ctl rendertest gems scene stage customize prism_mesh glint
+COMMON   := main util config toml supervisor watch locker wl gl ui plain auth homebase dbus image ctl rendertest gems scene stage customize prism_mesh glint
 PROD_OBJ := $(COMMON:%=$(BUILD)/prod/%.o) $(BUILD)/prod/auth_helper_pam.o $(PROTOS:%=$(BUILD)/prod/proto-%.o)
 TEST_OBJ := $(COMMON:%=$(BUILD)/test/%.o) $(BUILD)/test/auth_helper_test.o $(PROTOS:%=$(BUILD)/test/proto-%.o)
 HEADERS  := ../core/lib/gl_program.h ../core/lib/offscreen_egl.h $(wildcard src/*.h) $(PROTO_H) $(BUILD)/proto/scanlines_glsl.h $(BUILD)/proto/scenes_gen.h
@@ -128,6 +128,20 @@ $(BUILD)/test/resume: test/resume.c src/locker.c $(RESUME_OBJ) $(HEADERS)
 resume-test: $(BUILD)/bouncer $(BUILD)/test/resume $(BUILD)/bouncer-test $(BUILD)/test/fakelogind
 	dbus-run-session -- python3 -I test/resume.py $(BUILD)/test/fakelogind $(BUILD)/bouncer-test $(BUILD)/test/resume $(BUILD)/bouncer
 
+# Home Base: the real gestures and the real question, answered by a pretend NetworkManager on a private bus.
+$(BUILD)/test/homebase: test/homebase.c src/locker.c $(RESUME_OBJ) $(HEADERS)
+	$(CC) $(CFLAGS) $(BASE_CFLAGS) -DBOUNCER_TEST_BUILD=1 $(LDFLAGS) -Wl,--wrap=clock_gettime \
+		-o $@ test/homebase.c $(RESUME_OBJ) $(LDLIBS)
+homebase-test: $(BUILD)/bouncer $(BUILD)/bouncer-test $(BUILD)/test/homebase
+	dbus-run-session -- python3 -B test/homebase.py $(BUILD)/test/homebase $(BUILD)/bouncer-test $(BUILD)/bouncer
+
+# The moments Studio asks the preview for: the real locker refuses each one, and the preview unlocks nothing.
+$(BUILD)/test/moments: test/moments.c src/locker.c $(RESUME_OBJ) $(HEADERS)
+	$(CC) $(CFLAGS) $(BASE_CFLAGS) -DBOUNCER_TEST_BUILD=1 $(LDFLAGS) -Wl,--wrap=wl_unlock,--wrap=auth_start \
+		-o $@ test/moments.c $(RESUME_OBJ) $(LDLIBS)
+moments-test: $(BUILD)/bouncer $(BUILD)/test/moments
+	python3 -B test/moments.py $(BUILD)/test/moments $(BUILD)/bouncer
+
 # LockedHint must reach logind even when the locker exits at once (private D-Bus, no compositor)
 $(BUILD)/test/hint: test/hint.c src/hint.h
 	@mkdir -p $(BUILD)/test
@@ -163,7 +177,7 @@ $(BUILD)/test/faillock: test/faillock.c src/auth.c src/config.c $(HEADERS)
 faillock-test: $(BUILD)/test/faillock
 	$(BUILD)/test/faillock
 
-test: all check hint-test faillock-test resume-test
+test: all check hint-test faillock-test resume-test homebase-test moments-test
 	@"$(CURDIR)/../tools/testguard" check
 	python3 -I test/slide-word.py
 	test/render.sh
@@ -178,5 +192,5 @@ install: $(BUILD)/bouncer check
 clean:
 	rm -rf $(BUILD) build-asan
 
-.PHONY: all test check install clean asan test-tools fuzz glint-test hint-test resume-test
+.PHONY: all test check install clean asan test-tools fuzz glint-test hint-test resume-test homebase-test moments-test
 .SECONDARY: $(PROTO_C) $(PROTO_H)

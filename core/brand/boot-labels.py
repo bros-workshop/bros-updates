@@ -1,7 +1,11 @@
-"""Change only generated Limine titles. Never rename an image or a kernel ID."""
+"""Change only generated Limine titles, and add the notes the drawn startup menu reads (docs/forks/BOOT-LINEUP.md).
+Never rename an image or a kernel ID."""
+import json
+import os
 import re
 import sys
 from pathlib import Path
+from xml.etree import ElementTree
 
 LABELS = {"linux-cachyos": "BrOS", "linux-cachyos-lts": "Spare BrOS"}
 # Accept the previous generated title only with the matching kernel ID.
@@ -16,7 +20,69 @@ REMEMBER = re.compile(r"^([ \t]*remember_last_entry:[ \t]*yes[ \t]*)(\r?\n)", re
 FORGET = re.compile(r"^" + re.escape(NOTE) + r"([^\r\n]*)(\r?\n)remember_last_entry: no\r?\n", re.M)
 
 
-def render(text, machine, undo):
+# What a system or restore point is, for the drawn menu. Limine shows only the first comment of an entry, so these
+# always follow another one.
+COMMENT = re.compile(r"(?m)^([ \t]*)comment:[^\r\n]*(\r?\n)")
+NOTES = re.compile(r"(?m)^[ \t]*comment: bros-(?:version|why)=[^\r\n]*\r?\n")
+KEEP = object()  # Nothing here says which version this is yet: leave what Setup wrote.
+
+
+def version(system):
+    """"12.4" when the identity file and the signed update record in the same system name one release. A copy
+    installed from a checkout changes only the first, and then no number is better than a wrong one."""
+    try:
+        conf = (system / "etc/hyprbro/bros-identity.conf").read_text()
+    except OSError:
+        return None
+    try:
+        journal = (system / "var/lib/bros-fixed-release/journal.json").read_bytes()
+        phase = re.search(rb'(?m)^  "phase": "([a-z-]+)"', journal)[1]
+        tag = json.loads(re.search(rb'(?ms)^  "authorization": (\{.*?^  \})', journal)[1])["tag"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    named = re.search(r"(?m)^BROS_VERSION=([0-9.]+)$", conf)
+    if named is None or tag != "v" + named[1] or phase not in (b"active", b"packages-applied"):
+        return None
+    return short(named[1])
+
+
+def short(number):
+    """2026.12.4 is called 12.4."""
+    match = re.fullmatch(r"20[0-9]{2}\.([0-9]{1,2}\.[0-9]{1,6})", number)
+    return match and match[1]
+
+
+def reason(point, number):
+    """Why a restore point was made, by snapper's own record."""
+    try:
+        info = ElementTree.parse(point / "info.xml").getroot()
+    except (OSError, ElementTree.ParseError):
+        return None
+    kind, said = info.findtext("type", ""), info.findtext("description", "").strip()
+    marked = any(data.findtext("key") == "bros-update" for data in info.findall("userdata"))
+    if marked or said.startswith(("BrOS before update", "BrOS before desktop update")):
+        return "Before the update from " + number if number else "Before an update"
+    if kind in ("pre", "post"):
+        return "Before an app change" if kind == "pre" else "After an app change"
+    # Made by hand: what the person called it.
+    return said if re.fullmatch(r"[ -~]{1,40}", said) and info.findtext("cleanup", "") != "timeline" else None
+
+
+def notes(root):
+    """What to write for a restore point's number, or for the running system (None)."""
+    def of(number):
+        if number is None:
+            here = version(root)
+            if not (root / "etc/hyprbro/bros-identity.conf").exists():
+                return short(os.environ.get("BROS_SETUP_VERSION", "")) or KEEP, None
+            return here, None
+        point = root / ".snapshots" / number
+        here = version(point / "snapshot")
+        return here, reason(point, here)
+    return of
+
+
+def render(text, machine, undo, notes=lambda number: (None, None)):
     if not re.fullmatch("[a-f0-9]{32}", machine) or re.search(r"(?im)^\s*bros_(rescue|trial)", text):
         return text
     headers = list(HEADER.finditer(text))
@@ -45,12 +111,33 @@ def render(text, machine, undo):
     path = []
     seen = set()
     siblings = set()
+
+    def note(number, start, body, last):
+        """Replace the notes in one entry's or group's own lines. `last`: the comment they follow."""
+        here, why = (None, None) if undo else notes(number)
+        if here is KEEP:
+            return
+        for old in NOTES.finditer(body):
+            changes.append((start + old.start(), start + old.end(), ""))
+        line = "".join(f"{last[1]}comment: bros-{name}={value}{last[2]}"
+                       for name, value in (("version", here), ("why", why)) if value)
+        if line:
+            changes.append((start + last.end(), start + last.end(), line))
+
     for i, h in enumerate(headers):
         depth = len(h[2])
         if depth > len(path) + 1:
             return text
         path[depth-1:] = [h]
-        if path[0] != ours[0] or depth not in (2, 4):
+        if path[0] != ours[0] or depth not in (2, 3, 4):
+            continue
+        end = headers[i+1].start() if i+1 < len(headers) else len(text)
+        body = text[h.end():end]
+        if depth == 3:
+            number = re.match(r"([1-9][0-9]*) ", h[3])
+            others = [c for c in COMMENT.finditer(body) if not NOTES.match(c[0])]
+            if path[1][3] == "Snapshots" and number and others:
+                note(number[1], h.end(), body, others[-1])
             continue
         if depth == 4 and path[1][3] != "Snapshots":
             continue
@@ -58,7 +145,6 @@ def render(text, machine, undo):
         if sibling in siblings:
             return text
         siblings.add(sibling)
-        body = text[h.end():headers[i+1].start() if i+1 < len(headers) else None]
         ids = re.findall(r"(?m)^[ \t]*comment: kernel-id=([^\s]+)[ \t]*\r?$", body)
         if len(ids) != 1 or ids[0] not in LABELS:
             if h[3] in LABELS or h[3] in TITLES:
@@ -83,12 +169,15 @@ def render(text, machine, undo):
                 changes.append((pos, pos, line))
         if h[3] != title:
             changes.append((h.start(3), h.end(3), title))
+        if depth == 2 and LABELS[key] == "BrOS":
+            last = next(c for c in COMMENT.finditer(body) if "kernel-id=" in c[0])
+            note(None, h.end(), body, last)
     for start, end, title in sorted(changes, reverse=True):
         text = text[:start] + title + text[end:]
     return text
 
 
 if __name__ == "__main__":
-    source, mid, mode = sys.argv[1:]
+    source, mid, mode, root = sys.argv[1:]
     text = Path(source).read_bytes().decode()
-    sys.stdout.buffer.write(render(text, mid, mode == "remove").encode())
+    sys.stdout.buffer.write(render(text, mid, mode == "remove", notes(Path(root))).encode())

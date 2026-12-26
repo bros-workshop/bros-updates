@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "bruddy/tools"))
@@ -41,7 +42,8 @@ class Worker(unittest.TestCase):
                 values = [c["value"] for c in option.get("choices", [])] or ([False, True] if option["type"] == "toggle" else [None])
                 for value in values:
                     for still in (False, True):
-                        requests += [dict(SCENE, id=len(requests), cfg=CFG, act=act, value=value, still=still),
+                        cfg = CFG | ({ref: value} if ref in ("costume", "hat") else {})
+                        requests += [dict(SCENE, id=len(requests), cfg=cfg, act=act, value=value, still=still),
                                      dict(id=len(requests)+1, dt=.7), dict(id=len(requests)+2, dt=2.2)]
                         names += [(ref, value, still)]*3
         replies = talk(requests)
@@ -66,6 +68,17 @@ class Worker(unittest.TestCase):
         # A trip moves him. A second request for the same moment does not.
         self.assertNotEqual(replies[0]["foot"], talk([dict(SCENE, id=1, cfg=CFG, act="wandering", value="lot"),
                                                       dict(id=2, dt=1.5)])[1]["foot"])
+
+    def test_the_costume_control_hides_on_a_pc_without_3d_graphics(self):
+        from bruddy_settings import flat_mark
+        flat_mark().parent.mkdir(parents=True, exist_ok=True)
+        scene = dict(SCENE, id=1, cfg=CFG | {"costume": "tie"}, act="costume", value="tie")
+        with patch.object(stage.Renderer, "open", side_effect=OSError("no driver")):
+            self.assertEqual(talk([scene])[0]["error"], stage.NO_3D)
+        self.assertTrue(flat_mark().exists())
+        # A new driver brings it back.
+        self.assertTrue(talk([scene])[0]["img"])
+        self.assertFalse(flat_mark().exists())
 
 
 if __name__ == "__main__":

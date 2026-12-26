@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# wordgrab hooks/doctor [PROGRAM NETWORK]: one line. 0 ok, 1 degraded, 2 broken. It never looks at the screen.
+# hooks/install asks the same of the reader a release carries.
+set -uo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+program=${1:-$HYPRBRO_LIB/wordgrab/wordgrab} network=${2:-$HYPRBRO_LIB/wordgrab/letters.net}
+[[ -x $program && -f $network ]] || { echo "Word Grab: its reader is missing. Run: bro install --only wordgrab"; exit 2; }
+ldd "$program" 2>/dev/null | grep -q 'not found' && { echo "Word Grab: its reader needs a rebuild. Run: bro install --only wordgrab"; exit 2; }
+# One white dot: the program starts, seals itself, loads its network and answers.
+answer=$(printf 'BROSPIX 1 1\n\377\377\377\377' | timeout 5 "$program" "$network" 2>/dev/null) ||
+    { echo "Word Grab: its reader doesn't answer. Run: bro install --only wordgrab"; exit 2; }
+[[ $answer == '{"words":'* ]] || { echo "Word Grab: its reader gives odd answers. Run: bro install --only wordgrab"; exit 2; }
+echo "Word Grab: ready"

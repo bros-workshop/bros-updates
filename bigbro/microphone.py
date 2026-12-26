@@ -23,6 +23,7 @@ def intent(text):
 
 @dataclass(frozen=True)
 class Probe:
+    ability = "microphone.test"
     name: str
     label: str
     node: int

@@ -280,7 +280,7 @@ kernel_labels() (
     work=$(mktemp -d "$B/labels.XXXXXXXX")
     trap 'rm -f "$work/old" "$work/new"; rmdir "$work"' EXIT
     cp "$conf" "$work/old"
-    python3 -IB "$helper" "$work/old" "$mid" "$mode" >"$work/new"
+    python3 -IB "$helper" "$work/old" "$mid" "$mode" "${R:-/}" >"$work/new"
     cmp -s "$work/old" "$work/new" && return 0
     cmp -s "$conf" "$work/old" || exit 1
     [ "$mode" = remove ] || touch "$B/kernel-labels"

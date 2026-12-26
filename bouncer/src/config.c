@@ -857,7 +857,7 @@ static bool permits_slide_effect(json_object *root) {
 }
 
 void config_motif(struct config *c, const char *name) {
-    static const char *const M[] = {"ring", "star", "flame", "grid", "blossom"};
+    static const char *const M[] = {"ring", "star", "flame", "grid", "blossom", "eclipse", "moth"};
     for (size_t i = 0; name && i < sizeof M / sizeof M[0]; i++)
         if (!strcasecmp(name, M[i])) c->motif = (enum motif)i;
 }

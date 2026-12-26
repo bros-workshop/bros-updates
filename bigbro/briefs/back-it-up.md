@@ -28,7 +28,7 @@ do = [
 "cover the system and leave Home alone" = ["docs/UPDATES.md", "only covers root"]
 
 [commands]
-"bro remind me in 20 minutes to check the copy" = "bar timer 20m check the copy"
+"bro remind me in 20 minutes to check the copy" = "remind me in 20 minutes to check the copy"
 +++
 # Back it up
 

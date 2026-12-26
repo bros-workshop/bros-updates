@@ -59,7 +59,7 @@ def closed_settings(cat):
         if prefix.endswith((" set open", " set close")):
             options.extend(("off", "shuffle"))
         if prefix.endswith(" set close"):
-            options.extend(("glitch", "glitch_out", "glitchout"))
+            options.extend(("glitch", "glitch_out", "glitchout", "silk"))
         literal = "|".join(re.escape(value) for value in options)
         domain = f'^({literal}|["]({literal})["])$'
         if prefix == "lock set background":

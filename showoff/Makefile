@@ -86,7 +86,13 @@ $(HEADLESS): film/headless.cpp
 	$(CXX) -O1 -shared -fPIC -std=c++23 "$<" $(shell pkg-config --cflags --libs aquamarine pixman-1 libdrm) -o "$@.new"
 	mv -f "$@.new" "$@"
 
-tools: $(STAGEHAND) $(HEADLESS)
+ATTRACT := $(BUILD)/attract.so
+$(ATTRACT): tools/attract.c
+	@mkdir -p "$(@D)"
+	$(CC) -std=c11 -Wall -Wextra -O2 -shared -fPIC "$<" -ldl -o "$@.new"
+	mv -f "$@.new" "$@"
+
+tools: $(STAGEHAND) $(HEADLESS) $(ATTRACT)
 
 stagehand: $(STAGEHAND)
 
@@ -107,6 +113,8 @@ install-tools: tools
 	install -d "$(PREFIX)"
 	install -m 0755 "$(STAGEHAND)" "$(PREFIX)/stagehand.new"
 	mv -f "$(PREFIX)/stagehand.new" "$(PREFIX)/stagehand"
+	install -m 0644 "$(ATTRACT)" "$(PREFIX)/attract.so.new"
+	mv -f "$(PREFIX)/attract.so.new" "$(PREFIX)/attract.so"
 	install -m 0644 "$(HEADLESS)" "$(PREFIX)/headless.so.new"
 	mv -f "$(PREFIX)/headless.so.new" "$(PREFIX)/headless.so"
 	install -m 0755 "$(PRESENTER)" "$(PREFIX)/presenter.new"

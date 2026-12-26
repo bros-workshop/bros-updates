@@ -158,7 +158,7 @@ class Show:
     def plan(self, has: dict[str, bool] | None = None, *, level: str = "full-send", tier: str = "solid",
              size: tuple[int, int] | None = None) -> dict:
         os.environ["HYPRBRO_MOTION"] = self.motion          # LongBoard's less_motion deck variants follow the show
-        names = reel.deck_names(reel.riding_deck(), showcase=not self.only or "zalgo" in self.only)
+        names = reel.deck_names(reel.riding_deck(), showcase=(not self.only or "zalgo" in self.only) and reel._lb()[2].acknowledged("zalgo", ["glitch"]))
         decks = [reel.deck_card(n) for n in names]
         lib = env.lib_dir()
         runtimes = {}

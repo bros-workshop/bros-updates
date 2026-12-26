@@ -18,7 +18,7 @@ import struct
 import subprocess
 import time
 
-from model import BASE_SECONDS, Card, DiagnosticLog, Event, PACKET_LIMIT, friendly, palette, socket_path, state_dir
+from model import BASE_SECONDS, Card, DiagnosticLog, Event, PACKET_LIMIT, clickable, friendly, palette, socket_path, state_dir
 from send import deliver
 from settings import load
 from recovery import Settings
@@ -96,6 +96,17 @@ class Notice:
     expires: float
     animated: bool
     opens_log: bool
+    settings: bool = False
+
+
+def gave_up(client):
+    """Whether the sender has stopped waiting. By then it has shown its message another way."""
+    try:
+        return not client.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT)
+    except BlockingIOError:
+        return False
+    except OSError:
+        return True
 
 
 class Session:
@@ -140,8 +151,10 @@ class Session:
 
     async def quiet(self, now):
         if now - self.dnd_checked >= .4:
-            self.dnd = ((await command("noctalia", "msg", "notification-dnd-status", timeout=.12))
-                        or "").strip() == "on"
+            answer = await command("noctalia", "msg", "notification-dnd-status", timeout=.12)
+            # A shell too busy to answer hasn't changed its mind.
+            if answer is not None:
+                self.dnd = answer.strip() == "on"
             self.dnd_checked = now
         return self.dnd
 
@@ -155,6 +168,8 @@ class Session:
             if event.source == CONFIG_SOURCE and event.raw == self.config_seen:
                 return b"ok"
             card = presentation or friendly(event)
+            if self.card_clicks and settings["click"] == "open":
+                card = clickable(card)
             now = time.monotonic()
             quiet = False
             if card.severity != "bad":
@@ -185,7 +200,8 @@ class Session:
                 self.active.pop(discarded_at)
             ident = self.next_id
             self.active.append(Notice(ident, card, now, now + duration * settings["duration"] / 100,
-                                      card.severity == "bad" and not still(), event.source.casefold() != "preview"))
+                                      card.severity == "bad" and not still(), event.source.casefold() != "preview",
+                                      event.source == CONFIG_SOURCE))
             self.next_id = self.next_id % (2**32 - 1) + 1
             shown = asyncio.get_running_loop().create_future()
             self.admitting[ident] = shown
@@ -211,7 +227,15 @@ class Session:
                     self.changed.set()
             if event.source == CONFIG_SOURCE:
                 self.config_seen = event.raw
+                self.settings_settled(but=ident)
             return b"ok"
+
+    def settings_settled(self, but=None):
+        """Take away a card about a mistake that is fixed, or that a newer card is about."""
+        left = [notice for notice in self.active if not notice.settings or notice.id == but]
+        if left != self.active:
+            self.active = left
+            self.changed.set()
 
     async def clients(self, listener):
         loop = asyncio.get_running_loop()
@@ -222,6 +246,8 @@ class Session:
                 try:
                     packet = await asyncio.wait_for(loop.sock_recv(client, PACKET_LIMIT + 1), 1)
                     event = Event.load(packet)
+                    if gave_up(client):
+                        return
                     stop = event == Event("bros-notices-control", "info", "stop")
                     if stop:
                         await loop.sock_sendall(client, b"ok")
@@ -268,17 +294,19 @@ class Session:
                 # An answer from before the compositor sent a new error must not make that error new again.
                 if self.config_seen == before:
                     self.config_seen = None
+                    self.settings_settled()
             return
+        if not restored:
+            return  # The compositor's own card names the file, the line and the keys that still work.
         event = Event(CONFIG_SOURCE, "error", raw)
         if len(event.packet()) <= PACKET_LIMIT:
             try:
                 card = Card("bad", "BrOS", "Some new settings didn’t work.",
-                            "BrOS went back to the last ones that did." if restored else
-                            "BrOS couldn’t restore the previous settings.", "Details" if load()["click"] == "open" else "")
+                            "BrOS went back to the last ones that did.", "Details" if load()["click"] == "open" else "")
                 response = await self.accept(event, presentation=card)
-                if response == b"ok" and restored and "Emergency" not in raw and not any(
-                        word in raw.lower() for word in ("bind", "syntax", "unexpected symbol", "stack traceback")):
-                    await command("hyprctl", "seterror", "disable")
+                if response == b"ok":
+                    # The compositor may have drawn its own while nobody was here. It keeps a card that holds emergency keys.
+                    await command("hyprctl", "dismissnotify", "settings")
                 if retry and response == b"retry":
                     await asyncio.sleep(.25)
                     await self.refresh_config(retry=False)
@@ -343,6 +371,14 @@ class Session:
         except OSError as err:
             print(f"bros-notices: could not open the notice log: {err}", file=sys.stderr)
 
+    def open_doctor(self):
+        try:
+            subprocess.Popen([ROOT / "bin/bro", "doctor", "--dialog"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+        except OSError as err:
+            print(f"bros-notices: could not open the Doctor: {err}", file=sys.stderr)
+
     def open_job(self, ident):
         try:
             subprocess.Popen([sys.executable, "-ISB", str(ROOT / "bigbro/job_notice.py"), ident],
@@ -365,6 +401,8 @@ class Session:
                 if verb == b"open" and notice.opens_log and load()["click"] == "open":
                     if notice.card.job:
                         self.open_job(notice.card.job)
+                    elif notice.card.opens == "doctor":
+                        self.open_doctor()
                     else:
                         self.open_log()
                 self.active = [notice for notice in self.active if notice.id != ident]
@@ -499,7 +537,8 @@ def preview(path, deck):
         if not deck.replace("-", "").isalnum():
             raise ValueError("invalid preview deck")
         colors = palette(read_json(ROOT / "longboard" / "decks" / deck / "deck.json"))
-    sample = Event("hyprland-config", "error", "Config error in file ~/.config/hypr/monitors.lua at line 12")
+    sample = Event("hyprland-config", "error", "preview", "Hold up, bro. BrOS couldn’t read a setting.",
+                   "Fix the line and save it. Stuck? Super + Ctrl + Alt + B bails.", "~/.config/hypr/monitors.lua:12")
     raster, _ = image(friendly(sample), colors)
     raster.resize((raster.width // DPI, raster.height // DPI), Image.Resampling.LANCZOS).save(path)
 

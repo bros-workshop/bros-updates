@@ -33,6 +33,11 @@ int main(int argc, char **argv) {
         ran += watchdog_start(&I.it[A_SHUTDOWN], 0, &fd) > 0;
     }
     printf("%d\n", ran);
+    if (!strcmp(argv[1], "leave")) {   // what the next sign-in reads
+        unsetenv("PEACEOUT_TEST");
+        peace_start_fresh(true);
+        peace_freeze(true);
+    }
     return 0;
 }
 C
@@ -48,8 +53,13 @@ done
 run() {
     : > "$t/log"
     env PATH="$t/bin:$PATH" PEACEOUT_TEST=1 PEACEOUT_ACTION_STUB="$t/bin/stub" PEACEOUT_TEST_WINDOWS=auto-windows \
-        XDG_RUNTIME_DIR="$t/run" HYPRLAND_INSTANCE_SIGNATURE=bench DBUS_SYSTEM_BUS_ADDRESS="unix:path=$t/none" "$t/shown" "$1"
+        HYPRBRO_STATE="$t/state" XDG_RUNTIME_DIR="$t/run" HYPRLAND_INSTANCE_SIGNATURE=bench DBUS_SYSTEM_BUS_ADDRESS="unix:path=$t/none" "$t/shown" "$1"
 }
 [ "$(run real)" = 9 ] && [ "$(grep -c '^stub' "$t/log")" = 9 ] || { echo "FAIL the control did not run its nine actions"; cat "$t/log"; exit 1; }
 [ "$(run shown)" = 0 ] && [ ! -s "$t/log" ] && [ ! -e "$t/run/hypr/bench/.bros-frozen" ] || { echo "FAIL the shown menu reached the machine:"; cat "$t/log"; exit 1; }
 echo "ok the menu in Studio never acts"
+[ ! -e "$t/state/reopen" ] || { echo "FAIL the shown menu left a mark for the next sign-in"; exit 1; }
+run leave >/dev/null
+[ -e "$t/state/reopen/left" ] && [ -e "$t/state/reopen/skip" ] && [ -e "$t/run/hypr/bench/.bros-frozen" ] ||
+    { echo "FAIL leaving did not say so"; exit 1; }
+echo "ok leaving on purpose leaves its mark"

@@ -4,12 +4,14 @@ One worker owns a short-lived set of offers. Only the selected service receives
 an attribute request. Opening Hardware and reading existing queues stay local.
 """
 from dataclasses import dataclass
+from functools import partial
 from ipaddress import ip_address, ip_network
 import os
 from pathlib import Path
 import plistlib
 import re
 import secrets
+import select
 import selectors
 import subprocess
 import time
@@ -144,7 +146,23 @@ def _run(argv, seconds):
         raise PrintError("Couldn’t complete the printer request.") from exc
 
 
+def _same_network():
+    signal = print_network.watch.get()
+    if signal and select.select([signal[0]], [], [], 0)[0]:
+        os.read(signal[0], 65536)
+        if not signal[1].matches():
+            raise Changed("The network changed. Try again.")
+    return True
+
+
 def _browse():
+    """Ask the network ourselves. Avahi gets a turn only when nobody answers."""
+    from core.pin.engine import mdns
+    try:
+        if rows := mdns.find(3, _same_network):
+            return rows
+    except OSError:
+        pass
     with print_search.session():
         status, body = _run(["ippfind", "-T", "3", "_ipps._tcp.local.", "_ipp._tcp.local.", "--print"], 6)
     if status not in (0, 1):
@@ -153,6 +171,26 @@ def _browse():
 
 
 def _probe(uri):
+    from core.pin.engine import ipp, job
+    printer = ipp.Printer(uri, 6)
+    try:
+        _same_network()
+        attrs = printer.ask(job.CHECK)
+        _same_network()
+        return attrs
+    except ipp.SignIn:
+        raise PrintError("That printer wants a sign-in before it answers. Ask whoever looks after it.") from None
+    except ipp.Unreachable as no:
+        if not no.heard:
+            raise PrintError("Couldn’t reach that printer or read its settings.") from None
+    except ipp.Refused:
+        pass
+    finally:
+        printer.close()
+    return _probe_with_cups(uri)
+
+
+def _probe_with_cups(uri):
     status, data = _run(["ipptool", "-T", "4", "-X", uri, str(_FIELDS)], 6)
     if status:
         raise PrintError("Couldn’t reach that printer or read its settings.")
@@ -199,11 +237,10 @@ def _default(name):
         raise PrintError("The printer is set up. Choose it in Print to use it.")
 
 
-def _add(name, uri):
-    # A single operation creates a private queue. Never make it the system default.
-    status, _ = _run(["lpadmin", "-h", "/run/cups/cups.sock", "-p", name, "-E", "-v", uri,
-                      "-m", "everywhere", "-o", "printer-is-shared=false"], 15)
-    if status:
+def _add(api, name, uri):
+    # A private queue on BrOS's engine. Never make it the system default.
+    from . import print_queue
+    if not print_queue.configure(api, _run, name, uri, name.rpartition("-bros-")[0].replace("-", " ")):
         raise PrintError("Couldn’t add this printer. Check your print permissions and driverless support.")
 
 
@@ -240,10 +277,11 @@ class _Checked:
 class PrinterSetup:
     """Attach to the same local scheduler as PrintDesk. UI tokens never contain addresses."""
 
-    def __init__(self, connection, *, browse=_browse, probe=_probe, add=_add, clock=time.monotonic, first=None):
+    def __init__(self, connection, *, browse=_browse, probe=_probe, add=None, clock=time.monotonic, first=None):
         self._connection = connection
         self._first = first
-        self._browse, self._probe, self._add = browse, probe, add
+        self._browse, self._probe = browse, probe
+        self._add = add or partial(_add, connection)
         self._now = clock
         self.discard()
 
@@ -342,8 +380,9 @@ class PrinterSetup:
             raise Changed("Choose an existing queue or check driverless support.")
         # lpadmin can change an existing queue. Mint a fresh name and check
         # again immediately before creation, including case-only collisions.
-        base = re.sub("[^a-zA-Z0-9]+", "-", printer.name).strip("-")[:44] or "Printer"
-        name = base + "-" + secrets.token_hex(4)
+        from .print_discovery import key
+        base = re.sub("[^a-zA-Z0-9]+", "-", printer.name).strip("-")[:40] or "Printer"
+        name = base + "-bros-" + key(printer.uuid)
         if any(n.casefold() == name.casefold() for n in queues):
             raise Changed("That queue name is already in use.")
         view = Add(secrets.token_hex(16), printer.name, name, checked.uri.startswith("ipps:"),
@@ -375,7 +414,8 @@ class PrinterSetup:
         info = queues.get(view.name) if isinstance(queues, dict) else None
         if not isinstance(info, dict):
             raise PrintError("Check for the new queue before trying again. It may already exist.")
-        if (_endpoint(info.get("device-uri"), loopback=True) != uri
+        address = info.get("device-uri")
+        if (not isinstance(address, str) or _endpoint(address.removeprefix("bros"), loopback=True) != uri
                 or info.get("printer-is-shared") is not False or info.get("printer-state") not in (3, 4)):
             raise PrintError("Check the new queue before trying again. It may already exist.")
         flags = _call(self._connection.getPrinterAttributes, view.name,

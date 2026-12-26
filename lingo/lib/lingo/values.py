@@ -120,7 +120,8 @@ def send_levels():
 def drip_open():
     return [("stardust", "stars swirl in and land (default)"), ("liquid", "liquid glass beads flow together"),
             ("portal", "a spinning energy ring tears open"), ("spiral", "clear beads gather along an outward spiral"),
-            ("smoke", "layers of deck-colored smoke curl upward"), ("glitch", "broken blocks snap clean (opt-in)"),
+            ("smoke", "layers of deck-colored smoke curl upward"),
+            ("daybreak", "one bead of sun, then the shadow slides off the window"), ("silk", "the window whips out of the air as a silk scarf"), ("pour", "folds of light slide into focus"), ("glitch", "broken blocks snap clean (opt-in)"),
             ("random", "a weighted pick per window"), ("none", "Hyprland's own animation")]
 
 
@@ -128,6 +129,10 @@ def drip_close():
     return [("burn", "the fire (default)"), ("scatter", "grains become stars and spiral away"),
             ("glitch-out", "RGB split, then a CRT power-off (opt-in)"), ("shatter", "Prism light breaks the window into flying glass"),
             ("slime", "the window splits into tinted glass jelly"),
+            ("unravel", "the page is knitted, and one pulled thread undoes it"),
+            ("eclipse", "the moon goes over the window, and its last light runs along the edge as beads"),
+            ("sleeve", "the window turns to silk and goes like a scarf up a sleeve"),
+            ("nightcap", "the window folds up and gives its light back"),
             ("random", "a weighted pick"),
             ("none", "Hyprland's own fade")]
 
@@ -184,9 +189,8 @@ def dropin_entrance():
 
 def deck_keys():
     """Every settable deck key (dotted), from LongBoard's JSON schema."""
-    f = env.ROOT / "longboard" / "schema" / "deck.schema.json"
     try:
-        s = json.loads(f.read_text())
+        s = _deck_schema()
     except (OSError, ValueError):
         return []
     out = []
@@ -216,6 +220,23 @@ def hooks():
 
 def fit_cursor_flags():
     return []
+
+
+def sound_apps() -> list[str]:
+    """Names of the apps that have played or recorded sound here, from WirePlumber's own list of remembered volumes."""
+    path = env.state_home() / "wireplumber/stream-properties"
+    try:
+        return _read_sound_apps(path, path.stat().st_mtime_ns)
+    except OSError:
+        return []
+
+
+@lru_cache(maxsize=1)
+def _read_sound_apps(path, _changed):
+    from sound_names import common
+    keys = re.findall(r"(?m)^(?:Output|Input)/Audio:application\.(?:name|id):(.+?)=\{", path.read_text(errors="replace"))
+    names = {re.sub(r"\\([\\s])", lambda m: " " if m[1] == "s" else "\\", key) for key in keys if not key.startswith("bluetooth.")}
+    return sorted({common(name, look=False) for name in names})
 
 
 def things():
@@ -363,11 +384,22 @@ def slot_synonyms(raw) -> dict:
     return dict(provide(raw)) if isinstance(raw, str) else dict(raw or {})
 
 
+@lru_cache(maxsize=1)
+def _parsed(path, _mtime, _size):
+    return json.loads(Path(path).read_text())
+
+
+def _deck_schema():
+    """LongBoard's schema, read once until the file changes. Raises OSError or ValueError."""
+    f = env.ROOT / "longboard" / "schema" / "deck.schema.json"
+    info = f.stat()
+    return _parsed(str(f), info.st_mtime_ns, info.st_size)
+
+
 def schema_node(key: str) -> dict:
     """The JSON-schema node of a dotted deck key (LongBoard's schema), {} if unknown."""
-    f = env.ROOT / "longboard" / "schema" / "deck.schema.json"
     try:
-        node = json.loads(f.read_text())
+        node = _deck_schema()
     except (OSError, ValueError):
         return {}
     for part in key.split("."):

@@ -30,7 +30,7 @@ Flickable {
     clip:true
     contentWidth:width
     contentHeight:body.height+2*inset
-    readonly property int inset:compact?10:24
+    readonly property int inset:compact?20:24
     boundsBehavior:Flickable.StopAtBounds
     ScrollBar.vertical:ScrollBar {}
     component Line: A.Label {
@@ -102,9 +102,20 @@ Flickable {
                 text:"Installed   ·   "+(view.fields["update.channel"]?.choices?.find(c=>c.value===view.fields["update.channel"].current)?.label||"Channel unavailable")
                 color:"#92e6ed";font.weight:Font.DemiBold
             }
-            Heading {
-                font.pixelSize:view.compact?21:32
-                text:view.fields["update.version"]?.source==="now"?"BrOS "+view.fields["update.version"].current:"Version unavailable"
+            Item {
+                width:parent.width;height:installed.height
+                Heading {
+                    id:installed;width:parent.width-(read.visible?read.width+8:0)
+                    font.pixelSize:view.compact?21:32
+                    text:view.fields["update.version"]?.source==="now"?"BrOS "+view.fields["update.version"].current:"Version unavailable"
+                }
+                A.Chip {
+                    id:read;objectName:"read-the-notes"
+                    visible:!!view.check.own_notes?.length&&!view.controls.installing&&!view.controls.restart
+                    anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter
+                    width:138;height:view.compact?28:34;text:"Read the notes"
+                    onClicked:view.controls.editorView.host.select("notes")
+                }
             }
             Rectangle {width:parent.width;height:1;color:"#44637b"}
             Row {
@@ -127,7 +138,7 @@ Flickable {
             }
             Heading {
                 text:view.controls.installing?"Installing BrOS"+(view.check.tag?" "+view.check.tag:""):
-                    ["restart","done"].includes(view.controls.job.state)&&!view.check.checked_at?"Update installed":
+                    ["restart","done"].includes(view.controls.job.state)&&!view.check.checked_at?view.controls.job.undo?"Previous release is back":"Update installed":
                     view.check.source==="now"?view.check.current:"Check result unavailable"
                 color:view.check.failed?"#ffbe95":"#83f3da"
             }
@@ -139,6 +150,10 @@ Flickable {
             Line {
                 visible:view.packageCount>0
                 text:view.packageCount+(view.packageCount===1?" package":" packages")+" waiting"
+            }
+            Line {
+                visible:!!text
+                text:view.check.graphics||""
             }
         }
     }

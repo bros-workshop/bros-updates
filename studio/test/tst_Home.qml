@@ -53,18 +53,29 @@ TestCase {
         for(const on of [true,false]){
             const fields={"bruddy.enabled":{current:on?"on":"off",choices:[{value:"on",label:"On"},{value:"off",label:"Off"}]},
                           "bruddy.head":{current:"match"},"bruddy.body":{current:"skater"},
-                          "bruddy.more_skater":{current:true}}
+                          "bruddy.costume":{current:"match"},"bruddy.more_skater":{current:true}}
             const figure=createTemporaryObject(pet,this,{fields})
             compare(figure.material,1)
             compare(figure.status,Image.Ready)
             compare(figure.sourceClipRect,Qt.rect(144,272,144,136))
             compare(Home.summary("bruddy",fields,{}),on?"On":"Off")
             compare(figure.body,2)
+            compare(figure.costume,0)
             compare(figure.opacity,on?1:.25)
             figure.deck="business"
             compare(figure.material,8)
+            compare(figure.costume,2)
             figure.deck="unknown"
             compare(figure.material,0)
+            compare(figure.costume,-1)
+            figure.fields=Object.assign({},fields,{"bruddy.costume":{current:"hoodie"}})
+            compare(figure.costume,1)
+            figure.fields=Object.assign({},fields,{"bruddy.costume":undefined})
+            compare(figure.costume,-1)
+            verify(String(figure.source).endsWith("/figures.png"))
+            figure.fields=Object.assign({},fields,{"bruddy.hat":{current:true}})
+            verify(String(figure.source).endsWith("/figures-hat.png"))
+            compare(figure.status,Image.Ready)
         }
     }
     function test_undoKeepsUnrelatedArtDuringRefresh() {

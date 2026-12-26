@@ -1,6 +1,7 @@
 # HyprBro Drop In boot console metrics
+# Never reword the line above: install-root knows this file as its own by it.
 [Unit]
-Description=Sample system gauges for the BrOS boot console
+Description=Tell the BrOS boot log how the start is going
 DefaultDependencies=no
 After=plymouth-start.service systemd-journald.service
 ConditionKernelCommandLine=splash
@@ -12,7 +13,12 @@ Before=shutdown.target
 [Service]
 Type=simple
 ExecStart=/usr/share/plymouth/themes/hyprbro/boot-metrics
-RuntimeMaxSec=16
+# It ends with the splash. A start that is stuck keeps its readings, but not for ever.
+RuntimeMaxSec=900
+# Nothing that has to start waits for this.
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+Nice=19
 NoNewPrivileges=true
 ProtectHome=true
 ProtectSystem=strict

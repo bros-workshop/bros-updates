@@ -84,6 +84,7 @@ Item {
         contentItem:A.Label {text:(control.need?.why||"")+(control.need?.go?"  ·  "+control.need.go:"  ›");font.pixelSize:13;color:why.hovered||why.activeFocus?"#fff":"#ffcf94"}
         background:Rectangle {radius:6;color:why.hovered?"#4a3a2a":"#2b2620";border.width:why.activeFocus?2:0;border.color:"white"}
         hoverEnabled:true;activeFocusOnTab:true
+        HoverHandler {cursorShape:Qt.PointingHandCursor}
         onActiveFocusChanged:if(activeFocus)control.panel.show(control)
         onClicked:{
             if(!control.need)return
@@ -194,6 +195,7 @@ Item {
                             :Math.min(grid.count>6?78:96,width*(grid.count>6?.78:.58))
                         panel:control.panel;ref:control.ref;value:choice.value
                         text:String(choice.label??choice.value??"");help:choice.help||control.field.help||""
+                        note:control.field.explain?choice.help||"":""
                         recommended:control.panel.bar&&!!choice.pick
                         picture:control.art(choice)
                         multiple:grid.multiple
@@ -272,6 +274,7 @@ Item {
                         readonly property var at:range.names[index]
                         x:Math.max(-12,Math.min(parent.width-width+12,parent.width*(at.v-range.low)/(range.high-range.low)-width/2))
                         width:contentItem.implicitWidth+12;height:22;hoverEnabled:true;activeFocusOnTab:false
+                        HoverHandler {cursorShape:Qt.PointingHandCursor}
                         Accessible.name:at.name
                         contentItem:A.Label {text:mark.at.name;font.pixelSize:13;horizontalAlignment:Text.AlignHCenter;color:mark.hovered||control.now===mark.at.v?"#ecf8ff":"#9dbccd"}
                         background:null
@@ -295,9 +298,35 @@ Item {
     }
     Component {
         id:action
+        // Dressed as his tiles are, with a picture of what it does.
         A.Chip {
-            height:44;width:parent?.width??0;size:14
+            id:deed
+            readonly property string picture:control.art(control.field)
+            height:picture?58:44;width:parent?.width??0;size:14
             text:control.field.button||control.field.label||""
+            background:Rectangle {
+                radius:9;color:deed.down?"#18334a":deed.hovered?"#1a2e45":"#101f33"
+                border.width:deed.ringed?2:1;border.color:deed.ringed?"white":deed.hovered?"#6b92a8":"#22374c"
+            }
+            contentItem:Item {
+                Item {
+                    // Up close, where the setting's `look` says.
+                    id:shown
+                    readonly property var look:control.field.look||[.5,.5,1]
+                    height:parent.height;width:deed.picture?Math.round(height*1.35):0;clip:true
+                    Image {
+                        height:parent.height*parent.look[2];width:height*implicitWidth/Math.max(1,implicitHeight)
+                        x:parent.width/2-width*parent.look[0];y:parent.height/2-height*parent.look[1]
+                        source:deed.picture;mipmap:true;asynchronous:true
+                    }
+                }
+                A.Label {
+                    x:shown.width?shown.width+8:0;width:parent.width-x;height:parent.height
+                    text:deed.text;font.pixelSize:deed.size;font.weight:Font.DemiBold
+                    horizontalAlignment:shown.width?Text.AlignLeft:Text.AlignHCenter
+                    color:deed.hovered||deed.activeFocus?"#fff":"#d3dff1"
+                }
+            }
             enabled:control.ready&&!control.panel.sending
             onHoveredChanged:control.panel.point(control.ref,null,hovered)
             onActiveFocusChanged:{

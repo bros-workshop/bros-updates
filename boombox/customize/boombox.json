@@ -202,13 +202,14 @@
         },
         {
           "key": "custom-login",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-login", "--", "{value}"],
-          "label": "Login WAV path",
+          "label": "Your own login sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 2.5 seconds to play."
         },
         {
           "key": "welcome",
@@ -239,13 +240,14 @@
         },
         {
           "key": "custom-welcome",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-welcome", "--", "{value}"],
-          "label": "First boot welcome WAV path",
+          "label": "Your own first boot welcome sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 5 seconds to play."
         },
         {
           "key": "logout",
@@ -274,13 +276,14 @@
         },
         {
           "key": "custom-logout",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-logout", "--", "{value}"],
-          "label": "Log out WAV path",
+          "label": "Your own log out sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 2.5 seconds to play."
         },
         {
           "key": "lock",
@@ -309,13 +312,14 @@
         },
         {
           "key": "custom-lock",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-lock", "--", "{value}"],
-          "label": "Lock WAV path",
+          "label": "Your own lock sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         },
         {
           "key": "unlock",
@@ -344,13 +348,14 @@
         },
         {
           "key": "custom-unlock",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-unlock", "--", "{value}"],
-          "label": "Unlock WAV path",
+          "label": "Your own unlock sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         }
       ]
     },
@@ -384,13 +389,14 @@
         },
         {
           "key": "custom-power-menu",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-power-menu", "--", "{value}"],
-          "label": "Power menu WAV path",
+          "label": "Your own power menu sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         },
         {
           "key": "shutdown",
@@ -419,13 +425,14 @@
         },
         {
           "key": "custom-shutdown",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-shutdown", "--", "{value}"],
-          "label": "Shutdown WAV path",
+          "label": "Your own shutdown sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 3 seconds to play."
         },
         {
           "key": "reboot",
@@ -454,13 +461,14 @@
         },
         {
           "key": "custom-reboot",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-reboot", "--", "{value}"],
-          "label": "Reboot WAV path",
+          "label": "Your own reboot sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 3 seconds to play."
         },
         {
           "key": "sleep",
@@ -489,13 +497,14 @@
         },
         {
           "key": "custom-sleep",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-sleep", "--", "{value}"],
-          "label": "Sleep WAV path",
+          "label": "Your own sleep sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         },
         {
           "key": "send-level",
@@ -524,13 +533,14 @@
         },
         {
           "key": "custom-send-level",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-send-level", "--", "{value}"],
-          "label": "Power profile WAV path",
+          "label": "Your own power profile sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         }
       ]
     },
@@ -564,13 +574,14 @@
         },
         {
           "key": "custom-workspace",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-workspace", "--", "{value}"],
-          "label": "Workspace switch WAV path",
+          "label": "Your own workspace switch sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 0.15 seconds to play."
         },
         {
           "key": "kickflip",
@@ -599,13 +610,14 @@
         },
         {
           "key": "custom-kickflip",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-kickflip", "--", "{value}"],
-          "label": "Workspace cube WAV path",
+          "label": "Your own workspace cube sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         },
         {
           "key": "deck",
@@ -634,13 +646,14 @@
         },
         {
           "key": "custom-deck",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-deck", "--", "{value}"],
-          "label": "Deck change WAV path",
+          "label": "Your own deck change sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         },
         {
           "key": "window-open",
@@ -669,13 +682,14 @@
         },
         {
           "key": "custom-window-open",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-window-open", "--", "{value}"],
-          "label": "Window open WAV path",
+          "label": "Your own window open sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 0.15 seconds to play."
         },
         {
           "key": "window-close",
@@ -704,13 +718,14 @@
         },
         {
           "key": "custom-window-close",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-window-close", "--", "{value}"],
-          "label": "Window close WAV path",
+          "label": "Your own window close sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 0.15 seconds to play."
         }
       ]
     },
@@ -745,13 +760,14 @@
         },
         {
           "key": "custom-notification",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-notification", "--", "{value}"],
-          "label": "Notification WAV path",
+          "label": "Your own notification sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         },
         {
           "key": "volume-tick",
@@ -759,7 +775,7 @@
           "label": "Output volume tick",
           "type": "toggle",
           "default": true,
-          "help": "Plays when Noctalia volume sounds are off."
+          "help": "Plays when the built-in volume sounds are off."
         },
         {
           "key": "sound-volume-tick",
@@ -781,13 +797,14 @@
         },
         {
           "key": "custom-volume-tick",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-volume-tick", "--", "{value}"],
-          "label": "Volume tick WAV path",
+          "label": "Your own volume tick sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 0.15 seconds to play."
         },
         {
           "key": "screenshot",
@@ -795,7 +812,7 @@
           "label": "Saved screenshot",
           "type": "toggle",
           "default": true,
-          "help": "Default-named PNG saves when Noctalia screenshot sounds are off."
+          "help": "Plays for a PNG saved under its usual name when the built-in screenshot sounds are off."
         },
         {
           "key": "sound-screenshot",
@@ -817,13 +834,14 @@
         },
         {
           "key": "custom-screenshot",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-screenshot", "--", "{value}"],
-          "label": "Screenshot WAV path",
+          "label": "Your own screenshot sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         },
         {
           "key": "denied",
@@ -837,6 +855,7 @@
           "key": "sound-denied",
           "preview": {"image": "{root}/boombox/customize/silent-cue.webp"},
           "label": "Authentication denied sound",
+          "short_label": "Denied sound",
           "type": "choice",
           "default": "pack",
           "choices_from": {
@@ -853,13 +872,14 @@
         },
         {
           "key": "custom-denied",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-denied", "--", "{value}"],
-          "label": "Authentication denied WAV path",
+          "label": "Your own authentication denied sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         },
         {
           "key": "update-available",
@@ -888,13 +908,14 @@
         },
         {
           "key": "custom-update-available",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-update-available", "--", "{value}"],
-          "label": "Update available WAV path",
+          "label": "Your own update available sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         }
       ]
     },
@@ -928,13 +949,14 @@
         },
         {
           "key": "custom-charger-in",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-charger-in", "--", "{value}"],
-          "label": "Charger in WAV path",
+          "label": "Your own charger in sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         },
         {
           "key": "charger-out",
@@ -963,13 +985,14 @@
         },
         {
           "key": "custom-charger-out",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-charger-out", "--", "{value}"],
-          "label": "Charger out WAV path",
+          "label": "Your own charger out sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         },
         {
           "key": "low-battery",
@@ -998,13 +1021,14 @@
         },
         {
           "key": "custom-low-battery",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-low-battery", "--", "{value}"],
-          "label": "Low battery WAV path",
+          "label": "Your own low battery sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         },
         {
           "key": "usb-in",
@@ -1033,13 +1057,14 @@
         },
         {
           "key": "custom-usb-in",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-usb-in", "--", "{value}"],
-          "label": "USB connected WAV path",
+          "label": "Your own USB connected sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         },
         {
           "key": "usb-out",
@@ -1068,13 +1093,14 @@
         },
         {
           "key": "custom-usb-out",
-          "preview": {"image": "{root}/boombox/customize/custom-cue.webp"},
+          "preview": {"image": "{root}/boombox/customize/custom-cue.webp", "stage": "boombox/customize/SoundStage.qml"},
           "try": ["bro", "boombox", "preview", "custom-usb-out", "--", "{value}"],
-          "label": "USB disconnected WAV path",
+          "label": "Your own USB disconnected sound",
           "type": "text",
+          "picker": "sound",
           "default": "",
-          "placeholder": "~/Sounds/cue.wav",
-          "help": "Enter a PCM16 WAV path to use it for this cue."
+          "placeholder": "~/Music/song.mp3",
+          "help": "MP3, WAV or any other sound file. From a longer song, you pick the 1.25 seconds to play."
         }
       ]
     },

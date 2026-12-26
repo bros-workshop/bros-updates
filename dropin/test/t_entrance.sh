@@ -28,27 +28,61 @@ grep -q 'hb_scanline' "$dropin/entrance/build/scanlines-glsl.h" && ok "scanlines
     touch "$HYPRBRO_LIB/dropin/hyprbro-entrance" "$HYPRBRO_STATE/installed/welcome"
     "$dropin/hooks/deck" "$HYPRBRO_ROOT/longboard/decks/golden-era/deck.json"
     test "$(stat -c %s "$HYPRBRO_STATE/dropin/first.xrgb")" = 1048576
+    # The still is made once, and again when the deck changes.
+    still="$HYPRBRO_STATE/dropin/first.xrgb"; touch -d @1 "$still"
+    "$dropin/hooks/deck" "$HYPRBRO_ROOT/longboard/decks/golden-era/deck.json"
+    test "$(stat -c %Y "$still")" = 1
+    "$dropin/hooks/deck" "$HYPRBRO_ROOT/longboard/decks/hackerman/deck.json"
+    test "$(stat -c %Y "$still")" != 1
+    # The ring's own first frame takes over from it without a jump.
+    conf=$(find "$HYPRBRO_STATE" "$HYPRBRO_CONFIG" -type f -exec grep -l '^first_frame=' {} +)
+    "$bin" --config "$conf" --selftest "$HOME/still" --size 1024x1024 --fps 20 >/dev/null
+    python3 -I - "$still" "$HOME/still/000.ppm" <<'PY'
+import sys, numpy as np
+from PIL import Image
+a = np.fromfile(sys.argv[1], np.uint8).reshape(512, 512, 4)[:, :, 2::-1].astype(int)
+b = np.asarray(Image.open(sys.argv[2])).astype(int)[256:768, 256:768]
+d = np.abs(a - b)
+print("     still <-> first frame: mean %.2f, p99 %.0f, corner %s %s" % (d.mean(), np.percentile(d, 99), a[0, 0], b[0, 0]))
+assert d.mean() < 2 and np.percentile(d, 99) < 24 and a.max() > 180
+PY
     lua - "$HYPRBRO_ROOT/hypr/hyprbro.lua" "$HYPRBRO_HYPR/hyprbro/80-dropin.lua" "$HYPRBRO_ROOT/welcome/hypr/welcome.lua" <<'LUA'
 local loader = dofile(arg[1])
 local state = os.getenv("HYPRBRO_STATE")
 local guard = { decision = "ok", first_parse = true }
 loader.status = { guard = guard }
 loader.paths_used = loader.paths()
-local start, cmd
+local start, cmd, early
+local rule, still
 hl = {
     config = function() end,
-    on = function(event, cb) assert(event == "hyprland.start"); start = cb end,
+    layer_rule = function(r) rule = r end,
+    animation = function(a) still = a.leaf == "monitorAdded" and a.enabled == false end,
+    on = function(event, cb) if event == "monitor.added" then early = cb else assert(event == "hyprland.start"); start = cb end end,
     exec_cmd = function(command) cmd = command end
 }
+dofile(os.getenv("HYPRBRO_ROOT") .. "/dropin/entrance/rule.lua")
 dofile(arg[2])
+assert(rule.no_anim and rule.match.namespace == "^hyprbro-entrance$" and still, "the ring fades in or shrinks")
+still, early, guard.first_parse = nil, nil, false
+dofile(arg[2])
+assert(still == nil and early == nil, "a screen plugged in later starts it")
+guard.first_parse = true
 local function write(path, text)
     local f = assert(io.open(path, "w"))
     f:write(text)
     f:close()
 end
-local function check(expected)
+local function check(expected, fragment)
+    early = nil
+    dofile(fragment or arg[2])
+    cmd = nil
+    if early then early() end
+    local first = cmd
     cmd = nil
     start()
+    assert(not (first and cmd), "it started twice")
+    cmd = first or cmd
     local actual = not cmd and "skip" or cmd:find("%-%-wait%-welcome$") and "first" or "normal"
     assert(expected == actual, "expected " .. expected .. ", got " .. actual)
 end
@@ -66,13 +100,11 @@ check("normal")
 write(state .. "/sessions", session)
 write(state .. "/welcome/state.json", "{}")
 check("normal")
-hl.layer_rule = function() end
 hl.window_rule = function() end
-dofile(arg[3])
 guard.decision = "bench"
-check("skip")
+check("skip", arg[3])
 guard.decision = "ok"
-check("normal")
+check("normal", arg[3])
 assert(cmd:find("welcome %-%-first%-login$"))
 LUA
 )

@@ -783,7 +783,7 @@ class Window(Gtk.Window):
         self.message.set_text(f"Moved {count:,} files to Home. Unavailable items stayed in Windows."
                               if count else "Files already moved are in BrOS. The rest stay in Windows.")
         if count and self.has_games:
-            self.message.set_text("Your games are in the Steam library. Open Steam and sign in to play.")
+            self.message.set_text("Your games are in the Steam library. If Steam is open, quit it. Then open it and sign in to play.")
         self.actions.add(button("Done", "go", self.destroy))
         self.actions.show_all()
 
@@ -885,7 +885,7 @@ class Window(Gtk.Window):
             reason, retry = m.DISCONNECTED, True
         elif isinstance(error, m.local_copy.Refused):
             reason = f"BrOS couldn’t verify the copy on {self.drives.target_name}. The original stays in Windows."
-        elif str(error) in (UNAVAILABLE, m.DISCONNECTED, m.CHANGED):
+        elif str(error) in (UNAVAILABLE, m.DISCONNECTED, m.CHANGED, steam.NO_STEAM):
             reason = str(error)
             retry = pending and str(error) != m.CHANGED
         elif isinstance(error, NoPassword):
@@ -958,7 +958,7 @@ def saved_plan():
 def whose(options):
     """More than one Windows person or drive: ask whose folders to move."""
     me = Path.home().name.casefold()
-    dialog = Gtk.Dialog(title="Move In", modal=True)
+    dialog = Gtk.Dialog(title="Move In", modal=True, resizable=False)  # a small card in the middle, not a whole tile
     dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
     dialog.add_button("Continue", Gtk.ResponseType.OK)
     box = dialog.get_content_area()
@@ -987,7 +987,7 @@ def whose(options):
 def question(text, detail, *buttons):
     """A few words and their buttons, the main one last. Returns its number, or None when closed."""
     styles()
-    dialog = Gtk.Dialog(title="Move In")
+    dialog = Gtk.Dialog(title="Move In", resizable=False)  # a small card in the middle, not a whole tile
     for number, name in enumerate(buttons):
         dialog.add_button(name, number)
     dialog.set_default_response(number)
@@ -1020,6 +1020,17 @@ def resume(saved):
         else:
             question("Move stopped.", "Files already moved are in BrOS. The rest stay in Windows.", "Done")
     return answer == 2
+
+
+def offer():
+    """Once, at a sign-in after Welcome (move_in_offer.py). True when the person wants to look."""
+    answer = question("Bring your things from Windows?",
+                      "Your documents, pictures, music and Steam games can move over from the Windows on this PC. You pick "
+                      "what comes along.\nYou’ll find this again in Toggles, under Big Bro.", "Not now", "Choose what to move")
+    offered = Path.home() / m.STATE
+    offered.parent.mkdir(parents=True, exist_ok=True)
+    offered.with_name("move-in-offered").touch()
+    return answer == 1
 
 
 def windows_source(drive, profile, held):
@@ -1075,4 +1086,5 @@ def main(asked):
 
 if __name__ == "__main__":
     signal.signal(signal.SIGIO, signal.SIG_IGN)
-    main(sys.argv[1:] == ["--asked"])
+    if sys.argv[1:] != ["--offer"] or offer():
+        main(sys.argv[1:] in (["--asked"], ["--offer"]))

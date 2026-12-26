@@ -179,7 +179,7 @@ def changes(frame, size, text):
             when = datetime.fromtimestamp(link.lstat().st_mtime)
             tag = current["current"].get("tag", "")
             if since <= when < until:
-                version = f" to {tag}" if re.fullmatch(r"v?\d{4}\.\d{1,2}\.\d{1,4}", tag) else ""
+                version = f" to {tag}" if re.fullmatch(r"v?\d{4}\.\d{1,2}\.\d{1,6}", tag) else ""
                 leads.append((when, "BrOS switched releases" + version, "updates"))
     except (OSError, KeyError, ValueError, TypeError, OverflowError):
         pass

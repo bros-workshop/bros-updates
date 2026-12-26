@@ -19,6 +19,15 @@ FocusScope {
     implicitHeight: 58
     implicitWidth: 360
     activeFocusOnTab: true
+    // Qt reads a slider's range from these names.
+    readonly property real minimumValue: from
+    readonly property real maximumValue: to
+    readonly property real stepSize: step
+    function nudge(by) { value = snap(value + by); moved(value); commitTimer.restart(); Accessible.announce(fmt(value)) }
+    Accessible.role: Accessible.Slider
+    Accessible.name: label + ", " + fmt(value)
+    Accessible.onIncreaseAction: nudge(step)
+    Accessible.onDecreaseAction: nudge(-step)
 
     // "%" over 0..1 is a fraction shown as percent (glass); over a wider range the value already is a percent (volume)
     function fmt(v) { return unit === "%" ? (to <= 1 ? Math.round(v * 100) : Math.round(v)) + " %" : (Math.round(v * 100) / 100) + (unit ? " " + unit : "") }
@@ -87,7 +96,7 @@ FocusScope {
             onReleased: sl.committed(sl.value)
         }
     }
-    Keys.onLeftPressed: { value = snap(value - step); moved(value); commitTimer.restart() }
-    Keys.onRightPressed: { value = snap(value + step); moved(value); commitTimer.restart() }
+    Keys.onLeftPressed: nudge(-step)
+    Keys.onRightPressed: nudge(step)
     Timer { id: commitTimer; interval: 450; onTriggered: sl.committed(sl.value) }
 }

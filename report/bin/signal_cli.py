@@ -2,12 +2,17 @@
 
 import argparse
 import re
+from pathlib import Path
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[2] / "core/lib"))
+from quick_args import Parser  # noqa: E402
 
 UUID4 = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 
 
 def parser():
-    cli = argparse.ArgumentParser(prog="bro signal", description="Preview and manage BrOS reports.")
+    cli = Parser(prog="bro signal", description="Preview and manage BrOS reports.")
     commands = cli.add_subparsers(dest="command")
     help_text = {
         "preview": "Review a report locally.",

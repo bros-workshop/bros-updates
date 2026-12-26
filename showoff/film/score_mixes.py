@@ -643,7 +643,7 @@ def hellfire(m, b: Bar) -> None:
                    role="hook" if tune.HOOK else "answer", vib=0.25)
     # ---- the boss: an ostinato and a choir
     if full or part == "groove":
-        pat = [76, 71, 72, 71]
+        pat = [76, 71, 72, 71] if not tune.MELODY_SHIFT else [81, 76, 77, 76]
         for q in range(16):
             m.play("boss", at(b, q), 0.07, pitch=pat[q % 4] + b.tr, dur=b.s16 * 0.9, pan=0.65, send=0.2, role="lead")
     if not build:
@@ -737,7 +737,7 @@ def hellfire_wall(m, b: Bar) -> None:
                send=0.55, echo=0.3, role="hook" if tune.HOOK else "answer", bend=-1.0 if ln >= 3 else -0.5)
     # ---- the boss: the ostinato, now a shimmering high layer; a choir
     if full or part == "groove":
-        pat = [76, 71, 72, 71]
+        pat = [76, 71, 72, 71] if not tune.MELODY_SHIFT else [81, 76, 77, 76]
         for q in range(16):
             m.play("bell", at(b, q), 0.035, pitch=pat[q % 4] + 12 + b.tr, dur=0.5, pan=0.2 + 0.6 * (q % 2), send=0.6,
                    role="lead")
@@ -811,7 +811,7 @@ def hackerman(m, b: Bar) -> None:
                 step = 2 if u < 0.4 else 1 if u < 0.75 else 0.5
                 if p % step == 0:
                     i = int(u * 14 + (p / step) % 3)
-                    mm = 64 + b.tr + 12 * (i // 5) + scale[i % 5]
+                    mm = 64 + tune.MELODY_SHIFT + b.tr + 12 * (i // 5) + scale[i % 5]
                     m.play("chip_arp", at(b, p), 0.18 + 0.2 * u, pitch=mm, pan=0.35 + 0.3 * ((p / step) % 2),
                            bus="top", role="build")
                     if p % 4 == 0:
@@ -1041,7 +1041,7 @@ def vaporwave(m, b: Bar) -> None:
         b.events.append({"fx": "warble", "t": b.t + b.beat, "dur": 2 * b.beat, "depth": 0.06})
     if idea == "fill":
         b.events.append({"fx": "stop_tape", "t": b.t + 3.5 * b.beat, "dur": 0.5 * b.beat})
-    if idea == "drop":
+    if idea == "drop" or part == "throw":
         b.events.append({"fx": "stop_tape", "t": b.t + 2 * b.beat, "dur": 1.0 * b.beat})
         # The tune's note that the stopped tape would swallow is played anyway, OVER the dying tape, on a clean FM
         # bell an octave above the e-piano's line (the owner, 2026-12-03: put the cut note back on a different

@@ -1,6 +1,6 @@
 """Stationary hobbies. One breath is one phrase, with a common pose between phrases."""
 from collections import deque
-from math import pi, sin
+from math import cos, pi, sin
 import secrets
 
 import authored
@@ -205,7 +205,10 @@ def stage(v, props, name, phrase, i):
     end = 8 if phrase == "set_down" else 7
     w = 1-ease(i/end) if putting else ease(i/9)
     start = support(CONTACTS[name][int(putting)])
+    held = v[67:72], v[84:88]
     v[:] = mix(start[:], v[:], w)
+    if name == "tune":
+        v[67:72], v[84:88] = held   # the board is whole from the start
     if name == "sack":
         # Scoop the bag off the outside of the shoe, straight into a toss.
         dip = sin(pi*w)
@@ -258,8 +261,19 @@ def stage(v, props, name, phrase, i):
         tip = sin(pi*w)
         x, y = x-12*tip, mix(-31, y, ramp(i, 1, 7))+10*tip
         p["tilt"] = -.45*tip
-        # Pull by the near truck. The other palm stays down as a brace.
-        grip(v, 1, x-25, max(5, y+20-9*tip))
+        # It comes up nose first, wheels out, and settles across his knees.
+        rise = ramp(i, 1, 8)
+        v[69] = mix(-52, v[69], rise)+7*sin(pi*rise)
+        v[68] += 9*(1-rise)
+        v[76] = 9*(1-ramp(i, 5, 9))
+        v[85] += .62*(1-ramp(i, 3, 9))
+        v[86] += .42*(1-ramp(i, 4, 9))
+        # One hand to a rail, the other to the far truck. Neither reaches below the ledge.
+        for j, at in enumerate(((-15, 0, 15.8), (24, 0, 16.3))):
+            hx, hy, hz = on_board(v, *at)
+            near = ramp(hy, -4, 8)*ramp(i, 1, 4)
+            k = 24+20*j
+            grip(v, j, mix(v[k+19], hx, near), max(5, mix(v[k+15], hy, near)), mix(v[k+11], hz, near))
     item["at"] = (x, y)
     for pr in props:
         pr["params"]["_lip"] = pr["at"][1]-(14*(1-w) if phrase == "pocket" else 0)
@@ -314,24 +328,42 @@ def sack(v, u, phrase):
     return []
 
 
+def on_board(v, x, y, z):
+    """A point on the board in his hands, from its own axes to his. The same turns as workboard in props.glsl."""
+    yaw, pitch, roll = v[84:87]
+    x, y = x*cos(pitch)-y*sin(pitch), x*sin(pitch)+y*cos(pitch)
+    x, z = x*cos(yaw)+z*sin(yaw), z*cos(yaw)-x*sin(yaw)
+    y, z = y*cos(roll)-z*sin(roll), y*sin(roll)+z*cos(roll)
+    return v[68]+x, v[69]+y, 21+v[76]+z
+
+
 def tune(v, u, phrase):
-    # Knees tucked to one side, weight on the far elbow. Drag the near
-    # hand over the tire, let go and lower his eye line to axle level.
-    flick = ramp(u, .12, .3)-ramp(u, .33, .52) if phrase == "play" else 0
-    wind = ramp(u, 0, .12)-ramp(u, .12, .3) if phrase == "play" else 0
-    lean = u if phrase == "aside" else ramp(u, .3, .59)-ramp(u, .76, 1)
-    v[1] = 1
-    v[4:6] = (-16+14*lean, 54-7*lean)
-    v[8:12] = (.38-.16*lean, -.39-.29*lean, -.31, 1-.41*lean)
-    v[12:14], v[16:18] = (-34, 9), (-23+6*lean, 26-3*lean)
+    # The board lies wheels up across his lap, its painted side toward us. One
+    # hand steadies the rail, the other flicks the top wheel. Then he bends
+    # down until his eye is level with the axle and watches it run.
+    playing = phrase == "play"
+    wind = ramp(u, 0, .12)-ramp(u, .12, .24) if playing else 0
+    flick = ramp(u, .14, .27)-ramp(u, .36, .58) if playing else 0
+    look = u if phrase == "aside" else ramp(u, .32, .58)-ramp(u, .78, 1)
+    v[1] = 0
+    v[4:6] = (-3+13*look, 58-.6*look)
+    v[8:12] = (.30+.08*look, -.20-.24*look, -.25-.05*look, 1-.40*look)
+    v[12:14], v[16:18] = (-2, 7), (-3+6*look, 31-2.5*look)
+    v[67:72] = 6, 1, 21.5-.6*look, 0, 0
+    v[84:88] = -.10, .055+.09*look, -1.98, 1       # the far end comes up to his eye
+    if playing:
+        # Under half a mark between two drawings, or it would seem to turn back.
+        left = 1-min(1, max(0, (u-.2)/.75))
+        v[70] = 7.6*(1-left**1.8)-.35*wind
+        v[71] = left**.7*ramp(u, .17, .28)
+    wheel = on_board(v, 41, -7, 17)
     for j, side in enumerate((-1, 1)):
-        setlimb(v, j, (-34+4*side, 9, -side*5), (-26-12*j, 5+3*j, -side*5),
-                (-54+8*j, 7+11*j, -side*5), -.35-.57*j,
-                (-23+side*8+6*lean, 26-3*lean, -side*4),
-                (-32+20*j+7*flick, 6+12*j, 10),
-                (-17, 5, 14) if not j else (-11-5*wind+21*flick, 28-5*flick-4*wind, 16))
-    spin = 0 if phrase != "play" else 4*pi*(1-(1-ramp(u, .12, .99))**2)
-    return [prop("trucks", 20, 5, spin=spin, near=-1)]
+        x, y = v[16]+side*9, v[17]-1
+        rail = on_board(v, -57, 0, 2)    # round its end
+        hand = rail if not j else (wheel[0]-9+13*flick-3*wind, wheel[1]+8+2*wind, wheel[2]+4)
+        setlimb(v, j, (side*5-2, 7, 2), (side*25-1, 9.5, 11), (side*12-1, 5, 19), 0,
+                (x, y, 3), (mix(x, hand[0], .45)+side*7, mix(y, hand[1], .5)-2+11*j, 11+4*j), hand)
+    return [dict(prop("trucks", 20, 5, spin=v[70]), flat=True)]
 
 
 def phone(v, u, phrase):

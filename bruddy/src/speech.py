@@ -353,6 +353,8 @@ class Speaker:
             return ctx.get("part") == token
         if token in ("short", "opens_right"):
             return ctx.get(token) is True
+        if token.startswith("deck:"):
+            return token[5:] == ctx.get("deck")     # the Deck that is on, while its own pictures are up
         return False        # a selector no producer supplies: he cannot know it, so the row is not eligible
 
     @staticmethod

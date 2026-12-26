@@ -63,9 +63,12 @@ ColumnLayout {
         font.pixelSize: 13
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
     }
     component Chip: Button {
         id: chip
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
         property bool picked: false
         implicitHeight: 29
         leftPadding: 9

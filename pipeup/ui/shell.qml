@@ -7,6 +7,8 @@ import qs
 // Pipe Up: one dialog per process. The caller (pipeup/lib/pipeup.py) listens on a private socket, starts this
 // shell with the socket's path in PIPEUP_SOCKET, sends one request line (JSON) and reads one answer line back:
 //   {"answer": "accept", "value": "..."}   {"answer": "cancel"}   {"answer": "error", "message": "..."}
+// A "wait" card stays open: the caller sends more lines ({"title", "prompt", "progress", "detail", "accept"}) and its button
+// answers {"answer": "accept"} without closing.
 // Nothing in this file prints, logs or stores what a person types. If the caller goes away, the dialog goes too.
 ShellRoot {
     id: app
@@ -21,16 +23,21 @@ ShellRoot {
         sock.flush()
     }
     function accept(value) { send({ answer: "accept", value: value }); leave() }
+    function press() { sock.write(JSON.stringify({ answer: "accept" }) + "\n"); sock.flush() }
     function cancel() { send({ answer: "cancel" }); leave() }
     function fail(message) { send({ answer: "error", message: message }); Qt.quit() }
     function giveUp(ticket) { if (ticket) ticket.leave(); else cancel() }
     function leave() { if (loader.item) loader.item.leaving = true; bye.start() }
 
     function receive(line) {
-        if (req !== null) return
+        if (req !== null) {
+            if (kind !== "wait") return
+            try { req = Object.assign({}, req, JSON.parse(line)) } catch (e) { return }
+            return
+        }
         let r = null
         try { r = JSON.parse(line) } catch (e) { r = null }
-        if (!r || r.version !== 1 || ["line", "secret", "text", "ticket"].indexOf(r.kind) < 0) {
+        if (!r || r.version !== 1 || ["line", "secret", "pick", "text", "ticket", "wait"].indexOf(r.kind) < 0) {
             fail("The dialog request could not be read.")
             return
         }
@@ -46,7 +53,7 @@ ShellRoot {
         path: Quickshell.env("PIPEUP_SOCKET") || ""
         connected: path !== ""
         parser: SplitParser { onRead: data => app.receive(data) }
-        onConnectionStateChanged: if (!connected && app.req !== null) Qt.quit()   // the caller is gone
+        onConnectionStateChanged: if (!connected && app.req !== null) { if (app.kind === "wait") app.leave(); else Qt.quit() }   // the caller is done, or gone
         onError: Qt.quit()
     }
     Timer {      // started without a caller (someone ran qs -p on this directory): nothing to show
@@ -63,13 +70,15 @@ ShellRoot {
             readonly property var r: app.req
             readonly property bool viewer: app.kind === "text"
             readonly property bool ticket: app.kind === "ticket"
+            readonly property bool waiting: app.kind === "wait"
             readonly property bool choosingFolder: ticketLoader.item ? ticketLoader.item.choosingFolder : false
             readonly property real sw: screen ? screen.width : 1280
             readonly property real sh: screen ? screen.height : 720
             readonly property real margin: 56          // room for the halo around the card
             WlrLayershell.namespace: "bro-pipeup"
-            WlrLayershell.layer: viewer ? WlrLayer.Top : WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: choosingFolder ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
+            WlrLayershell.layer: viewer || waiting ? WlrLayer.Top : WlrLayer.Overlay
+            WlrLayershell.keyboardFocus: choosingFolder ? WlrKeyboardFocus.None
+                : waiting && !win.r.accept ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive
             exclusionMode: ExclusionMode.Ignore
             color: "transparent"
             implicitWidth: card.width + 2 * margin
@@ -82,7 +91,10 @@ ShellRoot {
                 id: keys
                 anchors.fill: parent
                 focus: true
-                Keys.onEscapePressed: win.viewer ? app.accept("") : app.giveUp(ticketLoader.item)
+                Keys.onEscapePressed: {
+                    if (win.viewer) app.accept("")
+                    else if (!win.waiting || win.r.cancel) app.giveUp(ticketLoader.item)      // a wait can be one that can't stop
+                }
                 Keys.onReturnPressed: if (win.viewer) app.accept(""); else if (prompt.item) prompt.item.submit()
                 Keys.onEnterPressed: if (win.viewer) app.accept(""); else if (prompt.item) prompt.item.submit()
 
@@ -106,7 +118,19 @@ ShellRoot {
                         active: !win.viewer && !win.ticket
                         width: parent.width
                         focus: active
-                        sourceComponent: Prompt { request: win.r; onAccepted: value => app.accept(value); onCanceled: app.cancel() }
+                        sourceComponent: win.waiting ? waitBody : app.kind === "pick" ? picker : promptBody
+                    }
+                    Component {
+                        id: promptBody
+                        Prompt { request: win.r; onAccepted: value => app.accept(value); onCanceled: app.cancel() }
+                    }
+                    Component {
+                        id: picker
+                        Picker { request: win.r; onAccepted: value => app.accept(value) }
+                    }
+                    Component {
+                        id: waitBody
+                        Wait { request: win.r; onAccepted: app.press(); onCanceled: app.cancel() }
                     }
                     Loader {
                         id: ticketLoader

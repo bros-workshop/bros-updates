@@ -32,7 +32,8 @@ MEDIA_PROVIDERS = {
     ("bro", "boombox", "list", "--welcome-chimes"),
     ("bro", "deck", "list", "--json"),
     ("bro", "plasma", "looks", "--json"),
-    *(("bro", "wallpaper", "list", "--json", "--group", group) for group in ("deck", "collection", "yours")),
+    ("bro", "wallpaper", "list", "--json"),
+    *(("bro", "wallpaper", "list", "--json", "--group", group) for group in ("collection", "yours")),
     *(("bro", "wallpaper", "choices", kind) for kind in ("mode", "colors", "follow-deck")),
 }
 MEDIA = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg", ".mp4", ".webm"}
@@ -168,7 +169,7 @@ def out_of_reach(page, pages):
     Every setting is reachable: in front while the current pick uses it, in the closed group at the end while
     it does not. A setting hidden outright, or tied to a pick that does not exist, is in neither."""
     options = {opt["key"]: opt for opt in raw_options(page)}
-    marks = set(re.findall(r"\w+(?=:0x)", (ROOT / "studio/ui/adaptive/Mark.qml").read_text())) | {"blossom", "glitch"}
+    marks = set(re.findall(r"\w+(?=:0x)", (ROOT / "studio/ui/adaptive/Mark.qml").read_text())) | {"blossom", "dust", "glitch", "hole"}
 
     def tied(rule, key):
         parent = options.get(rule.get("key")) if isinstance(rule, dict) else None
@@ -206,6 +207,10 @@ def out_of_reach(page, pages):
     for key, opt in options.items():
         if "for" in opt:
             yield from tied(opt["for"], key)
+        if "more" in opt and options.get(opt["more"], {}).get("type") != "action":
+            yield key, f"`more` names {opt['more']}, which is not a button of {page['id']}"
+        if opt.get("listed") is False and (opt.get("opens") not in options or "listed" in options[opt["opens"]]):
+            yield key, f"{page['id']} gives it no line, and `opens` names none that has one"
         if "visible_when" in opt:
             yield key, f"{page['id']} hides it; use `for`, which tucks it away and leaves it in the list"
         for choice in opt.get("choices", []):
@@ -223,10 +228,25 @@ def out_of_reach(page, pages):
     # What a page that is tried on as an outfit names: its picks, its stage, and what each setting does there.
     named = [("pinned", key) for key in page.get("pinned", [])]
     named += [("stage", key) for key in page.get("stage", {}).get("lines", [])]
+    named += [("action_page", key) for key in page.get("action_page", {}).get("cards", [])]
     named += [("with", home["with"]) for home in [*page.get("sections", []), *options.values()] if "with" in home]
+    lent = {f"{b['page']}.{key}" for b in borrowed for key in b["keys"]}
     for field, key in named:
-        if key not in options:
+        if key not in options and key not in lent:
             yield key, f"{page['id']} names it in `{field}`, and it is not on the page"
+    if plan := page.get("action_page"):
+        signs = re.search(r"shapes: (\[.*\])", (ROOT / "studio/ui/adaptive/Prism.qml").read_text())[1]
+        if plan.get("sign") not in json.loads(signs):
+            yield page["id"], f"there is no sign called {plan.get('sign')}"
+        for key in plan["cards"]:
+            there, _, own = key.partition(".")
+            opt = options.get(key) or next((o for o in raw_options(pages.get(there, {"sections": []})) if o["key"] == own), {})
+            if opt.get("type") != "action" or opt.get("mark", page["id"]) not in marks:
+                yield key, "a card is an action, with a symbol from Mark.qml"
+    if plan := page.get("own_page"):
+        builds = re.search(r"sourceComponent:\(\{(.*?)\}\)", (ROOT / "studio/ui/StudioEditor.qml").read_text())[1]
+        if plan.get("build") not in re.findall(r"(\w+):", builds):
+            yield page["id"], f"there is no page build called {plan.get('build')}"
     if "stage" in page and "try_on" not in page:
         yield page["id"], "the stage shows nothing without `try_on`"
     for home in [page, *page.get("sections", []), *options.values()]:
@@ -590,9 +610,7 @@ def audit(previews=None):
             views[setting].append((path, page, opt))
             owners.setdefault(setting, path.relative_to(ROOT).parts[0])
 
-    # Studio adds the Windows files page itself on a computer that has them.
     sources = {name: entry for name, (_, entry) in effective.items()}
-    sources["windows-files"] = read(ROOT / "studio/share/windows-files.json")
     # Check shadowed files as well. They are shipped or consumed if the owner has not installed its page.
     for path, page in all_pages:
         for opt in raw_options(page):

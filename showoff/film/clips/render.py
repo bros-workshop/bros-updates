@@ -240,26 +240,22 @@ def plymouth(name, deck_name, act, size, seconds, fps, events, vf=None):
 
 
 def boot_events(scale):
-    """Drop In's fixture boot log (dropin/tools/plyshot/boot-status.sh) at `scale` x its times, plus made-up
-    gauge readings (boot-metrics' 'hyprbro:stat' packets) so the panel is live; none of it is the host's."""
+    """Drop In's recorded start (dropin/tools/plyshot/boot-status.sh) at `scale` x its times, plus made-up
+    readings (boot-metrics' 'hyprbro:now' packets) so the instruments are live; none of it is the host's."""
     txt = (ROOT / "dropin/tools/plyshot/boot-status.sh").read_text()
     ev = []
     for e in re.findall(r"^\s*'([^']*)'", txt, re.M):
         t, rest = e.split(":", 1)
-        if "[ WARN ]" in rest or "[ FAIL ]" in rest:          # a product demo boots clean: OK and INFO lines only
-            continue
         ev.append((float(t) * scale, rest))
-    ev.append((0.5 * scale, "status:hyprbro:gpu 00 BrOS Graphics"))
-    t, i = 0.9, 0
-    while t < 8.3:
-        cpu = int(38 + 30 * math.sin(i * 1.3) ** 2)
-        mem, net = 22 + i, 0 if i < 4 else 100
-        gpu = int(12 + 20 * abs(math.sin(i * 0.7)))
-        svc = min(100, 30 + i * 6)
-        ev.append((t * scale, f"status:hyprbro:stat {cpu:03d} {cpu}% of 16 threads|{mem:03d} {mem * 0.32:.1f} / 32.0 GiB|"
-                   f"041 41% of 1.8 TB|{net:03d} {net // 100} / 1 links up|{gpu:03d} {gpu}% busy|"
-                   f"{svc:03d} {svc * 74 // 100} / 74 active|bros|6.18.4-bros|{int(t * 1000)}|"))
-        t += 0.3
+    for what in ("fact Linux 6.18.4-bros    16 threads    32.0 GiB of memory", "gpu 00 BrOS Graphics", "net Wired,connected"):
+        ev.append((1.5 * scale, "status:hyprbro:" + what))
+    t, i = 1.6, 0
+    while t < 4.8:
+        levels = [int(4.5 + 4.5 * math.sin(i * 1.3 + k * 2.1)) for k in range(16)]
+        mem, read = 22 + i, 300 + 50 * i
+        ev.append((t * scale, f"status:hyprbro:now -|{sum(levels) * 100 // 144}|{''.join(map(str, levels))}|{mem}|{mem * 0.32:.1f} of 32.0 GiB|"
+                   f"{read / 1000:.2f} GiB|{int(300 + 250 * math.sin(i * 0.9))}|1|1|-|-|-|"))
+        t += 0.17
         i += 1
     return [f"{t:.3f}:{rest}" for t, rest in sorted(ev, key=lambda x: x[0])]
 
@@ -268,13 +264,13 @@ def boot_events(scale):
 def boot_terminal():
     """Root Access, Drop In's Terminal act: the ring, the console snapping open, the boot log racing past live
     gauges, the hand-over back to the badge. Script frames played at 60 fps = 2x the theme's 30 Hz pace."""
-    files, st = plymouth("boot-terminal", "hackerman", "verbose", "1920x1080", 10.4, 40, boot_events(1.0))
+    files, st = plymouth("boot-terminal", "hackerman", "verbose", "1920x1080", 10.4, 40, boot_events(1.75))
     key = first_rise(files, box=(0.05, 0.3, 0.65, 0.8), frac=0.5)          # the console surface appears
     n = 8 * BEAT
     seq, k = fit(files, n, key, BEAT)
     return dict(frames=seq, key=k, deck="hackerman", renderer="plyshot (dropin/tools/plyshot) via clips/plycap.sh",
                 args=["gen_plymouth.py --size 1920x1080 --act verbose", "plycap.sh verbose 1920x1080 10.4 s @ 40 fps",
-                      "events: boot-status.sh x1.0 + synthetic hyprbro:stat gauges"],
+                      "events: boot-status.sh x1.75 + synthetic hyprbro:now readings"],
                 source_fps=30, capture=st,
                 note="Terminal act on Root Access: ring, console snaps open on beat 1, log races (2x) past live gauges, hand-over to the badge.")
 

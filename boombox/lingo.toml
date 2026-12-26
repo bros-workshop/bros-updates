@@ -4,7 +4,7 @@ title = "Boombox"
 group = "look"
 summary = "original desktop sound packs and individual cues"
 headline = "Give your desktop a sound."
-body = "Pick an original sound pack and your welcome and login chimes. Set the volume, mute cues or choose their WAVs."
+body = "Pick an original sound pack and your welcome and login chimes. Set the volume, mute cues or play your own MP3s."
 names = ["sound", "sounds", "audio cues"]
 status = "live"
 
@@ -39,7 +39,7 @@ safety = "read"
 path = "boombox set"
 summary = "change pack, volume or one desktop cue"
 usage = "bro boombox set KEY VALUE"
-args = [{ name = "KEY", values = ["bruddy-level", "bruddy-moves", "bruddy-props", "bruddy-magic", "pack", "enabled", "volume", "welcome_chime", "login_chime", "lock", "unlock", "login", "welcome", "power-menu", "shutdown", "reboot", "sleep", "deck", "kickflip", "window-open", "window-close", "notification", "volume-tick", "screenshot", "charger-in", "charger-out", "low-battery", "send-level", "usb-in", "usb-out", "denied", "logout", "workspace", "update-available", "sound-lock", "sound-unlock", "sound-login", "sound-welcome", "sound-power-menu", "sound-shutdown", "sound-reboot", "sound-sleep", "sound-deck", "sound-kickflip", "sound-window-open", "sound-window-close", "sound-notification", "sound-volume-tick", "sound-screenshot", "sound-charger-in", "sound-charger-out", "sound-low-battery", "sound-send-level", "sound-usb-in", "sound-usb-out", "sound-denied", "sound-logout", "sound-workspace", "sound-update-available", "custom-lock", "custom-unlock", "custom-login", "custom-welcome", "custom-power-menu", "custom-shutdown", "custom-reboot", "custom-sleep", "custom-deck", "custom-kickflip", "custom-window-open", "custom-window-close", "custom-notification", "custom-volume-tick", "custom-screenshot", "custom-charger-in", "custom-charger-out", "custom-low-battery", "custom-send-level", "custom-usb-in", "custom-usb-out", "custom-denied", "custom-logout", "custom-workspace", "custom-update-available"], summary = "pack, enabled, volume or an event name" }, { name = "VALUE", summary = "pack, 0–100, on, off, default, chime name, WAV path, or pack:sound" }]
+args = [{ name = "KEY", values = ["bruddy-level", "bruddy-moves", "bruddy-props", "bruddy-magic", "pack", "enabled", "volume", "welcome_chime", "login_chime", "lock", "unlock", "login", "welcome", "power-menu", "shutdown", "reboot", "sleep", "deck", "kickflip", "window-open", "window-close", "notification", "volume-tick", "screenshot", "charger-in", "charger-out", "low-battery", "send-level", "usb-in", "usb-out", "denied", "logout", "workspace", "update-available", "sound-lock", "sound-unlock", "sound-login", "sound-welcome", "sound-power-menu", "sound-shutdown", "sound-reboot", "sound-sleep", "sound-deck", "sound-kickflip", "sound-window-open", "sound-window-close", "sound-notification", "sound-volume-tick", "sound-screenshot", "sound-charger-in", "sound-charger-out", "sound-low-battery", "sound-send-level", "sound-usb-in", "sound-usb-out", "sound-denied", "sound-logout", "sound-workspace", "sound-update-available", "custom-lock", "custom-unlock", "custom-login", "custom-welcome", "custom-power-menu", "custom-shutdown", "custom-reboot", "custom-sleep", "custom-deck", "custom-kickflip", "custom-window-open", "custom-window-close", "custom-notification", "custom-volume-tick", "custom-screenshot", "custom-charger-in", "custom-charger-out", "custom-low-battery", "custom-send-level", "custom-usb-in", "custom-usb-out", "custom-denied", "custom-logout", "custom-workspace", "custom-update-available"], summary = "pack, enabled, volume or an event name" }, { name = "VALUE", summary = "pack, 0–100, on, off, default, chime name, a sound file, or pack:sound" }]
 examples = [["bro sound set pack arcade", "the Arcade pack"], ["bro sound set volume 40", "quieter"], ["bro sound set window-open on", "a cue when windows open"]]
 safety = "changes"
 
@@ -55,9 +55,9 @@ safety = "read"
 [[command]]
 path = "boombox preview"
 summary = "audition a choice without applying it"
-usage = "bro boombox preview KEY VALUE | bro boombox preview custom-EVENT -- WAV"
-args = [{ name = "KEY", values = ["bruddy-level", "bruddy-moves", "bruddy-props", "bruddy-magic", "pack", "welcome_chime", "login_chime", "sound-lock", "sound-unlock", "sound-login", "sound-welcome", "sound-power-menu", "sound-shutdown", "sound-reboot", "sound-sleep", "sound-deck", "sound-kickflip", "sound-window-open", "sound-window-close", "sound-notification", "sound-volume-tick", "sound-screenshot", "sound-charger-in", "sound-charger-out", "sound-low-battery", "sound-send-level", "sound-usb-in", "sound-usb-out", "sound-denied", "sound-logout", "sound-workspace", "sound-update-available", "volume", "custom-lock", "custom-unlock", "custom-login", "custom-welcome", "custom-power-menu", "custom-shutdown", "custom-reboot", "custom-sleep", "custom-deck", "custom-kickflip", "custom-window-open", "custom-window-close", "custom-notification", "custom-volume-tick", "custom-screenshot", "custom-charger-in", "custom-charger-out", "custom-low-battery", "custom-send-level", "custom-usb-in", "custom-usb-out", "custom-denied", "custom-logout", "custom-workspace", "custom-update-available"], summary = "pack, chime, sound, volume, or custom WAV key" },
-        { name = "VALUE", summary = "choice name, linear master gain in percent, or local WAV path" }]
+usage = "bro boombox preview KEY VALUE | bro boombox preview custom-EVENT -- FILE"
+args = [{ name = "KEY", values = ["bruddy-level", "bruddy-moves", "bruddy-props", "bruddy-magic", "pack", "welcome_chime", "login_chime", "sound-lock", "sound-unlock", "sound-login", "sound-welcome", "sound-power-menu", "sound-shutdown", "sound-reboot", "sound-sleep", "sound-deck", "sound-kickflip", "sound-window-open", "sound-window-close", "sound-notification", "sound-volume-tick", "sound-screenshot", "sound-charger-in", "sound-charger-out", "sound-low-battery", "sound-send-level", "sound-usb-in", "sound-usb-out", "sound-denied", "sound-logout", "sound-workspace", "sound-update-available", "volume", "custom-lock", "custom-unlock", "custom-login", "custom-welcome", "custom-power-menu", "custom-shutdown", "custom-reboot", "custom-sleep", "custom-deck", "custom-kickflip", "custom-window-open", "custom-window-close", "custom-notification", "custom-volume-tick", "custom-screenshot", "custom-charger-in", "custom-charger-out", "custom-low-battery", "custom-send-level", "custom-usb-in", "custom-usb-out", "custom-denied", "custom-logout", "custom-workspace", "custom-update-available"], summary = "pack, chime, sound, volume, or custom-EVENT for a file of your own" },
+        { name = "VALUE", summary = "choice name, linear master gain in percent, or a sound file" }]
 examples = [["bro sound preview welcome_chime console", "hear Console’s welcome"],
             ["bro sound preview sound-lock jazz", "hear Jazz’s lock cue"]]
 safety = "read"
@@ -103,7 +103,7 @@ values = ["lock", "unlock", "login", "welcome", "power-menu", "shutdown", "reboo
 sample = "lock"
 
 [[phrase]]
-say = ["what sound pack am i riding", "show my boombox"]
+say = ["what sound pack am i riding", "what is my sound pack", "which sound pack am i using", "show my boombox"]
 run = "boombox"
 theme = "the look"
 
@@ -113,7 +113,7 @@ run = "boombox status"
 theme = "the look"
 
 [[phrase]]
-say = ["show me the sound packs", "what desktop sounds can i use"]
+say = ["show (me) the sound packs", "list (the) sound packs", "what|which sound packs are there", "what|which sound packs do i have", "what desktop sounds can i use"]
 run = "boombox list"
 theme = "the look"
 
@@ -182,6 +182,11 @@ say = ["pick the {word} sound pack"]
 run = "boombox set pack {word}"
 theme = "the look"
 
+[[phrase]]
+say = ["use (the) {bbpack} sounds", "use the {bbpack} sound pack", "switch to the {bbpack} sounds", "switch|change|set the sound pack to {bbpack}"]
+run = "boombox set pack {bbpack}"
+theme = "the look"
+
 [[setting]]
 key = "boombox.lock"
 summary = "enable the lock cue or choose another sound"
@@ -189,12 +194,12 @@ command = "boombox set lock"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the lock sound"]
+say = ["enable|turn_on the lock sound", "turn the lock sound on"]
 run = "boombox set lock on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the lock sound"]
+say = ["disable|turn_off the lock sound", "turn the lock sound off"]
 run = "boombox set lock off"
 theme = "the look"
 
@@ -205,12 +210,12 @@ command = "boombox set unlock"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the unlock sound"]
+say = ["enable|turn_on the unlock sound", "turn the unlock sound on"]
 run = "boombox set unlock on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the unlock sound"]
+say = ["disable|turn_off the unlock sound", "turn the unlock sound off"]
 run = "boombox set unlock off"
 theme = "the look"
 
@@ -221,12 +226,12 @@ command = "boombox set login"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the login sound"]
+say = ["enable|turn_on the login sound", "turn the login sound on"]
 run = "boombox set login on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the login sound"]
+say = ["disable|turn_off the login sound", "turn the login sound off"]
 run = "boombox set login off"
 theme = "the look"
 
@@ -237,12 +242,12 @@ command = "boombox set power-menu"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the power-menu sound"]
+say = ["enable|turn_on the power-menu|power_menu sound", "turn the power-menu|power_menu sound on"]
 run = "boombox set power-menu on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the power-menu sound"]
+say = ["disable|turn_off the power-menu|power_menu sound", "turn the power-menu|power_menu sound off"]
 run = "boombox set power-menu off"
 theme = "the look"
 
@@ -253,12 +258,12 @@ command = "boombox set shutdown"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the shutdown sound"]
+say = ["enable|turn_on the shutdown sound", "turn the shutdown sound on"]
 run = "boombox set shutdown on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the shutdown sound"]
+say = ["disable|turn_off the shutdown sound", "turn the shutdown sound off"]
 run = "boombox set shutdown off"
 theme = "the look"
 
@@ -269,12 +274,12 @@ command = "boombox set reboot"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the reboot sound"]
+say = ["enable|turn_on the reboot sound", "turn the reboot sound on"]
 run = "boombox set reboot on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the reboot sound"]
+say = ["disable|turn_off the reboot sound", "turn the reboot sound off"]
 run = "boombox set reboot off"
 theme = "the look"
 
@@ -285,12 +290,12 @@ command = "boombox set sleep"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the sleep sound"]
+say = ["enable|turn_on the sleep sound", "turn the sleep sound on"]
 run = "boombox set sleep on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the sleep sound"]
+say = ["disable|turn_off the sleep sound", "turn the sleep sound off"]
 run = "boombox set sleep off"
 theme = "the look"
 
@@ -301,12 +306,12 @@ command = "boombox set deck"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the deck sound"]
+say = ["enable|turn_on the deck sound", "turn the deck sound on"]
 run = "boombox set deck on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the deck sound"]
+say = ["disable|turn_off the deck sound", "turn the deck sound off"]
 run = "boombox set deck off"
 theme = "the look"
 
@@ -317,12 +322,12 @@ command = "boombox set kickflip"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the kickflip sound"]
+say = ["enable|turn_on the kickflip sound", "turn the kickflip sound on"]
 run = "boombox set kickflip on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the kickflip sound"]
+say = ["disable|turn_off the kickflip sound", "turn the kickflip sound off"]
 run = "boombox set kickflip off"
 theme = "the look"
 
@@ -333,12 +338,12 @@ command = "boombox set window-open"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the window-open sound"]
+say = ["enable|turn_on the window-open|window_open sound", "turn the window-open|window_open sound on"]
 run = "boombox set window-open on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the window-open sound"]
+say = ["disable|turn_off the window-open|window_open sound", "turn the window-open|window_open sound off"]
 run = "boombox set window-open off"
 theme = "the look"
 
@@ -349,12 +354,12 @@ command = "boombox set window-close"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the window-close sound"]
+say = ["enable|turn_on the window-close|window_close sound", "turn the window-close|window_close sound on"]
 run = "boombox set window-close on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the window-close sound"]
+say = ["disable|turn_off the window-close|window_close sound", "turn the window-close|window_close sound off"]
 run = "boombox set window-close off"
 theme = "the look"
 
@@ -365,12 +370,12 @@ command = "boombox set notification"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the notification sound"]
+say = ["enable|turn_on the notification sound", "turn the notification sound on"]
 run = "boombox set notification on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the notification sound"]
+say = ["disable|turn_off the notification sound", "turn the notification sound off"]
 run = "boombox set notification off"
 theme = "the look"
 
@@ -381,12 +386,12 @@ command = "boombox set volume-tick"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the volume sound"]
+say = ["enable|turn_on the volume sound", "turn the volume sound on"]
 run = "boombox set volume-tick on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the volume sound"]
+say = ["disable|turn_off the volume sound", "turn the volume sound off"]
 run = "boombox set volume-tick off"
 theme = "the look"
 
@@ -397,12 +402,12 @@ command = "boombox set screenshot"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the screenshot sound"]
+say = ["enable|turn_on the screenshot sound", "turn the screenshot sound on"]
 run = "boombox set screenshot on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the screenshot sound"]
+say = ["disable|turn_off the screenshot sound", "turn the screenshot sound off"]
 run = "boombox set screenshot off"
 theme = "the look"
 
@@ -413,12 +418,12 @@ command = "boombox set charger-in"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the charger-in sound"]
+say = ["enable|turn_on the charger-in|charger_in sound", "turn the charger-in|charger_in sound on"]
 run = "boombox set charger-in on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the charger-in sound"]
+say = ["disable|turn_off the charger-in|charger_in sound", "turn the charger-in|charger_in sound off"]
 run = "boombox set charger-in off"
 theme = "the look"
 
@@ -429,12 +434,12 @@ command = "boombox set charger-out"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the charger-out sound"]
+say = ["enable|turn_on the charger-out|charger_out sound", "turn the charger-out|charger_out sound on"]
 run = "boombox set charger-out on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the charger-out sound"]
+say = ["disable|turn_off the charger-out|charger_out sound", "turn the charger-out|charger_out sound off"]
 run = "boombox set charger-out off"
 theme = "the look"
 
@@ -445,12 +450,12 @@ command = "boombox set low-battery"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the low-battery sound"]
+say = ["enable|turn_on the low-battery|low_battery sound", "turn the low-battery|low_battery sound on"]
 run = "boombox set low-battery on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the low-battery sound"]
+say = ["disable|turn_off the low-battery|low_battery sound", "turn the low-battery|low_battery sound off"]
 run = "boombox set low-battery off"
 theme = "the look"
 
@@ -461,12 +466,12 @@ command = "boombox set send-level"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the send-level sound"]
+say = ["enable|turn_on the send-level|send_level sound", "turn the send-level|send_level sound on"]
 run = "boombox set send-level on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the send-level sound"]
+say = ["disable|turn_off the send-level|send_level sound", "turn the send-level|send_level sound off"]
 run = "boombox set send-level off"
 theme = "the look"
 
@@ -477,12 +482,12 @@ command = "boombox set usb-in"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the usb-in sound"]
+say = ["enable|turn_on the usb-in|usb_in sound", "turn the usb-in|usb_in sound on"]
 run = "boombox set usb-in on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the usb-in sound"]
+say = ["disable|turn_off the usb-in|usb_in sound", "turn the usb-in|usb_in sound off"]
 run = "boombox set usb-in off"
 theme = "the look"
 
@@ -493,12 +498,12 @@ command = "boombox set usb-out"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the usb-out sound"]
+say = ["enable|turn_on the usb-out|usb_out sound", "turn the usb-out|usb_out sound on"]
 run = "boombox set usb-out on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the usb-out sound"]
+say = ["disable|turn_off the usb-out|usb_out sound", "turn the usb-out|usb_out sound off"]
 run = "boombox set usb-out off"
 theme = "the look"
 
@@ -509,12 +514,12 @@ command = "boombox set denied"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the denied sound"]
+say = ["enable|turn_on the denied sound", "turn the denied sound on"]
 run = "boombox set denied on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the denied sound"]
+say = ["disable|turn_off the denied sound", "turn the denied sound off"]
 run = "boombox set denied off"
 theme = "the look"
 
@@ -557,12 +562,12 @@ command = "boombox set logout"
 values = ["on", "off"]
 
 [[phrase]]
-say = ["enable the logout sound"]
+say = ["enable|turn_on the logout sound", "turn the logout sound on"]
 run = "boombox set logout on"
 theme = "the look"
 
 [[phrase]]
-say = ["disable the logout sound"]
+say = ["disable|turn_off the logout sound", "turn the logout sound off"]
 run = "boombox set logout off"
 theme = "the look"
 
@@ -648,7 +653,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-lock"
-summary = "choose a custom WAV path for the lock cue"
+summary = "play a sound file of your own for the lock cue, MP3 or any other"
 command = "boombox set custom-lock"
 
 [[setting]]
@@ -659,7 +664,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-unlock"
-summary = "choose a custom WAV path for the unlock cue"
+summary = "play a sound file of your own for the unlock cue, MP3 or any other"
 command = "boombox set custom-unlock"
 
 [[setting]]
@@ -670,7 +675,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-login"
-summary = "choose a custom WAV path for the login cue"
+summary = "play a sound file of your own for the login cue, MP3 or any other"
 command = "boombox set custom-login"
 
 [[setting]]
@@ -681,7 +686,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-welcome"
-summary = "choose a custom WAV path for the welcome cue"
+summary = "play a sound file of your own for the welcome cue, MP3 or any other"
 command = "boombox set custom-welcome"
 
 [[setting]]
@@ -692,7 +697,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-power-menu"
-summary = "choose a custom WAV path for the power menu cue"
+summary = "play a sound file of your own for the power menu cue, MP3 or any other"
 command = "boombox set custom-power-menu"
 
 [[setting]]
@@ -703,7 +708,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-shutdown"
-summary = "choose a custom WAV path for the shutdown cue"
+summary = "play a sound file of your own for the shutdown cue, MP3 or any other"
 command = "boombox set custom-shutdown"
 
 [[setting]]
@@ -714,7 +719,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-reboot"
-summary = "choose a custom WAV path for the reboot cue"
+summary = "play a sound file of your own for the reboot cue, MP3 or any other"
 command = "boombox set custom-reboot"
 
 [[setting]]
@@ -725,7 +730,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-sleep"
-summary = "choose a custom WAV path for the sleep cue"
+summary = "play a sound file of your own for the sleep cue, MP3 or any other"
 command = "boombox set custom-sleep"
 
 [[setting]]
@@ -736,7 +741,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-deck"
-summary = "choose a custom WAV path for the deck cue"
+summary = "play a sound file of your own for the deck cue, MP3 or any other"
 command = "boombox set custom-deck"
 
 [[setting]]
@@ -747,7 +752,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-kickflip"
-summary = "choose a custom WAV path for the kickflip cue"
+summary = "play a sound file of your own for the kickflip cue, MP3 or any other"
 command = "boombox set custom-kickflip"
 
 [[setting]]
@@ -758,7 +763,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-window-open"
-summary = "choose a custom WAV path for the window open cue"
+summary = "play a sound file of your own for the window open cue, MP3 or any other"
 command = "boombox set custom-window-open"
 
 [[setting]]
@@ -769,7 +774,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-window-close"
-summary = "choose a custom WAV path for the window close cue"
+summary = "play a sound file of your own for the window close cue, MP3 or any other"
 command = "boombox set custom-window-close"
 
 [[setting]]
@@ -780,7 +785,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-notification"
-summary = "choose a custom WAV path for the notification cue"
+summary = "play a sound file of your own for the notification cue, MP3 or any other"
 command = "boombox set custom-notification"
 
 [[setting]]
@@ -791,7 +796,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-volume-tick"
-summary = "choose a custom WAV path for the volume tick cue"
+summary = "play a sound file of your own for the volume tick cue, MP3 or any other"
 command = "boombox set custom-volume-tick"
 
 [[setting]]
@@ -802,7 +807,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-screenshot"
-summary = "choose a custom WAV path for the screenshot cue"
+summary = "play a sound file of your own for the screenshot cue, MP3 or any other"
 command = "boombox set custom-screenshot"
 
 [[setting]]
@@ -813,7 +818,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-charger-in"
-summary = "choose a custom WAV path for the charger in cue"
+summary = "play a sound file of your own for the charger in cue, MP3 or any other"
 command = "boombox set custom-charger-in"
 
 [[setting]]
@@ -824,7 +829,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-charger-out"
-summary = "choose a custom WAV path for the charger out cue"
+summary = "play a sound file of your own for the charger out cue, MP3 or any other"
 command = "boombox set custom-charger-out"
 
 [[setting]]
@@ -835,7 +840,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-low-battery"
-summary = "choose a custom WAV path for the low battery cue"
+summary = "play a sound file of your own for the low battery cue, MP3 or any other"
 command = "boombox set custom-low-battery"
 
 [[setting]]
@@ -846,7 +851,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-send-level"
-summary = "choose a custom WAV path for the send level cue"
+summary = "play a sound file of your own for the send level cue, MP3 or any other"
 command = "boombox set custom-send-level"
 
 [[setting]]
@@ -857,7 +862,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-usb-in"
-summary = "choose a custom WAV path for the usb in cue"
+summary = "play a sound file of your own for the usb in cue, MP3 or any other"
 command = "boombox set custom-usb-in"
 
 [[setting]]
@@ -868,7 +873,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-usb-out"
-summary = "choose a custom WAV path for the usb out cue"
+summary = "play a sound file of your own for the usb out cue, MP3 or any other"
 command = "boombox set custom-usb-out"
 
 [[setting]]
@@ -879,7 +884,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-denied"
-summary = "choose a custom WAV path for the denied cue"
+summary = "play a sound file of your own for the denied cue, MP3 or any other"
 command = "boombox set custom-denied"
 
 [[setting]]
@@ -890,7 +895,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-logout"
-summary = "choose a custom WAV path for the logout cue"
+summary = "play a sound file of your own for the logout cue, MP3 or any other"
 command = "boombox set custom-logout"
 
 [[setting]]
@@ -901,7 +906,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-workspace"
-summary = "choose a custom WAV path for the workspace cue"
+summary = "play a sound file of your own for the workspace cue, MP3 or any other"
 command = "boombox set custom-workspace"
 
 [[setting]]
@@ -912,7 +917,7 @@ values = ["pack", "glass", "arcade", "crt", "skate", "lofi", "jazz", "kalimba", 
 
 [[setting]]
 key = "boombox.custom-update-available"
-summary = "choose a custom WAV path for the update available cue"
+summary = "play a sound file of your own for the update available cue, MP3 or any other"
 command = "boombox set custom-update-available"
 
 [[phrase]]

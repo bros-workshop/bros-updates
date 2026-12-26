@@ -7,6 +7,7 @@
 // SPDX-License-Identifier: MIT
 
 uniform int u_market_walk;
+uniform float u_market_yaw;
 uniform int u_market_props;
 
 // A palette lookup in almost every layer. fract bounds the index, so
@@ -1312,6 +1313,11 @@ vec3 scene_color(vec2 fc) {
     vec2 uv=(fc-u_res*.5)/u_res.y;
     vec2 ray=(uv-vec2(.018,.039)+u_pointer*.014)*1.14;
     if(u_ambient==1) return ambientStreet(ray,t);
+    if(u_market_yaw!=0.) {
+        // Rotate the view ray, keeping the street and its reflection together.
+        float s=sin(u_market_yaw), c=cos(u_market_yaw);
+        ray=vec2(c*ray.x+s,ray.y)/max(.01,c-s*ray.x);
+    }
     float travel=0.;
     if(u_market_walk==1) {
         float lead=.002*u_time-.94*(1.-exp(-.14*u_time));

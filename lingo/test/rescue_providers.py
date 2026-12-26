@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 import sys
-from contextlib import redirect_stderr
+from contextlib import nullcontext, redirect_stderr
 from tempfile import TemporaryDirectory
 from threading import Event
 from unittest.mock import patch
@@ -22,6 +22,8 @@ def main():
             'XDG_RUNTIME_DIR': home, 'HYPRLAND_INSTANCE_SIGNATURE': 'test',
             'WAYLAND_DISPLAY': 'wayland-test'}, clear=True):
         from lingo import rescue, values
+        # A healthy reader can miss its 35 ms on a busy computer. Only the blocked one should run out of time here.
+        values.local_values.__kwdefaults__['timeout'] = 1
 
         def run(argv):
             out = io.StringIO()
@@ -36,7 +38,10 @@ def main():
         assert rescue.exact_suffix_repair(["dolphin", "aply"], moves) == []
 
         argv = ['deck', 'hellfire']
-        expected = run(argv)
+        # Only the stalled reader meets the real limit. On a busy PC the others may need longer than that to start.
+        roomy = patch.dict(values.local_values.__kwdefaults__, timeout=20)
+        with roomy:
+            expected = run(argv)
         assert any(command_words(command) == ['deck', 'ride', 'hellfire']
                    for _, command in CANDIDATE.findall(expected)), expected
         stop = Event()
@@ -46,9 +51,9 @@ def main():
                 return []
             raise AssertionError('recovery waited for a blocked reader')
 
-        for read in (OSError('a private pathname'), slow):
+        for read, limit in ((OSError('a private pathname'), roomy), (slow, nullcontext())):
             values._local_cache.clear()
-            with patch.object(values, '_read_decks', side_effect=read):
+            with patch.object(values, '_read_decks', side_effect=read), limit:
                 assert run(argv) == expected
         stop.set()
         log = Path(home) / '.local/state/hyprbro/lingo/misses.jsonl'

@@ -1,0 +1,173 @@
+{
+  "contract": 1,
+  "id": "highfive",
+  "window": "toggles",
+  "title": "High Five",
+  "icon": "hand",
+  "order": 89,
+  "store": {
+    "get": [
+      "bro",
+      "highfive",
+      "get"
+    ]
+  },
+  "reset": [
+    "bro",
+    "highfive",
+    "unset"
+  ],
+  "one_page": {
+    "stage": "HighFive",
+    "max_stage_height": 344,
+    "poster": "highfive/customize/cube.png",
+    "groups": [
+      {
+        "title": "Turn the cube",
+        "controls": [
+          "highfive.cube",
+          "highfive.reach"
+        ]
+      },
+      {
+        "title": "Big Bro",
+        "controls": [
+          "highfive.stop"
+        ]
+      }
+    ]
+  },
+  "sections": [
+    {
+      "title": "High Five",
+      "options": [
+        {
+          "key": "highfive.cube",
+          "read_key": "cube",
+          "type": "toggle",
+          "label": "Turn the cube by hand",
+          "aliases": [
+            "hand gestures",
+            "camera",
+            "wave",
+            "webcam",
+            "air gestures"
+          ],
+          "summary": {
+            "on": "The camera is on",
+            "off": "Off"
+          },
+          "card_help": "Swipe your open hand sideways. It ends after a minute without a hand.",
+          "help": "Swipe your open hand sideways, and the cube turns with it. Stop short or bring it back to stay where you are. The way back to your next swipe turns nothing. It ends by itself after a minute without a hand. Pictures stay on this PC and aren’t saved.",
+          "default": false,
+          "preview": {
+            "image": "{root}/highfive/customize/cube.png"
+          },
+          "set": [
+            "bro",
+            "highfive",
+            "set",
+            "cube",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "highfive",
+            "unset",
+            "cube"
+          ]
+        },
+        {
+          "key": "highfive.stop",
+          "read_key": "stop",
+          "type": "toggle",
+          "label": "An open palm stops Big Bro",
+          "aliases": [
+            "raise a hand",
+            "stop talking",
+            "palm"
+          ],
+          "summary": {
+            "on": "The camera is on while he talks",
+            "off": "Off"
+          },
+          "card_help": "Hold up your palm while Big Bro talks and he stops.",
+          "help": "Hold up your palm while Big Bro talks and he stops. The camera is on only while he talks. Pictures stay on this PC and aren’t saved.",
+          "default": false,
+          "preview": {
+            "image": "{root}/highfive/customize/stop.png"
+          },
+          "set": [
+            "bro",
+            "highfive",
+            "set",
+            "stop",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "highfive",
+            "unset",
+            "stop"
+          ]
+        },
+        {
+          "key": "highfive.reach",
+          "read_key": "reach",
+          "type": "choice",
+          "label": "How far you swipe",
+          "layout": "tiles",
+          "help": "How far your hand goes for the next desktop. A longer swipe is harder to make by accident.",
+          "aliases": [
+            "hand distance",
+            "sensitivity"
+          ],
+          "default": "medium",
+          "preview": {
+            "image": "{root}/highfive/customize/cube.png"
+          },
+          "choices": [
+            {
+              "value": "short",
+              "label": "A short swipe",
+              "help": "Quick to do. A big wave can turn the cube too.",
+              "preview": {
+                "image": "{root}/highfive/customize/short.svg"
+              }
+            },
+            {
+              "value": "medium",
+              "label": "A hand’s length",
+              "help": "Easy to do, and it seldom turns by accident.",
+              "preview": {
+                "image": "{root}/highfive/customize/medium.svg"
+              },
+              "pick": true
+            },
+            {
+              "value": "long",
+              "label": "A wide swipe",
+              "help": "Turns by accident least. Shorter swipes do nothing.",
+              "preview": {
+                "image": "{root}/highfive/customize/long.svg"
+              }
+            }
+          ],
+          "set": [
+            "bro",
+            "highfive",
+            "set",
+            "reach",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "highfive",
+            "unset",
+            "reach"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -23,6 +23,7 @@ AbstractButton {
     signal setRadio(bool enabled)
     signal point()
     hoverEnabled: true
+    HoverHandler { cursorShape: Qt.PointingHandCursor }
     focusPolicy: Qt.StrongFocus
     Accessible.name: entry.title + ", " + entry.detail + (hero ? ", " + stateLine : "")
     onHoveredChanged: if (hovered) point()

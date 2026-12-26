@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import env, picks as pickdata, runner
+from . import env, from_windows, picks as pickdata, runner
 
 APP_QUEUE = "/usr/lib/bros-install/app-queue"
 CRAFT = {"wordcraft", "deckcraft", "gridcraft"}
@@ -51,7 +51,7 @@ def catalog() -> dict:
             real = _aq("catalog")
         except (RuntimeError, ValueError):
             pass
-    out = []
+    out = from_windows.catalog()
     for bundle in data["bundles"]:
         items = []
         for it in bundle["items"]:
@@ -97,6 +97,13 @@ def _items_by_id() -> dict:
 
 
 def queue(ids: list[str]) -> dict:
+    windows = [app for app in ids if app in from_windows.offered()]
+    rest = [app for app in ids if app not in windows]
+    if windows:
+        if rest:
+            queue(rest)   # says no before anything is downloaded
+        from_windows.queue(windows)
+        return status()
     backend = backend_name()
     if not set(ids) <= CRAFT | {"steam"}:
         raise ValueError("Open Apps to find and install more apps.")
@@ -149,6 +156,12 @@ def steam_signed_in() -> bool:
 
 
 def with_signin(st: dict) -> dict:
+    more = from_windows.status()
+    if more:
+        items = st["items"] = {**(st.get("items") or {}), **more}
+        wanted = [item for item in items.values() if item["state"] != "canceled"]
+        st.update(total=len(wanted), done=sum(item["state"] == "done" for item in wanted),
+                  progress=round(sum(item.get("progress", 0) for item in wanted) / len(wanted), 3))
     steam = dict(st.get("steam") or {})
     steam["installed"] = steam.get("installed") is True
     steam["signed_in"] = steam["installed"] and not st.get("demo") and steam_signed_in()

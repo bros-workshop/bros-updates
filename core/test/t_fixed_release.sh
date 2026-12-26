@@ -30,8 +30,8 @@ bwrap --unshare-user --uid 0 --gid 0 --cap-add CAP_SYS_CHROOT --unshare-net --tm
     --setenv XDG_RUNTIME_DIR "$HYPRBRO_TEST_RUNTIME" \
     /usr/bin/bash -ec '
         /usr/bin/python3 -IB /source/test/t_fixed_release_successor.py
-        /usr/bin/python3 -IB /source/test/t_fixed_release_bootstrap.py
         /usr/bin/python3 -IB /source/test/t_fixed_release.py /source/lib
         /usr/bin/python3 -IB /source/test/t_fixed_release_retirements.py
         /usr/bin/python3 -IB /source/test/t_fixed_release_replacements.py
+        /usr/bin/python3 -IB /source/test/t_fixed_release_steam.py
     '

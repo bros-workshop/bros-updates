@@ -40,6 +40,22 @@ function M.text(tokens, format, marked)
   return table.concat(out)
 end
 
+local function rgb(color)
+  local r, g, b = string.match(color or "", "^#(%x%x)(%x%x)(%x%x)")
+  if r then return tonumber(r, 16), tonumber(g, 16), tonumber(b, 16) end
+end
+
+-- The color of the dot that stands for PM: none in the morning, and after noon the Deck's, or the clock's own where the
+-- Deck's would be lost on this bar. Business Casual's pale gray is 31 to 72 away from the shell's light bars, and no
+-- other Deck's color comes nearer than 111.
+function M.dot(color, format, bar, own)
+  if tonumber(format("%H")) < 12 then return "" end
+  local r, g, b = rgb(color)
+  local x, y, z = rgb(bar)
+  if r and x and (r - x) ^ 2 + (g - y) ^ 2 + (b - z) ^ 2 < 90 ^ 2 then return own end
+  return color
+end
+
 function M.seconds(tokens)
   for _, token in ipairs(tokens or {}) do
     if token == "S" then return true end

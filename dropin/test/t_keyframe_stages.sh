@@ -25,12 +25,13 @@ bad() { echo "FAIL $*"; fails=$((fails + 1)); }
 
 run python3 "$dropin/tools/keyframe.py" 1920x1080 "$W/ref.png" >/dev/null || { bad "reference"; exit 1; }
 
-# splash: the real engine, the handover message, the final frame before the normal quit
+# splash: the real engine, the handover message, the final frame before the normal quit (in exact time: on a
+# busy computer the message came two seconds late, and the last frame was halfway)
 make -s -C "$dropin/tools/plyshot" >/dev/null
 rm -rf "$W/theme" "$W/ply"
 run python3 "$dropin/plymouth/gen_plymouth.py" "$W/theme" --deck "$W/deck.json" --size 1920x1080 \
     --install-dir /usr/share/plymouth/themes/hyprbro >/dev/null
-run "$dropin/tools/plyshot/render.sh" "$W/theme" "$W/ply" orbit boot 1920x1080 5 4 "2.5:message:hyprbro:handover" >/dev/null
+run PLYSHOT_EXACT=1 "$dropin/tools/plyshot/render.sh" "$W/theme" "$W/ply" orbit boot 1920x1080 5 4 "2.5:message:hyprbro:handover" >/dev/null
 n=$(wc -l < "$W/ply/frames.txt")
 ffmpeg -loglevel error -y -f rawvideo -pixel_format bgra -video_size 1920x1080 -i "$W/ply/frames.rgba" \
     -vf "select=eq(n\,$((n - 1)))" -frames:v 1 "$W/splash.png"

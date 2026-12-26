@@ -119,7 +119,7 @@ theme = "screens"
 summary = "awake for a while"
 
 [[phrase]]
-say = ["you can sleep again", "let it sleep", "sleep normally", "screensaver back on", "allow sleep", "stop keeping it awake"]
+say = ["you can sleep again", "let it sleep", "sleep normally", "screensaver back on", "allow sleep", "stop keeping it awake", "cancel|end|stop the stay awake timer", "cancel|end|stop the screen timer"]
 run = "zone inhibit off"
 theme = "screens"
 summary = "idle works again"
@@ -207,9 +207,9 @@ summary = "choose whether Caffeine is on after each sign-in"
 
 [[command]]
 path = "zone set"
-summary = "change a profile timing in seconds"
+summary = "change a timing in seconds, for the power in use or for one profile"
 safety = "changes"
-args = [{name = "KEY", optional = false, values = ["ac.idle", "ac.screen_off", "ac.suspend", "ac.saver", "battery.idle", "battery.screen_off", "battery.suspend", "battery.saver"], summary = "power profile and timing"}, {name = "SECONDS", summary = "time without input"}]
+args = [{name = "KEY", optional = false, values = ["lock", "idle", "screen_off", "suspend", "saver", "ac.idle", "ac.screen_off", "ac.suspend", "ac.saver", "battery.idle", "battery.screen_off", "battery.suspend", "battery.saver"], summary = "power profile and timing"}, {name = "SECONDS", summary = "time without input"}]
 
 [[command]]
 path = "zone get"
@@ -233,43 +233,73 @@ run = "zone get"
 theme = "screens"
 
 [[phrase]]
-say = ["start the screensaver after {seconds} when plugged in", "start the screensaver after {seconds}"]
+say = ["start the screensaver after {seconds} when plugged in"]
 run = "zone set ac.idle {seconds}"
 theme = "screens"
+
+[[phrase]]
+say = ["start the screensaver after {seconds}"]
+run = "zone set idle {seconds}"
+theme = "screens"
+summary = "for the power the computer runs on now"
 
 [[setting]]
 key = "zone.ac.idle"
 command = "zone set ac.idle"
 
 [[phrase]]
-say = ["make the screen sleep after {seconds} when plugged in", "make the screen sleep after {seconds}"]
+say = ["lock the|my screen|computer|laptop|pc after {seconds}", "lock (it) after {seconds}", "lock (the) (screen) when I am away for {seconds}"]
+run = "zone set lock {seconds}"
+theme = "screens"
+summary = "the screen locks by itself, plugged in or on battery"
+
+[[phrase]]
+say = ["make the screen sleep after {seconds} when plugged in"]
 run = "zone set ac.screen_off {seconds}"
 theme = "screens"
+
+[[phrase]]
+say = ["make the screen sleep after {seconds}", "turn the screen off after {seconds}", "turn off the screen after {seconds}"]
+run = "zone set screen_off {seconds}"
+theme = "screens"
+summary = "for the power the computer runs on now"
 
 [[setting]]
 key = "zone.ac.screen_off"
 command = "zone set ac.screen_off"
 
 [[phrase]]
-say = ["put the computer to sleep after {seconds} when plugged in", "put the computer to sleep after {seconds}"]
+say = ["put the computer to sleep after {seconds} when plugged in"]
 run = "zone set ac.suspend {seconds}"
 theme = "screens"
+
+[[phrase]]
+say = ["put the computer to sleep after {seconds}"]
+run = "zone set suspend {seconds}"
+theme = "screens"
+summary = "for the power the computer runs on now"
 
 [[setting]]
 key = "zone.ac.suspend"
 command = "zone set ac.suspend"
 
 [[phrase]]
-say = ["play the screensaver for {seconds} when plugged in", "play the screensaver for {seconds}"]
+say = ["play the screensaver for {seconds} when plugged in"]
 run = "zone set ac.saver {seconds}"
 theme = "screens"
+
+[[phrase]]
+say = ["play the screensaver for {seconds}"]
+run = "zone set saver {seconds}"
+theme = "screens"
+summary = "for the power the computer runs on now"
 
 [[setting]]
 key = "zone.ac.saver"
 command = "zone set ac.saver"
 
 [[phrase]]
-say = ["start the screensaver after {seconds} on battery"]
+say = ["start the screensaver after {seconds} on battery (power)"]
 run = "zone set battery.idle {seconds}"
 theme = "screens"
 
@@ -278,7 +308,7 @@ key = "zone.battery.idle"
 command = "zone set battery.idle"
 
 [[phrase]]
-say = ["make the screen sleep after {seconds} on battery"]
+say = ["make the screen sleep after {seconds} on battery (power)"]
 run = "zone set battery.screen_off {seconds}"
 theme = "screens"
 
@@ -287,7 +317,7 @@ key = "zone.battery.screen_off"
 command = "zone set battery.screen_off"
 
 [[phrase]]
-say = ["put the computer to sleep after {seconds} on battery"]
+say = ["put the computer to sleep after {seconds} on battery (power)"]
 run = "zone set battery.suspend {seconds}"
 theme = "screens"
 
@@ -296,7 +326,7 @@ key = "zone.battery.suspend"
 command = "zone set battery.suspend"
 
 [[phrase]]
-say = ["play the screensaver for {seconds} on battery"]
+say = ["play the screensaver for {seconds} on battery (power)"]
 run = "zone set battery.saver {seconds}"
 theme = "screens"
 

@@ -131,10 +131,18 @@ ShellRoot {
                 if (shell.route === "bluetooth") { ui.initialPage = "display"; shell.advance() }
                 break
             case 20:
-                if (ui.selected?.kind === "display" && shell.click("open-afterglow")) shell.advance()
+                if (ui.selected?.kind === "display" && !shell.find(ui, "open-appearance")
+                        && shell.click("open-afterglow")) shell.advance()
                 break
             case 21:
-                if (shell.route === "afterglow") { ui.initialPage = "ethernet"; shell.advance() }
+                if (shell.route === "afterglow") {
+                    const dock = JSON.parse(Quickshell.env("OWNER_REPLY"))
+                    dock.devices.find(d => d.kind === "display").facts = ["DisplayLink"]
+                    ui.receive(JSON.stringify(dock))
+                    if (!shell.find(ui, "open-appearance")) return
+                    ui.initialPage = "ethernet"
+                    shell.advance()
+                }
                 break
             case 22:
                 if (ui.selected?.attention && shell.find(ui, "deviceFacts")?.text.includes("1,000 Mb/s")) {
@@ -188,6 +196,30 @@ ShellRoot {
                 break
             case 34:
                 if (shell.ticks > 2) {
+                    ui.receive(JSON.stringify({products: ui.snapshot.products, devices: [
+                        {kind: "drive", name: "Ultra", state: "Attached", destination: "files",
+                         facts: ["16.0 GB"], active: false, attached: true, handle: "stick"}
+                    ]}))
+                    ui.initialPage = "drive"
+                    shell.advance()
+                }
+                break
+            case 35:
+                if (ui.selected?.kind === "drive" && shell.find(ui, "open-files") && shell.click("open-eject")) {
+                    if (!ui.ejecting) return
+                    shell.advance()
+                }
+                break
+            case 36:
+                // The guarded worker answered. The last word stays after the drive leaves the list.
+                if (!ui.ejecting && ui.notice.includes("drive")) {
+                    ui.receive(JSON.stringify({driveNotice: "SANDISK is safe to unplug.", done: true}))
+                    ui.receive(JSON.stringify({products: ui.snapshot.products, devices: []}))
+                    shell.advance()
+                }
+                break
+            case 37:
+                if (!ui.selected && ui.notice === "SANDISK is safe to unplug.") {
                     console.log("HARDWARE_PASS")
                     Qt.quit()
                 }

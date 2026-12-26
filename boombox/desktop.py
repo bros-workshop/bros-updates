@@ -94,7 +94,7 @@ def layers(directory):
         return None
 
 
-def noctalia_query(directory, command, limit=64):
+def noctalia_query(directory, command, limit=64, patience=.035):
     # Noctalia 5.6 IPC accepts a bare command followed by a write shutdown.
     # Hyprland records the display in its own lockfile, including nested sessions.
     try:
@@ -102,7 +102,7 @@ def noctalia_query(directory, command, limit=64):
         if not display or Path(display).name != display:
             return None
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as ipc:
-            ipc.settimeout(.035)
+            ipc.settimeout(patience)
             ipc.connect(str(RUNTIME / f"noctalia-{display}.sock"))
             ipc.sendall(command)
             ipc.shutdown(socket.SHUT_WR)
@@ -112,16 +112,32 @@ def noctalia_query(directory, command, limit=64):
         return None
 
 
-def dnd_clear(directory):
-    state = noctalia_query(directory, b"notification-dnd-status")
+# A charger goes in or out: the shell starts drawing at this very moment and may answer late. A sound a little
+# later is better than none.
+CHARGER_PATIENCE = .25
+
+
+def dnd_clear(directory, patience=.035):
+    state = noctalia_query(directory, b"notification-dnd-status", patience=patience)
     return {b"off": True, b"on": False}.get(state)
 
 
+def low_hp_light(directory):
+    """Whether the Low HP edges are on screen, so that a charger brings their green light."""
+    try:
+        settings = noctalia_query(directory, b"low-battery-settings", 1024, CHARGER_PATIENCE)
+        return json.loads(settings or b"{}").get("light") is True
+    except (ValueError, AttributeError):
+        return False
+
+
 def shell_sound(directory, event):
-    if event == "power" and noctalia_query(
-        directory, b'config-get plugin_settings."hyprbro/topshelf".charger_sound'
-    ) in (b"noctalia", b"'noctalia'", b'"noctalia"'):
+    def setting(key):
+        return noctalia_query(directory, f"config-get {key}".encode("ascii"),
+                              patience=CHARGER_PATIENCE if event == "power" else .035)
+
+    if event == "power" and setting('plugin_settings."hyprbro/topshelf".charger_sound') in (
+            b"noctalia", b"'noctalia'", b'"noctalia"'):
         return True
     # Defer to Noctalia when it owns the cue or ownership is uncertain.
-    return (noctalia_query(directory, b"config-get audio.enable_sounds") != b"false" and
-            noctalia_query(directory, f"config-get audio.enable_{event}_sounds".encode("ascii")) != b"false")
+    return setting("audio.enable_sounds") != b"false" and setting(f"audio.enable_{event}_sounds") != b"false"

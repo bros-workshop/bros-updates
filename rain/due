@@ -1,0 +1,18 @@
+#!/bin/sh
+# Has Rain Check anything to draw? systemd asks before it starts rain/watch.py, at sign-in and when a holiday begins.
+# Yes on a Deck with a moving picture, and on the days in rain/holidays.py. "due holiday" asks only about the day.
+if [ "${1:-}" = holiday ]; then
+    shift
+else
+    moving='rain|blossoms'
+    while IFS='"' read -r _ name _; do [ -z "$name" ] || moving="$moving|$name"; done < "${0%/*}/scenes.json"
+    grep -qsE '"wallpaper": *"('"$moving"')"|"rain_choice": *"blossoms"' \
+        "$HYPRBRO_DECK" "$HYPRBRO_STATE/rain.deck" "$HYPRBRO_STATE/rain-choice.json" && exit 0
+fi
+grep -qsE '"enabled": *false' "$HYPRBRO_STATE/holidays.json" && exit 1
+case ${1:-$(date +%m%d%H)} in
+122418|122419|12242[0-3]|1225??) exit 0 ;;   # Christmas
+123118|123119|12312[0-3]|010100) exit 0 ;;   # New Year's Eve
+0401??) grep -qs "\"april\": $(date +%Y)" "$HYPRBRO_STATE/holidays-shown.json" || exit 0 ;;   # Not much
+esac
+exit 1

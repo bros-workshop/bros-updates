@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 from . import VERSION
@@ -24,6 +25,9 @@ from . import scenarios as SC
 from .meter import Abort, Meter
 from .runner import Config, Runner
 from .target import Live, instance_info, live_signature, lua_value, stop_proc
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / "core/lib"))
+from quick_args import Parser  # noqa: E402
 
 USAGE = """Lift measures how much power BrOS effects use on this machine.
 
@@ -40,7 +44,7 @@ Touch the mouse, touchpad, or keyboard to pause. Lift restores your desktop and 
 """
 
 SUBS = {"doctor", "report", "recommend", "compare", "list", "probes", "estimate", "restore", "ship",
-        "setup-rapl", "quick", "deep", "resume", "open", "help", "version"}
+        "setup-rapl", "quick", "deep", "resume", "open", "help", "version", "last"}
 FRIENDLY_APPS = {"kitty": "Terminal", "alacritty": "Terminal", "foot": "Terminal", "konsole": "Konsole",
                  "firefox": "Firefox", "chromium": "Chromium", "chrome": "Chrome",
                  "baloo_file": "File indexer", "baloo_file_extr": "File indexer",
@@ -651,6 +655,13 @@ def probe_capabilities(probes):
     return {name: (bool(info.get("available")), bool(info.get("partial"))) for name, info in probes.items()}
 
 
+def suggestions():
+    """Advice from the finished measurements, and which of it this desktop doesn't have yet."""
+    gains = E.read_json(E.gains_file())
+    rec = R.recommend(gains, G.read_rig()) if gains else None
+    return rec, R.waiting(rec, deck_json()) if rec else []
+
+
 def open_desktop_report():
     sig = live_signature()
     info = instance_info(sig) if sig else {}
@@ -659,7 +670,14 @@ def open_desktop_report():
     partial = E.read_json(checkpoint_path())
     runs = sorted((E.runs_dir() / "runs").glob("*.json"))
     run = partial["run"] if partial else E.read_json(runs[-1], {}) if runs else E.read_json(E.gains_file(), {})
-    dialog(Live(sig, wl=info["wl_socket"]), "Lift results", UI.desktop_report(run), "Done", "")
+    screen = Live(sig, wl=info["wl_socket"])
+    rec, changes = (None, []) if partial else suggestions()
+    if not changes:
+        dialog(screen, "Lift results", UI.desktop_report(run), "Done", "")
+    elif dialog(screen, "Lift results", UI.suggested(changes) + UI.desktop_report(run), "Use Lift’s suggestions", "Done"):
+        failed = R.write(rec | {"suggestions": changes}, log=log)
+        dialog(screen, "Lift’s suggestions", "Some of them couldn’t be set." if failed else
+               "They’re on now. Each one can be changed in Studio.", "Done", "")
     return 0
 
 
@@ -875,6 +893,29 @@ def cmd_doctor(args):
     return 0
 
 
+def page():
+    """What Lift's page in Toggles says at the top. Its needle is lit once there is something to read."""
+    day = lambda stamp: datetime.fromisoformat(stamp).strftime("%b %-d, %Y")
+    gains, stopped = E.read_json(E.gains_file()) or {}, E.read_json(checkpoint_path())
+    count = sum("skipped" not in r for r in (gains.get("scenarios") or {}).values())
+    off = {} if stopped else {"resume": "No measurement is paused."}
+    if stopped:
+        done = len(stopped["run"].get("scenarios") or {})
+        title, detail = "Lift is paused", f"{done} measurement{'' if done == 1 else 's'} saved. Resume picks up from there."
+    elif count:
+        title, detail = "Last Lift " + day(gains["generated"]), f"{count} measurement{'' if count == 1 else 's'} on this computer"
+    else:
+        title, detail = "Not measured yet", "The short Lift takes about four minutes."
+        off["report"] = "There are no results yet."
+    return {"title": title, "detail": detail, "lamps": [1, int(bool(stopped or count))], "off": off}
+
+
+def cmd_last(args):
+    said = page()
+    print(json.dumps({"page": said}) if args.json else f"{said['title']}. {said['detail']}")
+    return 0
+
+
 def cmd_ship(args):
     g = E.read_json(E.gains_file())
     if not g:
@@ -924,7 +965,7 @@ def main(argv):
     if argv and argv[0] in ("-h", "--help", "help"):
         print(USAGE)
         return 0
-    ap = argparse.ArgumentParser(prog="bro lift", add_help=False)
+    ap = Parser(prog="bro lift", add_help=False)
     ap.add_argument("words", nargs="*")
     for f in ("--yes", "--force", "--nested", "--json", "--md", "--write", "--no-overlay", "--quick"):
         ap.add_argument(f, action="store_true")
@@ -995,7 +1036,7 @@ def main(argv):
             args.scenarios = [x for x in rest if x not in ("quick", "deep", "full", "extended")]
             args.quick = args.quick or "quick" in rest
             return cmd_estimate(args)
-        return {"doctor": cmd_doctor, "list": cmd_list, "probes": cmd_probes, "restore": cmd_restore, "ship": cmd_ship,
+        return {"doctor": cmd_doctor, "last": cmd_last, "list": cmd_list, "probes": cmd_probes, "restore": cmd_restore, "ship": cmd_ship,
                 "setup-rapl": cmd_setup_rapl, "help": lambda a: print(USAGE) or 0}[sub](args)
     args.scenarios = [x for x in w if x != "quick"]
     if "quick" in w:
@@ -1007,4 +1048,7 @@ def main(argv):
     if args.nested:
         return run_nested(args)
     args.desktop = not args.yes and args.wait_idle is None and not sys.stdin.isatty()
-    return run_live(args)
+    rc = run_live(args)
+    if args.desktop and rc == 0 and suggestions()[1]:
+        open_desktop_report()
+    return rc

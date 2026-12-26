@@ -2,7 +2,7 @@
 # fit hooks/send LEVEL: full-send allows full motion, chill reduces frames,
 # and locked-in stops animation. The deck's cursor.animation can lower the limit.
 set -euo pipefail
-. "$(dirname "$(readlink -f "$0")")/_common"
+. "${0%/*}/_common"
 fit_guard_home
 level="${1:-$HYPRBRO_SEND}"
 case "$level" in full-send|chill|locked-in) ;; *) bro_err "fit: unknown send level '$level'"; exit 64 ;; esac

@@ -5,9 +5,12 @@ dirs or HYPRBRO_STATE lie outside $HOME, unless HYPRBRO_IN_JAIL or
 HYPRBRO_ALLOW_SPLIT_HOME=1."""
 from __future__ import annotations
 
+import functools
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 
 HERE = Path(__file__).resolve()
 WELCOME_DIR = HERE.parents[2]                     # <root>/welcome
@@ -152,6 +155,13 @@ def rig_get(dotted: str, default=None):
             return default
         cur = cur[part]
     return cur
+
+
+@functools.cache
+def windows_here() -> bool:
+    """Does this PC still have its Windows? Move In knows (installer/migrate/move_in_offer.py)."""
+    look = ROOT / "installer/migrate/move_in_offer.py"
+    return look.is_file() and subprocess.run([sys.executable, "-IB", str(look), "here"], capture_output=True).returncode == 0
 
 
 def send_level() -> str:

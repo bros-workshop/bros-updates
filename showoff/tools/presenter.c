@@ -10,9 +10,9 @@
 // On your compositor it makes one fullscreen toplevel (app id bro-showoff, title "BrOS show") and no other surface,
 // hides the cursor over it, and reads no clipboard and no screen of yours. On the stage it asks wlr-screencopy to fill
 // dmabufs: one request always waiting, a second when the first is late, and the newest finished frame goes to your
-// compositor, as the same buffer, at its next frame callback. Until the first one arrives the window is black.
+// compositor, as the same buffer, at its next frame callback. Only a finished frame maps the window.
 //
-// It also ends the show. From 1.2 s after the first frame is on screen, a key, a click, a scroll, or the pointer moved
+// It also ends the show. Any key, or after 1.2 s a click, a scroll, or the pointer moved
 // more than 48 logical px prints one line, once, on stdout:  SHOWOFF-END interrupt:key|click|scroll|pointer
 // and it goes on presenting until it is told to stop. Nothing typed or clicked is passed on to the stage.
 //
@@ -291,7 +291,7 @@ static void k_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_s
 static void k_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) { LOG("P %.3f keyboard_leave", now_ms()); }
 static void k_key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uint32_t key, uint32_t state) {
     LOG("P %.3f key %s t=%u", now_ms(), state ? "pressed" : "released", t);  // which key is nobody's business
-    if (state == WL_KEYBOARD_KEY_STATE_PRESSED && counting()) end_show("key");
+    if (state == WL_KEYBOARD_KEY_STATE_PRESSED) end_show("key");
 }
 static void k_modifiers(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t a, uint32_t b, uint32_t c, uint32_t g) {}
 static void k_repeat(void *d, struct wl_keyboard *k, int32_t rate, int32_t delay) {}
@@ -483,23 +483,6 @@ static const char *make_buffers(struct gbm_device *gbm, bool linear) {
     note("buffers: modifier 0x%016llx planes %d stride %u, %d made and accepted by both",
          (unsigned long long)gbm_bo_get_modifier(bufs[0].bo), gbm_bo_get_plane_count(bufs[0].bo), gbm_bo_get_stride(bufs[0].bo), NBUFS);
     return NULL;
-}
-
-// One black pixel, stretched over the window until the stage's first frame is there.
-static struct wl_buffer *black_pixel(struct gbm_device *gbm) {
-    const uint64_t linear = DRM_FORMAT_MOD_LINEAR;
-    struct gbm_bo *bo = gbm_bo_create_with_modifiers2(gbm, 1, 1, GBM_FORMAT_XRGB8888, &linear, 1, GBM_BO_USE_RENDERING);
-    if (!bo) fail("gbm could not allocate a buffer");
-    uint32_t stride = 0;
-    void *map = NULL;
-    uint32_t *pixel = gbm_bo_map(bo, 0, 0, 1, 1, GBM_BO_TRANSFER_WRITE, &stride, &map);
-    if (!pixel) fail("gbm could not write a buffer");
-    *pixel = 0;
-    gbm_bo_unmap(bo, map);
-    struct wl_buffer *wb = import(&host, bo);
-    gbm_bo_destroy(bo);  // the compositor has its own hold on it
-    if (!wb) fail("the desktop refused a dmabuf buffer");
-    return wb;
 }
 
 // ------------------------------------------------------------------------------------------------ capture
@@ -806,9 +789,8 @@ int main(int argc, char **argv) {
         why = make_buffers(gbm, true);
         if (why) fail("%s", why);
     }
-    struct wl_buffer *black = black_pixel(gbm);
 
-    // the one window, asked for fullscreen before its first commit, and black from its first moment
+    // A bufferless xdg commit negotiates geometry. Only present_pending maps the surface.
     surface = wl_compositor_create_surface(compositor);
     struct xdg_surface *xsurf = xdg_wm_base_get_xdg_surface(wm_base, surface);
     xdg_surface_add_listener(xsurf, &surface_listener, NULL);
@@ -820,13 +802,8 @@ int main(int argc, char **argv) {
     viewport = wp_viewporter_get_viewport(viewporter, surface);
     wl_surface_commit(surface);
     while (!configured) settle(&host);
-    wl_surface_attach(surface, black, 0, 0);
-    wl_surface_damage_buffer(surface, 0, 0, 1, 1);
-    request_callback(false);
-    wl_surface_commit(surface);
-    wl_display_flush(host.dpy);
     mapped = host_free = true;
-    note("window up, black, %dx%d logical", log_w, log_h);
+    note("configured, awaiting the stage, %dx%d logical", log_w, log_h);
 
     alarm(0);
     on_stop_signals(stop_soon);

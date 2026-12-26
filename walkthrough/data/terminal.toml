@@ -363,7 +363,7 @@ body = "sudo asks for your password, then runs one command with full power over 
 id = "pacman"
 run = "pacman -Q | wc -l"
 title = "pacman: the package manager"
-body = "BrOS is built from packages, and pacman keeps the list. pacman -Q lists them; this counts them."
+body = "BrOS is built from packages, and pacman keeps the list. pacman -Q lists them; this counts them. For new apps, open Apps."
 
 [[beat]]
 id = "pacmanqi"

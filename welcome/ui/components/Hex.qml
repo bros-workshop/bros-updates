@@ -18,6 +18,12 @@ FocusScope {
     implicitWidth: Math.max(size * 1.15, 120)
     implicitHeight: size + 62
     activeFocusOnTab: true
+    Accessible.role: Accessible.RadioButton
+    Accessible.name: title + (pick ? ", BrOS pick" : "")
+    Accessible.description: sub
+    Accessible.checkable: true
+    Accessible.checked: selected
+    Accessible.onPressAction: clicked()
     readonly property bool hot: selected || ma.containsMouse || activeFocus
 
     Item {

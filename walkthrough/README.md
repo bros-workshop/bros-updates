@@ -147,4 +147,4 @@ walkthrough/test/house.sh OUT       Show Me Around by real key presses on a priv
                                     his voice on a private sound server with no speakers: pause, off, next, back,
                                     leaving, a kill, muted
 ```
-Design: [DESIGN.md](DESIGN.md).
+Design: DESIGN.md.

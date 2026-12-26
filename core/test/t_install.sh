@@ -127,6 +127,10 @@ t_fake_component charlie 40
 printf '#!/usr/bin/env bash\n[ -e "%s/fail-bravo" ] && { echo "bravo exploded" >&2; exit 7; }\necho "hook bravo install $*" >>"%s"\n' "$W" "$CALLS" >"$R/bravo/hooks/install"
 touch "$W/fail-bravo"
 H="$W/sandbox"
+# A new PC runs this before its first sign-in screen. The installer's own file says when that is over.
+ready="$W/new-pc/desktop-ready" owes="$H/.local/state/hyprbro/updates/finish.json"
+mkdir "${ready%/*}"
+sed -i "s|^READY = .*|READY = Path('$ready')|" "$R/core/lib/finish_update.py"
 out=$("$R/bin/bro" install --home "$H" --only alpha,bravo 2>&1)
 check "D: failing required component stops the install" test $? -ne 0
 check "D: says it resumes" grep -q "picks up right here" <<<"$out"
@@ -139,6 +143,11 @@ check "D: resumed" grep -q "Picking up where the last install stopped" <<<"$out"
 check "D: alpha not re-run" bash -c "! grep -q 'hook alpha install' '$CALLS'"
 check "D: bravo ran now" grep -q "hook bravo install" "$CALLS"
 check "D: progress cleared after success" test ! -e "$H/.local/state/hyprbro/install/progress"
+check "D: a new PC owes no restart before its first sign-in" test ! -e "$owes"
+touch "$ready"
+out=$("$R/bin/bro" install --home "$H" --only alpha,bravo 2>&1)
+check "D: later, a person's own install does" jq -e '.level == "full"' "$owes"
+check "D: and says so" test "$(tail -n1 <<<"$out")" = "Restart to finish. Say: bro restart"
 
 keys="$H/.config/hypr/config/shortcuts-overrides.lua"
 printf '%s\n' 'return { binds = { ["SUPER + T"] = { keys = "SUPER + U" } } }' >"$keys"
@@ -158,21 +167,18 @@ check "E: exactly one root run" test "$(grep -c 'root-hooks.sh' "$CALLS")" -eq 1
 check "E: sudo runs root-hooks.sh for core + alpha (non-interactive: -n)" grep -q "^sudo -n env .*root-hooks.sh core alpha" "$CALLS"
 check "E: user passed to root hooks" grep -q "HYPRBRO_USER=$(id -un)" "$CALLS"
 
-# A preflight diagnostic may exist before the installed verifier does.
-t_world inst-fixed-preflight
+# Once the verified updater is there, only it changes the system.
+t_world inst-fixed
 t_fake_component alpha 20
 mkdir "$W/fixed-state"
-printf 'Package preflight diagnostic.\n' >"$W/fixed-state/package-mismatch.txt"
 printf '{}\n' >"$R/core/update/fixed-release.json"
-# The signed-launch suites exercise the checkpoint. This case isolates root dispatch.
-printf 'raise SystemExit(0)\n' >"$R/core/lib/fixed_desktop_outputs.py"
 sed -i -e "s|/var/lib/bros-fixed-release|$W/fixed-state|g" \
     -e "s|/usr/lib/bros/fixed-release|$W/fixed-runtime|g" "$R/core/libexec/bro-install"
 HYPRBRO_STAGED_UPDATE=1 HYPRBRO_UPDATE_SUDO=1 \
     "$R/bin/bro" install --only alpha --no-packages --force-root >"$W/out" 2>&1
-check "E: a staged update can reach the bootstrap after preflight diagnostics" test "$?" -eq 0
-check "E: the initial root handoff runs core only" grep -Eq 'root-hooks.sh +core$' "$CALLS"
-check_not "E: a missing installed verifier is never invoked" grep -q -- '--prepare-legacy' "$CALLS"
+check "E: a staged update can't run root steps past the installed verifier" test "$?" -ne 0
+check "E: it says what to use" grep -q 'installed fixed-release verifier' "$W/out"
+check_not "E: no root step ran" grep -q 'root-hooks.sh' "$CALLS"
 
 # --- F. root-hooks.sh itself, as namespace root (fake component writes into the world)
 t_world inst-f

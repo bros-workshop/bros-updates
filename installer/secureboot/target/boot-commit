@@ -361,6 +361,7 @@ def valid_menu(menu, entries=None):
         problem = None
         if not titles:
             files = fields.get(b"wallpaper", []) + fields.get(b"term_font", []) + fields.get(b"global_dtb", [])
+            files += fields.get(b"bros_look", [])
         elif not last and len(sections[index + 1][0]) > len(titles):
             continue  # Group headings, including individual snapshot dates.
         elif not protocol:

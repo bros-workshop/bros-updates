@@ -1,4 +1,5 @@
 """Render the desktop worker's actual appearance choices into Studio tiles."""
+import math
 from pathlib import Path
 import sys
 
@@ -100,6 +101,7 @@ def studio():
     import json
     import os
     from bruddy_settings import paths, read
+    from figure import costume
     from figure.heads import resolve
     samples = speech_lines()
     previous = None
@@ -115,7 +117,8 @@ def studio():
             if speech_key != previous:
                 print(json.dumps(speech_sample(cfg, samples, deck)), flush=True)
                 previous = speech_key
-            look = (cfg["body"], resolve(cfg["head"], deck), cfg["more_skater"] in (True, "on"), cfg["build"])
+            look = (cfg["body"], resolve(cfg["head"], deck), cfg["more_skater"] in (True, "on"), cfg["build"],
+                    False, costume.resolve(cfg.get("costume", "match"), deck), cfg.get("hat") in (True, "on"))
             surface = actor.render(deck, 96, pose("neutral"), density=2, renderer=renderer,
                                    sample=("idle", .23, 0), look=look)
             if renderer.failed:
@@ -185,13 +188,117 @@ def main(folder, heads_only=False):
         if label == "match":
             # A single Deck would look like a duplicate choice before hover.
             still = Image.new("RGB", (216, 162), "#17162b")
+            columns = math.ceil(math.sqrt(len(frames)))
+            rows = math.ceil(len(frames)/columns)
+            w = 216//columns
+            h = w*3//4
             for j, tile in enumerate(frames):
-                small = tile.resize((72, 54), Image.Resampling.LANCZOS)
-                row, col = divmod(j, 3)
-                still.paste(small, (72*col + (36 if row == 2 else 0), 54*row))
+                row, col = divmod(j, columns)
+                short = columns-min(columns, len(frames)-row*columns)      # the last row sits in the middle
+                still.paste(tile.resize((w, h), Image.Resampling.LANCZOS), (w*col+w*short//2, (162-rows*h)//2+h*row))
         still.save(folder / (label + ".png"))
         frames[0].save(folder / (label + ".gif"), save_all=True, append_images=frames[1:],
                        loop=0, duration=800 if label == "match" else 100)
+
+
+def costumes(folder):
+    """The stage's own costume act, from close by. The house head keeps the cloth the only difference."""
+    import stage
+    from figure.costume import COSTUMES, DECK_COSTUMES
+    show, tall, size, fps = stage.Stage(), 190, (216, 162), 8
+
+    def start(choice, head="fire", deck=None):
+        show.begin(dict(cfg=dict(body="house", head=head, height=tall, costume=choice), act="costume", density=2,
+                        desk=[4000, 1200], rail=[500, 3500, 900], shelf=[0, 0, 0], home=2000, deck=deck))
+
+    def shot(t, eye=2000):
+        """One picture and where he stands in it."""
+        moment = show.play(t)
+        if "travel" in moment.extra:
+            show.renderer.moving = (*moment.point, t, moment.extra["travel"])
+        image = actor.render(show.deck, tall, moment.body, 2, facing=moment.facing, renderer=show.renderer,
+                             sample=moment.sample, look=show.look)
+        if show.renderer.failed:
+            raise RuntimeError("A working offscreen renderer is required to produce the tiles")
+        w, h = image.get_width(), image.get_height()
+        x, y, _, _ = stage.terrain.box(moment.point, w//2, h//2, None)
+        return Image.frombytes("RGBA", (w, h), bytes(image.get_data()), "raw", "BGRa"), (x-eye, y-900)
+
+    def paint(tile, image, at, center, low=12):
+        tile.alpha_composite(image, (round(2*(center+at[0])), round(2*(size[1]+low+at[1]))))
+
+    def tile():
+        return Image.new("RGBA", (2*size[0], 2*size[1]), "#17162b")
+
+    def finish(image):
+        return image.convert("RGB").resize(size, Image.Resampling.LANCZOS)
+
+    for choice in (*COSTUMES, "none"):
+        start(choice)
+        frames = []
+        a, b = show.spread(.3)
+        if choice != "none":
+            show.play = show.hops(a, b, .7, 1)
+        for i in range(round((stage.wander.Trip(a, b, tall, "line_hop").cross+.7)*2*fps) if choice != "none" else 1):
+            frame = tile()
+            paint(frame, *shot(i/fps, a.x if choice != "none" else 2000), size[0]/2)
+            frames.append(finish(frame))
+        frames[0].save(folder/f"costume-{choice}.png", optimize=True)
+        frames[0].save(folder/f"costume-{choice}.gif", save_all=True, append_images=frames[1:], loop=0,
+                       duration=round(1000/fps))
+    # Three Decks side by side, each in its own head.
+    tall = 118
+    together, turns = tile(), []
+    for i, (deck, choice) in enumerate(DECK_COSTUMES.items()):
+        start(choice, DECK_HEADS[deck], deck)
+        image, at = shot(0, show.play(0).point[0])
+        paint(together, image, at, size[0]*(i+.5)/3, -8)
+        alone = tile()
+        paint(alone, image, at, size[0]/2, -8)
+        turns.append(finish(alone))
+    finish(together).save(folder/"costume-match.png", optimize=True)
+    turns[0].save(folder/"costume-match.gif", save_all=True, append_images=turns[1:], loop=0, duration=1200)
+    show.renderer.close()
+
+
+def hat(folder):
+    """One trick, start to finish, and the end of it as the still picture."""
+    from figure import beats
+    renderer, size, tall, fps = Renderer(), (216, 162), 112, 7
+    options = dict(facing=1, variant=1, seed=4, turn=2, deck="fire", hat=True)
+    length, frames = beats.act("magic_trick", options).length, []
+    for i in range(int(length*fps)):
+        body = dict(pose("neutral"), _beat=("magic_trick", i/fps, options))
+        image = actor.render({}, tall, body, 2, renderer=renderer, sample=("mapped", .65, 0),
+                             look=("house", "fire", False, 50, False, None, True))
+        if renderer.failed:
+            raise RuntimeError("A working offscreen renderer is required to produce the tiles")
+        w, h = image.get_width(), image.get_height()
+        frame = Image.new("RGBA", (2*size[0], 2*size[1]), "#17162b")
+        frame.alpha_composite(Image.frombytes("RGBA", (w, h), bytes(image.get_data()), "raw", "BGRa"),
+                              (size[0]-w//2, 2*size[1]-h-4))
+        frames.append(frame.convert("RGB").resize(size, Image.Resampling.LANCZOS))
+    frames[-round(.9*fps)].save(folder/"hat.png", optimize=True)
+    frames = [frame.quantize(64, dither=Image.Dither.NONE) for frame in frames]
+    frames[0].save(folder/"hat.gif", save_all=True, append_images=frames[1:], loop=0, duration=round(1000/fps))
+    renderer.close()
+
+
+def home(folder):
+    """The still figures on Studio's home page, with and without the hat. Rows are the bodies and columns the heads."""
+    renderer = Renderer()
+    for name, worn in (("figures", False), ("figures-hat", True)):
+        sheet = Image.new("RGBA", (144*len(MATERIALS), 136*3))
+        for column, head in enumerate(MATERIALS):
+            for row, (body, more) in enumerate((("house", False), ("skater", False), ("skater", True))):
+                image = actor.render({}, 96, pose("neutral"), density=2, renderer=renderer, sample=("idle", .23, 0),
+                                     look=(body, head, more, 50, False, None, worn))
+                if renderer.failed:
+                    raise RuntimeError("A working offscreen renderer is required to produce the figures")
+                cell = Image.frombytes("RGBa", (288, 272), bytes(image.get_data()), "raw", "BGRa")
+                sheet.paste(cell.resize((144, 136), Image.Resampling.LANCZOS).convert("RGBA"), (144*column, 136*row))
+        sheet.save(folder/(name + ".png"), optimize=True)
+    renderer.close()
 
 
 if __name__ == "__main__":
@@ -199,5 +306,11 @@ if __name__ == "__main__":
         studio()
     elif sys.argv[1:2] == ["--speech"]:
         speech_tiles(Path(sys.argv[2]))
+    elif sys.argv[1:2] == ["--costumes"]:
+        costumes(Path(sys.argv[2]))
+    elif sys.argv[1:2] == ["--hat"]:
+        hat(Path(sys.argv[2]))
+    elif sys.argv[1:2] == ["--home"]:
+        home(Path(sys.argv[2]))
     else:
         main(Path(sys.argv[1]), "--heads" in sys.argv)

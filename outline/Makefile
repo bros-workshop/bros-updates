@@ -15,7 +15,7 @@ LDFLAGS := -shared -Wl,-z,now -Wl,-z,relro -Wl,--version-script=plugin/exports.m
 SOURCES := $(wildcard plugin/*.cpp)
 OBJECTS := $(patsubst plugin/%.cpp,$(BUILD)/obj/%.o,$(SOURCES))
 SO := $(BUILD)/hypr-outline.so
-SOURCE_HASH = $(shell cat Makefile plugin/exports.map $(sort $(wildcard plugin/*.cpp plugin/*.hpp)) | sha256sum | cut -c1-16)
+SOURCE_HASH = $(shell cat Makefile plugin/exports.map $(sort $(wildcard plugin/*.cpp plugin/*.hpp pass/*.h)) | sha256sum | cut -c1-16)
 
 .DELETE_ON_ERROR:
 
@@ -28,7 +28,7 @@ all: build
 
 build: $(SO)
 
-$(BUILD)/obj/%.o: plugin/%.cpp $(wildcard plugin/*.hpp) Makefile
+$(BUILD)/obj/%.o: plugin/%.cpp $(wildcard plugin/*.hpp pass/*.h) Makefile
 	@mkdir -p "$(@D)"
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c "$<" -o "$@"
 

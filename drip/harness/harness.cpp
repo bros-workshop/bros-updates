@@ -2,11 +2,13 @@
 // Hyprland. Use harness/render.sh rather than calling this directly.
 //
 //   harness --window w.rgba --wsize 1100x660 --bg bg.rgba --fb 1920x1080 --box 400,260,1100,660
-//           --frames 12 --out DIR [--effect burn|scatter|glitch-out|stardust|liquid|portal|glitch|spiral|smoke|slime]
+//           --frames 12 --out DIR [--effect burn|scatter|glitch-out|stardust|liquid|portal|glitch|spiral|smoke|slime|shatter|unravel|eclipse|daybreak|silk|sleeve]
 //           [--fire inferno|spirit|hellfire|palette|rainbow] [--seed 0.37] [--duration 1.8] [--scale 1.5]
-//           [--only surface|flames|particles] [--progress 0.4] [--bench] [--quality 1]
+//           [--only surface|flames|particles] [--progress 0.4 | --at 0.1,0.4,0.7] [--bench] [--quality 1]
+//           [--plain] [--pull]   Unravel: the plain knit; the pointer was moving along --slash-angle
+//           [--quiet] [--point X,Y]   Silk, Sleeve: the calm one; where it comes from and goes to, in fb px
 //           [--smoke-theme "#muted #surface #accent"]
-//           [--combo 1|2|3] [--slash-angle RADIANS]
+//           [--combo 1|2|3] [--slash-angle RADIANS] [--plain] [--pull] [--at P1,P2,...] [--bounds]
 //           [--force 0..1] [--impact X,Y] [--camera-angle DEGREES] [--less-motion]
 //           [--opacity 0.85] [--radius 28] [--power 4] [--noglass] [--scanlines 1|0]
 //
@@ -182,10 +184,14 @@ int main(int argc, char** argv) {
     int         ww = 0, wh = 0, fbw = 1920, fbh = 1080, frames = 12;
     float       box[4] = {400, 260, 1100, 660}, seed = 0.37f, duration = -1.f, scale = 1.5f, single = -1.f;
     float       opacity = 0.85f, radiusL = 28.f, power = 4.f, quality = 1.f;
+    std::vector<float> moments;
     bool        bench = false, glass = true, noBack = false;
     float       scanlinesOn = 1.f;
     float       slashAngle = .4f;
     int         combo = 1;
+    bool        quietSilk = false, pointed = false;
+    float       point[2] = {};
+    bool        plainKnit = false, caught = false, pulled = false, showBounds = false;
     float       force = .5f, impact[2] = {.5f,.5f}, cameraAngle = 0.f;
     bool        lessMotion = false;
     drip::SmokeTheme smokeTheme;
@@ -222,6 +228,7 @@ int main(int argc, char** argv) {
             }
             (isForce ? force : cameraAngle) = parsed;
         } else if (a == "--impact") {
+            caught = true;
             char trailing;
             if (sscanf(next(), "%f,%f%c", impact, impact+1,&trailing) != 2 ||
                 !(impact[0] >= 0.f && impact[0] <= 1.f && impact[1] >= 0.f && impact[1] <= 1.f)) {
@@ -245,11 +252,27 @@ int main(int argc, char** argv) {
                 return 1;
             }
         }
+        else if (a == "--plain") plainKnit = true;
+        else if (a == "--quiet") quietSilk = true;
+        else if (a == "--point") {
+            pointed = true;
+            if (sscanf(next(), "%f,%f", point, point + 1) != 2) return fprintf(stderr, "--point expects X,Y in fb px\n"), 1;
+        }
+        else if (a == "--pull") pulled = true;
+        else if (a == "--bounds") showBounds = true;
         else if (a == "--seed") seed = atof(next());
         else if (a == "--duration") duration = atof(next());
         else if (a == "--scale") scale = atof(next());
         else if (a == "--only") only = next();
         else if (a == "--progress") single = atof(next());
+        else if (a == "--at") {
+            for (const char* c = next(); *c;) {
+                char* end = nullptr;
+                moments.push_back(std::strtof(c, &end));
+                if (end == c) return fprintf(stderr, "--at expects comma-separated progress values\n"), 1;
+                c = *end == ',' ? end + 1 : end;
+            }
+        }
         else if (a == "--bench") bench = true;
         else if (a == "--effect") effect = next();
         else if (a == "--fire") fire = next();
@@ -293,7 +316,7 @@ int main(int argc, char** argv) {
     }
     const int fireId = fireSpec->variant;
     if (lessMotion && kind == drip::Kind::SHATTER) duration = drip::shatterReducedDuration;
-    else if (duration <= 0) duration = drip::defaultDuration(kind);
+    else if (duration <= 0) duration = drip::defaultDuration(kind, plainKnit);
     const bool openFx = drip::isOpenKind(kind);
 
     // Surfaceless EGL + GLES 3.x
@@ -500,6 +523,13 @@ int main(int argc, char** argv) {
     in.smokeTheme = smokeTheme;
     in.slashAngle = slashAngle;
     in.combo = combo;
+    in.plainKnit = plainKnit;
+    in.quietSilk = quietSilk;
+    in.pointed = pointed;
+    for (int i = 0; i < 2; ++i) in.point[i] = (point[i] - box[i]) / scale;
+    in.exact = true;
+    in.caught = caught;
+    in.pulled = pulled;
     in.force = force;
     std::copy(impact,impact+2,in.impact);
     in.cameraAngle = cameraAngle;
@@ -513,6 +543,12 @@ int main(int argc, char** argv) {
         in.backTex         = bgTex;
         const float bu[9] = {1.f / fbw, 0, 0, 0, 1.f / fbh, 0, 0, 0, 1};
         memcpy(in.backUV, bu, sizeof bu);
+    }
+
+    if (showBounds) {
+        float r[4];
+        drip::effectBounds(kind, in, r);
+        printf("bounds %.0f %.0f %.0f %.0f\n", r[0], r[1], r[2], r[3]);
     }
 
     auto drawBg = [&](GLuint fbo) {
@@ -602,7 +638,7 @@ int main(int argc, char** argv) {
         if (kind == drip::Kind::SLIME)
             ps = {.10f, .25f, .40f, .421f, .49f, .55f, .63f, .70f, .75f, .85f, .93f};
         const char* benchAt = std::getenv("DRIP_BENCH_AT");
-        if (kind == drip::Kind::SHATTER && benchAt && *benchAt) {
+        if (benchAt && *benchAt) {
             ps.clear();
             for (const char* c = benchAt; *c;) {
                 char* end = nullptr;
@@ -701,9 +737,9 @@ int main(int argc, char** argv) {
     }
 
     std::vector<unsigned char> px((size_t)fbw * fbh * 4), row((size_t)fbw * 4);
-    int                        count = single >= 0 ? 1 : frames;
+    int                        count = !moments.empty() ? int(moments.size()) : single >= 0 ? 1 : frames;
     for (int f = 0; f < count; f++) {
-        float p = single >= 0 ? single : (count == 1 ? 0.5f : (float)f / (count - 1));
+        float p = !moments.empty() ? moments[f] : single >= 0 ? single : (count == 1 ? 0.5f : (float)f / (count - 1));
         renderFrame(p);
         glBindFramebuffer(GL_FRAMEBUFFER, main.fbo);
         glReadPixels(0, 0, fbw, fbh, GL_RGBA, GL_UNSIGNED_BYTE, px.data());

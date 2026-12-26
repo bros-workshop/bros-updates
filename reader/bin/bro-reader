@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# bro-help: [read aloud] have the screen read to you
+set -euo pipefail
+export HYPRBRO_ROOT=${HYPRBRO_ROOT:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane || exit 3
+exec python3 -ISB "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/reader/reader.py" "$@"

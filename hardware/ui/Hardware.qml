@@ -34,6 +34,10 @@ FocusScope {
     property bool openInitial: true
     property bool refreshOnReturn: false
     property string pendingPrint: ""
+    // What the drive's owner said last. It outlives the refresh that follows when the drive leaves the list.
+    property string driveNotice: ""
+    property bool driveDone: false
+    property bool ejecting: false
     property int driverProgress: 0
     function cancelDriver() {
         if (pendingPrint === "driver" && driverProgress < 101) {
@@ -118,9 +122,15 @@ FocusScope {
             if (driverProgress !== -1) driverProgress = data.driverProgress
             return
         }
+        if (typeof data?.driveNotice === "string") {
+            notice = driveNotice = data.driveNotice
+            driveDone = data.done === true
+            ejecting = data.waiting === true
+            return
+        }
         if (!data || !Array.isArray(data.devices) || data.error) { failed(); return }
         const returning = printSteps
-        const newQueue = review?.effect.new_queue
+        const newQueue = review?.effect.new_queue?.replace(/-bros-[a-f0-9]{24}$/, "")   // as the list shows it
         const requested = pendingPrint
         pendingPrint = ""
         expiry.stop()
@@ -128,7 +138,7 @@ FocusScope {
         busy = false
         notice = requested === "accept" && data.printing?.status === "closed"
                ? "Print access ended. Check the printer before trying again."
-               : data.driverNotice || PrintText.notice(data.printing) || afterRefresh
+               : data.driverNotice || PrintText.notice(data.printing) || afterRefresh || driveNotice
         afterRefresh = ""
         snapshot = data
         if (requested === "driver" && data.driverFocus) selectedHandle = data.driverFocus
@@ -167,6 +177,8 @@ FocusScope {
         snapshot = null
         selectedHandle = ""
         expiry.stop()
+        ejecting = false
+        driveNotice = ""
         notice = pendingPrint === "accept" ? "Couldn’t verify the result. Check the printer before trying again."
                                            : "Couldn’t read the devices. Refresh to try again."
         pendingPrint = ""
@@ -175,7 +187,7 @@ FocusScope {
     function enter(page) {
         if (!snapshot) return
         if (printSteps && !busy) refresh()
-        notice = ""
+        notice = driveNotice = ""
         selectedHandle = ""
         group = Devices.filterFor(page)
         if (group && rows.length === 1) {
@@ -189,7 +201,7 @@ FocusScope {
 
     function show(device) {
         if (pendingPrint || !device || !devices.some(d => d.handle === device.handle)) return
-        notice = ""
+        notice = driveNotice = ""
         selectedHandle = device.handle
         Qt.callLater(() => { if (selected && details.item) details.item.focusFirst() })
     }
@@ -204,7 +216,7 @@ FocusScope {
         if (pendingPrint) return
         if (printSteps) { refresh(); return }
         if (atHome) { backRequested(); return }
-        notice = ""
+        notice = driveNotice = ""
         if (selectedHandle) selectedHandle = ""
         else group = ""
         Qt.callLater(focusHome)
@@ -212,6 +224,13 @@ FocusScope {
 
     function follow(page) {
         if (!selected || !Devices.links(selected).some(link => link.page === page)) return
+        if (page === "files" || page === "eject") {
+            if (busy || ejecting || !reader.running) return
+            notice = driveNotice = ""
+            ejecting = page === "eject"
+            reader.write(JSON.stringify({op: page, handle: selectedHandle}) + "\n")
+            return
+        }
         refreshOnReturn = true
         if (page === "desk")
             Quickshell.execDetached([rootPath + "/bin/bro", "bigbro", "desk"])
@@ -225,6 +244,8 @@ FocusScope {
         expiry.stop()
         pendingPrint = ""
         afterRefresh = ""
+        driveNotice = ""
+        ejecting = false
         timeout.stop()
         if (reader.running) reader.running = false
         busy = false
@@ -259,7 +280,7 @@ FocusScope {
 
     Process {
         id: reader
-        command: ["python3", "-IB", panel.rootPath + "/hardware/lib/ui_inventory.py"]
+        command: ["python3", "-IB", panel.rootPath + "/core/lib/run.py", panel.rootPath + "/hardware/lib/ui_inventory.py"]
         stdinEnabled: true
         stdout: SplitParser { onRead: data => panel.receive(data) }
         onExited: if (panel.visible && (panel.busy || panel.snapshot)) panel.failed()
@@ -280,17 +301,10 @@ FocusScope {
         }
     }
 
+    Prism { id: pane; anchors.fill: parent; body: "#0b1524"; rays: .4; calm: panel.reducedMotion; answer: panel.group }
     Rectangle {
-        anchors.fill: parent
-        gradient: Gradient {
-            GradientStop { position: 0; color: "#111d2f" }
-            GradientStop { position: 0.65; color: "#0a1320" }
-            GradientStop { position: 1; color: "#080f19" }
-        }
-    }
-    Prism { anchors.fill: parent }
-    Rectangle {
-        width: parent.width
+        x: pane.cut.x
+        width: parent.width - x - pane.cut.y
         height: 3
         gradient: Gradient {
             orientation: Gradient.Horizontal
@@ -331,6 +345,7 @@ FocusScope {
                 text: panel.brand || "Devices"
                 pixels: (panel.small ? 20 : 23) + panel.extra
                 font.weight: Font.Bold
+                Accessible.role: Accessible.Heading
                 maximumLineCount: 1; elide: Text.ElideRight
             }
             Ink {
@@ -387,8 +402,9 @@ FocusScope {
         width: header.width
         visible: !!panel.notice
         text: panel.notice
+        onTextChanged: if (text) Accessible.announce(text)
         pixels: 14 + panel.extra
-        color: panel.printing?.status === "verified" ? "#7ceeca" : panel.amber
+        color: panel.printing?.status === "verified" || panel.driveDone && panel.notice === panel.driveNotice ? "#7ceeca" : panel.amber
     }
 
     Item {
@@ -445,6 +461,7 @@ FocusScope {
                       : !panel.snapshot ? "Device list unavailable"
                       : Devices.empty(panel.group, panel.snapshot)
                 font.weight: Font.DemiBold
+                Accessible.role: Accessible.Heading
                 pixels: 19 + panel.extra
             }
             Ink {

@@ -3,7 +3,7 @@
   "title": "Rain Check",
   "description": "Falling phosphor glyphs on Hackerman rain desktops.",
   "order": 48,
-  "pacman": ["wayland", "hyprland-protocols", "cairo", "python-pillow", "noto-fonts-cjk", "gcc", "make", "pkgconf", "lua"],
+  "pacman": ["wayland", "hyprland-protocols", "jq", "cairo", "python-pillow", "noto-fonts-cjk", "gcc", "make", "pkgconf", "lua"],
   "services_on_demand": ["hyprbro-fx-rain.service"],
   "optional": true
 }

@@ -53,8 +53,14 @@ function dots(o) {
 // The word for a look that no pick stands for: a person changed its settings one by one, or the Deck came with its own.
 function unmatched(o) {return o.inherited_default?"This Deck's":o.unmatched}
 function ownDeck(o) {return !!o.unmatched&&!currentChoice(o)&&!!o.inherited_default&&!o.saved}
+// A sound file of your own, and where in it the part starts: /home/me/song.mp3#t=42.5
+function soundName(value) {
+    const at = /^(.+)#t=([\d.]+)$/.exec(value || ""), name = (at ? at[1] : value || "").split("/").pop()
+    return !at ? name || "None" : name + ", from " + Math.floor(at[2]/60) + ":" + String(Math.floor(at[2]%60)).padStart(2, "0")
+}
 function currentLabel(o) {
     if(o.type==="action")return ""
+    if(o.picker==="sound")return soundName(o.current)
     if(o.blank&&!o.current?.length)return o.blank
     if(/^#[\da-f]{6}00$/i.test(o.current))return "None"
     if(o.map_target==="output") {
@@ -62,9 +68,10 @@ function currentLabel(o) {
         return count + (count === 1 ? " display" : " displays")
     }
     if(o.type==="map")return Object.keys(o.current||{}).length+" rules"
+    if(o.each&&Array.isArray(o.current))return o.current.length+" "+o.each
     if(Array.isArray(o.current)&&o.current.length>1)return o.current.length+(/^#/.test(o.current[0])?" colors":" selected")
     if(o.current&&typeof o.current==="object"&&!Array.isArray(o.current))return Object.keys(o.current).length?"Custom":""
-    if(typeof o.current==="boolean")return o.current?"On":"Off"
+    if(typeof o.current==="boolean")return currentChoice(o)?.label||(o.current?"On":"Off")
     if(o.current==="custom"&&!currentChoice(o))return "Custom"
     if(o.unmatched&&!currentChoice(o))return o.saved?o.unmatched:unmatched(o)
     if(typeof o.current==="number"&&!currentChoice(o))return amount(o, o.current)
@@ -74,6 +81,7 @@ function currentLabel(o) {
 // stored as a part of one is a percentage (`show: "%"`).
 function amount(o, value) {
     if(value===0&&o.zero)return o.zero
+    if(o.each)return value+" "+(value===1?o.each.replace(/s$/,""):o.each)
     if(o.show==="%")return Math.round(value*100)+"%"
     const n = Number(Number(value).toPrecision(9))
     if((o.unit||"").trim()!=="s"||n<60)return n+(o.unit||"")
@@ -103,6 +111,7 @@ function holds(parent, rule) {
     // A pool plays every one of its picks.
     return Array.isArray(now) ? values.some(v => now.includes(v)) : values.includes(now)
 }
+const sounds = "Sounds (*.mp3 *.m4a *.m4b *.mp4 *.aac *.ogg *.oga *.opus *.flac *.wav *.aiff *.aif *.wma *.webm *.mka *.caf)"
 function sentence(text) {
     // Help written as a fragment still starts like a sentence where it stands on its own.
     return text ? text[0].toUpperCase() + text.slice(1) : ""
@@ -133,6 +142,12 @@ function belongs(page, option, section) {
         mark: pick?.mark || led?.mark || "", color: pick?.color || led?.color || ""}
     // What it waits for is named only while it waits.
     return Object.assign({key: lead, value: undefined, counts: true, name: whole.pick}, one && !one.counts ? one : {}, whole)
+}
+// Not every setting has a line of its own beside the editor. `"listed": false` is part of another one, which it names in
+// `opens`; `"in use"` has a line while it counts. Search still finds both.
+function listed(row, here) {
+    const rule = row.setting.listed
+    return rule === undefined || row.setting.key === here || rule === "in use" && !!row.belongs?.counts
 }
 // What the page's stage does to show this setting: "open", "close", "swoop", "turn", or nothing when it just stands there.
 function plays(page, option) {

@@ -9,12 +9,14 @@ import re
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 
 import release_limits as limits
 from update import (OID, ORIGIN_FILE, REPO, STATE, TRUST, UpdateError, git, lock, pack_desktop_tag, package_manifest, read,
                     release_source_migration, release_version, remote_git, run, save, signed_origin, write)
-from fixed_release import HOUSE_DIRECTORY, check_boot_signer_files, house_rows, package_blob
+from fixed_release import (HOUSE_DIRECTORY, OLDEST_BASE, STOCK_COMPOSITOR, check_boot_signer_files, house_rows,
+                           package_blob)
 from fixed_release_adopter import load_json
 
 SHA = re.compile(r"[0-9a-f]{64}")
@@ -97,6 +99,35 @@ def house_artifacts(head):
     return pins
 
 
+def check_module_sources(head, folders):
+    """The compositor's package brings BrOS's window effects and the other modules already built. Stop when this
+    release's own sources for them are not the ones the package was built from: the change would never reach a PC."""
+    manifest = blob(head, "core/update/fixed-release.json", limit=65536)
+    house = house_rows(json.loads(manifest) if manifest else {}).get(STOCK_COMPOSITOR)
+    if house is None:
+        return
+    pin = house["source"]
+    archive = next((folder / pin["name"] for folder in folders if folder and (folder / pin["name"]).is_file()), None)
+    insist(archive and file_matches(archive, pin), f"Supply the pinned attachment {pin['name']} with --assets.")
+
+    def members(path):
+        with tarfile.open(path) as tar:
+            return {item.name: tar.extractfile(item).read() for item in tar if item.isfile()}
+
+    with tempfile.TemporaryDirectory(prefix="bros-modules-") as scratch:
+        packaging = Path(scratch) / "fork/packaging"
+        modules = packaging / "modules.tar.gz"
+        run("tar", "-xzf", archive, "-C", scratch, "fork/packaging")
+        built = members(modules)
+        # The package's own list of files, so a new file counts as well as a changed or a missing one.
+        picked = subprocess.run(["bash", packaging / "pin-modules", REPO, head], capture_output=True, text=True)
+        insist(picked.returncode == 0, f"A module's sources are missing from this release. {picked.stderr.strip()}")
+        ours = members(modules)
+    moved = sorted(name.removeprefix("modules/") for name in built.keys() | ours.keys() if built.get(name) != ours.get(name))
+    insist(not moved, f"{house['package']['filename']} was built from other sources than this release has. Build it "
+           f"again from this commit. {len(moved)} files differ: {', '.join(moved[:6])}{', …' if moved[6:] else ''}")
+
+
 def verify_house_artifacts(pins, reader, repo, revision):
     for path, pin in pins.items():
         entry = reader("ls-tree", "-l", revision, "--", path).stdout.partition("\t")[0].split()
@@ -118,17 +149,6 @@ def assets_from_tree(head, tag, source, directory, retained):
             insist(isinstance(row, dict) and set(row) == {"name", "sha256", "size"},
                    "An attachment needs a name, SHA-256 and size in the signed tree.")
             pins.append(artifact(row["name"], row["sha256"], source, tag, row["size"], upload=True))
-    showoff = blob(head, "showoff/assets.release")
-    if showoff is not None:
-        lines = [line.split() for line in showoff.splitlines() if line.strip() and not line.startswith("#")]
-        insist(len(lines) == 1 and len(lines[0]) == 3, "The Show Off archive pin is invalid.")
-        sha256, size, url = lines[0]
-        release_root = f"{source.removesuffix('.git')}/releases/download/"
-        ref, sep, name = url.removeprefix(release_root).partition("/")
-        insist(url.startswith(release_root) and sep and release_version(ref)
-               and release_version(ref) <= release_version(tag)
-               and name == f"showoff-assets-{sha256[:12]}.tar", "The Show Off archive URL differs from the publisher.")
-        pins.append(artifact(name, sha256, source, ref, int(size), upload=ref == tag))
     qoopa = blob(head, "qoopa/SHA256SUMS")
     if qoopa is not None:
         archives = 0
@@ -174,6 +194,15 @@ def verify_tag(command, tag, oid, commit, signer, notes=None, *, anchor=None):
     if notes is not None:
         unsigned, marker, _ = body.partition("-----BEGIN SSH SIGNATURE-----\n")
         insist(marker and unsigned == notes, f"The signed notes for {tag} differ from the qualified notes.")
+
+
+def publishing_remote(chosen=None):
+    """The remote a plan names: the chosen one, or the checkout's only one, or public."""
+    remotes = git("remote").stdout.split()
+    remote = chosen or (remotes[0] if len(remotes) == 1 else "public")
+    insist(remote in remotes, "This checkout has " + (f"the remotes {', '.join(remotes)}" if remotes else "no remote")
+           + ". Name the publishing one with --remote.")
+    return remote
 
 
 def publisher_urls(remote):
@@ -262,6 +291,18 @@ def check_root_hook_generation(parent, head):
            "Build the release with root_hooks enabled and a minimum_base that includes the previous release.")
 
 
+def check_oldest_base(head, oldest, oldest_tag):
+    """The desktop reads route.json and root reads minimum_base. Both must name the oldest supported release."""
+    route = load_json(blob(head, limits.ROUTE_FILE, limit=4096) or "{}")
+    path = "core/update/fixed-release.json"
+    proposed = load_json(blob(head, path, limit=65536) or "{}")
+    base = load_json(blob(oldest, path, limit=65536) or "{}")
+    insist(route.get("minimum") == oldest_tag == OLDEST_BASE,
+           f"route.json must name {oldest_tag} as the oldest release this one updates from.")
+    insist(not proposed or proposed.get("minimum_base") == base.get("sequence"),
+           f"Set minimum_base in {path} to {base.get('sequence')}, the system generation of {oldest_tag}.")
+
+
 def check_delivery(head, tag, parent, previous_tag):
     """Measure the complete publisher tree before any signing or upload."""
     # Reserve space for the future tag. The same tree can pack differently
@@ -271,14 +312,15 @@ def check_delivery(head, tag, parent, previous_tag):
         bundle = Path(tmp) / "release.bundle"
         pack_desktop_tag(candidate, bundle, repo=REPO)
         whole = bundle.stat().st_size
-    limit = limits.TABLE[0].limits[limits.LEGACY[0]]
     bases = {previous_tag: parent}
-    oldest = limits.LEGACY[0]
+    oldest = limits.RELEASES[0]
     first = object_id(f"refs/tags/{oldest}^{{commit}}")
     if first:
         bases[oldest] = first
+        check_oldest_base(head, first, oldest)
     elif blob(head, limits.ROUTE_FILE):
         raise UpdateError(f"Measure the release in a full publisher checkout with {oldest}.")
+    downloads = {}
     for label, base in bases.items():
         with limits.replay_delivery(REPO, head, base) as (client, size):
             bundle = client / "release.bundle"
@@ -286,11 +328,14 @@ def check_delivery(head, tag, parent, previous_tag):
             staged = bundle.stat().st_size
             print(f"Download from {label} before signing (local depth-one Git pack) {size:,} bytes, "
                   f"staged bundle {staged:,} bytes.", flush=True)
-            whole = max(whole, staged)
-    print(f"Whole release {whole:,} bytes before signing (largest bundle), legacy limit {limit:,}, "
+            whole, downloads[label] = max(whole, staged), size
+    print(f"Whole release {whole:,} bytes before signing (largest bundle), "
           f"budget {limits.PACK_BUDGET:,} including {limits.TAG_RESERVE:,} reserved for the tag.", flush=True)
     insist(whole + limits.TAG_RESERVE < limits.PACK_BUDGET,
            "This release exceeds the update budget. Trim the assembled tree before cutting it.")
+    # The number people feel, by itself. Say it when asking for the go-ahead.
+    print("\n" + "\n".join(f"    UPDATING FROM {label.removeprefix('v')} DOWNLOADS {size / 1e6:.0f} MB"
+                           for label, size in downloads.items()) + "\n", flush=True)
 
 
 def candidate_plan(args, head, tag, retained):
@@ -310,7 +355,8 @@ def candidate_plan(args, head, tag, retained):
            "The new release must advance the published parent version.")
     check_root_hook_generation(parent, head)
     prior_tag_oid = object_id(f"refs/tags/{previous_tag}")
-    source, slug, push = publisher_urls(args.remote)
+    remote = publishing_remote(args.remote)
+    source, slug, push = publisher_urls(remote)
     insist(git("symbolic-ref", "HEAD", check=False).stdout.strip() == BRANCH,
            "Run the cut from the public main checkout.")
     package_manifest(git, head)
@@ -322,7 +368,7 @@ def candidate_plan(args, head, tag, retained):
     verify_house_artifacts(house_pins, git, REPO, head)
     return {"schema": 1, "head": head, "tree": tree, "parent": parent, "tag": tag,
             "previous_tag": previous_tag, "previous_oid": prior_tag_oid, "source": source,
-            "slug": slug, "push": push, "remote": args.remote, "notes_sha256": digest(notes.encode()),
+            "slug": slug, "push": push, "remote": remote, "notes_sha256": digest(notes.encode()),
             "title": f"BrOS {tag}", "assets": assets_from_tree(head, tag, source, args.assets, retained),
             "house_artifacts": house_pins}, notes
 
@@ -361,6 +407,7 @@ def plan_release(args, head, tag):
                 available.append(args.assets / asset["name"])
             insist(any(path.is_file() and file_matches(path, asset) for path in available),
                    f"The candidate asset {asset['name']} is missing or differs from its pin.")
+    check_module_sources(head, (retained, args.assets))
     insist(not args.plan.exists() and not args.plan.is_symlink(), "Choose a new path for the unsigned plan.")
     save(args.plan, plan | {"qualification": qualification_pins(plan), "required_release_checks": RELEASE_CHECKS})
     print(f"Unsigned plan for {tag} at {head}. Receipt: {args.plan}")
@@ -643,13 +690,13 @@ class Publisher:
         if not self.state.get("pushed"):
             with self.phase("atomically pushing the exact commit and tag"):
                 remote_refs(plan, self.sandbox)
-                insist(publisher_urls(args.remote) == (plan["source"], plan["slug"], plan["push"])
+                insist(publisher_urls(plan["remote"]) == (plan["source"], plan["slug"], plan["push"])
                        and clean_head() == plan["head"] and object_id(ref) == local,
                        "The qualified publisher, push destination or signed tag changed before the push.")
                 self.mark(push_started=True)
                 run("git", "-C", REPO, "-c", "core.hooksPath=/dev/null", "push", "--atomic",
                     f"--force-with-lease={BRANCH}:{plan['parent']}", f"--force-with-lease={ref}:",
-                    "--", args.remote, f"{plan['head']}:{BRANCH}", f"{local}:{ref}", capture=False)
+                    "--", plan["remote"], f"{plan['head']}:{BRANCH}", f"{local}:{ref}", capture=False)
                 remote_refs(plan, self.sandbox, after=local)
                 self.mark(pushed=True)
         if not self.state.get("published"):
@@ -690,6 +737,8 @@ def release(args, head, tag, *, key, pub, test_release, clean_head):
         state_path = root / "state.json"
         state = read(state_path, None)
         insist(state_path.exists() == args.resume, "Use --resume for an existing cut and omit it for a new cut.")
+        if args.resume and not args.remote:
+            args.remote = ((state or {}).get("plan") or {}).get("remote")  # a resumed cut keeps its plan's remote
         plan, notes = derive_plan(args, head, tag, root / "assets", pub)
         check_delivery(head, tag, plan["parent"], plan["previous_tag"])
         if args.resume:
@@ -699,6 +748,7 @@ def release(args, head, tag, *, key, pub, test_release, clean_head):
             state = {"plan": plan}
             save(state_path, state)
         stage_uploads(plan, args.assets, root / "assets")
+        check_module_sources(head, (root / "assets",))
         with tempfile.TemporaryDirectory(prefix="work-", dir=root) as directory:
             home = Path(directory)
             sandbox = home / "anonymous.git"

@@ -1,13 +1,13 @@
-BrOS Qoopa 5.6.0-1.21 source
+BrOS Qoopa 5.6.0-1.24 source
 
-The BrOS v2026.12.5 release attachment bros-qoopa-5.6.0.tar.gz contains the
+The BrOS v2026.12.6 release attachment bros-qoopa-5.6.0.tar.gz contains the
 source for this build. The package records the recipe hash in .BUILDINFO.
 Both copies of PKGBUILD pin that archive. SHA256SUMS lists the source
 and its corresponding recipe.
 
-Package SHA-256              1fe5d8ac2d14746044c2e6a80b9a6af829c270916658be5b64ce1f07f01d231e
-Source archive SHA-256       c5fe44767a8c341ee46bfe7a45814ab0592f8f2dbd70dcbce880dd1fddd2e38f
-PKGBUILD SHA-256             8a320620b1e008d339475e208cb4ebaae41548bdb5b712b3702c3b927706ef33
+Package SHA-256              f5bbe304e1122175d23a3fd3d97bad1905e392dee3ee853f718b179c10ee35a9
+Source archive SHA-256       58b7e09c5d0d1c5e1335d2a786c3626eb45277263a80c10ccbafc5039f98ffe3
+PKGBUILD SHA-256             1646dca146fe894146f7d9eeaf7e873017e314d0a4de4bfc91ea83c7cb6fbd28
 
 The source omits packaging files, internal review screenshots and design
 notes. It includes LICENSE, LICENSES.md, CREDITS.md and third-party

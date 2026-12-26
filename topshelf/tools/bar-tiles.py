@@ -65,6 +65,7 @@ BUSY_KEYS = {"meter_style", "meter_colors", "values", "spark_style", "net_spark"
 CROPS = {"history_style": (214, 92, 588, 190), "battery_skin": (300, 84, 674, 176), "battery_hearts": (300, 84, 674, 176),
          "battery_pixel": (300, 84, 674, 176), "pill_finish": (40, 92, 726, 344),
          "weather": (80, 215, 690, 365), "viz": (240, 220, 540, 350),
+         "clock_pm": (64, 132, 704, 300),
          **dict.fromkeys(("extra_start", "extra_center", "extra_end"), (288, 240, 481, 279))}
 WIDER = {("history_style", "classic"): (196, 92, 612, 190)}
 

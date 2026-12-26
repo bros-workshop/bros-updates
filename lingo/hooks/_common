@@ -2,23 +2,42 @@
 # lingo hook helpers (sourced). Refuse to write config when the XDG dirs aren't under $HOME (CHARTER incident
 # 2026-11-25) unless inside core's dry-run jail.
 set -euo pipefail
-LINGO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$LINGO")}"
+LINGO="$(cd "${BASH_SOURCE[0]%/*}/.." && pwd)"
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-${LINGO%/*}}"
 # shellcheck source=../../core/lib/hooks.sh
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
 export HYPRBRO_COMPONENT=lingo
 
 lingo_guard() {
     [ -n "${HYPRBRO_IN_JAIL:-}" ] && return 0
-    local h v bad=""
-    h="$(readlink -m "$HOME")"
+    local v bad="" names=() places=("$HOME") real=()
     for v in XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME HYPRBRO_STATE HYPRBRO_CONFIG HYPRBRO_HYPR HYPRBRO_LIB; do
-        [ -n "${!v:-}" ] || continue
-        case "$(readlink -m "${!v}")/" in "$h"/*) ;; *) bad="$bad $v=${!v}" ;; esac
+        [ -z "${!v:-}" ] || { names+=("$v"); places+=("${!v}"); }
+    done
+    mapfile -d '' -t real < <(readlink -zm -- "${places[@]}")   # one process for all of them
+    [ -n "${real[0]:-}" ] || bad=" (no answer about $HOME)"
+    for v in "${!names[@]}"; do
+        case "${real[v + 1]:-}/" in "${real[0]:-/no answer}"/*) ;; *) bad="$bad ${names[v]}=${places[v + 1]}" ;; esac
     done
     [ -z "$bad" ] && return 0
     bro_err "lingo: refusing to write config for HOME=$HOME, outside it:$bad (sandbox HOME without sandboxed XDG dirs?)"
     exit 3
+}
+
+lingo_remember() { # FILE VALUE: note the time and VALUE, unless the last note says the same. 200 notes at most.
+    local rows=() last=""
+    [ ! -f "$1" ] || mapfile -t rows <"$1"
+    if [ "${#rows[@]}" -gt 0 ]; then last=${rows[-1]#*$'\t'} last=${last%%$'\t'*}; fi
+    if [ "$last" != "$2" ]; then
+        [ -d "${1%/*}" ] || mkdir -p "${1%/*}"
+        printf '%s\t%s\n' "$(date -Is)" "$2" >>"$1"
+        [ "${#rows[@]}" -lt 200 ] || { tail -n 100 "$1" >"$1.new" && mv -f "$1.new" "$1"; }
+    fi
+}
+
+lingo_record_conf() { # keep the manifest's record current (we rewrote a file we own), so uninstall removes it instead of keeping it
+    local f="$HYPRBRO_CONFIG/lingo/kitty.conf"
+    if [ -f "$f" ] && [ -n "$(_bro_manifest_get "$f")" ]; then _bro_manifest_set "$(_bro_sha "$f")" file "$f"; fi
 }
 
 lingo_py() { # lingo_py MOVE ARGS... : run a lingo move directly (no dispatcher)

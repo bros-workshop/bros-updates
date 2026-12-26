@@ -99,14 +99,17 @@ function dressing(page, rows, opened, here) {
     const entries = []
     for (const thing of lead) entries.push({kind: "band", id: "band:" + thing.id, thing}, ...lines(thing))
     const waiting = parts.filter(t => !lead.includes(t)).map(t => t.title ? Object.assign({}, t, {name: t.title}) : t)
+    const direct = waiting.length === 1 && !waiting[0].mark && !waiting[0].color
     if (waiting.length) {
         const open = !!opened
         entries.push({kind: "rest", id: "rest", text: page.others || "Everything else", things: waiting, open})
-        if (open) for (const thing of waiting) {
+        // One plain group needs no line of its own under the closed one.
+        if (open && direct) entries.push(...lines(waiting[0]).map(e => Object.assign(e, {inside: false})))
+        else if (open) for (const thing of waiting) {
             const mine = opened === thing.id
             entries.push({kind: "thing", id: "thing:" + thing.id, thing, open: mine})
             if (mine) entries.push(...lines(thing))
         }
     }
-    return {pinned, lead: lead[0] || null, waiting, entries}
+    return {pinned, lead: lead[0] || null, waiting, entries, direct}
 }

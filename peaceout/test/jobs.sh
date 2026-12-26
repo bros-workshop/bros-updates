@@ -20,6 +20,11 @@ if "$bin" logout --no-close; then echo "Sign-out skipped the copy warning" >&2; 
 test ! -f "$HOME/stub-actions"
 "$bin" logout --force --no-close
 test "$(cat "$HOME/stub-actions")" = logout
+for action in sleep shutdown reboot; do   # an app holds these back: nothing goes ahead before the person was asked
+    if "$bin" "$action" --no-close 2>"$HOME/why"; then echo "$action did not ask first" >&2; exit 1; fi
+    grep -q "Confirm again to .* anyway" "$HOME/why"
+done
+test "$(cat "$HOME/stub-actions")" = logout
 unset PEACEOUT_TEST_JOB
 "$bin" logout --no-close
 test "$(wc -l <"$HOME/stub-actions")" = 2
@@ -77,7 +82,7 @@ with socket.socket(socket.AF_UNIX) as server:
         (["windows"], {}, "find Windows"),
         (["windows", "--force"], {}, "find Windows"),
         (["--check-windows"], {}, "find Windows"),
-        (["bootmenu"], {}, "boot menu"),
+        (["bootmenu"], {}, "startup menu"),
         (["firmware"], {}, "firmware settings"),
         (["soft"], {}, "Soft Reset"),
         (["soft"], {"PEACEOUT_SOFT": "kernel"}, "An update needs a full Restart."),
@@ -99,5 +104,5 @@ with socket.socket(socket.AF_UNIX) as server:
         r = run(action, **dual, PEACEOUT_SOFT="ready")
         assert r.returncode == 0 and stub.read_text().splitlines()[-1] == action, (action,r)
 ipc.unlink()
-print("Direct actions refused safely. Windows and the unlisted boot menu each reached only the correct stub.")
+print("Direct actions refused safely. Windows and the unlisted startup menu each reached only the correct stub.")
 PY

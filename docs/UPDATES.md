@@ -6,19 +6,58 @@ The update badge, when available in Top Shelf, means a new BrOS release is avail
 
 If the terminal cannot find `bro`, run `~/.local/bin/bro update check`. If the check says it couldn't look up the update host, test the connection by opening the host in your browser. Complete any Wi-Fi sign-in or try a different network. If BrOS can read the release list but the download stalls, retry on another connection. Save the exact error if it persists.
 
-If BrOS doesn't reach the desktop after an update, start the PC again. The startup menu comes up by itself, or tap **Escape** as the PC starts. Choose **Spare BrOS**, or open **Snapshots** and pick an earlier copy.
+If BrOS doesn't reach the desktop after an update, start the PC again. The startup menu comes up by itself, or tap **Escape** as the PC starts. Choose **Spare BrOS**, or open **Earlier versions** and pick a day that worked. A plain text menu calls them **Snapshots**.
 
 If the desktop acts up, press **Super+Ctrl+Alt+B** to trigger Bail and turn off effects. Run `bro update undo` to reinstall the preceding BrOS release. It can work offline and asks for your administrator password if needed. For a fixed release, undo also restores the system packages and boot files. If the machine can't boot or undo reports a recovery problem, save the Snapper snapshot number printed during the update.
 
-When you undo from 12.2, BrOS saves decks and settings the older release can't use. For example, if you go back to 12.0 while riding Gamer Girl, you'll ride Golden Era there. When you update again, BrOS can bring back Gamer Girl and saved settings such as the Crosstalk cursor. If you choose a different deck on the older release, that deck stays selected. A replacement setting you chose there also takes priority.
+When you undo, BrOS saves decks and settings the older release can't use, and you ride a deck it has. When you update again, BrOS can bring back your deck and settings. If you choose a different deck on the older release, that deck stays selected. A replacement setting you chose there also takes priority.
 
 If undo stops while installing the older desktop, some files may come from each release. Look for a sign-in warning or run `bro update status`. In Toggles, open **Updates**. If **Current version** says **Undo interrupted**, read the warning under **Last check**. Open a terminal and run `bro update` to finish recovery. Enter your administrator password if asked. Before the system switch, this puts back the desktop you were leaving. If the switch already started, BrOS verifies the system checkpoint before finishing the return. While the system version is unconfirmed, the desktop version alone cannot tell you which packages are installed.
 
-Starting with the 12.2 updater, if an update fails and BrOS has already restored your release, `bro update undo` tells you what happened. To try again, run `bro update`. To go back one release further, use the exact name BrOS shows, for example `bro go back to v2026.12.0`. In Toggles, **Undo last update** can also offer that older release. Confirm only if you want to go back to the version shown. BrOS keeps only one release to go back to. On 12.0 and 12.1, undo after a failed update can still go back one more release.
+If an update fails and BrOS has already restored your release, `bro update undo` tells you what happened. To try again, run `bro update`. To go back one release further, use the exact name BrOS shows, for example `bro go back to v2026.12.4`. In Toggles, **Undo last update** can also offer that older release. Confirm only if you want to go back to the version shown. BrOS keeps only one release to go back to.
+
+### How an update finishes
+
+BrOS works out what each update needs from what changes on that PC. The highest answer wins, also for someone who skipped releases. What an earlier update still needs counts too, in the offer and at the end.
+
+| Answer | What it covers |
+|---|---|
+| No restart needed | Apps, Studio, Decks, the bar, and other parts that BrOS puts in place while you work. |
+| Soft Reset | The desktop, the compositor, the sign-in screen, services and shared libraries. |
+| Full restart | The kernel, drivers, firmware, the startup menu and splash, the early-start image, kernel settings, systemd itself, going back to an earlier release, and anything BrOS does not know. |
+
+The offer says it first ("Finishes with a Soft Reset"), and the finished update repeats it with a button in Studio, a notification, or a sentence in the terminal. It stays until that start has happened. Say `bro do I need to restart` at any time. A PC that signs in without a password cannot Soft Reset, so it hears "Restart" instead.
+
+The rules are in `core/update/finish.json`, and `core/lib/finish_update.py` holds the words. A new top-level folder needs a row there, or every update that touches it asks for a full restart. A test names a folder without one. To see what a release will say on a PC that has the release before it, name both commits:
+
+```bash
+python3 -IB core/lib/finish_update.py between "$PWD" v2026.12.4 HEAD
+```
+
+An update from 12.5 or earlier is run by that release, which cannot say this beforehand. The new release adds the line at the end of it.
+
+### The update notes
+
+People read the notes while BrOS updates. They come with the signed release and are shown as written, newest release first, with the releases somebody skipped below.
+
+| Moment | Studio (Toggles → Updates) | Terminal |
+|---|---|---|
+| Offer | The notes fill the page, with Install and how the update finishes beside them. | `bro update check` prints them. |
+| Installing | The notes stay. The step and the minutes so far are beside them. | `bro update` shows the first page before it asks for the password. Space turns the page. One line under it says how far the update is. |
+| Done | The page keeps its place. The finish line and its button appear beside it. | The page stays. The last line says how to finish. |
+| After that restart | The page goes back to the settings. | `bro what's new` prints the notes at any time. |
+
+Notes with two headings or more get a TL;DR in Studio: every heading in order, each with its short line if the author wrote one. Clicking a heading scrolls the notes to it, and the one being read is marked. It sits beside the notes and stays there. In a narrow window it is a row of headings above them. With less motion, the notes jump instead of glide. `studio/ui/UpdateNotes.qml` and `UpdateTldr.qml` draw it.
+
+The notes of the version on this PC open any time: **Read the notes** in Toggles → Updates, or `bro open the release notes`. They come with the release, so this needs no connection. `bro whats new` prints the same notes in a terminal.
+
+The updater keeps the notes in `updates/reading.json` in the BrOS state folder. It writes them at the check, and again before an install starts, also from a drive and without a connection. In a terminal, everything the installer prints goes to `updates/update.log`, and a failed update names that file. Output that is not a terminal, such as a pipe, stays complete.
+
+An update from 12.5 or earlier runs that release's own page and terminal, so the notes lead from the second update on.
+
+To write them, see [What's new](../core/whats-new/README.md).
 
 ### Update from a drive
-
-On 12.0 or 12.1, eject the update drive and run `bro update` online. 12.0 has no drive reader. The 12.1 reader cannot load the new bundle. Once you have 12.2 or later, you can use a drive for future updates.
 
 On Stable, put the signed `BrOS-vYYYY.M.P.bundle` at the top level of the USB drive.
 Open the drive in Files to mount it, then run `bro update`. BrOS verifies the newest
@@ -27,7 +66,10 @@ and tells you why. Eject the drive to return to online updates.
 
 ### Updates that need an intermediate release
 
-BrOS 12.2 can install a required intermediate release and continue to your
+New releases update from v2026.12.4 or newer. On anything older, run
+`bro update --to v2026.12.4` first, then `bro update`.
+
+BrOS can install a required intermediate release and continue to your
 requested release in one update. The updater verifies the entire signed
 route and asks you to confirm it once. The system may still ask for your
 administrator password at each protected step. On a drive, put the signed
@@ -38,9 +80,9 @@ If a route stops between releases, run `bro update` again to continue
 without another confirmation. If a release was interrupted mid-install,
 follow the updater's recovery message first. `bro update undo` cancels
 remaining steps and restores one release at a time. Each step has its own
-system checkpoint. Published 12.0 and 12.1 can install 12.2 directly.
+system checkpoint.
 
-If the drive also contains the release's matching Show Off archive, BrOS checks it before installing the clips. You can still play the classic reel when the new clips are missing. `bro update undo` works the same way after an update from a drive.
+Show Off travels in the signed desktop bundle. `bro update undo` works the same way after an update from a drive.
 
 ## For release maintainers
 
@@ -54,15 +96,6 @@ If the drive also contains the release's matching Show Off archive, BrOS checks 
 
 1. Update `VERSION` to the next number, such as `2026.11.1 Full Send`, and commit it with the code. The tag will be `v2026.11.1`. The installer uses the number from `VERSION` for `BROS_VERSION` when BrOS branding is enabled. Maintain the tested Hyprland version in `core/pin/versions.lock` and keep the broader runtime plugin allowlist accurate.
 2. Write a short first line and a few plain-language notes in a file outside the checkout. Run `bin/bro ship --local --notes "$notes"` on your publishing branch. It requires a clean tree, checks that the version advances beyond existing local release tags, runs the core suites and Lingo check in isolated homes, then creates a signed annotated tag at the tested commit. Without a notes file, it derives notes from commit subjects since the previous reachable release tag. Review that output before publishing. Confirm the component builds, any updated root hooks and the changes themselves have been qualified on the supported edition.
-   Upload `showoff-assets-<hash>.tar` as an asset of the release tag before pushing the tag, if `showoff/assets.release` names this release's tag (the show's files changed). Upload it as a draft, which does not create the tag, push the tag, then publish the draft and check the anonymous download against the pin:
-
-   ```bash
-   cp ~/.local/share/hyprbro/showoff-assets.tar showoff-assets-6c666ba05cdb.tar
-   gh release create v2026.12.0 --repo bros-workshop/bros-updates --draft --title 'BrOS 2026.12.0' --notes 'Show Off files' showoff-assets-6c666ba05cdb.tar
-   bin/bro ship --push public
-   gh release edit v2026.12.0 --repo bros-workshop/bros-updates --draft=false --verify-tag
-   curl -fsSL https://github.com/bros-workshop/bros-updates/releases/download/v2026.12.0/showoff-assets-6c666ba05cdb.tar | sha256sum   # 6c666ba05cdb08aaccc9c0fb0cb9f24a26b650e841230815fc12403efedb185d
-   ```
 3. To rehearse without a host, run the local-bare-repository updater suite shown below. Use another checkout and an update-capable test installation to dogfood. After publishing, use `bro update check` and `bro update --to v2026.11.1` there before recommending the update. Check `bro about` and `bro doctor` after loading the desktop, try `bro update undo`, and reinstall the candidate. Exercise boot and snapshot recovery on each edition you plan to support. Keep your publishing checkout on its branch.
 4. Set the publisher's public fetch URL with `bin/bro set the update source to "$public_https_clone_url"`. With the remote named `public`, run `bin/bro ship --push public` to publish the tag you already cut. It verifies the tag at HEAD and pushes the branch and exact tag together. The host must support atomic pushes. For a one-command cut and push after normal qualification, use `bin/bro ship public --notes "$notes"`. Keep earlier public release commits and tags reachable so existing installations can negotiate from their signed base and download only missing objects.
 
@@ -83,7 +116,7 @@ tag=$(git describe --exact-match --match 'v[0-9]*' HEAD)
 git bundle create --version=2 "/path/to/mounted/drive/BrOS-${tag}.bundle" "refs/tags/$tag"
 ```
 
-Use a full checkout with the tag's history (not a shallow clone). A machine on 12.2 or later accepts a drive bundle of up to 4,294,967,295 bytes, and the online update's one-commit pack of the same size; it needs free space on the computer of about twice the bundle plus a safety margin, and says so plainly if it is short. `core/test/test_update_drive_bundle.py` builds this bundle with the command above on every release check. Copy it to the top level of a mounted removable block volume. If available, put the `showoff-assets-<hash>.tar` named by that release's `showoff/assets.release` beside it. Any required package artifacts must be in the release itself for installation without a connection. Two distinct signed tags for the same newest version are a conflict. Keep only the intended release on the mounted drives.
+Use a full checkout with the tag's history (not a shallow clone). An installed BrOS accepts a drive bundle of up to 4,294,967,295 bytes, and the online update's one-commit pack of the same size; it needs free space on the computer of about twice the bundle plus a safety margin, and says so plainly if it is short. `core/test/test_update_drive_bundle.py` builds this bundle with the command above on every release check. Copy it to the top level of a mounted removable block volume. Any required package artifacts must be in the release itself for installation without a connection. Two distinct signed tags for the same newest version are a conflict. Keep only the intended release on the mounted drives.
 
 ### Fixed releases
 
@@ -102,21 +135,11 @@ flatpak install --user flathub APP_ID
 
 Run `bro update undo` to restore the previous desktop, packages, system files and boot files together. It says how long that takes before it starts. An update keeps the programs this PC compiled for the release you're leaving, so undo copies them. If one is missing or has changed, undo compiles it, which takes longer. If the power goes out along the way, start the PC and sign in. BrOS finishes the return by itself. You can apply the same release or a newer one afterward. Your documents and Steam library stay in place.
 
-The update record (`~/.local/state/hyprbro/updates/releases.json`) keeps one release to go back to, so it stays the same size however many updates run, and a second `bro update undo` in a row refuses. If an update, an undo or the sign-in repair ever stops with "Unsupported desktop checkpoint file" naming that file, the record grew too large on a release before 12.2. Compact it with the line below, then run the sign-in repair again (`systemctl --user restart bros-promotion-login.service`, or sign out and back in), then run `bro update`:
+The update record (`~/.local/state/hyprbro/updates/releases.json`) keeps one release to go back to, so it stays the same size however many updates run, and a second `bro update undo` in a row refuses.
 
-```bash
-f=~/.local/state/hyprbro/updates/releases.json; jq -c 'del(.previous.restore_previous, .pending.old.restore_previous, .current.managed)' "$f" > "$f.new" && chmod 600 "$f.new" && mv "$f.new" "$f"
-```
+Undo restores the saved boot files byte for byte before you restart.
 
-On a release before 12.2, if an update retried after a power cut prints many compile errors while installing Bouncer (in `src/wl.c`) and then says "Update failed. Restored the previous BrOS release.", the cut left Bouncer's half-built files behind. Remove that build folder, then run `bro update` again:
-
-```bash
-rm -rf ~/.local/lib/hyprbro/release/*/bouncer/build
-```
-
-On 12.0 or 12.1, if `bro update undo` stops while installing LongBoard with "no deck called …" or "… is not one of …", you chose something on the newer release that the older one does not have: a deck, or a setting value such as a cursor look. Choose one the older release has: ride a deck it lists (for example `bro ride golden era`), or set that setting to one of the values the message lists (for example `bro cursor set rainbow`). That command may complain that the desktop did not respond; the choice is still saved, so ignore the complaint. Then run `bro update undo` again. A forward `bro update` works again afterward.
-
-When the original stick updater rolls back a failed first update, it reruns its own hooks and regenerates its boot files. Fixed-release undo restores the saved boot files byte for byte before you restart.
+If you start a restore point from before an update, or BrOS goes back to one by itself, the desktop goes to the same release as the system. When you restart into the newer version, it comes along again. If you choose **Keep this copy**, you're on the older release and `bro update` offers the newer one.
 
 ### Releases before fixed updates
 

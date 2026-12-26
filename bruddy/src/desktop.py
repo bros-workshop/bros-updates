@@ -22,13 +22,15 @@ import weakref
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from awareness import Awareness, REFRESH, T3_APPS, context
-from bruddy_settings import DESKTOP_PET, paths, read, settings
+from bruddy_settings import DESKTOP_PET, note_drawing, paths, read, settings
 from motion_events import EventStream, MAX_AGE, STOP_CUES
 import terrain
 import edges
+import holes
 import wander
 from authored import is_authored
 from figure import camp as camp_life, furnish
+from turn import Turn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "longboard/lib"))
 from longboard.optin import less_motion
@@ -261,6 +263,7 @@ class Motion:
     event_elapsed: float = -1
     settle: float = 0    # seconds at the end spent easing from the clip's last pose into the camp rest pose
     passage: edges.Passage | edges.Climb | edges.Inspection | None = None
+    left: tuple | None = None   # the picture it broke into, when he had his longboard out in it
     clip: dict | None = None    # named contact clip and its timing options
     base: dict | None = None    # an overlay emote: the pose he held when it began, which it blends over and back to
 
@@ -382,8 +385,9 @@ class Session:
         self.stay = furnish.Stay()
         self.renderer = Renderer()
         self.motion_mode, self.level, self.idle_enabled = "normal", "full-send", True
-        self.look = ("house", "fire", False)
+        self.look = ("house", "fire", False, 50, False, None, False, False)
         self.pastime = 0
+        self.asked = None       # what someone asked for while he was busy, and how long he remembers
         self.deck = {}
         self.height = 72
         self.density = 1
@@ -408,6 +412,9 @@ class Session:
         self.next_idle = self.idle_move = self.last_idle = None
         self.last_picture = None
         self.seated = False
+        self.days = self.alone = None       # when he was last seen at it, and whether anybody else could be looking
+        self.evening_at = math.inf
+        self.board = 0          # 1 or -1: he is sitting on his longboard, facing that way, somewhere along a line
         self.gesture = 0
         self.after_stand = None
         self.pending_world = None
@@ -423,8 +430,10 @@ class Session:
         self.camp_ready_at = 0
         self.geometry_target = None
         self.menu = (), None
+        self.hole, self.holes_seen, self.next_hole = None, set(), 0
         self.lean = self.peek = self.last_beat = None
         self.speech = None
+        self.turn = None        # the desktop cube is turning under him
         self.idle_since = None
         self.dozed_at = None    # when a doze reached its rest frame, until he wakes from it
         self.backdrop = None    # luminance 0-1 of the page behind him; None draws no rim
@@ -476,6 +485,7 @@ class Session:
         self.events_active = False
 
     def stop(self):
+        self.turn = None
         self.stay = furnish.Stay()
         self.camp.cancel()
         self.clips.reset()
@@ -488,6 +498,7 @@ class Session:
         self.after_stand = self.last_picture = self.pending_world = None
         self.held_clip = self.held_base = None
         self.sleeping = self.suppressed = self.seated = False
+        self.board = 0
         self.doze_pending = False
         self.last_touchdown = 0
         self.waiting_for_camp = False
@@ -514,6 +525,8 @@ class Session:
         if not message:
             return previous
         event = message[0]
+        if self.turn and event in ("yield", "busy", "featureless"):
+            return message  # the page he stands on is only a picture now, and the next one has just been asked
         snapshot = self.world.snapshot if self.world else {}
         active = [str(snapshot.get("monitor")), str(snapshot.get("focus"))]
         if event == "hush":
@@ -531,12 +544,22 @@ class Session:
                 self.speech.watched = None
             # No departure clip on a revoked surface. An animation can be
             # between contacts, a peek can be holding a previous drawing.
+            if isinstance(self.peek, holes.Visit) and not self.contact.camp:
+                return message
             if (self.peek or self.lean or any(c and c.camp for c in
                     (self.contact, self.animation and self.animation.start, self.animation and self.animation.end))):
                 self.stop()
             elif self.speech:
                 self.speech.clear("terrain")
         return message
+
+    def turned(self, words, tell):
+        """Kickflip's cube, by way of the compositor module. world-ride.hpp has the words."""
+        now = time.monotonic()
+        if words[0] == "begin":
+            self.turn = Turn(self, tell, now)
+        elif self.turn:
+            self.turn.event(words, now)
 
     def yield_camp(self, delay=.65):
         """Clear a camp before damage reaches its occupant."""
@@ -683,6 +706,8 @@ class Session:
             return
         self.catch_up()
         x, y = self.mount(point, plane)
+        motion, now = self.animation if not cache else None, time.monotonic()
+        self.renderer.moving = motion and (*point, now, motion.began+motion.duration-now)
         offset = round(point[0] - (self.world.bounds[0]+x+self.world.canvas[0]/2), 2)
         masks = self.menu[0]+body.get("_behind", ())
         if self.contact and self.contact.ledge:
@@ -785,6 +810,7 @@ class Session:
         if self.lean:
             self.lean.frame(self, time.monotonic())
             return
+        self.board = self.board if contact.home else 0
         # Start counting only after arrival. Unmeasured corners, leaning,
         # shelves and the exposed strip below a window are never furnished.
         floor = contact.plane == "bottom" and not self.world.windows and not contact.gap
@@ -792,8 +818,9 @@ class Session:
                 and not self.quiet and not self.renderer.failed and not self.menu[0]):
             self.stay.started = time.monotonic()
         if contact.home:
-            body, point, facing = wander.seat(contact, self.height)
-            self.draw(body, point, contact.plane, facing, ("home",contact.home), ("mapped",0,1+body["_drop"]))
+            self.board = self.board if contact.home in wander.LINES else 0
+            body, point, facing = wander.seat(contact, self.height, board=self.board)
+            self.draw(body, point, contact.plane, facing, ("home",contact.home,self.board), ("mapped",0,1+body["_drop"]))
             return
         if contact.gap:
             body = pose("neutral")
@@ -858,6 +885,7 @@ class Session:
     def start(self, name, source, target, now, *, velocity_y=0, base=None, **options):
         from moves import desktop_travel, motion_length, pose, seat_offset, touchdown_time
         self.catch_up()
+        self.board = 0
         self.camp.cancel()
         self.stay.interrupt()
         if self.animation and now < self.animation.began+self.animation.duration:
@@ -923,9 +951,15 @@ class Session:
     def can_play(self, name):
         """Whether this clip can start now, where he is. A speech row's Then must pass this or the row is skipped."""
         from moves import RELEASES, authored, is_overlay
+        from figure.beats import ACTS
         contact = self.contact
-        if (not contact or self.animation or self.suppressed or self.sleeping or not self.last_picture
-                or not is_authored(name)):
+        if not contact or self.animation or self.suppressed or self.sleeping or not self.last_picture:
+            return False
+        if name in ACTS:        # "I'm going to stretch." And he does.
+            return bool(self.on_ac and self.level != "chill" and self.motion_mode != "reduced" and contact.plane != "top"
+                        and not self.lean and not self.held_clip and not self.renderer.failed
+                        and (name != "magic_trick" or self.look[6]))
+        if not is_authored(name):
             return False
         if is_overlay(name):
             return not self.held_clip or RELEASES.get(name) == self.held_clip
@@ -938,8 +972,11 @@ class Session:
     def play_then(self, name, now):
         """Go into the emote a spoken line ends with. Reduced motion cuts to the resting pose: nothing to play."""
         from moves import is_overlay
+        from figure.beats import ACTS
         if not self.can_play(name):
             return False
+        if name in ACTS:
+            return self.perform(name, now)
         if self.motion_mode == "reduced":
             return "cut"
         if is_overlay(name):
@@ -1021,6 +1058,21 @@ class Session:
         motion = self.animation
         name = motion.name
         t = min(motion.duration, max(0, now-motion.began))
+        from figure import dismount
+        if motion.left is None:
+            joints = self.clips.joints
+            holds = getattr(motion.passage, "holds", False)     # it goes with him, or he puts it away himself
+            motion.left = (joints[:], self.last_picture[2], self.last_beat) if (
+                motion.clip is None and not holds and self.last_picture and dismount.out(joints)) else ()
+        if motion.left and t < dismount.WHISK and not self.quiet:
+            held, way, beat = motion.left
+            if "_drop" in body:
+                # He sat on the line and now hangs his legs over it. Whatever he held starts out where it was.
+                held = dismount.raised(held, body["_drop"]*96/self.height)
+            if beat and beat[0] == "evening":
+                from figure import evening
+                body["_magic"] = evening.hide(held, t/dismount.WHISK, self.look[1], beat[1], way == facing)
+            body["_whisk"] = held if way == facing else dismount.mirrored(held), t/dismount.WHISK
         sample = ("mapped", t, 0)
         if motion.shelf_hop:
             sample = ("mapped", t, body["_drop"])
@@ -1074,6 +1126,7 @@ class Session:
     def transfer(self, origin, target, now, *, hidden=False):
         """Stay visible where the app has a clear path or the display has a rim."""
         self.stay = furnish.Stay()
+        self.board = 0
         self.cancel_events()
         self.after_stand = self.held_clip = self.held_base = None
         if not self.on_foot:
@@ -1165,7 +1218,7 @@ class Session:
         self.world = world
         self.ride_from = self.held_clip = self.held_base = None
         self.animation = self.last_picture = self.after_stand = self.pending_world = None
-        self.seated = False
+        self.seated, self.board = False, 0
         self.last_touchdown = 0
         self.contact = world.rails[0] if world.rails else world.floor
         if not self.quiet and self.idle_enabled and world.grip_room(self.contact) and is_authored("reach_ledge"):
@@ -1189,13 +1242,22 @@ class Session:
             _, point, facing = self.last_picture
             self.recover(terrain.Contact(0, *point, "overlay", facing), now)
 
+    @staticmethod
+    def ground(bounds, floor):
+        return (terrain.Contact(0, bounds[0]+floor.x+floor.width/2, bounds[1]+floor.y+floor.height-3, "bottom")
+                if floor else None)
+
     def follow(self, monitor, points, shell, bounds, snapshot, deck, cfg, level, floor=None, *,
                menu=((), None), on_ac=True):
         from actor import bounds as canvas_size
+        now = time.monotonic()
+        if self.turn:
+            self.turn.follow((monitor, points, shell, bounds, snapshot, deck, cfg, level, floor),
+                             dict(menu=menu, on_ac=on_ac), now)
+            return
         if shell is None:
             self.stop()
             return
-        now = time.monotonic()
         was_idle = self.idle_enabled and not self.quiet
         power_changed = self.on_ac != on_ac
         self.on_ac = on_ac
@@ -1206,9 +1268,15 @@ class Session:
         still = (not snapshot.get("animations", True) or (deck.get("_resolved") or {}).get("less_motion")
                  or (deck.get("animations") or {}).get("preset") == "calm")
         self.motion_mode = "reduced" if still else cfg["motion"]
+        from figure import costume, stance
         from figure.heads import resolve
+        bare = self.last_picture and not self.look[6]
         self.look = (cfg.get("body", "house"), resolve(cfg.get("head", "fire"), deck),
-                     cfg.get("more_skater") == "on", cfg.get("build", 50), self.motion_mode == "reduced")
+                     cfg.get("more_skater") == "on", cfg.get("build", 50), self.motion_mode == "reduced",
+                     costume.resolve(cfg.get("costume", "match"), deck), costume.hat(cfg.get("hat"), deck),
+                     stance.goofy(deck))   # he rides the way the pointer does. Nobody is told.
+        if bare and self.look[6]:
+            self.asked = "magic_trick", now+20      # someone gave him a top hat, or his Deck did, so he tries it out
         self.idle_enabled = cfg["idle_moments"] == "on"
         if self.sleeping and self.idle_enabled:
             self.sleeping = self.doze_pending = False
@@ -1218,9 +1286,7 @@ class Session:
         self.wandering = amount
         self.inside_mode = cfg.get("interactivity", "edges")
         self.on_foot = cfg.get("getting_around") != "quick" and not self.quiet
-        origin = bounds[0], bounds[1]
-        ground = (terrain.Contact(0, origin[0]+floor.x+floor.width/2, origin[1]+floor.y+floor.height-3, "bottom")
-                  if floor else None)
+        ground = self.ground(bounds, floor)
         if ground and points and points[0].gap:
             points = []
         if not points and not ground and not menu[0] and any(w.get("fullscreen") for w in snapshot.get("windows", [])):
@@ -1230,6 +1296,16 @@ class Session:
         world = terrain.World(monitor, points, shell, bounds, snapshot, canvas_size(self.height), ground)
         world.observe(previous, now)
         self.menu = menu
+        if isinstance(self.peek, holes.Visit):
+            # He stands on nothing of an app's, so a new focus or a changed page is no reason to leave.
+            if previous and previous.monitor["id"] == monitor["id"]:
+                self.peek.see(world, now)
+                if menu[0]:
+                    self.peek.leave("now", now)
+                self.world = world
+                self.peek_frame(now)
+                return
+            self.peek = None
         target = points[0] if points else None
         active = self.animation.end if self.animation else self.contact
         if previous and active and active.camp and not active.gap and not menu[0]:
@@ -1271,6 +1347,7 @@ class Session:
                 if cover:
                     self.cancel_events()
                     self.animation = self.after_stand = self.action = None
+                    self.board = 0
                     self.peek = edges.Peek(cover, self.last_picture, now)
                 elif self.contact and self.contact.camp:
                     return
@@ -1284,6 +1361,12 @@ class Session:
             self.world = world
             self.waiting_for_camp = False
             active = self.animation.end if self.animation else self.contact
+            if (active == target and self.animation and getattr(self.animation.passage, "name", "") == "evening"
+                    and not snapshot.get("speech_clear", True)):
+                # Somebody else can see this screen now.
+                self.animation = Motion("wander", target, target, now, wander.Settle.duration, "overlay",
+                                        passage=wander.Settle(self.height))
+                self.deadline = now
             if active == target and self.animation and not self.quiet and self.on_foot and self.idle_enabled:
                 if (target.home != "column" or self.animation.passage is None
                         or self.animation.passage.name != "float"
@@ -1297,15 +1380,17 @@ class Session:
             self.contact = target
             if (self.quiet or not self.on_foot or not self.idle_enabled
                     or world.same_camp(active, target, previous)):
+                self.board = self.board if world.same_camp(active, target, previous) else 0
                 self.prepare_rest(now)
                 return
             if target.home == "column" and active and not world.column_route(active, target):
                 active = None
             self.camp.cancel()
-            move = wander.choose(active, target, self.height, self.last_trip)
+            board, self.board = self.board, 0
+            move = wander.choose(active, target, self.height, self.last_trip, board)
             if move not in ("hide", "ride", "fold"):
                 self.last_trip = move
-            trip = wander.Trip(active, target, self.height, move)
+            trip = wander.Trip(active, target, self.height, move, board if active else 0)
             self.animation = Motion("wander",active or target,target,now,trip.duration,"overlay",passage=trip)
             self.deadline = now
             return
@@ -1366,6 +1451,10 @@ class Session:
             motion = self.animation
             source_support = motion.end if motion.landed else motion.start
             action = motion.name
+            if action == "surf" and existing and not self.quiet:
+                motion.passage.push(existing.x-self.contact.x, now)
+                motion.start = motion.end = self.contact = existing
+                return
             if motion.passage or action == "tuck":
                 target = world.refresh(motion.end, previous)
                 if action == "tuck" and motion.clip.get("covered") and target:
@@ -1445,7 +1534,10 @@ class Session:
                 if self.seated and math.dist(existing.point, start.point) > 12:
                     self.look_side = 1 if existing.x >= start.x else -1
                     self.last_reaction = now
-                    self.start("move", existing, existing, now)
+                    if self.on_foot and not existing.shelf and not self.renderer.failed and secrets.randbelow(2):
+                        self.surf(existing, start, now)
+                    else:
+                        self.start("move", existing, existing, now)
                     return
                 if opened:
                     x, _, w, _ = opened["box"]
@@ -1543,8 +1635,55 @@ class Session:
             return
         self.action, self.deadline = "motion", now
 
+    def hear_places(self, places, now):
+        """peaceout keeps these places open. He makes up his mind about each of them once."""
+        if isinstance(self.peek, holes.Visit):
+            self.peek.told(places, now)
+        if not places:
+            self.hole = None
+            self.holes_seen.clear()
+        for place in places:
+            if place["place"] not in self.holes_seen and not self.hole:
+                self.holes_seen.add(place["place"])
+                first, last = holes.LOOK
+                self.hole = place, max(now, place["since"]+first+(last-first)*secrets.randbelow(100)/100), secrets.randbelow(holes.GOES[1])
+
+    def look_into_hole(self, now):
+        place, _, luck = self.hole
+        self.hole = None
+        if (not self.contact or not self.world or not self.last_picture or not self.clips.joints or self.quiet
+                or self.suppressed or not self.surface_visible or not self.idle_enabled or not self.on_ac or not self.on_foot
+                or self.renderer.failed or luck > holes.GOES[0] or not holes.waiting(place, self.world, now)):
+            return
+        if (self.animation or self.peek or self.lean or self.menu[0] or self.waiting_for_camp or self.pending_world
+                or self.held_clip or self.camp.current or self.stay.unpack or self.stay.lounge or self.contact.gap
+                or self.contact.ledge or (self.speech and self.speech.active)
+                or self.action in {"pickup", "held", "release", "wake", "grip"}):
+            if place["until"]-now > holes.ROOM:
+                self.hole = place, now+1.3, luck  # he has something better to do
+            return
+        spot = holes.pick(place, self.world, self.height) if (
+            luck < holes.GOES[0] and now >= self.next_hole and place["until"]-now > holes.ROOM) else None
+        self.catch_up(now)
+        if not spot:
+            x, _, w, _ = place["box"]
+            side = (1 if x+w/2 > self.contact.x else -1)*self.contact.facing
+            self.start("notice", self.contact, self.contact, now, size="big", side=side)
+            return
+        self.next_hole = now+holes.REST
+        self.cancel_events()
+        self.camp.cancel()
+        self.stay.interrupt()
+        self.board = 0
+        self.peek, self.action, self.deadline = holes.Visit(self, place, spot, now), None, now
+
     def request_move(self, action, now):
         """A direct invitation can replace an idle gesture, never a safety response."""
+        from figure.beats import ACTS
+        if action in ACTS:
+            # He gets to these as soon as he is free, wherever he lives.
+            self.asked = action, now+20
+            return self.answer(now)
         if (not isinstance(action, str) or not self.contact or not self.last_picture
                 or self.quiet or self.suppressed or self.peek or self.menu[0]
                 or self.held_clip or self.contact.camp or self.contact.gap
@@ -1581,9 +1720,81 @@ class Session:
         self.pastime += 1
         return self.rail_hobby(name, now)
 
+    def answer(self, now):
+        """Do what he was asked, the moment he can."""
+        name, until = self.asked
+        if now >= until:
+            self.asked = None
+            return False
+        motion = self.animation
+        if (not self.contact or not self.last_picture or self.quiet or self.suppressed or self.peek or self.lean
+                or self.menu[0] or self.waiting_for_camp or self.pending_world
+                or self.action in {"pickup", "held", "release", "wake", "grip"}
+                or (self.speech and self.speech.active)
+                or (motion and motion.name not in self.gestures()) or not self.perform(name, now)):
+            return False
+        self.asked = None
+        return True
+
+    def perform(self, name, now):
+        """Stretches, yoga, push-ups and magic, where he is. A window top needs headroom."""
+        c = self.contact
+        if self.renderer.failed or self.held_clip or self.clips.ducked:
+            return False
+        if c.plane == "top":
+            return self.rail_hobby(name, now, requested=True)
+        if not self.camp_room() and (c.plane != "bottom" or self.world.windows or c.gap):
+            return False
+        if self.camp.current and self.camp.current[1] != "away" or self.stay.unpack or self.stay.lounge:
+            # Asked in the middle of something. He puts it away first.
+            self.stay.interrupt()
+            self.camp.cancel()
+            self.rest()
+        self.start(name, c, c, now)
+        return True
+
+    def own_act(self, now):
+        """Now and then between other things, with empty hands and only on power."""
+        if self.board:
+            return self.wind_down(now)
+        if (not self.on_ac or self.lean or self.stay.unpack or self.stay.lounge or now < self.clips.busy_until
+                or (self.camp.current and (self.camp.current[1] != "away" or self.camp.leave != "sit"))
+                or not self.clips.repertoire.due(now, self.contact.point)):
+            return False
+        return self.perform(self.clips.repertoire.pick(self.look[6], now), now)
+
+    def wind_down(self, now):
+        """He has been sitting on his board for a while. Once each time he considers it, and nearly always he doesn't."""
+        if now < self.evening_at:
+            return False
+        self.evening_at = math.inf
+        today = int(time.time()//86400)
+        if (not self.on_ac or not self.days or not self.alone or self.renderer.failed or (self.speech and self.speech.active)
+                or not self.days.due(today) or not self.alone() or not self.days.had(today)):
+            return False
+        self.catch_up(now)
+        passage = wander.Evening(self.board, self.look[1])
+        self.animation = Motion("wander", self.contact, self.contact, now, passage.duration, "overlay", passage=passage)
+        self.board = 0
+        self.action, self.deadline = "motion", now
+        return True
+
+    def surf(self, contact, start, now):
+        """Somebody is dragging the window he sits on."""
+        from figure import dismount
+        from moves import seat_offset
+        self.catch_up(now)
+        self.cancel_events()
+        # He gets up from his seat, so everything he starts from is that much lower.
+        held = dismount.raised(self.clips.joints, -seat_offset(self.height)*96/self.height) if self.clips.joints else None
+        ride = wander.Surf(held, self.height, now)
+        ride.push(contact.x-start.x, now)
+        self.after_stand = None
+        self.animation = Motion("surf", contact, contact, now, 3600., contact.plane, passage=ride)
+        self.action, self.deadline = "motion", now
+
     def rail_hobby(self, name, now, *, requested=False):
-        from figure.motion import distance
-        from moves import PASTIMES
+        from figure.rail import LEDGE
         source = self.contact
         target = source
         length = 0
@@ -1591,7 +1802,7 @@ class Session:
             if not requested and (not self.clips.can_play(self, now) or self.clips.next_ride is None
                                   or now < self.clips.next_ride):
                 return False
-            length = distance(PASTIMES[name])*self.height/96
+            length = LEDGE*self.height/96
         if source.shelf and not source.inset:
             trip = self.world.shelf_trick(source, length, self.height)
             if not trip:
@@ -1652,6 +1863,7 @@ class Session:
             if self.speech:
                 self.speech.clear("hidden")
             self.cancel_events()
+            self.turn = None
             self.surface_visible = False
             self.breath_at = self.breath = None
             self.suppressed = True
@@ -1780,7 +1992,15 @@ class Session:
 
     def tick(self):
         now = time.monotonic()
+        if self.turn:
+            if self.deadline is not None and now+1e-7 >= self.deadline:
+                self.turn.tick(now)
+            return
+        if self.hole and now >= self.hole[1]:
+            self.look_into_hole(now)
         self.advance(now)
+        if self.asked:
+            self.answer(now)
         # Keep the gesture deadline independent. Never catch up missed frames.
         if self.camp.current and (not self.camp_room() or now < self.clips.busy_until):
             self.camp.cancel()
@@ -1819,6 +2039,10 @@ class Session:
                             and not self.stay.unpack and not self.stay.lounge):
                         self.next_trip = now+wander.delay(self.wandering,self.on_ac)
                         self.visit()
+                if self.own_act(now):
+                    self.breath_at = None
+                    self.breath_step = 0
+                    return
                 if self.stay.lounge:
                     self.idle_move = None
                 elif (now >= self.clips.busy_until and not self.held_clip and not self.clips.ducked
@@ -1923,6 +2147,8 @@ class Session:
                 self.yield_camp(.35)
                 return
             self.contact = motion.end
+            self.board = getattr(motion.passage, "board", 0)
+            self.evening_at = now+45+secrets.randbelow(60) if self.board and motion.passage.name != "evening" else math.inf
             if self.clips.finished(self, motion, now):
                 return
             if motion.base is not None:
@@ -1937,6 +2163,9 @@ class Session:
                 self.dozed_at = now
             if self.speech:
                 self.speech.completed(motion.name, now)
+                did = wander.moment(motion.passage)
+                if did:
+                    self.speech.performed(did, now)
             following, self.after_stand = self.after_stand, None
             if following and self.world.route_ok(following[0], self.contact, following[1], self.height):
                 self.start(following[0], self.contact, following[1], now)
@@ -2175,6 +2404,7 @@ class SpeechGuard:
 def start_speech(session, directory):
     """The speech director for this visit, or None when the lines bank cannot be read. He is then just quiet."""
     import authored
+    from figure import repertoire
     from speech import Bank, Speaker
     from talk import Talk
     try:
@@ -2183,7 +2413,8 @@ def start_speech(session, directory):
         return None
     listed = authored.qualified_names()
     clips = frozenset(p.stem for p in authored.CLIPS.glob("*.json"))
-    speaker = Speaker(bank, "quippy", clips if listed is None else listed)
+    speaker = Speaker(bank, "quippy", (clips if listed is None else listed) | repertoire.NAMES | set(repertoire.VERSIONS)
+                      | wander.SPOKEN)
     return Talk(session, speaker, Path(directory)/"speech")
 
 
@@ -2317,6 +2548,8 @@ def main():
     local = runtime / "hyprbro"
     local.mkdir(mode=0o700, exist_ok=True)
     action_path = local / f"bruddy-action.{signature}"
+    places_path = local / f"kept-places.{signature}"
+    places = read(places_path).get("open", [])
     deck_path = Path(os.getenv("HYPRBRO_DECK", state / "deck.json"))
     WATCHED.add(deck_path.name)
     selector = selectors.DefaultSelector()
@@ -2343,6 +2576,7 @@ def main():
     hidden = watching = False
     watch_attempt = 0
     vision_mode, vision_cue = None, []
+    cube_mode = None    # what the compositor module was last told about standing on the cube
     measured = None
     feed = ipc / "bruddy-terrain.json"
     shell_key, monitors, layers = None, [], {}
@@ -2361,16 +2595,47 @@ def main():
             with suppress(OSError):
                 ask(ipc, "bruddyworld visit")
 
+        def cube(command):
+            with suppress(OSError):
+                return ask(ipc, "bruddyturn "+command).decode("ascii", "replace").strip()
+
+        def hear(cue):
+            """Every waiting word from the compositor. True when the page may look different now."""
+            changed = False
+            with suppress(BlockingIOError, UnicodeError):
+                for _ in range(32):
+                    message = vision.recv(1024).decode("ascii").split()
+                    if message[:1] == ["turn"]:
+                        session.turned(message[2:], cube)
+                        changed |= "over" in message
+                    else:
+                        cue = session.terrain_event(message, cue)
+                        changed = True
+            return cue, changed
+
         events = None
         guard = SpeechGuard(runtime, ipc)
         known_windows = set()
         session = Session(selector, Path(directory), pointer_x, visit)
-        speech = None
+        from figure import evening
+        session.days = evening.Rare(state / "little-bro-days.json")
+        session.days.arrived(int(time.time()//86400))
+
+        def alone():
+            """Nobody shares or records this screen, no call, no presentation, and nothing fills a display."""
+            try:
+                return (guard(session.world.monitor["id"], session.world.snapshot.get("focus")) is not None
+                        and not any(int(c.get("fullscreen", 0)) & 2 for c in request(ipc, "clients")))
+            except (OSError, ValueError, TypeError, AttributeError):
+                return False
+        session.alone = alone
+        speech = flat = None
         try:
             while True:
                 now = time.monotonic()
                 if dirty is not None and now >= dirty:
                     dirty = None
+                    vision_cue, _ = hear(vision_cue)    # a turning cube first, then the page it turns to
                     cfg = motion_settings(config)
                     power = read(state / "send-desktop.json")
                     level = send_policy(state, cfg["games"], power)
@@ -2400,6 +2665,7 @@ def main():
                     else:
                         watch_attempt = 0
                     if not visible or not watching:
+                        cube_mode = None
                         session.stop()
                         if events:
                             events.close()
@@ -2426,6 +2692,10 @@ def main():
                                 monitors = request(ipc, "monitors")
                                 layers = request(ipc, "layers")
                                 shell_key = cache
+                            if any(one.get("namespace") == "hyprbro-april" for screen in layers.values()
+                                   for level_ in screen.get("levels", {}).values() for one in level_):
+                                session.stop()  # He is up there himself, with a lanyard (rain/april/pet.py).
+                                continue
                             monitor = next((m for m in monitors if m["id"] == monitor_id and
                                             not m.get("disabled") and m.get("dpmsStatus", True)), None)
                             if not monitor:
@@ -2463,6 +2733,10 @@ def main():
                             session.follow(monitor, points, shell, bounds, snapshot, deck,
                                            {**cfg, "interactivity": mode}, level, berth, menu=edges.menu_cue(vision_cue, snapshot),
                                            on_ac=power.get("on_ac") is not False)
+                            standing = f"{height} {int(session.quiet)}"
+                            if cube_mode != standing:
+                                cube_mode = standing
+                                cube(f"on {token} {standing}")
                             if speech:
                                 speech.desktop(guard)
                                 if cfg["talk"] == "chatty" and session.contact and speech.env:
@@ -2479,7 +2753,14 @@ def main():
                             if os.getenv("HYPRBRO_BRUDDY_DEBUG") == "1":
                                 print(f"{DESKTOP_PET} placement unavailable: {type(exc).__name__}", file=sys.stderr)
                             session.stop()
+                if places is not None:
+                    try:
+                        session.hear_places(places, now)
+                    except (TypeError, KeyError, ValueError):
+                        session.hole = None
+                    places = None
                 session.tick()
+                flat = note_drawing(session.renderer, flat)
                 camp = session.contact
                 aware = (cfg["screen_awareness"] == "on" and events and events.peers and not game and
                          session.surface_visible and camp and camp.camp and session.world and
@@ -2495,6 +2776,7 @@ def main():
                 if speech:
                     speech.tick(time.monotonic())
                 when = [d for d in (dirty, session.deadline, session.breath_at, next_context,
+                                    session.hole[1] if session.hole and not session.turn else None,
                                     speech.deadline if speech else None) if d is not None]
                 timeout = max(0, min(when)-time.monotonic()) if when else None
                 for key, _ in selector.select(timeout):
@@ -2505,17 +2787,17 @@ def main():
                     elif key.data == "vision":
                         # A replacement and its preceding yield may be queued
                         # together. Apply every veto before the next actor tick.
-                        with suppress(BlockingIOError, UnicodeError):
-                            for _ in range(32):
-                                message = vision.recv(1024).decode("ascii").split()
-                                vision_cue = session.terrain_event(message, vision_cue)
-                        dirty = time.monotonic()
+                        vision_cue, changed = hear(vision_cue)
+                        if changed:
+                            dirty = time.monotonic()
                     elif key.data == "files":
                         changed = set(names(fd))
                         if "welcome" in changed:
                             watch_motion()
                         if changed & (WATCHED | {feed.name, "welcome", "state.json", "*"}):
                             dirty = time.monotonic()
+                        if places_path.name in changed:
+                            places = read(places_path).get("open", [])
                         if action_path.name in changed and action_path.exists():
                             action = read(action_path).get("action")
                             action_path.unlink(missing_ok=True)

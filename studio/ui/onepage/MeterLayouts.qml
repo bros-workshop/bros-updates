@@ -29,6 +29,7 @@ Column {
         readonly property bool custom:index===picker.presets.length
         enabled:picker.editor.ready
         hoverEnabled:true;activeFocusOnTab:kept||activeFocus
+        HoverHandler {cursorShape:Qt.PointingHandCursor}
         Accessible.role:Accessible.RadioButton;Accessible.checked:kept
         Accessible.name:choice?.label||"";Accessible.description:choice?.help||""
         onHoveredChanged:picker.panel.point(ref,value,hovered)

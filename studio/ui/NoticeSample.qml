@@ -77,11 +77,13 @@ Item {
         stdout:StdioCollector {onStreamFinished:{try{sample.drawn=JSON.parse(text)}catch(e){}}}
     }
 
+    // The height at which the whole screen fits, with the words under it.
+    readonly property real fitted:(width-24)*desk.height/Math.max(1,desk.width)+102
     Column {
-        anchors.centerIn:parent;width:parent.width-24;spacing:sample.compact?4:12
+        anchors.centerIn:parent;width:parent.width-24;spacing:sample.compact?4:8
         Item {
             id:frame
-            width:parent.width;height:Math.min(width*9/16,sample.height-(sample.compact?38:134))
+            width:parent.width;height:Math.min(width*desk.height/Math.max(1,desk.width),sample.height-(sample.compact?38:102))
             clip:true
             readonly property string at:sample.original?"top-right":sample.corner?.value||"top-right"
             readonly property bool atRight:at.endsWith("right")
@@ -169,7 +171,7 @@ Item {
                     // on the newest card, once every card is up (a running animation keeps the place it started with)
                     readonly property real full:sample.drawn.cards.slice(sample.first).reduce((h,c)=>h+c.height-sample.drawn.gap,sample.drawn.gap)
                     readonly property real aim:frame.atBottom?desk.height-22-full+60:22+full-70
-                    readonly property var looks:["rainbow","deck","neon","pink","chrome","phosphor","brimstone","ice","crosstalk"]
+                    readonly property var looks:["rainbow","deck","neon","pink","chrome","phosphor","brimstone","ice","crosstalk","twotone"]
                     readonly property string look:sample.app.pages.flatMap(p=>sample.app.options(p)).find(o=>o.key==="fit.look")?.current||""
                     width:60;height:60;opacity:shown?1:0
                     source:"adaptive/cursors.png";mipmap:true
@@ -196,7 +198,7 @@ Item {
                 "Info "+sample.holdTime("good")+"   ·   Alerts "+sample.holdTime("warn"):""].filter(t=>t).join("   ·   ")
         }
         Item {
-            visible:!sample.compact;width:parent.width;height:44
+            visible:!sample.compact;width:parent.width;height:34
             A.Label {
                 visible:!sample.timing;width:parent.width;height:22;color:"#b9ddea"
                 horizontalAlignment:Text.AlignHCenter
@@ -204,18 +206,18 @@ Item {
             }
             // How long each kind stays, out of the longest it can, running down with the cards.
             Column {
-                visible:sample.timing&&sample.ready;width:parent.width;spacing:4
+                visible:sample.timing&&sample.ready;width:parent.width;spacing:2
                 Repeater {
                     model:sample.timing?sample.drawn.cards:[]
                     Row {
                         id:row
                         required property var modelData
                         required property int index
-                        height:20;spacing:10
-                        A.Label {width:56;height:20;font.pixelSize:14;text:row.index?"Alerts":"Info";color:row.modelData.color}
+                        height:16;spacing:10
+                        A.Label {width:56;height:16;font.pixelSize:14;text:row.index?"Alerts":"Info";color:row.modelData.color}
                         Rectangle {
                             id:track
-                            y:7;width:(frame.width-66)*row.modelData.seconds*sample.percent/2000;height:6;radius:3;color:"#2b405e"
+                            y:5;width:(frame.width-66)*row.modelData.seconds*sample.percent/2000;height:6;radius:3;color:"#2b405e"
                             Rectangle {
                                 id:left
                                 property real part:1

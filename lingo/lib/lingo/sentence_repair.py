@@ -7,7 +7,7 @@ from . import catalog, grammar
 
 # A recovery suggestion needs a verified value for every slot. A free-text
 # catch-all can turn an unrelated typo into a misleading setter or app action.
-FREE_SLOTS = {"app", "word", "rest", "thing", "task", "text", "font", "spoken", "list", "csv"}
+FREE_SLOTS = {"app", "soundapp", "word", "rest", "thing", "task", "text", "font", "spoken", "list", "csv"}
 
 # Words that turn a request around. Without them "cancel the restart" would be offered as a restart.
 TURNS = {"not", "never", "no", "cancel", "stop", "abort", "quit", "revert", "undo", "unless", "if", "except", "without",

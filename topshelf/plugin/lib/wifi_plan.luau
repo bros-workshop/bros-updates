@@ -9,6 +9,8 @@
 --      0600), one line `802-11-wireless-security.psk:SECRET`,
 --   3. `nmcli connection up uuid UUID passwd-file FILE`; NetworkManager stores the secret in its own root-only profile,
 --   4. the file is removed when nmcli exits (success or not); a failed join deletes the half-made profile again.
+-- A saved network whose password changed keeps its profile and takes steps 2 to 4: NetworkManager tries the saved
+-- password, asks for another when the network refuses it, and stores the one from the file in its place.
 -- Pure functions in the Luau/Lua common subset: test/actions-test.lua checks them with plain `lua` and validates the
 -- `connection add` argv against the real nmcli in --offline mode (no daemon contact).
 local M = {}
@@ -39,6 +41,22 @@ function M.joinResult(state, ssid, ok, why)
     state.joinFailure = { ssid = ssid, text = state.note }
   end
   M.reconcileJoin(state)
+end
+
+-- nmcli names the secret NetworkManager asked for after the saved one failed.
+function M.refused(result)
+  return string.find(result.stderr or "", "802-11-wireless-security.psk", 1, true) ~= nil
+end
+
+-- A saved network that didn't join: its row asks for the new password, and these words say why.
+function M.asksAgain(n)
+  return (n.known and n.uuid and n.secure and n.km) and true or false
+end
+
+function M.knownFailure(n, result)
+  if not M.asksAgain(n) then return nil end
+  if M.refused(result) then return n.ssid .. " didn’t take its saved password. Type the new one." end
+  return "Couldn’t join " .. n.ssid .. ". If its password changed, type the new one."
 end
 
 -- PluginPanel supplies one tick a second. Read immediately on open and after

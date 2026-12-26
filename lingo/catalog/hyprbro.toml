@@ -320,7 +320,7 @@ title = "Power menu"
 summary = "Peace Out: lock, sleep, log out, restart, shut down"
 group = "system"
 names = ["power menu", "shutdown", "reboot", "peace out"]
-body = "Peace Out's menu. While bailed (fragments skipped) this key is Noctalia's session panel again."
+body = "Peace Out's menu. While bailed (fragments skipped) this key opens the bar's plain power menu again."
 see = ["bro peace"]
 [[key]]
 chord = "SUPER + SHIFT + W"

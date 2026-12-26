@@ -4,7 +4,7 @@
 # profile=cockpit send=full-send deck=spirit
 
 [bar.default]
-start = [ "launcher", "ts_chip", "clock", "ts_gap", "ts_spaces" ]
+start = [ "launcher", "ts_chip", "ts_hands", "clock", "ts_gap", "ts_spaces" ]
 center = [  ]
 end = [ "ts_media", "tray", "notifications", "ts_network", "ts_bluetooth", "ts_heybro", "ts_gap", "ts_io_c", "ts_cell", "ts_gap", "ts_volcap", "ts_update", "ts_power" ]
 position = "top"
@@ -49,6 +49,9 @@ type = "hyprbro/topshelf:update"
 
 [widget.ts_heybro]
 type = "hyprbro/topshelf:heybro"
+
+[widget.ts_hands]
+type = "hyprbro/topshelf:hands"
 
 [widget.ts_chip]
 type = "hyprbro/topshelf:chip"

@@ -50,6 +50,17 @@ def sysfs_on_ac(root: Path | None = None) -> tuple[bool | None, str]:
     return None, "no power supplies (desktop?)"
 
 
+def battery(root: Path | None = None) -> int | None:
+    """How full this computer's batteries are, in percent. None without one."""
+    root = root or sysfs_root()
+    try:
+        full = [int(_read(d / "capacity")) for d in sorted(root.iterdir())
+                if _read(d / "type") == "Battery" and _read(d / "scope") != "Device" and _read(d / "capacity").isdigit()]
+    except OSError:
+        return None
+    return round(sum(full) / len(full)) if full else None
+
+
 # ------------------------------------------------------------------------------------- temperature
 def cpu_temp_sensor(spec: str = "auto") -> Path | None:
     """The CPU package temperature file: the configured path, else the x86_pkg_temp / TCPU thermal zone,
@@ -170,7 +181,8 @@ def steam_game_env(pid: int) -> bool:
 
 
 def find_games(cls_list: list[dict], gcfg: dict, env_check=steam_game_env, gamemode_clients: int = 0) -> list[dict]:
-    """Windows that look like games -> [{class, title, reason}]. gcfg = config['games']."""
+    """Windows that look like games -> [{class, title, reason, address}]. gcfg = config['games'].
+    Zone asks the compositor whether one of these addresses is in front."""
     rx_game = [re.compile(r) for r in gcfg.get("classes") or []]
     rx_skip = [re.compile(r) for r in gcfg.get("ignore_classes") or []]
     ws_names = set(gcfg.get("workspaces") or [])
@@ -196,7 +208,7 @@ def find_games(cls_list: list[dict], gcfg: dict, env_check=steam_game_env, gamem
         elif gcfg.get("steam_env", True) and isinstance(c.get("pid"), int) and c["pid"] > 0 and env_check(c["pid"]):
             reason = "started by Steam"
         if reason:
-            out.append({"class": cls, "title": title, "reason": reason})
+            out.append({"class": cls, "title": title, "reason": reason, "address": str(c.get("address") or "")})
     if gcfg.get("gamemode", True) and gamemode_clients > 0:
         out.append({"class": "(gamemode)", "title": "", "reason": f"{gamemode_clients} GameMode client(s)"})
     return out

@@ -160,11 +160,35 @@ KEYS = {"TAB": "\t", "ENTER": "\r", "ESC": "\x1b", "UP": "\x1b[A", "DOWN": "\x1b
         "CTRL-U": "\x15", "CTRL-C": "\x03", "CTRL-SPACE": "\x00", "PGDN": "\x1b[6~"}
 
 
+def cpu_seconds(pid):
+    """The processor time a running program and its finished children have used."""
+    with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
+        used = f.read().rsplit(")", 1)[1].split()[11:15]
+    return sum(map(int, used)) / os.sysconf("SC_CLK_TCK")
+
+
+def activity(pid):
+    """(busy, a mark that changes with every bit of work) for a program and everything it started."""
+    busy, mark, left = False, [], [pid]
+    while left:
+        p = left.pop()
+        try:
+            with open(f"/proc/{p}/stat", encoding="utf-8") as f:
+                state = f.read().rsplit(")", 1)[1].split()[0]
+            with open(f"/proc/{p}/schedstat", encoding="utf-8") as f:
+                mark.append((p, f.read().split()[0]))
+            with open(f"/proc/{p}/task/{p}/children", encoding="utf-8") as f:
+                left += map(int, f.read().split())
+        except OSError:
+            continue
+        busy = busy or state in "RD"
+    return busy, mark
+
+
 def drive(cmd, keys, cols=100, rows=30, env=None, settle=0.35, pre="", reply_prefix=b"", reply_suffix=b""):
     import fcntl
     import pty
     import termios
-    t0 = time.monotonic()
     pid, fd = pty.fork()
     if pid == 0:
         if env is not None:
@@ -193,17 +217,27 @@ def drive(cmd, keys, cols=100, rows=30, env=None, settle=0.35, pre="", reply_pre
                 return False
             if not d:
                 return False
-            received = time.monotonic()
+            used = cpu_seconds(pid) if first_paint is None else 0
             scr.feed(d.decode("utf-8", "replace"))
             if first_paint is None and scr.text().strip():
-                first_paint = received - t0
+                first_paint = used
+
+    def finish(least):
+        """At least this long, and on a busy computer until the program waits for the next key (20 s at most)."""
+        alive, still, last, end = pump(least), 0, None, time.time() + 20
+        while alive and still < 3 and time.time() < end:
+            busy, mark = activity(pid)
+            still = 0 if busy or mark != last else still + 1
+            last = mark
+            alive = pump(0.01)
+        return alive
 
     # wait for the first paint (the program is ready), then a moment to settle
-    end = time.time() + 5
+    end = time.time() + 20
     alive = True
     while first_paint is None and time.time() < end and alive:
         alive = pump(0.05)
-    alive = alive and pump(settle)
+    alive = alive and finish(settle)
     for k in keys:
         if not alive:
             break
@@ -212,8 +246,9 @@ def drive(cmd, keys, cols=100, rows=30, env=None, settle=0.35, pre="", reply_pre
             continue
         data = KEYS.get(k, k[5:] if k.startswith("TEXT:") else k)
         os.write(fd, data.encode())
-        alive = pump(0.12)
-    pump(settle)
+        alive = finish(0.12)
+    if alive:
+        finish(settle)
     try:
         os.kill(pid, 9)
     except OSError:
@@ -244,4 +279,4 @@ if __name__ == "__main__":
                 break
         scr, fp, st = drive(a[1:], keys, cols, rows)
         print(scr.ansi() if ansi else scr.text())
-        print(f"# first paint: {fp if fp is None else round(fp * 1000)} ms", file=sys.stderr)
+        print(f"# first paint: {fp if fp is None else round(fp * 1000)} ms", file=sys.stderr)  # of processor time

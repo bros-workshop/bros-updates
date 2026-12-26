@@ -25,6 +25,10 @@ while [ $# -gt 0 ]; do
     shift
 done
 command -v python3 >/dev/null || bro_die "spot: python3 is missing (pacman -S python)"
+# Two displays can arrive together, and each starts a look. The second waits, so neither forgets the other's display.
+if [ "$write" = 1 ] && mkdir -p "$HYPRBRO_STATE" && exec {turn}>"$HYPRBRO_STATE/spot.lock"; then
+    flock -w 30 "$turn" || true
+fi
 tmp=$(mktemp "${TMPDIR:-/tmp}/rig.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 hist=()

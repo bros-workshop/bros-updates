@@ -8,7 +8,7 @@ body = """The mixer lists every app that makes sound, with its own volume that n
 
 Say `bro mixer` to see everything, or just say what you want: `bro set firefox to 80 percent`, `bro move discord to my headset`, `bro put my sound back`."""
 names = ["audio", "volume mixer", "sound mixer", "volume", "headset", "speakers"]
-tips = ["`bro move discord to my headset for an hour` puts Discord back by itself when the hour is up.", "Apps remember their volume and where they play, even after they close."]
+tips = ["`bro move discord to my headset for an hour` puts Discord back by itself when the hour is up.", "Apps remember their volume and where they play, even after they close.", "A headset you plug in is the microphone every app hears. `bro use my built-in mic` changes that, and it's remembered for that headset."]
 status = "live"
 
 [[command]]
@@ -57,9 +57,16 @@ safety = "changes"
 
 [[command]]
 path = "mixer microphone"
-summary = "turn the microphone on or off for every app"
-args = [{ name = "STATE", summary = "on, off or sync" }]
+summary = "say which microphone is heard, or turn it on or off for every app"
+args = [{ name = "STATE", optional = true, summary = "on, off or sync; leave it out to hear which one is in use" }]
 flags = [{ name = "--json", summary = "machine-readable" }, { name = "--previous", summary = "previous input state and serial", value = "SERIAL" }]
+safety = "changes"
+
+[[command]]
+path = "mixer jack"
+summary = "say what is in the headphone jack, when the jack can't tell"
+args = [{ name = "WHAT", summary = "headset if it has a microphone, or headphones" }]
+flags = [{ name = "--json", summary = "machine-readable" }]
 safety = "changes"
 
 [[command]]
@@ -140,14 +147,32 @@ see = ["bro mixer move", "bro mixer back"]
 # ---- sentences
 
 [[phrase]]
-say = ["move {app} to {text}", "put {app} on {text}", "play {app} through {text}", "switch {app} to {text}"]
-run = "mixer move {app} {text}"
+say = ["move {soundapp} to {text}", "put {soundapp} on {text}", "play {soundapp} through {text}", "switch {soundapp} to {text}"]
+run = "mixer move {soundapp} {text}"
 theme = "the machine"
 summary = "play one app on a different device, and keep doing so"
 
 [[phrase]]
-say = ["move {app} to {text} for {duration}", "put {app} on {text} for {duration}", "use {text} for {app} for {duration}"]
-run = "mixer move {app} {text} for {duration}"
+say = ["play|put my phone's sound|music|audio through|on|over {text}", "send my phone's sound|music|audio to {text}"]
+run = "mixer move phone {text}"
+theme = "the machine"
+summary = "your phone's sound on its own speaker, apart from everything else"
+
+[[phrase]]
+say = ["stop my phone (from) using|hearing my|the mic|microphone", "my phone can not use|hear my|the mic|microphone"]
+run = "bluetooth mic off phone"
+theme = "the machine"
+summary = "calls and Siri stay on your phone"
+
+[[phrase]]
+say = ["let my phone use|hear my|the mic|microphone", "my phone can use|hear my|the mic|microphone"]
+run = "bluetooth mic on phone"
+theme = "the machine"
+summary = "calls and Siri on your phone come here, with this PC's mic"
+
+[[phrase]]
+say = ["move {soundapp} to {text} for {duration}", "put {soundapp} on {text} for {duration}", "use {text} for {soundapp} for {duration}"]
+run = "mixer move {soundapp} {text} for {duration}"
 theme = "the machine"
 summary = "the same, until the time is up"
 
@@ -158,60 +183,105 @@ theme = "the machine"
 summary = "end temporary moves now"
 
 [[phrase]]
-say = ["let {app} follow the default", "make {app} follow the default", "put {app} back on the default"]
-run = "mixer move {app} default"
+say = ["let {soundapp} follow the default", "make {soundapp} follow the default", "put {soundapp} back on the default"]
+run = "mixer move {soundapp} default"
 theme = "the machine"
 summary = "an app follows the system default again"
 
 [[phrase]]
-say = ["turn my microphone off", "mute my mic|microphone"]
+say = ["turn my|the mic|microphone off", "turn|switch off my|the mic|microphone", "mute my mic|microphone"]
 run = "mixer microphone off"
 theme = "the machine"
 
 [[phrase]]
-say = ["turn my microphone on", "unmute my mic|microphone"]
+say = ["turn my|the mic|microphone on", "turn|switch on my|the mic|microphone", "unmute my mic|microphone"]
 run = "mixer microphone on"
 theme = "the machine"
 
 [[phrase]]
-say = ["mute {app}"]
-run = "mixer app-mute {app} on"
+say = ["use my|the {text} mic|microphone", "switch to my|the {text} mic|microphone", "listen through my|the {text} (mic|microphone)"]
+run = "mixer default input {text}"
+theme = "the machine"
+summary = "the microphone Big Bro and every app hear"
+
+[[phrase]]
+say = ["which|what mic|microphone are you using", "which|what mic|microphone am i using", "which|what mic|microphone is on|used", "which|what microphones|mics do i have"]
+run = "mixer microphone"
+theme = "the machine"
+summary = "which microphone is heard, and what else is plugged in"
+
+[[phrase]]
+say = ["my headset has a mic|microphone", "this|it is a headset", "these|this have|has a mic|microphone"]
+run = "mixer jack headset"
+theme = "the machine"
+summary = "use the headset's microphone although the jack can't tell it's there"
+
+[[phrase]]
+say = ["these are just headphones", "it is just headphones", "my headphones have no mic|microphone"]
+run = "mixer jack headphones"
+theme = "the machine"
+summary = "go back to the built-in microphone"
+
+[[phrase]]
+say = ["mute {soundapp}"]
+run = "mixer app-mute {soundapp} on"
 theme = "the machine"
 summary = "silence one app"
 
 [[phrase]]
-say = ["unmute {app}"]
-run = "mixer app-mute {app} off"
+say = ["unmute {soundapp}"]
+run = "mixer app-mute {soundapp} off"
 theme = "the machine"
 
 [[phrase]]
-say = ["set {app} to {number} percent", "put {app} at {number} percent", "set {app} to {number}", "{app} to {number}"]
-run = "mixer app-volume {app} {number}"
+say = ["set {soundapp} to {number} percent", "put {soundapp} at {number} percent", "set {soundapp} to {number}", "{soundapp} to {number}", "set {soundapp} volume to {number}", "set {soundapp} volume to {number} percent"]
+run = "mixer app-volume {soundapp} {number}"
 theme = "the machine"
 summary = "one app's own volume"
 
 [[phrase]]
-say = ["turn {app} down", "{app} down (a bit)", "quieter {app}", "lower {app}"]
-run = "mixer app-volume {app} down"
+say = ["turn {soundapp} down (a) (bit)", "turn down {soundapp}", "make {soundapp} (a) (bit) quieter", "{soundapp} down (a) (bit)", "{soundapp} (a) (bit) quieter", "quieter {soundapp}", "lower {soundapp}"]
+run = "mixer app-volume {soundapp} down"
 theme = "the machine"
 summary = "one app, 10 points quieter"
 
 [[phrase]]
-say = ["turn {app} up", "{app} up (a bit)", "louder {app}", "raise {app}"]
-run = "mixer app-volume {app} up"
+say = ["turn {soundapp} up (a) (bit)", "turn up {soundapp}", "make {soundapp} (a) (bit) louder", "{soundapp} up (a) (bit)", "{soundapp} (a) (bit) louder", "louder {soundapp}", "raise {soundapp}"]
+run = "mixer app-volume {soundapp} up"
 theme = "the machine"
 summary = "one app, 10 points louder"
 
 [[phrase]]
-say = ["how loud is {app}", "what volume is {app} at"]
-run = "mixer level {app}"
+say = ["how loud is it", "how loud is the sound", "what is the volume", "what is my volume"]
+run = "mixer"
 theme = "the machine"
 
 [[phrase]]
-say = ["make {text} the default output", "use {text} for all sound"]
+say = ["is my|the microphone|mic on|off|muted"]
+run = "mixer"
+theme = "the machine"
+summary = "your microphones, and whether they are muted"
+
+[[phrase]]
+say = ["how loud is {soundapp}", "what volume is {soundapp} at"]
+run = "mixer level {soundapp}"
+theme = "the machine"
+
+[[phrase]]
+say = ["make {text} the default output", "use {text} for all|my sound", "use {text} for sound", "play|put|send|switch|move (all) (my) (the) sound|audio|everything through|on|over|to {text}", "change the sound to {text}", "switch|change the output|speakers to {text}"]
 run = "mixer default output {text}"
 theme = "the machine"
 summary = "everything that follows the default plays here"
+
+[[slot]]
+name = "soundout"
+values = ["headphones", "headset", "speakers"]
+sample = "headphones"
+
+[[phrase]]
+say = ["use my|the {soundout}", "switch to my|the {soundout}"]
+run = "mixer default output {soundout}"
+theme = "the machine"
 
 [[phrase]]
 say = ["use {text} as my microphone", "make {text} the default microphone"]
@@ -219,12 +289,23 @@ run = "mixer default input {text}"
 theme = "the machine"
 
 [[phrase]]
-say = ["where is {app} playing"]
-run = "mixer route {app}"
+say = ["where is {soundapp} playing"]
+run = "mixer route {soundapp}"
 theme = "the machine"
 
 [[phrase]]
-say = ["what is my audio doing", "show the mixer"]
+say = ["turn my microphone|mic up (a) (bit)", "turn up my microphone|mic", "make my microphone|mic louder"]
+run = "mixer volume microphone up"
+theme = "the machine"
+summary = "the microphone picks up 10 points more"
+
+[[phrase]]
+say = ["turn my microphone|mic down (a) (bit)", "turn down my microphone|mic", "make my microphone|mic quieter"]
+run = "mixer volume microphone down"
+theme = "the machine"
+
+[[phrase]]
+say = ["what is my audio doing", "show|open the mixer"]
 run = "mixer state"
 theme = "the machine"
 
@@ -240,13 +321,13 @@ theme = "the machine"
 summary = "the master volume of the default output"
 
 [[phrase]]
-say = ["turn the volume|sound up", "turn up the volume|sound", "raise the volume|sound", "volume up", "turn it up", "louder"]
+say = ["turn the volume|sound|sounds|everything up (a) (bit)", "turn up the volume|sound|sounds|everything", "raise the volume|sound", "volume up (a) (bit)", "turn it up (a) (bit)", "make it|everything (a) (bit) louder", "volume (a) (bit) louder", "louder"]
 run = "mixer volume default up"
 theme = "the machine"
 summary = "everything 10 points louder"
 
 [[phrase]]
-say = ["turn the volume|sound down", "turn down the volume|sound", "lower the volume|sound", "volume down", "turn it down", "quieter"]
+say = ["turn the volume|sound|sounds|everything down (a) (bit)", "turn down the volume|sound|sounds|everything", "lower the volume|sound", "volume down (a) (bit)", "turn it down (a) (bit)", "make it|everything (a) (bit) quieter", "volume (a) (bit) quieter", "quieter"]
 run = "mixer volume default down"
 theme = "the machine"
 summary = "everything 10 points quieter"

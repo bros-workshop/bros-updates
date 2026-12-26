@@ -225,8 +225,8 @@ class Scene:
 
     def clock(self, key, value):
         self.header(OPTIONS[key]["label"], value_label(key, value))
-        if key == "clock_style":        # the bar itself, at three times its size
-            self.image(native("clock_style-" + value), (32, 122, 736, 310))
+        if key in ("clock_style", "clock_pm"):      # the bar itself, at three times its size
+            self.image(native(key + "-" + value), (32, 122, 736, 310))
             self.text(384, 371, OPTIONS[key]["help"], 17, MUTED, anchor="mm")
             return
         size = {"small": 17, "normal": 22, "large": 27}.get(value, 22)

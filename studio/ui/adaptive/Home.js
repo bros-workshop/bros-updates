@@ -3,17 +3,17 @@
 
 // Group the pages of Studio without merging owners. Everything else is in Toggles.
 const groups = [
-    ["Look", "longboard", "wallpapers", "appearance", "windows", "drip", "fit", "mouse", "fluid"],
-    ["Desktop", "topshelf", "popups", "notices", "kickflip", "workspaces", "bruddy"],
+    ["Look", "longboard", "wallpapers", "appearance", "windows", "drip", "fit", "mouse", "fluid", "holidays"],
+    ["Desktop", "topshelf", "popups", "notices", "kickflip", "bruddy", "low-hp"],
     ["Away", "bouncer", "zone", "boot", "power"],
     ["Apps", "lingo", "arcade"]
 ]
 const keys = {
     topshelf:"meter_layout", bruddy:"enabled", mouse:"effect", lingo:"welcome",
-    fit:"look", fluid:"look", appearance:"fit.font_ui", workspaces:"count",
+    fit:"look", fluid:"look", appearance:"fit.font_ui",
     kickflip:"enabled", bouncer:"background", zone:"saver", drip:"open_pool",
     boot:"dropin.limine.style", windows:"window.rounding", notices:"notices.position", arcade:"arcade.colors",
-    power:"peaceout.hover"
+    power:"peaceout.hover", "low-hp":"from", holidays:"enabled"
 }
 function entries(pages) {
     const rows = {}
@@ -55,6 +55,8 @@ function fields(studio, previous = {}) {
                 if (previous[key]) result[key] = previous[key]
             } else if (option.source !== "pending") {
                 result[key] = option
+                // One that another page owns goes by its owner's name as well.
+                if (option.owner && !result[option.key]) result[option.key] = option
             }
         }
     }
@@ -68,6 +70,10 @@ function summary(id, fields, deck) {
     if (id==="longboard") return deck.title || ""
     if (id==="wallpapers") return label(fields["wallpapers.wallpapers.mode"])
     if (id==="kickflip") return fields["kickflip.enabled"]?.current===true?"Cube on":fields["kickflip.enabled"]?.current===false?"Cube off":""
+    if (id==="low-hp") {
+        const from = fields["low-hp.from"]?.current
+        return fields["low-hp.enabled"]?.current===false?"Off":from?"From "+from+"%":""
+    }
     const value = label(fields[id+"."+keys[id]])
     if (!value) return ""
     if (id==="windows") return "Corners "+value

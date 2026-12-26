@@ -29,12 +29,12 @@ Item {
             if (pkg === "failed") return "Steam didn't install: " + (item.why || "see the app log");
             return chosen ? "Steam installs first when you press install" : "tick Steam above to set it up";
         }
-        if (steam.prewarm === "needs-network") return "installed · finishes setting up once you're online";
+        if (steam.prewarm === "needs-network") return "in BrOS · finishes setting up once you're online";
         if (steam.client_phase === "downloading") return "updating itself in the background · " + (steam.percent || 0) + " %";
         if (steam.client_phase === "verifying") return "checking its files";
         if (steam.client_phase === "ready") return "ready to sign in";
-        if (steam.prewarm === "started") return "warming up in the background";
-        return "installed";
+        if (steam.prewarm === "started") return "getting ready in the background";
+        return "in BrOS";
     }
 
     Chamfer {
@@ -67,18 +67,20 @@ Item {
             Row {
                 width: parent.width
                 spacing: 10
-                Text { id: steamTitle; text: "Steam"; font.family: Theme.fontUi; font.pixelSize: 20 * Theme.ts; font.weight: Font.Black
+                Text { Accessible.role: Accessible.Heading; Accessible.name: text; id: steamTitle; text: "Steam"; font.family: Theme.fontUi; font.pixelSize: 20 * Theme.ts; font.weight: Font.Black
                        color: sc.available ? Theme.hot : Theme.muted }
-                Text { text: sc.phase + (sc.demo && sc.ready ? "  (demo)" : ""); anchors.baseline: parent.children[0].baseline
+                Text { Accessible.role: Accessible.StaticText; Accessible.name: text; text: sc.phase + (sc.demo && sc.ready ? "  (demo)" : ""); anchors.baseline: parent.children[0].baseline
                        width: Math.max(0, parent.width - steamTitle.width - parent.spacing); elide: Text.ElideRight
                        font.family: Theme.fontHud; font.pixelSize: 13 * Theme.ts; font.letterSpacing: 1.2
                        color: !sc.available ? Theme.muted : sc.steam.signed_in ? Theme.good : (sc.steam.prewarm === "needs-network" || sc.pkg === "failed" ? Theme.warn : Theme.accent) }
             }
             Text {
+                Accessible.role: Accessible.StaticText; Accessible.name: text
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: !sc.available ? "This BrOS installation doesn't include Steam. You can find more software in Apps." :
-                      "Sign in now or at the end — it's optional. Steam's own window asks for your username and password "
+                text: !sc.available ? "This BrOS installation doesn't include Steam. Get it in Apps." :
+                      (sc.steam.client_phase === "ready" || sc.steam.signed_in ? "" : "Steam gets its own files from Valve once. ")
+                      + "Sign in now or at the end — it's optional. Steam's own window asks for your username and password "
                       + "(and a Steam Guard code if you use one). BrOS never sees, keeps or logs them."
                 font.family: Theme.fontUi; font.pixelSize: 13 * Theme.ts
                 color: Theme.muted
@@ -90,7 +92,7 @@ Item {
         anchors.right: parent.right; anchors.rightMargin: 22
         anchors.verticalCenter: parent.verticalCenter
         NeonButton {
-            text: !sc.available ? "Open Apps" : sc.steam.signed_in ? "open Steam" : "sign in to Steam now"
+            text: !sc.available ? "Get Steam" : sc.steam.signed_in ? "open Steam" : "sign in to Steam now"
             glyph: G.g(sc.available ? "brand-steam" : "apps")
             primary: sc.ready && !sc.steam.signed_in && sc.steam.client_phase === "ready"
             enabled_: !sc.available || (sc.ready && sc.steam.prewarm !== "needs-network" && !sc.busy)

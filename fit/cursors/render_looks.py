@@ -5,6 +5,7 @@ look sheets/previews.
 The rainbow look is built by build.py. This module reuses its geometry (masks, erosion, glow blur, XCursor and
 hyprcursor writers) and only swaps the color treatment:
 
+  twotone    the two colors the deck names, exactly, with a seam between them (cursor.colors, else its accents)
   deck       two-tone faceted neon from the deck's accent -> accent2 (pushed to full saturation, like the rainbow)
   neon       dark smoked-glass body, electric cyan edge tube, white-hot rim, strong cyan glow
   pink       solid hot pink, faceted, white-hot rim
@@ -22,7 +23,7 @@ keep their LED ring. Still themes preserve the original artwork.
 
   render_looks.py build --look pink --out DIR [--goofy] [--variant full|chill|still] [--deck FILE] [--force]
   render_looks.py sheet OUT.png [--deck FILE]           every look x key shapes, both stances (contact sheet)
-  render_looks.py previews DIR [--deck FILE]            Welcome stills: DIR/cursor-<look>.png (960x540)
+  render_looks.py previews DIR [--deck FILE]            Studio's pictures: DIR/cursor-<look>.jpg (1280x720)
 """
 import argparse
 import math
@@ -98,6 +99,26 @@ def hue_ramp(c1, c2, n=256, min_L=0.66):
     return np.clip(fitdeck.oklab_to_rgb(lab), 0, 1).astype(np.float32)
 
 
+TWO_TONE_SEAM = 0.77      # where the first color ends and the second begins, tip to tail
+
+
+def _lift(rgb, dL):
+    lab = fitdeck.rgb_to_oklab(np.asarray(rgb, dtype=np.float64)[None, :])
+    lab[:, 0] = np.clip(lab[:, 0] + dL, 0, 0.97)
+    if dL > 0:
+        lab[:, 1:] *= 1 - 1.6 * dL
+    return fitdeck.to_hex(fitdeck.oklab_to_rgb(lab)[0])
+
+
+def two_tone(first, second):
+    """Two named colors with a real seam, never a hue in between: a blend passes through gray and a hue walk turns
+    gold lemon yellow and persimmon pink. The first color holds from the tip to the seam and the second from there to
+    the tail, each a little lighter toward its own end, like light on the two threads of shot silk."""
+    s = TWO_TONE_SEAM
+    return ramp([(0.0, _lift(first, 0.13)), (0.34, fitdeck.to_hex(first)), (s - 0.16, fitdeck.to_hex(first)),
+                 (s - 0.015, _lift(first, -0.13)), (s + 0.015, fitdeck.to_hex(second)), (1.0, _lift(second, 0.10))])
+
+
 class Paint:
     """The color treatment of one look for one deck: four facet LUTs over a 0..1 projection, glow, ink."""
 
@@ -121,6 +142,9 @@ class Paint:
             base = ramp([(0.0, "#ff63b8"), (0.5, "#ff2a93"), (1.0, "#e8007f")])
         elif look == "deck":
             base = hue_ramp(fitdeck.rgb(pal["accent"]), fitdeck.rgb(pal["accent2"]))
+            self.angle = 45.0
+        elif look == "twotone":
+            base = two_tone(*(fitdeck.rgb(c) for c in fitdeck.pointer_colors(deck)))
             self.angle = 45.0
         elif look == "chrome":
             base = ramp([(0.0, "#ffffff"), (0.36, "#e3e7ee"), (0.49, "#a3aab7"), (0.53, "#5f6673"),
@@ -222,6 +246,11 @@ def motion_material(P, body, bevel, u, x, y, phase):
         flow = 0.5 + 0.5 * np.cos(cycle - u * 6)
         tint = P.base[P.idx(flow)]
         return body * 0.72 + tint * 0.28
+    if P.look == "twotone":
+        # A fold of light runs tip to tail. It brightens each color and never tints one with the other.
+        fold = np.exp(-((u - (phase * 1.7 - 0.35)) / 0.13) ** 2)
+        shade = np.exp(-((u - (phase * 1.7 - 0.62)) / 0.16) ** 2)
+        return body * (1 - 0.20 * shade)[..., None] + np.clip(1 - body, 0, 1) * (0.34 * fold)[..., None]
     if P.look == "pink":
         sheen = (0.5 + 0.5 * np.cos(cycle - u * 5)) ** 8
         return body * (0.93 + 0.07 * math.cos(cycle)) + (sheen * 0.22)[..., None]
@@ -492,7 +521,7 @@ def paint_for(look, deck):
 
 
 # ---------------------------------------------------------------------------------------- timing
-LOOP_SECONDS = {"deck": 3.2, "neon": 4.8, "pink": 3.2, "chrome": 5.6,
+LOOP_SECONDS = {"deck": 3.2, "twotone": 4.8, "neon": 4.8, "pink": 3.2, "chrome": 5.6,
                 "phosphor": 3.2, "brimstone": 3.2, "ice": 4.0,
                 "crosstalk": 4.8}
 MOTION_SHAPES = {"default", "right_ptr", "pointer"}
@@ -530,7 +559,7 @@ def build_look_theme(out_dir, theme_name, look, variant, sizes, deck_path, jobs=
         "Original artwork, no third-party images.\n" % L.LOOKS[look]["title"],
         "HyprBro %s cursors (%s, %s stance): procedural%s" % (
             L.LOOKS[look]["title"], variant, "goofy" if goofy else "regular",
-            ", deck-colored" if look == "deck" else ""))
+            ", deck-colored" if look in ("deck", "twotone") else ""))
 
 
 # ---------------------------------------------------------------------------------------- sheets
@@ -605,31 +634,29 @@ def looks_sheet(path, deck_path=None, lean=S.DEFAULT_LEAN):
 
 
 def welcome_preview(path, look, deck_path=None, lean=S.DEFAULT_LEAN):
-    """A 960x540 still for Welcome (16:9, 2x of its 480x270 cards): the arrow big (128 px native frame), both
-    stances of the arrow and hand, the text beam and the busy ring, on dark glass."""
-    deck = fitdeck.load(deck_path)
-    P = paint_for(look, deck)
-    W, H = 960, 540
-    img = _glass_bg(W, H)
-    reg = S.by_name(S.make_set("sharp", lean, False))
-    goof = S.by_name(S.make_set("sharp", lean, True))
-    d = ImageDraw.Draw(img)
-    big = frame(reg["default"], 128, P)
-    img.paste(big, (96, 112), big)
-    g = frame(goof["default"], 128, P)
-    img.paste(g, (268, 112), g)
-    d.text((112, 262), "regular", fill=(120, 126, 142), font=B._font(16))
-    d.text((300, 262), "goofy", fill=(120, 126, 142), font=B._font(16))
-    for x, y, sh in ((112, 292, reg["pointer"]), (284, 292, goof["pointer"]),
-                     (560, 128, reg["text"]), (692, 128, reg["wait"])):
-        im = frame(sh, 96, P, 0.3)
-        img.paste(im, (x, y), im)
-    d.text((44, 420), L.LOOKS[look]["title"], fill=(240, 242, 250), font=B._font(44))
-    d.text((46, 476), L.LOOKS[look]["blurb"], fill=(150, 156, 172), font=B._font(20))
-    if os.fspath(path).endswith(".jpg"):
-        img.resize((480, 270), Image.Resampling.LANCZOS).save(path, quality=93)
-    else:
-        img.save(path)
+    """A look on its own: the arrow large, and the pointers you meet most, on dark glass (1280x720). No words, because
+    the page says them."""
+    paint = paint_for(look, fitdeck.load(deck_path))
+    shapes = S.by_name(S.make_set("sharp", lean, False))
+    image = _glass_bg(1280, 720)
+    big = frame(shapes["default"], 448, paint)
+    image.paste(big, (96, 136), big)
+    for i, name in enumerate(("pointer", "text", "progress", "wait", "ew-resize", "crosshair")):
+        small = frame(shapes[name], 168, paint, 0.3)
+        image.paste(small, (612 + i % 3 * 202, 158 + i // 3 * 214), small)
+    image.save(path, quality=88)
+    return path
+
+
+def pairings_preview(path, looks=("rainbow", "ice", "brimstone", "phosphor"), lean=S.DEFAULT_LEAN):
+    """Follow Deck: each Deck brings its own pointer."""
+    deck = fitdeck.load()
+    arrow = S.by_name(S.make_set("sharp", lean, False))["default"]
+    image = _glass_bg(1280, 720)
+    for i, look in enumerate(looks):
+        cursor = frame(arrow, 264, paint_for(look, deck))
+        image.paste(cursor, (76 + i * 288, 228), cursor)
+    image.save(path, quality=88)
     return path
 
 
@@ -726,7 +753,8 @@ def main():
     elif a.cmd == "previews":
         os.makedirs(a.dir, exist_ok=True)
         for look in L.ORDER:
-            print(welcome_preview(os.path.join(a.dir, "cursor-%s.png" % look), look, a.deck))
+            print(welcome_preview(os.path.join(a.dir, "cursor-%s.jpg" % look), look, a.deck))
+        print(pairings_preview(os.path.join(a.dir, "cursor-pairings.jpg")))
         for stance in naming.STANCES:
             path = os.path.join(a.dir, f"stance-{stance}.jpg")
             stance_preview(path, stance == "goofy", a.deck)

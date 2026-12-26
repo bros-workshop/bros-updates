@@ -74,8 +74,12 @@ function M.glassFill(tint)
 end
 
 -- A widget that draws either of those calls this from update(), and asks for an update 450 ms after a change of look,
--- when its 0.4 s fade is over. The wait to the next one: a look that follows the sun can change without being asked.
+-- when its 0.4 s fade is over. A new Deck makes new widgets, which start in the middle of that fade, so each looks once
+-- more after its first 450 ms. The wait to the next one: a look that follows the sun can change without being asked.
+local born = noctalia.nowMs()
+function M.young() return noctalia.nowMs() - born < 440 end
 function M.lookWait()
+  if M.young() then return 450 end
   local theme = noctalia.getSetting("theme") or {}
   return if theme.mode == "auto" or theme.shell_mode == "auto" then 60000 else 3600000
 end

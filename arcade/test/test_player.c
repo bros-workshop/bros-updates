@@ -787,6 +787,43 @@ static void attract_test(void) {
     puts("PASS seeded, silent, unfocused Survivors window and automatic replay");
 }
 
+// A wireless controller that dies mid-run must not cost the run. One nobody is playing with changes nothing.
+static void pad_drop_test(void) {
+    App a = {.running=true, .focused=true, .visible=true, .chan_t0=-1, .chan_target=-1};
+    store_set_readonly(true);
+    settings_default(&a.set);
+    assert(init_gl_window(&a, 640, 480, true));
+    assert(SDL_InitSubSystem(SDL_INIT_GAMEPAD));
+    char fb[1100];
+    a.g = gfx_create(font_dir(fb, sizeof fb));
+    apply_palette(&a);
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    double last = wall();
+    for (int keyboard = 0; keyboard < 2; keyboard++) {
+        SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
+        assert(id);
+        app_frame(&a, &last, false, false);
+        assert(a.pads[0]);
+        start_game(&a, find_game("grind"));
+        assert(a.scr == SCR_PLAY);
+        SDL_Joystick *stick = SDL_GetGamepadJoystick(a.pads[0]);
+        assert(SDL_SetJoystickVirtualButton(stick, SDL_GAMEPAD_BUTTON_DPAD_UP, true));
+        app_frame(&a, &last, false, false);
+        if (keyboard) { tap(SDLK_UP); app_frame(&a, &last, false, false); }
+        assert(a.scr == SCR_PLAY);
+        assert(SDL_DetachVirtualJoystick(id));
+        app_frame(&a, &last, false, false);
+        assert(!a.pads[0]);
+        assert(a.scr == (keyboard ? SCR_PLAY : SCR_PAUSE));
+    }
+    app_close(&a);
+    puts("PASS a controller that drops out pauses the run it was steering");
+}
+
 int main(int argc, char **argv) {
     assert(argc == 1 || argc == 2);
     shelf_worker = ARCADE_TEST_WORKER;
@@ -805,5 +842,6 @@ int main(int argc, char **argv) {
     SDL_Quit();
     window_test();
     attract_test();
+    pad_drop_test();
     return 0;
 }

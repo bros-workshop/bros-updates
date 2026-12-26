@@ -13,13 +13,17 @@
     "on_click": ["profile", "placement"],
     "plays": ["app_icon_style", "island", "island_events", "island_hold_ms", "island_width", "bar_height", "notify_style", "prism_speed", "prism_motion", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum", "prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost"],
     "groups": [
-      {"title": "Meters", "controls": ["meter_layout", "meters", "rack_split", "history_style", "sparklines", "spark_style", "net_spark", "meter_style", "segments", "values", "meter_colors", "meter_color_overrides"]},
-      {"title": "Battery", "controls": ["show_battery", "battery_skin", "battery_hearts", "battery_pixel", "battery_colors"]},
+      {"title": "Meters", "piece": "meters", "controls": ["meter_layout", "meters", "rack_split", "history_style", "sparklines", "spark_style", "net_spark", "meter_style", "segments", "values", "meter_colors", "meter_color_overrides"]},
+      {"title": "Battery", "piece": "battery", "controls": ["show_battery", "battery_skin", "battery_hearts", "battery_pixel", "battery_colors"]},
       {"title": "Bar style", "controls": ["profile", "placement", "top_margin", "side_margin", "corners", "trim", "opacity", "pill_finish", "app_icon_style", "accent_style"]},
-      {"title": "Workspaces", "controls": ["workspaces"]},
-      {"title": "Clock", "controls": ["clock_position", "clock_size", "clock_style"]},
+      {"title": "Workspaces", "piece": "workspaces", "controls": ["workspaces"]},
+      {"title": "Clock", "piece": "clock", "controls": ["clock_position", "clock_size", "clock_style", "clock_pm"]},
       {"title": "Island", "controls": ["island", "island_events", "island_hold_ms", "island_width", "bar_height"]},
-      {"title": "Widgets", "controls": ["extra_start", "extra_center", "extra_end", "show_usage", "weather", "viz", "power_button"]},
+      {"title": "Widgets", "controls": ["extra_start", "extra_center", "extra_end"]},
+      {"title": "Usage", "piece": "usage", "controls": ["show_usage"]},
+      {"title": "Weather", "piece": "weather", "controls": ["weather"]},
+      {"title": "Spectrum", "piece": "spectrum", "controls": ["viz"]},
+      {"title": "Power button", "piece": "power-button", "controls": ["power_button"]},
       {"title": "Notifications", "controls": ["notify_style"]},
       {"title": "Prism", "controls": ["test_prism_notification", "prism_speed", "prism_motion", "prism_glass", "prism_text_bed", "prism_keyline", "prism_primary_cut", "prism_secondary_cut", "prism_seed", "prism_ripple", "prism_fan", "prism_scan", "prism_icon_flash", "prism_restrike", "prism_exit_glint", "prism_fuse", "prism_spectrum"]},
       {"title": "Typeset", "controls": ["prism_title", "prism_body", "prism_meta", "prism_replacement", "prism_text_energy", "prism_text_ghost", "test_typeset_notification"]},
@@ -32,6 +36,7 @@
       {"controls": ["sparklines", "spark_style", "net_spark"], "key": "history_style", "is": ["classic"], "why": "Classic history only", "go": "Use Classic", "set": "classic"},
       {"controls": ["spark_style", "net_spark"], "key": "sparklines", "is": [true], "why": "Sparklines are off", "go": "Turn on", "set": true},
       {"controls": ["segments"], "key": "meter_style", "is": ["led"], "why": "LEDs only", "go": "Use LEDs", "set": "led"},
+      {"controls": ["clock_pm"], "key": "clock_style", "is": ["two-lines"], "why": "Two-line clock only", "go": "Use two lines", "set": "two-lines"},
       {"controls": ["battery_skin", "battery_hearts", "battery_pixel", "battery_colors"], "key": "show_battery", "is": [true], "why": "Battery is hidden", "go": "Show battery", "set": true},
       {"controls": ["battery_colors"], "key": "battery_skin", "is": ["segments", "slashes"], "why": "Segments or Slashes only"},
       {"controls": ["battery_hearts"], "key": "battery_skin", "is": ["hearts"], "why": "Hearts only", "go": "Use Hearts", "set": "hearts"},
@@ -1248,7 +1253,7 @@
               "value": "mirror",
               "label": "Mirrored",
               "preview": {
-                "image": "assets/customize/examples/net_spark-mirror.webp",
+                "image": "assets/customize/examples/net_spark-mirror.png",
                 "busy": "assets/customize/examples/net_spark-mirror-bar.png",
                 "tile": "assets/customize/examples/net_spark-mirror-tile.png"
               }
@@ -1811,7 +1816,7 @@
           },
           "media": {
             "source": "native-runtime",
-            "status": "captured 2026-11-29 in the nested Hyprland testbed with the candidate BrOS Noctalia (bros-prism-toast) build: Golden Era wallpaper, fixture F2; prism/prism_deck stills are the still tier, motion loops are real-speed formation at 20 fps; classic is bros_style = stock; the island tile reuses Top Shelf's own island notification card",
+            "status": "captured 2026-11-29 in the nested Hyprland testbed with the candidate BrOS Qoopa (bros-prism-toast) build: Golden Era wallpaper, fixture F2; prism/prism_deck stills are the still tier, motion loops are real-speed formation at 20 fps; classic is bros_style = stock; the island tile reuses Top Shelf's own island notification card",
             "stills": "every <value>.webp still is the settled frame of the still tier, which is what Less Motion shows"
           }
         },
@@ -3347,6 +3352,46 @@
           ],
           "preview": {
             "image": "assets/customize/examples/clock_style-one-line.png",
+            "argv": [
+              "python3",
+              "-I",
+              "{root}/topshelf/plugin/bin/shelf-preview.py",
+              "{key}",
+              "{json}",
+              "--output",
+              "{output}"
+            ]
+          }
+        },
+        {
+          "key": "clock_pm",
+          "for": {"key": "clock_style", "value": "two-lines"},
+          "label": "AM and PM",
+          "aliases": ["PM dot", "dot for PM", "afternoon dot", "AM and PM letters"],
+          "help": "Letters beside the time, or a dot from noon to midnight.",
+          "default": "letters",
+          "type": "choice",
+          "notice_from": "clock_pm_notice",
+          "choices": [
+            {
+              "value": "letters",
+              "label": "Letters",
+              "preview": {
+                "image": "assets/customize/examples/clock_pm-letters.png",
+                "tile": "assets/customize/examples/clock_pm-letters-tile.png"
+              }
+            },
+            {
+              "value": "dot",
+              "label": "Dot",
+              "preview": {
+                "image": "assets/customize/examples/clock_pm-dot.png",
+                "tile": "assets/customize/examples/clock_pm-dot-tile.png"
+              }
+            }
+          ],
+          "preview": {
+            "image": "assets/customize/examples/clock_pm-letters.png",
             "argv": [
               "python3",
               "-I",

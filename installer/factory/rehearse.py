@@ -44,7 +44,7 @@ def prepare(out, revision, overlay, package, tag):
     run("python3", "-IB", "tools/export-public.py", revision, desktop)
     factory.mkdir()
     with subprocess.Popen(["git", "archive", revision, "installer", "core/lib", "core/update/allowed_signers",
-                           "core/libexec/bro-fixed-release-bootstrap.py", "dropin/lib", "bouncer/fonts/chakra-petch",
+                           "dropin/lib", "bouncer/fonts/chakra-petch",
                            "welcome/data", "hypr/config"], stdout=subprocess.PIPE) as archive:
         subprocess.run(["tar", "-x", "-C", factory], stdin=archive.stdout, check=True)
         if archive.wait():
@@ -54,15 +54,14 @@ def prepare(out, revision, overlay, package, tag):
         (shutil.copytree if source.is_dir() else shutil.copyfile)(source, desktop / "core/update" / name)
     shell(desktop, package)
     (desktop / "VERSION").write_text(tag[1:] + " TEST ONLY\n")
-    run(desktop / "showoff/bin/showoff-assets", "release", tag, out, cwd=desktop)
+    run(desktop / "showoff/bin/showoff-assets", "check", cwd=desktop)
     key = out / "test-release"
     run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key)
     old = (ROOT / "core/update/allowed_signers").read_text().split()[-1]
     new = key.with_suffix(".pub").read_text().split()[1]
     fingerprint = run("ssh-keygen", "-lf", key.with_suffix(".pub")).split()[1]
     for tree in (desktop, factory):
-        for name in ("core/update/allowed_signers", "core/lib/fixed_release_trust.py",
-                     "core/libexec/bro-fixed-release-bootstrap.py", *(
+        for name in ("core/update/allowed_signers", "core/lib/fixed_release_trust.py", *(
                          ("installer/factory/stage-erase.sh", "installer/secureboot/start.html") if tree == factory else ())):
             path = tree / name
             text = path.read_text()

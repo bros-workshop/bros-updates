@@ -61,9 +61,10 @@ $(SO): $(OBJ)
 check: $(SO)
 	@tools/check_so.sh $(SO)
 
-test: $(BUILD)/physics_test
+test: $(BUILD)/physics_test $(BUILD)/hand_test
 	@"$(CURDIR)/../tools/testguard" check
 	$(BUILD)/physics_test
+	$(BUILD)/hand_test
 	luac -p test/nested.lua
 	@for f in hooks/*; do bash -n "$$f" || exit 1; done
 	@test/hooks-test.sh
@@ -75,6 +76,10 @@ test: $(BUILD)/physics_test
 $(BUILD)/physics_test: test/physics_test.cpp plugin/physics.hpp
 	@mkdir -p $(BUILD)
 	$(CXX) -std=c++26 -O1 -g -Wall -Wextra -fsanitize=address,undefined -Iplugin -o $@ test/physics_test.cpp
+
+$(BUILD)/hand_test: test/hand_test.cpp plugin/hand.hpp plugin/physics.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) -std=c++26 -O1 -g -Wall -Wextra -fsanitize=address,undefined -Iplugin -o $@ test/hand_test.cpp
 
 nested: build
 	test/nested-test.sh suite
@@ -103,6 +108,6 @@ uninstall:
 	-rmdir "$(PREFIX)" 2>/dev/null
 
 clean:
-	$(RM) -r $(BUILD)/obj $(SO) $(BUILD)/physics_test
+	$(RM) -r $(BUILD)/obj $(SO) $(BUILD)/physics_test $(BUILD)/hand_test
 
 .PHONY: all build check check-install test nested install uninstall clean source-hash

@@ -6,10 +6,20 @@ and prop channels. Zero means the ordinary, fully lit material.
 """
 from math import ceil, dist, exp, pi, sin, sqrt
 
-from . import edges, pastimes, rail
+from . import dismount, edges, evening, hangout, pastimes, rail, stance, turns
 from .motion import ease, mix, pose, setlimb
 
-DURATION = {**pastimes.LENGTH, "floor_sit": 1.5, "get_up": 1.9, "notice": 1.1, "turn": .55}
+ACTS = ("stretch", "yoga", "push_ups", "magic_trick")
+DURATION = {**pastimes.LENGTH, "floor_sit": 1.5, "get_up": 1.9, "notice": 1.1, "turn": .55, **dict.fromkeys(ACTS, 9.)}
+
+
+def act(name, options):
+    """This run of it, written the first time anything asks."""
+    if "act" not in options:
+        from . import acts, limber, tricks   # nothing of them is loaded until he does one
+        perform = {**limber.ACTS, "magic_trick": tricks.magic_trick}[name]
+        options["act"] = perform(acts.Run(options))
+    return options["act"]
 
 
 def ramp(t, a, b):
@@ -186,14 +196,20 @@ def sample(name, t, options, head, scale):
         v = rail.hop(.95+t, head, scale, options["flight"])
         seat = evaluate(1.84, "sit", head, scale)
         v[4:67] = mix(v[4:67], seat[4:67], options["seated"])
+    elif name in hangout.NAMES:
+        hangout.sample(v, name, t, options)
+    elif name == "evening":
+        evening.sample(v, t)
     elif name in rail.NAMES:
         v = rail.sample(name, t, options, head, scale)
     elif name in edges.NAMES or (name == "duck" and "reveal" in options):
-        edges.apply(v, name, options)
+        edges.apply(v, name, options if name != "hole_seat" else dict(options, time=t))
     elif name in ("floor_sit", "get_up"):
         floor(v, t, name == "get_up", options.get("variant", 1))
     elif name == "turn":
         turn(v, t)
+        if "age" in options:
+            blend_from(v, options, ramp(options["age"], 0, .11))
     elif name == "notice":
         if options.get("held"):
             v[:] = options["held"]
@@ -211,13 +227,25 @@ def sample(name, t, options, head, scale):
     elif name == "shoe":
         pastimes.shoe(v, t)
     elif name == "kickturn":
-        pastimes.kickturn(v, t)
+        pastimes.kickturn(v, t, options.get("side", 1))
     elif name == "dim":
         pastimes.dim(v, t)
+    elif name in turns.NAMES:
+        turns.apply(v, name, t, options.get("side", 1))
+        blend_from(v, options, ramp(options.get("age", 1), 0, .11))
+    elif name in ACTS:
+        v[:], options["dress"] = act(name, options).pose(t)
+        v[2:4] = head, scale
     elif name == "settle":
         if options.get("sit"):
             floor(v, 1.5, variant=options["variant"])
-        blend_from(v, options, ramp(t, 0, .36))
+        # With the board out he waits for it to go before he comes down.
+        blend_from(v, options, ramp(t, .16, .5) if dismount.out(options.get("held")) else ramp(t, 0, .36))
+    if name not in stance.RIDES:
+        dismount.whisk(v, options.get("held"), t/(options["fold"]*.7 if name == "tuck" else dismount.WHISK),
+                       options.get("girth", 10.7), name == "tuck")
+    if options.get("grown"):
+        blend_from(v, dict(held=options["grown"]), ramp(options["blend"], 0, 1))
     if name != "dim":
         v[83] = max(v[83], options.get("dim", 0))
     return v
@@ -234,6 +262,8 @@ def blend_from(v, options, f):
     if held and f < 1:
         v[4:64] = mix(held[4:64], v[4:64], f)
         v[80:83] = mix(held[80:83], v[80:83], f)
+        if any(held[88:92]):
+            v[88:92] = mix(held[88:92], v[88:92] if any(v[88:92]) else stance.STANDING, f)
 
 
 def shift_body(v, dy):
@@ -380,14 +410,19 @@ def plan(name, start, end, height, opt):
         opt["walk"] = max(.36, pixels/82)
         opt["steps"] = pixels/82
         duration += .7+1.1+2*opt["walk"]
+    if name in ACTS:
+        duration = act(name, opt).length
     if name == "notice" and opt.get("size") == "small":
         duration = .5
+    if name == "settle" and dismount.out(opt.get("held")):
+        duration = dismount.WHISK+.02
     if name in ("scoot", "sidestep"):
         count = max(1, ceil(abs(dx)/scale/(12 if name == "scoot" else 30)))
         opt["stride"] = dx*opt["facing"]/scale/count
         duration *= count
     if name == "tuck":
-        opt["fold"] = 0 if "bead" in opt else .14 if opt.get("quick") else .55
+        opt["fold"] = (0 if "bead" in opt else .55 if not opt.get("quick") else
+                       .34 if dismount.out(opt.get("held")) else .14)
         start = opt.get("bead", start)
         rim = opt.get("rim", max(start[1], end[1]))
         via = opt.get("via", ((start[0], rim), (end[0], rim)))
@@ -430,7 +465,7 @@ def place(name, t, opt, start, end, height, bounds, body):
     if name == "kickturn":
         return (start[0]+direction*opt["length"]*pastimes.progress(t), start[1]), direction
     if name == "tuck":
-        if opt.get("held") and opt["held"][67] and t < opt["fold"]:
+        if opt.get("held") and opt["held"][67] > 1 and t < opt["fold"]:
             body["_sparks"] = (t/opt["fold"], opt["held"][4:6])
         a, b = opt["fold"], duration-.5
         if t >= b:

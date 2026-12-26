@@ -16,6 +16,7 @@ import re
 from pathlib import Path
 import stat
 import subprocess
+import threading
 import time
 
 import move_in as m
@@ -92,12 +93,14 @@ def real(root, data, uid):
     def identify():
         return [[serial] + windows_device(windows), home_device(home), [mapping, None]]
 
+    from move_in_steam import library as steam_library
     a, _, _ = identify()
     label = data.get("label") or "Windows"
     io.require(isinstance(label, str) and len(label) <= 64, UNAVAILABLE)
     room = os.statvfs(home)
     return m.Drives(windows, home, data["profile"], f"{label} · {amount(a[2])}",
-                    amount(room.f_blocks * room.f_frsize), identify, letters=letters)
+                    amount(room.f_blocks * room.f_frsize), identify, letters=letters,
+                    steam_library=steam_library(home))
 
 
 def prepared():
@@ -169,6 +172,7 @@ class WindowsDrive:
     def __init__(self, helper=HELPER):
         self.helper = helper
         self.proc = None
+        self.starting = threading.Lock()  # Closing Move In while the password window comes up still finds it.
         self.answered = self.held = False
         self.status = {}
 
@@ -183,13 +187,17 @@ class WindowsDrive:
     def ask(self, question):
         if not self.running:
             self.answered = self.held = False
-            self.proc = subprocess.Popen(["pkexec", "--disable-internal-agent", str(self.helper), "open"],
-                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, close_fds=True)
+            with self.starting:
+                self.proc = subprocess.Popen(["pkexec", "--disable-internal-agent", str(self.helper), "open"],
+                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, close_fds=True)
+        proc = self.proc
+        if proc is None:
+            raise NoPassword(PASSWORD)
         try:
-            self.proc.stdin.write(question + "\n")
-            self.proc.stdin.flush()
-            line = self.proc.stdout.readline()
-        except BrokenPipeError:
+            proc.stdin.write(question + "\n")
+            proc.stdin.flush()
+            line = proc.stdout.readline()
+        except (BrokenPipeError, ValueError):  # ValueError: closed from the other side meanwhile.
             line = ""
         if line.startswith("{"):
             self.answered = True
@@ -218,7 +226,8 @@ class WindowsDrive:
         return self.status
 
     def close(self):
-        proc, self.proc = self.proc, None
+        with self.starting:
+            proc, self.proc = self.proc, None
         self.held = False
         if proc and proc.poll() is None:
             try:

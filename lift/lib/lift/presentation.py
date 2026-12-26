@@ -17,6 +17,13 @@ SCENARIO_NAMES = {
     "drip": "Drip window transitions", "workspace-fx": "Workspace animations",
     "kickflip": "Kickflip workspace cube", "cursor": "Animated cursor", "idle-candy": "Desktop effects at rest",
 }
+SUGGESTED = {
+    "tier": "The full effects, for a strong graphics card", "window.border_fps": "The rainbow border at {} frames a second",
+    "window.motion_blur_samples": "Smoother motion blur", "window.glow_range": "A smaller glow around windows",
+    "window.shadow_range": "A smaller shadow under windows", "window.blur_passes": "A lighter blur in the glass",
+    "window.blur_size": "A lighter blur in the glass", "cursor.animation": "A calmer mouse animation",
+    "drip.open": "Windows open without an effect", "kickflip.backdrop": "A plain background behind the cube",
+}
 GPU_NOTE = "On your fancy NVIDIA GPU, Lift can’t tell which apps are using graphics."
 
 
@@ -204,6 +211,12 @@ def approximate_reason(run):
     if run.get("provisional"):
         return "Approximate results. This run is incomplete or used limited measurements."
     return "Measurements saved. Read them again in Toggles under Lift."
+
+
+def suggested(changes):
+    """What "Use Lift's suggestions" changes, a line each."""
+    lines = dict.fromkeys(SUGGESTED.get(row["key"], row["key"]).format(row["value"]) for row in changes)
+    return "\n".join(["Lift suggests for this PC:", *("·  " + line for line in lines)]) + "\n\n" if lines else ""
 
 
 def desktop_report(run):

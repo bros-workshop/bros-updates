@@ -1,0 +1,36 @@
+{
+ "adapter": {
+  "address": "00:1B:DC:0F:AA:01",
+  "name": "hci0",
+  "alias": "BrOS test machine",
+  "powered": true
+ },
+ "devices": [
+  {
+   "address": "00:1B:DC:0F:00:02",
+   "name": "WH-1000XM4",
+   "kind": "headphones",
+   "state": "connected",
+   "battery": 82
+  },
+  {
+   "address": "00:1B:DC:0F:00:31",
+   "name": "Nevan’s iPhone",
+   "kind": "phone",
+   "state": "nearby",
+   "appear_ms": 300,
+   "pairing": "confirm",
+   "rssi": -48,
+   "passkey": 482913
+  },
+  {
+   "address": "00:1B:DC:0F:00:32",
+   "name": "Work Phone",
+   "kind": "phone",
+   "state": "nearby",
+   "appear_ms": 300,
+   "pairing": "authorize",
+   "rssi": -60
+  }
+ ]
+}

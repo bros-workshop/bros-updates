@@ -6,7 +6,7 @@ the house scanlines (every lower pixel a touch darker); cells with nothing drawn
 Tiny windows (< 40 columns or < 6 free rows) get a one- or two-line rainbow wordmark instead.
 
 Pieces: neon (the wordmark, big, with a glow and a floor reflection), motif (the deck's shape: ring, star,
-flame or grid), sunset (a striped sun over a perspective grid), cube (Kickflip's cube in a starfield).
+flame, grid, blossom, eclipse or moth), sunset (a striped sun over a perspective grid), cube (Kickflip's cube in a starfield).
 
 Fast path: the shells `cat` a pre-drawn file (no python before the prompt); after the prompt the next piece
 for this window size is drawn in the background. Cache: ~/.cache/hyprbro/lingo/welcome/, cleared when the
@@ -268,7 +268,8 @@ def draw_word(cv, ramp, cx, top, s, glow=True, reflect=True, white=0.25):
 # ------------------------------------------------------------------------------------------- pieces
 def piece_motif(cv, pal, rng):
     motif = pal.get("motif") or "ring"
-    ramp = Ramp(pal["art"], cyclic=True)
+    # a moth is made of its Deck's own light
+    ramp = Ramp(pal["rainbow"] if motif == "moth" else pal["art"], cyclic=True)
     room_word = cv.h >= 40
     sh = cv.h - (18 if room_word else 2)
     cx, cy = cv.w // 2, sh // 2 + 1
@@ -290,6 +291,53 @@ def piece_motif(cv, pal, rng):
                 if abs(math.hypot(dx, dy) - edge) < T * .6:
                     mask[y][x] = 1.0
                     color[y][x] = hue(x, y)
+    elif motif == "eclipse":
+        # A black sun: a gold crown with long wings, a crimson edge here and there, and the last bead of light. Its colors
+        # are the Deck's own, whatever gradient the words wear.
+        gold = Ramp(pal["rainbow"])
+        lean = -0.26
+        r0 = R * 0.62
+        for y in range(cv.h):
+            for x in range(cv.w):
+                dx, dy = (x - cx) * A, y - cy
+                d, a = math.hypot(dx, dy), math.atan2(dx, -dy) - lean
+                if d < r0 - 0.5:
+                    cv.set(x, y, (0, 0, 0))
+                    continue
+                wing = abs(math.sin(a)) ** 1.6
+                strand = 0.62 + 0.38 * math.sin(a * 17 + 2.2 * math.sin(a * 3 + spin)) * math.sin(a * 5 + spin)
+                far = (d - r0) / (R * (0.24 + 0.86 * wing) * strand)
+                v = 1.0 if d < r0 + 1.2 else math.exp(-max(0.0, far) * 1.35)
+                if v > 0.24:  # fainter than this is a dark plate on the glass, not light
+                    v = (v - 0.24) / 0.76
+                    c = _lerp(gold.at(0.80), gold.at(0.42), min(1.0, v * 1.9)) if v < 0.62 else _lerp(gold.at(0.42), gold.at(0.06), (v - 0.62) / 0.38)
+                    cv.set(x, y, _scale(c, 0.34 + 0.66 * v))
+        bx, by = cx - r0 * 0.72 / A, cy - r0 * 0.70
+        for y in range(cv.h):
+            for x in range(cv.w):
+                d = math.hypot((x - bx) * A, y - by)
+                v = math.exp(-(d / max(1.0, R * 0.075)) ** 2) + 0.45 * math.exp(-d / max(1.0, R * 0.13))
+                if v > (0.03 if cv.px[y][x] else 0.4):
+                    cv.add(x, y, (255, 250, 235), min(1.0, v))
+    elif motif == "moth":
+        # wings of folded light: a bright margin, pleats that fade toward the body, an eye in each fore wing
+        for y in range(cv.h):
+            for x in range(cv.w):
+                dx, dy = abs(x - cx) * A, cy - y
+                a, far = math.atan2(dy, max(dx, 1e-6)), math.hypot(dx, dy)
+                fore = 1.06 * max(math.cos((a - .46) * 1.75), 0) ** .62
+                hind = .66 * max(math.cos((a + .72) * 1.8), 0) ** .6 + .36 * math.exp(-((a + 1.12) / .13) ** 2)
+                edge = R * max(fore, hind, .10)
+                eye = math.hypot(dx - .50 * R, dy - .24 * R)
+                lit = 1.0 if abs(far - edge) < T * .5 or abs(eye - .11 * R) < T * .35 else 0.0
+                if far < edge and eye > .11 * R:
+                    pleat = (.5 + .5 * math.cos(a * (21 if fore > hind else 18))) ** 6
+                    lit = max(lit, .75 * pleat * (far / edge) ** 1.5)
+                if dx < T * .55 and -.30 * R < dy < .24 * R or abs(dx - .05 * R - .55 * max(dy - .2 * R, 0)) < T * .3 and .2 * R < dy < .66 * R:
+                    lit = 1.0
+                if lit > .08:
+                    mask[y][x] = lit
+                    color[y][x] = _lerp(ramp.at(.5 * min(far / R, 1)), (255, 246, 222), .35 * lit)
     elif motif == "star":
         pts = []
         for k in range(10):
@@ -1392,7 +1440,7 @@ def cli(argv) -> int:
 
 ABOUT = {"bros": "the BrOS mark from the logo kit (the rainbow ring is the O), pixel-sharp",
          "neon": "the HyprBro wordmark, sharp, glowing, with a floor reflection (the default)",
-         "motif": "the deck's shape (ring, star, flame or grid) in its rainbow",
+         "motif": "the deck's shape (ring, star, flame, grid, blossom, eclipse or moth) in its rainbow",
          "sunset": "a striped sun over a perspective grid",
          "cube": "Kickflip's cube in a starfield",
          "random": "a different piece every time (the wordmark comes up most)",

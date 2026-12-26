@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <cstdlib>
 
@@ -18,7 +19,7 @@ DRIP_NS_BEGIN namespace config {
     namespace {
         struct SValues {
             SP<Config::Values::CBoolValue>   enabled;
-            SP<Config::Values::CStringValue> open, close, fire, randomOpen, randomClose, perApp, palette, smokeTheme;
+            SP<Config::Values::CStringValue> open, close, fire, randomOpen, randomClose, perApp, palette, smokeTheme, unravel, eclipse, silk, silkPoint, pour, pourSpots;
             SP<Config::Values::CFloatValue>  openDuration, closeDuration;
             SP<Config::Values::CBoolValue>   glitchOptIn;
             SP<Config::Values::CStringValue> excludeClass, excludeTitle;
@@ -123,8 +124,8 @@ DRIP_NS_BEGIN namespace config {
         using namespace Config::Values;
         auto& v        = g_values;
         v.enabled      = makeShared<CBoolValue>("plugin:drip:enabled", "window effects on/off (open and close)", true);
-        v.open         = makeShared<CStringValue>("plugin:drip:open", "open effect: stardust liquid portal glitch spiral smoke shuffle random none or a pipe-delimited set", "stardust");
-        v.close        = makeShared<CStringValue>("plugin:drip:close", "close effect: burn scatter glitch-out slime shatter shuffle random none or a pipe-delimited set", "burn");
+        v.open         = makeShared<CStringValue>("plugin:drip:open", "open effect: stardust liquid portal glitch spiral smoke silk pour shuffle random none or a pipe-delimited set", "stardust");
+        v.close        = makeShared<CStringValue>("plugin:drip:close", "close effect: burn scatter glitch-out slime shatter unravel eclipse sleeve nightcap shuffle random none or a pipe-delimited set", "burn");
         v.fire         = makeShared<CStringValue>("plugin:drip:fire", "burn colors: inferno, spirit, hellfire, palette, rainbow, or 2–4 #RRGGBB stops", "inferno",
             SStringValueOptions{.validator = [](const std::string& value) -> std::expected<void, std::string> {
                 if (const auto fire = parseFire(value))
@@ -176,6 +177,12 @@ DRIP_NS_BEGIN namespace config {
                                                SFloatValueOptions{.min = 0.F, .max = 1.F});
         v.shatterReducedMotion = makeShared<CBoolValue>("plugin:drip:shatter_reduced_motion", "Shatter-only reduced-motion crossfade", false);
         v.combo          = makeShared<CIntValue>("plugin:drip:combo", "slime: number of cuts", 1, SIntValueOptions{.min = 1, .max = 3});
+        v.unravel        = makeShared<CStringValue>("plugin:drip:unravel", "unravel: freestyle (every close comes undone another way) or plain", "freestyle");
+        v.eclipse        = makeShared<CStringValue>("plugin:drip:eclipse", "eclipse and daybreak: changing (every one is different) or steady", "changing");
+        v.silk           = makeShared<CStringValue>("plugin:drip:silk", "silk and sleeve: showtime (another trick every time) or sleight (one quiet pull)", "showtime");
+        v.silkPoint      = makeShared<CStringValue>("plugin:drip:silk_point", "silk and sleeve: where the silk comes from and goes to, as \"x y\" on the deck's wallpaper, 0..1 (empty = by the window)", "");
+        v.pour           = makeShared<CStringValue>("plugin:drip:pour", "pour and nightcap: freestyle (other folds every time) or neat", "freestyle");
+        v.pourSpots      = makeShared<CStringValue>("plugin:drip:pour_spots", "pour and nightcap: from x y, to x y in each picture of the Deck, 0..1", "");
         v.debugSeed      = makeShared<CFloatValue>("plugin:drip:debug_seed", "test only: seed of new effects, 0..1 (-1 = random)", -1.F,
                                                    SFloatValueOptions{.min = -1.F, .max = 1.F});
 
@@ -183,7 +190,7 @@ DRIP_NS_BEGIN namespace config {
                                   v.randomClose,  v.glitchOptIn,   v.perApp,        v.palette,     v.smokeTheme,     v.excludeClass, v.excludeTitle,  v.minSize,
                                   v.maxConcurrent, v.blur,         v.neighborDelay, v.sound,       v.soundVolume,  v.soundFile,     v.keepPopin,
                                   v.openFullscreen, v.quality,     v.refraction,    v.maxFps,      v.blurXray,     v.debugPaceHz,   v.debugHold,
-                                  v.debugSeed,     v.scanlines, v.combo, v.shatterForce, v.shatterReducedMotion};
+                                  v.debugSeed,     v.scanlines, v.combo, v.unravel, v.eclipse, v.silk, v.silkPoint, v.pour, v.pourSpots, v.shatterForce, v.shatterReducedMotion};
         for (const auto& val : all) {
             if (!HyprlandAPI::addConfigValueV2(PHANDLE, val)) {
                 err = std::string("could not register config value ") + val->name();
@@ -302,6 +309,37 @@ DRIP_NS_BEGIN namespace config {
 
     int combo() {
         return g_values.combo ? std::clamp<int>(g_values.combo->value(), 1, 3) : 1;
+    }
+
+    bool steadyEclipse() {
+        return strValue(g_values.eclipse, "changing") == "steady";
+    }
+
+    bool plainKnit() {
+        return strValue(g_values.unravel, "freestyle") == "plain";
+    }
+
+    bool quietSilk() {
+        return strValue(g_values.silk, "showtime") == "sleight";
+    }
+
+    std::optional<Vector2D> silkPoint(const Vector2D& screen) {
+        const auto  TEXT = strValue(g_values.silkPoint, "");
+        float       x = 0.F, y = 0.F;
+        if (TEXT.empty() || std::sscanf(TEXT.c_str(), "%f %f", &x, &y) != 2 || !(x >= 0.F && x <= 1.F && y >= 0.F && y <= 1.F))
+            return std::nullopt;
+        // Deck pictures are 16:9 and cover the screen from the middle.
+        const double PART = std::max(screen.x / 16.0, screen.y / 9.0);
+        return Vector2D{std::clamp(screen.x / 2.0 + (x - 0.5) * 16.0 * PART, 24.0, std::max(24.0, screen.x - 24.0)),
+                        std::clamp(screen.y / 2.0 + (y - 0.5) * 9.0 * PART, 24.0, std::max(24.0, screen.y - 24.0))};
+    }
+
+    bool neat() {
+        return strValue(g_values.pour, "freestyle") == "neat";
+    }
+
+    std::string pourSpots() {
+        return strValue(g_values.pourSpots, "");
     }
 
     bool refraction() {

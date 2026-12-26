@@ -281,6 +281,11 @@ run = "arcade set survivors.sound on"
 theme = "apps"
 
 [[phrase]]
+say = ["(turn) (the) arcade music off", "turn off the arcade music", "no music in the arcade"]
+run = "arcade set music 0"
+theme = "apps"
+
+[[phrase]]
 say = ["arcade music {number}", "set (the) arcade music (to) {number}"]
 run = "arcade set music {number}"
 theme = "apps"

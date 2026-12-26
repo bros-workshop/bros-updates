@@ -12,6 +12,9 @@ sys.path.insert(0, str(HERE.parents[2] / "core/lib"))
 import product_names as products
 
 
+one_command = False  # this process answers one command and closes, so what it has read stays true
+
+
 def _stable(root: Path) -> Path:
     """Persist the active release pointer instead of a prunable snapshot."""
     current = root.parent / "current"

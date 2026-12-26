@@ -55,6 +55,12 @@ result=$(fit_apply_toolkit "$HYPRBRO_SEND")
 fit_record_apply "$result"
 bro_put "$FIT_DIR/toolkit/qview.conf" "${XDG_CONFIG_HOME:-$HOME/.config}/qView.conf"
 fit_launcher_watch on
+# The Deck switch replays 30-fit.lua for its cursor values. Window rules
+# belong to the initial configuration, even when updating an older fragment.
+bro_fragment 31 fit <<'LUA'
+-- Pictures show their own colors, never the wallpaper through them.
+hl.window_rule({ name = "fit-pictures", match = { class = "^com\\.interversehq\\.qView$" }, opacity = "1.0 override" })
+LUA
 fit_fragment "$HYPRBRO_SEND"
 read -r theme size _anim _stance < <(fit_cursor_target "$HYPRBRO_SEND")
 bro_bailed || fit_cursor_live "$theme" "$size"

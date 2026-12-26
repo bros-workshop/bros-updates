@@ -5,8 +5,8 @@ starts with picks including Discord and game tools. Search by app name or what y
 open an app's details, and choose Install. The details
 card shows the publisher and Flathub verification when supplied, the app's download size when
 available, and a summary of Flatpak's declared access. After installation, Open is on the same card.
-To launch the Steam client installed with BrOS, choose **Your apps** and then **Open** next to
-Steam. Searching for Steam also brings up the native client when it is available.
+Steam is part of BrOS: open it from the launcher, or from **Your apps**. Whoever has games in the Steam from
+Flathub gets **Use the Steam in BrOS** there, which moves them over.
 
 - `bro get discord` installs Discord.
 - `bro drop discord` removes it and keeps its app data.

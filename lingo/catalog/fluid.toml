@@ -214,6 +214,12 @@ command = "plasma set look"
 summary = "the plasma's look (classic = your own config file, the original)"
 
 [[setting]]
+key = "plasma.palette"
+values = ["look", "pointer"]
+command = "deck set plasma.palette"
+summary = "the trail's colors: the look's own, or the two of the Two-Tone pointer"
+
+[[setting]]
 key = "plasma.brush"
 command = "plasma set brush"
 summary = "brush size around the cursor, 0.1-3 (classic 1.0)"
@@ -256,6 +262,18 @@ say = ["make the plasma inky|smoky|dark", "plasma like ink in water"]
 run = "plasma set look ink"
 theme = "the look"
 summary = "dense dark smoke that catches neon light"
+
+[[phrase]]
+say = ["make the trail|plasma match the pointer|cursor|mouse", "match the trail|plasma to the pointer|cursor", "trail in the pointer|cursor colors", "two tone trail|plasma"]
+run = "deck set plasma.palette pointer"
+theme = "the look"
+summary = "the trail takes the pointer's two colors, on this deck"
+
+[[phrase]]
+say = ["give the trail|plasma its own colors", "trail in its own colors", "stop matching the trail|plasma to the pointer|cursor"]
+run = "deck set plasma.palette look"
+theme = "the look"
+summary = "the trail goes back to its look's own colors, on this deck"
 
 [[phrase]]
 say = ["make the plasma match the deck", "plasma in my deck colors", "plasma in the deck colors", "make the plasma candy"]
@@ -386,7 +404,7 @@ flags = [{ name = "--json", summary = "machine-readable" }]
 path = "mouse get"
 summary = "the effect in use and every setting, or one bare value"
 safety = "read"
-args = [{ name = "WHAT", optional = true, values = [["effect", "what follows the mouse: plasma, hackerman, dryice, hellfire, adhd, zalgo, sakura, none (default = each deck's pick)"], ["glass", "how often what moves behind frosted glass (your bar, windows you can see through) catches up: every, paced or held"], ["hackerman.density", "how many columns rain when you sweep (a slow drag only drips)"], ["hackerman.length", "how many glyphs trail behind each falling head"], ["hackerman.speed", "glyphs per second each stream falls"], ["hackerman.size", "glyph height in logical pixels (always drawn crisp, pixel for pixel)"], ["hackerman.glow", "phosphor bloom around each glyph, strongest on the heads"], ["hackerman.drizzle", "when the cursor rests, how often a thin stream drips from it (0 = none)"], ["hackerman.brightness", "overall strength of the rain"], ["hackerman.smoke", "a dark glass strip behind each stream so the code reads over busy wallpapers (0 = none)"], ["hackerman.palette", "Colors"], ["hackerman.glyphs", "Glyphs"], ["sakura.amount", "how many petals leave the moving pointer"], ["dryice.amount", "how much fog comes off the cursor"], ["dryice.reach", "how far the fog radiates out from the cursor before it thins away"], ["dryice.weight", "how heavy the fog is: 0 floats, 1 sinks and banks along the bottom"], ["dryice.linger", "how long the fog hangs in the air before it thins away"], ["dryice.density", "how opaque the fog is (the wallpaper always shows through)"], ["dryice.curl", "how much the fog rolls and curls as it spreads"], ["dryice.glow", "the colored light glowing inside the fog"], ["dryice.strength", "how strongly the colored light tints the white fog (0 = plain white)"], ["dryice.drift", "how fast the colors drift and turn through the fog"], ["dryice.spill", "the breathing halo around a cursor at rest (0 = none: fog only while you move)"], ["dryice.color", "Colors"], ["dryice.preset", "Choose a starting point for all Dry Ice settings."], ["hellfire.torch", "your arrow burns: a fire wraps it, streams back as you move"], ["hellfire.torch_size", "how tall the fire around your pointer burns at rest"], ["hellfire.pointer_size", "your cursor size, so the fire wraps the whole pointer (48 is the BrOS default)"], ["hellfire.warmth", "pale candle gold (low) to deep ember orange (high)"], ["hellfire.flicker", "how much and how fast the flame wavers; low is a candle in still air"], ["hellfire.front", "how much of the fire passes in front of your cursor, engulfing it (0 = behind only); your cursor always stays readable"], ["hellfire.glow_radius", "how far that light falls off"], ["hellfire.glow", "the warm light the flame pools on your wallpaper"], ["hellfire.embers", "embers drifting up from the fire, and sparks thrown as you move"], ["hellfire.pilot", "seconds of stillness before the torch sinks to a glowing ember (0 = never). The ember is about a third less work than the resting torch, and it never goes out; for nothing at rest, turn Fire on the pointer off"], ["hellfire.plume", "the body of fire left along your path as you move: how full it is and how long it burns"], ["hellfire.feathers", "how fine the feathery barbs along the moving flame are"], ["hellfire.ruffle", "how much the feathers ruffle as you move and flare when you turn"], ["hellfire.lag", "how far the fire leans and streams back behind a moving pointer"], ["hellfire.wake", "small soft tufts of flame that peel off the fire as you move"], ["hellfire.scorch", "fast moves drag a burning line that chars, smolders and heals"], ["hellfire.threshold", "how fast you have to move to light the trail"], ["hellfire.flame_height", "how tall the trail flames reach"], ["hellfire.flame_intensity", "how hard the trail flames roar, and how long the white-hot front behind the cursor is"], ["hellfire.heat", "how strongly the hot air bends what is around the fire (0 = off; 1 is deliberately too much; needs the Outline plugin)"], ["hellfire.sparks", "sparks thrown per 100 px of blazing trail"], ["hellfire.spark_life", "seconds a spark glows"], ["hellfire.heat_radius", "how far the shimmer of hot air reaches around your pointer in every direction (0 = only the column above the fire)"], ["hellfire.heat_redraw", "how far around your pointer the screen is redrawn while heat shows; raise it if you see a faint flicker by the cursor (0 = only what changed, 1000 = the whole screen, the most work)"], ["hellfire.char_darkness", "how black the burn mark is"], ["hellfire.char_width", "width of the burn mark at full blaze (wider on the fastest stretch)"], ["hellfire.smolder", "seconds the cracks glow, cooling from orange to dull red"], ["hellfire.heal", "seconds the crust takes to blow away as ash"], ["hellfire.cracks", "how finely the crust cracks into glowing plates"], ["hellfire.fire", "the color of the whole fire"], ["hellfire.intensity", "everything at once"], ["hellfire.smoke", "thin smoke off the smoldering trail"], ["hellfire.heat_windows", "how much of the heat also bends your windows and the bar (0 = only the desktop behind them; 1 = everything equally); your cursor always stays crisp"], ["hellfire.preset", "Choose a starting point for all Hellfire settings."], ["adhd.style", "How the four slices stretch behind you."], ["adhd.sun_size", "Width of the sun behind your pointer. A larger sun takes more work to draw."], ["adhd.stretch", "Longest wake in sun widths. Zero keeps the sun round."], ["adhd.lag", "How much of your recent path the sun follows at speed, in seconds."], ["adhd.step_size", "Length of each step in sun radii for Ribbon and Freeway. Short steps are smoother and take more work."], ["adhd.slab_height", "Height of the bars in the wake."], ["adhd.ghost", "Brightness of the lines between bars in Slices. Zero turns them off."], ["adhd.cap", "What appears in the top half of the sun."], ["adhd.taper", "How much the top half narrows toward the end of the wake."], ["adhd.glint", "Brightness of the moving reflection in Chrome glint and Skyline."], ["adhd.shift", "How far the screen slips sideways between the bars. Zero keeps it still."], ["adhd.shift_windows", "How much of the slip reaches windows and the bar. At zero, only the wallpaper moves."], ["adhd.halo", "Light around the sun."], ["adhd.glow", "Light spilling from the sun and its bars."], ["adhd.sink", "How deep the sun dips at speed, in sun radii."], ["adhd.fold_back", "Seconds each bar takes to slide home. The far end goes first."], ["adhd.rise", "Seconds the sun takes to rise after the bars fold home."], ["adhd.sunset", "Seconds the sun takes to set at idle. Zero hides it immediately at idle."], ["adhd.front", "Over windows, only the rim shows up to 0.55. Turn it higher to bring the whole sun forward. Zero keeps it behind windows."], ["adhd.palette", "Colors of the sun and its wake."], ["adhd.rim", "How much light catches the cut edges of the sun and its bars."], ["adhd.spread", "How far the bars open apart as you pick up speed."], ["adhd.ripples", "When to send a ripple across the horizon. Clicks use Outline. Chill skips ripples."], ["adhd.glimmer", "Seconds a star travels along the rim after you stop. Longer keeps drawing more frames. Zero or Chill turns it off."], ["adhd.motion", "Keep a steady highlight or let the sun stretch and settle."], ["adhd.preset", "Choose a starting point for all ADHD settings."], ["zalgo.glitch", "how glitchy, everything at once: elegant is a shimmer you could work with all day, max holds nothing back"], ["zalgo.split", "how far the colors split apart around your pointer (chromatic aberration)"], ["zalgo.planes", "the two colors the split separates into"], ["zalgo.bend", "the digital heat haze that bends what is around your pointer"], ["zalgo.steps", "how readily the haze breaks into hard steps when you move"], ["zalgo.tears", "thin tears flicking through the glitch (0 = none)"], ["zalgo.drag", "a fast move drags stale pixels along behind your pointer, then they heal block by block (0 = none)"], ["zalgo.wake_heal", "how long the smear takes to heal"], ["zalgo.bursts", "how often the picture loses hold for a moment (on landings, clicks, a new window, and now and then at rest; 0 = never)"], ["zalgo.burst_size", "how hard a burst shoves the picture sideways"], ["zalgo.blocks", "broken video blocks riding in the bursts"], ["zalgo.dust", "stuck pixels shed by your pointer as it moves (0 = none)"], ["zalgo.shards", "little corrupted pieces of the screen that break off and drift away (0 = none)"], ["zalgo.ghosts", "stale copies of your cursor that peel off on clicks and fast moves, hang, flicker and fade (0 = none)"], ["zalgo.ring", "while you rest, a cyan and magenta ring turns around your cursor"], ["zalgo.orbit", "while you rest, the colors' split turns, so every fringe around the pointer slowly orbits it"], ["zalgo.rim", "while you rest, a lens-like rim bends the edge of the glitch, its colors swapping round as it turns"], ["zalgo.turn", "seconds for one full turn of the ring, orbit and rim"], ["zalgo.spin", "how long the border keeps turning after you stop. While it turns the glitch keeps redrawing, so shorter is less work"], ["zalgo.wind_down", "how long the turning takes to slow to a stop"], ["zalgo.idle", "how alive the glitch stays around your pointer after the turning stops"], ["zalgo.shimmer", "how long the resting shimmer lasts before everything goes still. Until then the glitch keeps redrawing; once still, Zalgo costs nothing"], ["zalgo.reduce_flashing", "accessibility: bursts hold one pattern instead of flickering, the smear dissolves instead of snapping back, particles fade instead of blinking, no tears"], ["zalgo.glitch_cursor", "the cursor bends and splits with everything around it; off keeps the cursor itself crisp"], ["zalgo.cursor_size", "your cursor size, so the ring fits around it (48 is the BrOS default; the real cursor is used when BrOS can see it)"], ["zalgo.preset", "Choose a starting point for all Zalgo settings."]], summary = "one value, printed bare (`get effect` -> hackerman)" }]
+args = [{ name = "WHAT", optional = true, values = [["effect", "what follows the mouse: plasma, hackerman, dryice, hellfire, adhd, zalgo, sakura, sparkles, fairydust, blackhole, none (default = each deck's pick)"], ["glass", "how often what moves behind frosted glass (your bar, windows you can see through) catches up: every, paced or held"], ["hackerman.density", "how many columns rain when you sweep (a slow drag only drips)"], ["hackerman.length", "how many glyphs trail behind each falling head"], ["hackerman.speed", "glyphs per second each stream falls"], ["hackerman.size", "glyph height in logical pixels (always drawn crisp, pixel for pixel)"], ["hackerman.glow", "phosphor bloom around each glyph, strongest on the heads"], ["hackerman.drizzle", "when the cursor rests, how often a thin stream drips from it (0 = none)"], ["hackerman.brightness", "overall strength of the rain"], ["hackerman.smoke", "a dark glass strip behind each stream so the code reads over busy wallpapers (0 = none)"], ["hackerman.palette", "Colors"], ["hackerman.glyphs", "Glyphs"], ["sakura.amount", "how many petals leave the moving pointer"], ["sparkles.amount", "how many stars leave your pointer when you move"], ["sparkles.size", "how big the stars are; their points stay sharp at any size"], ["sparkles.twinkle", "how long each star twinkles before it vanishes"], ["sparkles.stars", "how many points the stars have"], ["sparkles.click", "what a click on the desktop throws"], ["sparkles.rabbit", "a rabbit hops out when you draw a circle with the pointer"], ["sparkles.palette", "the color of the stars' points; their middles stay white"], ["dryice.amount", "how much fog comes off the cursor"], ["dryice.reach", "how far the fog radiates out from the cursor before it thins away"], ["dryice.weight", "how heavy the fog is: 0 floats, 1 sinks and banks along the bottom"], ["dryice.linger", "how long the fog hangs in the air before it thins away"], ["dryice.density", "how opaque the fog is (the wallpaper always shows through)"], ["dryice.curl", "how much the fog rolls and curls as it spreads"], ["dryice.glow", "the colored light glowing inside the fog"], ["dryice.strength", "how strongly the colored light tints the white fog (0 = plain white)"], ["dryice.drift", "how fast the colors drift and turn through the fog"], ["dryice.spill", "the breathing halo around a cursor at rest (0 = none: fog only while you move)"], ["dryice.color", "Colors"], ["dryice.preset", "Choose a starting point for all Dry Ice settings."], ["hellfire.torch", "your arrow burns: a fire wraps it, streams back as you move"], ["hellfire.torch_size", "how tall the fire around your pointer burns at rest"], ["hellfire.pointer_size", "your cursor size, so the fire wraps the whole pointer (48 is the BrOS default)"], ["hellfire.warmth", "pale candle gold (low) to deep ember orange (high)"], ["hellfire.flicker", "how much and how fast the flame wavers; low is a candle in still air"], ["hellfire.front", "how much of the fire passes in front of your cursor, engulfing it (0 = behind only); your cursor always stays readable"], ["hellfire.glow_radius", "how far that light falls off"], ["hellfire.glow", "the warm light the flame pools on your wallpaper"], ["hellfire.embers", "embers drifting up from the fire, and sparks thrown as you move"], ["hellfire.pilot", "seconds of stillness before the torch sinks to a glowing ember (0 = never). The ember is about a third less work than the resting torch, and it never goes out; for nothing at rest, turn Fire on the pointer off"], ["hellfire.plume", "the body of fire left along your path as you move: how full it is and how long it burns"], ["hellfire.feathers", "how fine the feathery barbs along the moving flame are"], ["hellfire.ruffle", "how much the feathers ruffle as you move and flare when you turn"], ["hellfire.lag", "how far the fire leans and streams back behind a moving pointer"], ["hellfire.wake", "small soft tufts of flame that peel off the fire as you move"], ["hellfire.scorch", "fast moves drag a burning line that chars, smolders and heals"], ["hellfire.threshold", "how fast you have to move to light the trail"], ["hellfire.flame_height", "how tall the trail flames reach"], ["hellfire.flame_intensity", "how hard the trail flames roar, and how long the white-hot front behind the cursor is"], ["hellfire.heat", "how strongly the hot air bends what is around the fire (0 = off; 1 is deliberately too much; needs the Outline plugin)"], ["hellfire.sparks", "sparks thrown per 100 px of blazing trail"], ["hellfire.spark_life", "seconds a spark glows"], ["hellfire.heat_radius", "how far the shimmer of hot air reaches around your pointer in every direction (0 = only the column above the fire)"], ["hellfire.heat_redraw", "how far around your pointer the screen is redrawn while heat shows; raise it if you see a faint flicker by the cursor (0 = only what changed, 1000 = the whole screen, the most work)"], ["hellfire.char_darkness", "how black the burn mark is"], ["hellfire.char_width", "width of the burn mark at full blaze (wider on the fastest stretch)"], ["hellfire.smolder", "seconds the cracks glow, cooling from orange to dull red"], ["hellfire.heal", "seconds the crust takes to blow away as ash"], ["hellfire.cracks", "how finely the crust cracks into glowing plates"], ["hellfire.fire", "the color of the whole fire"], ["hellfire.intensity", "everything at once"], ["hellfire.smoke", "thin smoke off the smoldering trail"], ["hellfire.heat_windows", "how much of the heat also bends your windows and the bar (0 = only the desktop behind them; 1 = everything equally); your cursor always stays crisp"], ["hellfire.preset", "Choose a starting point for all Hellfire settings."], ["adhd.style", "How the four slices stretch behind you."], ["adhd.sun_size", "Width of the sun behind your pointer. A larger sun takes more work to draw."], ["adhd.stretch", "Longest wake in sun widths. Zero keeps the sun round."], ["adhd.lag", "How much of your recent path the sun follows at speed, in seconds."], ["adhd.step_size", "Length of each step in sun radii for Ribbon and Freeway. Short steps are smoother and take more work."], ["adhd.slab_height", "Height of the bars in the wake."], ["adhd.ghost", "Brightness of the lines between bars in Slices. Zero turns them off."], ["adhd.cap", "What appears in the top half of the sun."], ["adhd.taper", "How much the top half narrows toward the end of the wake."], ["adhd.glint", "Brightness of the moving reflection in Chrome glint and Skyline."], ["adhd.shift", "How far the screen slips sideways between the bars. Zero keeps it still."], ["adhd.shift_windows", "How much of the slip reaches windows and the bar. At zero, only the wallpaper moves."], ["adhd.halo", "Light around the sun."], ["adhd.glow", "Light spilling from the sun and its bars."], ["adhd.sink", "How deep the sun dips at speed, in sun radii."], ["adhd.fold_back", "Seconds each bar takes to slide home. The far end goes first."], ["adhd.rise", "Seconds the sun takes to rise after the bars fold home."], ["adhd.sunset", "Seconds the sun takes to set at idle. Zero hides it immediately at idle."], ["adhd.front", "Over windows, only the rim shows up to 0.55. Turn it higher to bring the whole sun forward. Zero keeps it behind windows."], ["adhd.palette", "Colors of the sun and its wake."], ["adhd.rim", "How much light catches the cut edges of the sun and its bars."], ["adhd.spread", "How far the bars open apart as you pick up speed."], ["adhd.ripples", "When to send a ripple across the horizon. Clicks use Outline. Chill skips ripples."], ["adhd.glimmer", "Seconds a star travels along the rim after you stop. Longer keeps drawing more frames. Zero or Chill turns it off."], ["adhd.motion", "Keep a steady highlight or let the sun stretch and settle."], ["adhd.preset", "Choose a starting point for all ADHD settings."], ["zalgo.glitch", "how glitchy, everything at once: elegant is a shimmer you could work with all day, max holds nothing back"], ["zalgo.split", "how far the colors split apart around your pointer (chromatic aberration)"], ["zalgo.planes", "the two colors the split separates into"], ["zalgo.bend", "the digital heat haze that bends what is around your pointer"], ["zalgo.steps", "how readily the haze breaks into hard steps when you move"], ["zalgo.tears", "thin tears flicking through the glitch (0 = none)"], ["zalgo.drag", "a fast move drags stale pixels along behind your pointer, then they heal block by block (0 = none)"], ["zalgo.wake_heal", "how long the smear takes to heal"], ["zalgo.bursts", "how often the picture loses hold for a moment (on landings, clicks, a new window, and now and then at rest; 0 = never)"], ["zalgo.burst_size", "how hard a burst shoves the picture sideways"], ["zalgo.blocks", "broken video blocks riding in the bursts"], ["zalgo.dust", "stuck pixels shed by your pointer as it moves (0 = none)"], ["zalgo.shards", "little corrupted pieces of the screen that break off and drift away (0 = none)"], ["zalgo.ghosts", "stale copies of your cursor that peel off on clicks and fast moves, hang, flicker and fade (0 = none)"], ["zalgo.ring", "while you rest, a cyan and magenta ring turns around your cursor"], ["zalgo.orbit", "while you rest, the colors' split turns, so every fringe around the pointer slowly orbits it"], ["zalgo.rim", "while you rest, a lens-like rim bends the edge of the glitch, its colors swapping round as it turns"], ["zalgo.turn", "seconds for one full turn of the ring, orbit and rim"], ["zalgo.spin", "how long the border keeps turning after you stop. While it turns the glitch keeps redrawing, so shorter is less work"], ["zalgo.wind_down", "how long the turning takes to slow to a stop"], ["zalgo.idle", "how alive the glitch stays around your pointer after the turning stops"], ["zalgo.shimmer", "how long the resting shimmer lasts before everything goes still. Until then the glitch keeps redrawing; once still, Zalgo costs nothing"], ["zalgo.reduce_flashing", "accessibility: bursts hold one pattern instead of flickering, the smear dissolves instead of snapping back, particles fade instead of blinking, no tears"], ["zalgo.glitch_cursor", "the cursor bends and splits with everything around it; off keeps the cursor itself crisp"], ["zalgo.cursor_size", "your cursor size, so the ring fits around it (48 is the BrOS default; the real cursor is used when BrOS can see it)"], ["zalgo.preset", "Choose a starting point for all Zalgo settings."], ["fairydust.amount", "how much powder shakes off your pointer"], ["fairydust.hang", "how long the powder stays in the air before it is gone"], ["fairydust.glow", "the soft light where the powder is thick"], ["fairydust.breeze", "how much the air carries it about (0 = still air, it only sinks)"], ["fairydust.click", "what a click on the desktop does to the powder"], ["fairydust.palette", "what the powder is made of"], ["fairydust.preset", "Choose a starting point for all Fairy dust settings."], ["blackhole.gravity", "how hard it bends what it passes; at zero it only floats by"], ["blackhole.size", "how big the black hole is; over windows it is always a third of that"], ["blackhole.windows", "whether it comes along over windows and the bar"]], summary = "one value, printed bare (`get effect` -> hackerman)" }]
 flags = [{ name = "--json", summary = "everything as JSON (Studio reads it)" }]
 
 [[command]]
@@ -394,7 +412,7 @@ path = "mouse set"
 summary = "pick the mouse effect, or change one of its settings"
 safety = "changes"
 usage = "bro mouse set effect NAME|default | bro mouse set SETTING VALUE|more|less"
-args = [{ name = "KEY", values = [["effect", "what follows the mouse: plasma, hackerman, dryice, hellfire, adhd, zalgo, sakura, none (default = each deck's pick)"], ["glass", "how often what moves behind frosted glass (your bar, windows you can see through) catches up: every, paced or held"], ["hackerman.density", "how many columns rain when you sweep (a slow drag only drips)"], ["hackerman.length", "how many glyphs trail behind each falling head"], ["hackerman.speed", "glyphs per second each stream falls"], ["hackerman.size", "glyph height in logical pixels (always drawn crisp, pixel for pixel)"], ["hackerman.glow", "phosphor bloom around each glyph, strongest on the heads"], ["hackerman.drizzle", "when the cursor rests, how often a thin stream drips from it (0 = none)"], ["hackerman.brightness", "overall strength of the rain"], ["hackerman.smoke", "a dark glass strip behind each stream so the code reads over busy wallpapers (0 = none)"], ["hackerman.palette", "Colors"], ["hackerman.glyphs", "Glyphs"], ["sakura.amount", "how many petals leave the moving pointer"], ["dryice.amount", "how much fog comes off the cursor"], ["dryice.reach", "how far the fog radiates out from the cursor before it thins away"], ["dryice.weight", "how heavy the fog is: 0 floats, 1 sinks and banks along the bottom"], ["dryice.linger", "how long the fog hangs in the air before it thins away"], ["dryice.density", "how opaque the fog is (the wallpaper always shows through)"], ["dryice.curl", "how much the fog rolls and curls as it spreads"], ["dryice.glow", "the colored light glowing inside the fog"], ["dryice.strength", "how strongly the colored light tints the white fog (0 = plain white)"], ["dryice.drift", "how fast the colors drift and turn through the fog"], ["dryice.spill", "the breathing halo around a cursor at rest (0 = none: fog only while you move)"], ["dryice.color", "Colors"], ["dryice.preset", "Choose a starting point for all Dry Ice settings."], ["hellfire.torch", "your arrow burns: a fire wraps it, streams back as you move"], ["hellfire.torch_size", "how tall the fire around your pointer burns at rest"], ["hellfire.pointer_size", "your cursor size, so the fire wraps the whole pointer (48 is the BrOS default)"], ["hellfire.warmth", "pale candle gold (low) to deep ember orange (high)"], ["hellfire.flicker", "how much and how fast the flame wavers; low is a candle in still air"], ["hellfire.front", "how much of the fire passes in front of your cursor, engulfing it (0 = behind only); your cursor always stays readable"], ["hellfire.glow_radius", "how far that light falls off"], ["hellfire.glow", "the warm light the flame pools on your wallpaper"], ["hellfire.embers", "embers drifting up from the fire, and sparks thrown as you move"], ["hellfire.pilot", "seconds of stillness before the torch sinks to a glowing ember (0 = never). The ember is about a third less work than the resting torch, and it never goes out; for nothing at rest, turn Fire on the pointer off"], ["hellfire.plume", "the body of fire left along your path as you move: how full it is and how long it burns"], ["hellfire.feathers", "how fine the feathery barbs along the moving flame are"], ["hellfire.ruffle", "how much the feathers ruffle as you move and flare when you turn"], ["hellfire.lag", "how far the fire leans and streams back behind a moving pointer"], ["hellfire.wake", "small soft tufts of flame that peel off the fire as you move"], ["hellfire.scorch", "fast moves drag a burning line that chars, smolders and heals"], ["hellfire.threshold", "how fast you have to move to light the trail"], ["hellfire.flame_height", "how tall the trail flames reach"], ["hellfire.flame_intensity", "how hard the trail flames roar, and how long the white-hot front behind the cursor is"], ["hellfire.heat", "how strongly the hot air bends what is around the fire (0 = off; 1 is deliberately too much; needs the Outline plugin)"], ["hellfire.sparks", "sparks thrown per 100 px of blazing trail"], ["hellfire.spark_life", "seconds a spark glows"], ["hellfire.heat_radius", "how far the shimmer of hot air reaches around your pointer in every direction (0 = only the column above the fire)"], ["hellfire.heat_redraw", "how far around your pointer the screen is redrawn while heat shows; raise it if you see a faint flicker by the cursor (0 = only what changed, 1000 = the whole screen, the most work)"], ["hellfire.char_darkness", "how black the burn mark is"], ["hellfire.char_width", "width of the burn mark at full blaze (wider on the fastest stretch)"], ["hellfire.smolder", "seconds the cracks glow, cooling from orange to dull red"], ["hellfire.heal", "seconds the crust takes to blow away as ash"], ["hellfire.cracks", "how finely the crust cracks into glowing plates"], ["hellfire.fire", "the color of the whole fire"], ["hellfire.intensity", "everything at once"], ["hellfire.smoke", "thin smoke off the smoldering trail"], ["hellfire.heat_windows", "how much of the heat also bends your windows and the bar (0 = only the desktop behind them; 1 = everything equally); your cursor always stays crisp"], ["hellfire.preset", "Choose a starting point for all Hellfire settings."], ["adhd.style", "How the four slices stretch behind you."], ["adhd.sun_size", "Width of the sun behind your pointer. A larger sun takes more work to draw."], ["adhd.stretch", "Longest wake in sun widths. Zero keeps the sun round."], ["adhd.lag", "How much of your recent path the sun follows at speed, in seconds."], ["adhd.step_size", "Length of each step in sun radii for Ribbon and Freeway. Short steps are smoother and take more work."], ["adhd.slab_height", "Height of the bars in the wake."], ["adhd.ghost", "Brightness of the lines between bars in Slices. Zero turns them off."], ["adhd.cap", "What appears in the top half of the sun."], ["adhd.taper", "How much the top half narrows toward the end of the wake."], ["adhd.glint", "Brightness of the moving reflection in Chrome glint and Skyline."], ["adhd.shift", "How far the screen slips sideways between the bars. Zero keeps it still."], ["adhd.shift_windows", "How much of the slip reaches windows and the bar. At zero, only the wallpaper moves."], ["adhd.halo", "Light around the sun."], ["adhd.glow", "Light spilling from the sun and its bars."], ["adhd.sink", "How deep the sun dips at speed, in sun radii."], ["adhd.fold_back", "Seconds each bar takes to slide home. The far end goes first."], ["adhd.rise", "Seconds the sun takes to rise after the bars fold home."], ["adhd.sunset", "Seconds the sun takes to set at idle. Zero hides it immediately at idle."], ["adhd.front", "Over windows, only the rim shows up to 0.55. Turn it higher to bring the whole sun forward. Zero keeps it behind windows."], ["adhd.palette", "Colors of the sun and its wake."], ["adhd.rim", "How much light catches the cut edges of the sun and its bars."], ["adhd.spread", "How far the bars open apart as you pick up speed."], ["adhd.ripples", "When to send a ripple across the horizon. Clicks use Outline. Chill skips ripples."], ["adhd.glimmer", "Seconds a star travels along the rim after you stop. Longer keeps drawing more frames. Zero or Chill turns it off."], ["adhd.motion", "Keep a steady highlight or let the sun stretch and settle."], ["adhd.preset", "Choose a starting point for all ADHD settings."], ["zalgo.glitch", "how glitchy, everything at once: elegant is a shimmer you could work with all day, max holds nothing back"], ["zalgo.split", "how far the colors split apart around your pointer (chromatic aberration)"], ["zalgo.planes", "the two colors the split separates into"], ["zalgo.bend", "the digital heat haze that bends what is around your pointer"], ["zalgo.steps", "how readily the haze breaks into hard steps when you move"], ["zalgo.tears", "thin tears flicking through the glitch (0 = none)"], ["zalgo.drag", "a fast move drags stale pixels along behind your pointer, then they heal block by block (0 = none)"], ["zalgo.wake_heal", "how long the smear takes to heal"], ["zalgo.bursts", "how often the picture loses hold for a moment (on landings, clicks, a new window, and now and then at rest; 0 = never)"], ["zalgo.burst_size", "how hard a burst shoves the picture sideways"], ["zalgo.blocks", "broken video blocks riding in the bursts"], ["zalgo.dust", "stuck pixels shed by your pointer as it moves (0 = none)"], ["zalgo.shards", "little corrupted pieces of the screen that break off and drift away (0 = none)"], ["zalgo.ghosts", "stale copies of your cursor that peel off on clicks and fast moves, hang, flicker and fade (0 = none)"], ["zalgo.ring", "while you rest, a cyan and magenta ring turns around your cursor"], ["zalgo.orbit", "while you rest, the colors' split turns, so every fringe around the pointer slowly orbits it"], ["zalgo.rim", "while you rest, a lens-like rim bends the edge of the glitch, its colors swapping round as it turns"], ["zalgo.turn", "seconds for one full turn of the ring, orbit and rim"], ["zalgo.spin", "how long the border keeps turning after you stop. While it turns the glitch keeps redrawing, so shorter is less work"], ["zalgo.wind_down", "how long the turning takes to slow to a stop"], ["zalgo.idle", "how alive the glitch stays around your pointer after the turning stops"], ["zalgo.shimmer", "how long the resting shimmer lasts before everything goes still. Until then the glitch keeps redrawing; once still, Zalgo costs nothing"], ["zalgo.reduce_flashing", "accessibility: bursts hold one pattern instead of flickering, the smear dissolves instead of snapping back, particles fade instead of blinking, no tears"], ["zalgo.glitch_cursor", "the cursor bends and splits with everything around it; off keeps the cursor itself crisp"], ["zalgo.cursor_size", "your cursor size, so the ring fits around it (48 is the BrOS default; the real cursor is used when BrOS can see it)"], ["zalgo.preset", "Choose a starting point for all Zalgo settings."]], summary = "effect, or EFFECT.SETTING" },
+args = [{ name = "KEY", values = [["effect", "what follows the mouse: plasma, hackerman, dryice, hellfire, adhd, zalgo, sakura, sparkles, fairydust, blackhole, none (default = each deck's pick)"], ["glass", "how often what moves behind frosted glass (your bar, windows you can see through) catches up: every, paced or held"], ["hackerman.density", "how many columns rain when you sweep (a slow drag only drips)"], ["hackerman.length", "how many glyphs trail behind each falling head"], ["hackerman.speed", "glyphs per second each stream falls"], ["hackerman.size", "glyph height in logical pixels (always drawn crisp, pixel for pixel)"], ["hackerman.glow", "phosphor bloom around each glyph, strongest on the heads"], ["hackerman.drizzle", "when the cursor rests, how often a thin stream drips from it (0 = none)"], ["hackerman.brightness", "overall strength of the rain"], ["hackerman.smoke", "a dark glass strip behind each stream so the code reads over busy wallpapers (0 = none)"], ["hackerman.palette", "Colors"], ["hackerman.glyphs", "Glyphs"], ["sakura.amount", "how many petals leave the moving pointer"], ["sparkles.amount", "how many stars leave your pointer when you move"], ["sparkles.size", "how big the stars are; their points stay sharp at any size"], ["sparkles.twinkle", "how long each star twinkles before it vanishes"], ["sparkles.stars", "how many points the stars have"], ["sparkles.click", "what a click on the desktop throws"], ["sparkles.rabbit", "a rabbit hops out when you draw a circle with the pointer"], ["sparkles.palette", "the color of the stars' points; their middles stay white"], ["dryice.amount", "how much fog comes off the cursor"], ["dryice.reach", "how far the fog radiates out from the cursor before it thins away"], ["dryice.weight", "how heavy the fog is: 0 floats, 1 sinks and banks along the bottom"], ["dryice.linger", "how long the fog hangs in the air before it thins away"], ["dryice.density", "how opaque the fog is (the wallpaper always shows through)"], ["dryice.curl", "how much the fog rolls and curls as it spreads"], ["dryice.glow", "the colored light glowing inside the fog"], ["dryice.strength", "how strongly the colored light tints the white fog (0 = plain white)"], ["dryice.drift", "how fast the colors drift and turn through the fog"], ["dryice.spill", "the breathing halo around a cursor at rest (0 = none: fog only while you move)"], ["dryice.color", "Colors"], ["dryice.preset", "Choose a starting point for all Dry Ice settings."], ["hellfire.torch", "your arrow burns: a fire wraps it, streams back as you move"], ["hellfire.torch_size", "how tall the fire around your pointer burns at rest"], ["hellfire.pointer_size", "your cursor size, so the fire wraps the whole pointer (48 is the BrOS default)"], ["hellfire.warmth", "pale candle gold (low) to deep ember orange (high)"], ["hellfire.flicker", "how much and how fast the flame wavers; low is a candle in still air"], ["hellfire.front", "how much of the fire passes in front of your cursor, engulfing it (0 = behind only); your cursor always stays readable"], ["hellfire.glow_radius", "how far that light falls off"], ["hellfire.glow", "the warm light the flame pools on your wallpaper"], ["hellfire.embers", "embers drifting up from the fire, and sparks thrown as you move"], ["hellfire.pilot", "seconds of stillness before the torch sinks to a glowing ember (0 = never). The ember is about a third less work than the resting torch, and it never goes out; for nothing at rest, turn Fire on the pointer off"], ["hellfire.plume", "the body of fire left along your path as you move: how full it is and how long it burns"], ["hellfire.feathers", "how fine the feathery barbs along the moving flame are"], ["hellfire.ruffle", "how much the feathers ruffle as you move and flare when you turn"], ["hellfire.lag", "how far the fire leans and streams back behind a moving pointer"], ["hellfire.wake", "small soft tufts of flame that peel off the fire as you move"], ["hellfire.scorch", "fast moves drag a burning line that chars, smolders and heals"], ["hellfire.threshold", "how fast you have to move to light the trail"], ["hellfire.flame_height", "how tall the trail flames reach"], ["hellfire.flame_intensity", "how hard the trail flames roar, and how long the white-hot front behind the cursor is"], ["hellfire.heat", "how strongly the hot air bends what is around the fire (0 = off; 1 is deliberately too much; needs the Outline plugin)"], ["hellfire.sparks", "sparks thrown per 100 px of blazing trail"], ["hellfire.spark_life", "seconds a spark glows"], ["hellfire.heat_radius", "how far the shimmer of hot air reaches around your pointer in every direction (0 = only the column above the fire)"], ["hellfire.heat_redraw", "how far around your pointer the screen is redrawn while heat shows; raise it if you see a faint flicker by the cursor (0 = only what changed, 1000 = the whole screen, the most work)"], ["hellfire.char_darkness", "how black the burn mark is"], ["hellfire.char_width", "width of the burn mark at full blaze (wider on the fastest stretch)"], ["hellfire.smolder", "seconds the cracks glow, cooling from orange to dull red"], ["hellfire.heal", "seconds the crust takes to blow away as ash"], ["hellfire.cracks", "how finely the crust cracks into glowing plates"], ["hellfire.fire", "the color of the whole fire"], ["hellfire.intensity", "everything at once"], ["hellfire.smoke", "thin smoke off the smoldering trail"], ["hellfire.heat_windows", "how much of the heat also bends your windows and the bar (0 = only the desktop behind them; 1 = everything equally); your cursor always stays crisp"], ["hellfire.preset", "Choose a starting point for all Hellfire settings."], ["adhd.style", "How the four slices stretch behind you."], ["adhd.sun_size", "Width of the sun behind your pointer. A larger sun takes more work to draw."], ["adhd.stretch", "Longest wake in sun widths. Zero keeps the sun round."], ["adhd.lag", "How much of your recent path the sun follows at speed, in seconds."], ["adhd.step_size", "Length of each step in sun radii for Ribbon and Freeway. Short steps are smoother and take more work."], ["adhd.slab_height", "Height of the bars in the wake."], ["adhd.ghost", "Brightness of the lines between bars in Slices. Zero turns them off."], ["adhd.cap", "What appears in the top half of the sun."], ["adhd.taper", "How much the top half narrows toward the end of the wake."], ["adhd.glint", "Brightness of the moving reflection in Chrome glint and Skyline."], ["adhd.shift", "How far the screen slips sideways between the bars. Zero keeps it still."], ["adhd.shift_windows", "How much of the slip reaches windows and the bar. At zero, only the wallpaper moves."], ["adhd.halo", "Light around the sun."], ["adhd.glow", "Light spilling from the sun and its bars."], ["adhd.sink", "How deep the sun dips at speed, in sun radii."], ["adhd.fold_back", "Seconds each bar takes to slide home. The far end goes first."], ["adhd.rise", "Seconds the sun takes to rise after the bars fold home."], ["adhd.sunset", "Seconds the sun takes to set at idle. Zero hides it immediately at idle."], ["adhd.front", "Over windows, only the rim shows up to 0.55. Turn it higher to bring the whole sun forward. Zero keeps it behind windows."], ["adhd.palette", "Colors of the sun and its wake."], ["adhd.rim", "How much light catches the cut edges of the sun and its bars."], ["adhd.spread", "How far the bars open apart as you pick up speed."], ["adhd.ripples", "When to send a ripple across the horizon. Clicks use Outline. Chill skips ripples."], ["adhd.glimmer", "Seconds a star travels along the rim after you stop. Longer keeps drawing more frames. Zero or Chill turns it off."], ["adhd.motion", "Keep a steady highlight or let the sun stretch and settle."], ["adhd.preset", "Choose a starting point for all ADHD settings."], ["zalgo.glitch", "how glitchy, everything at once: elegant is a shimmer you could work with all day, max holds nothing back"], ["zalgo.split", "how far the colors split apart around your pointer (chromatic aberration)"], ["zalgo.planes", "the two colors the split separates into"], ["zalgo.bend", "the digital heat haze that bends what is around your pointer"], ["zalgo.steps", "how readily the haze breaks into hard steps when you move"], ["zalgo.tears", "thin tears flicking through the glitch (0 = none)"], ["zalgo.drag", "a fast move drags stale pixels along behind your pointer, then they heal block by block (0 = none)"], ["zalgo.wake_heal", "how long the smear takes to heal"], ["zalgo.bursts", "how often the picture loses hold for a moment (on landings, clicks, a new window, and now and then at rest; 0 = never)"], ["zalgo.burst_size", "how hard a burst shoves the picture sideways"], ["zalgo.blocks", "broken video blocks riding in the bursts"], ["zalgo.dust", "stuck pixels shed by your pointer as it moves (0 = none)"], ["zalgo.shards", "little corrupted pieces of the screen that break off and drift away (0 = none)"], ["zalgo.ghosts", "stale copies of your cursor that peel off on clicks and fast moves, hang, flicker and fade (0 = none)"], ["zalgo.ring", "while you rest, a cyan and magenta ring turns around your cursor"], ["zalgo.orbit", "while you rest, the colors' split turns, so every fringe around the pointer slowly orbits it"], ["zalgo.rim", "while you rest, a lens-like rim bends the edge of the glitch, its colors swapping round as it turns"], ["zalgo.turn", "seconds for one full turn of the ring, orbit and rim"], ["zalgo.spin", "how long the border keeps turning after you stop. While it turns the glitch keeps redrawing, so shorter is less work"], ["zalgo.wind_down", "how long the turning takes to slow to a stop"], ["zalgo.idle", "how alive the glitch stays around your pointer after the turning stops"], ["zalgo.shimmer", "how long the resting shimmer lasts before everything goes still. Until then the glitch keeps redrawing; once still, Zalgo costs nothing"], ["zalgo.reduce_flashing", "accessibility: bursts hold one pattern instead of flickering, the smear dissolves instead of snapping back, particles fade instead of blinking, no tears"], ["zalgo.glitch_cursor", "the cursor bends and splits with everything around it; off keeps the cursor itself crisp"], ["zalgo.cursor_size", "your cursor size, so the ring fits around it (48 is the BrOS default; the real cursor is used when BrOS can see it)"], ["zalgo.preset", "Choose a starting point for all Zalgo settings."], ["fairydust.amount", "how much powder shakes off your pointer"], ["fairydust.hang", "how long the powder stays in the air before it is gone"], ["fairydust.glow", "the soft light where the powder is thick"], ["fairydust.breeze", "how much the air carries it about (0 = still air, it only sinks)"], ["fairydust.click", "what a click on the desktop does to the powder"], ["fairydust.palette", "what the powder is made of"], ["fairydust.preset", "Choose a starting point for all Fairy dust settings."], ["blackhole.gravity", "how hard it bends what it passes; at zero it only floats by"], ["blackhole.size", "how big the black hole is; over windows it is always a third of that"], ["blackhole.windows", "whether it comes along over windows and the bar"]], summary = "effect, or EFFECT.SETTING" },
         { name = "VALUE", summary = "an effect's name; for a setting a number, a choice, or more/less" }]
 body = """
 Your pick and settings live in `~/.local/state/hyprbro/fluid/mouse.json`; cursor-fluid reads the result from
@@ -467,7 +485,7 @@ summary = "how often what the plasma or a mouse effect paints behind frosted gla
 [[setting]]
 key = "mouse.effect"
 schema = { type = "string", default = "plasma" }
-values = ["plasma", "hackerman", "dryice", "hellfire", "adhd", "zalgo", "sakura", "none", "default"]
+values = ["plasma", "hackerman", "dryice", "hellfire", "adhd", "zalgo", "sakura", "sparkles", "fairydust", "blackhole", "none", "default"]
 command = "mouse set effect"
 summary = "what follows the mouse (each deck pairs one; your pick wins on every deck)"
 first_run = true
@@ -536,8 +554,8 @@ values = ["katakana", "hex", "binary", "bro"]
 
 [[slot]]
 name = "mouseeffect"
-values = [["plasma", "the fluid"], ["hackerman", "code rain"], ["dryice", "radiating fog"], ["hellfire", "a burning pointer"], ["sakura", "falling cherry petals"], ["none", "nothing"], ["default", "each deck's own pick"]]
-synonyms = { "petals" = "sakura", "cherry blossoms" = "sakura", "code rain" = "hackerman", "matrix" = "hackerman", "the matrix" = "hackerman", "rain" = "hackerman", "hacker" = "hackerman", "fluid" = "plasma", "nothing" = "none", "off" = "none", "dry ice" = "dryice", "fog" = "dryice", "fire" = "hellfire", "flames" = "hellfire", "hell fire" = "hellfire", "deck default" = "default", "deck-default" = "default", "deck" = "default", "normal" = "default", "the usual" = "default", "usual" = "default" }
+values = [["plasma", "the fluid"], ["hackerman", "code rain"], ["dryice", "radiating fog"], ["hellfire", "a burning pointer"], ["sakura", "falling cherry petals"], ["sparkles", "white stars off a wand"], ["fairydust", "gold powder that hangs and settles"], ["blackhole", "a small black hole that bends the screen around it"], ["none", "nothing"], ["default", "each deck's own pick"]]
+synonyms = { "petals" = "sakura", "cherry blossoms" = "sakura", "sparkle" = "sparkles", "white sparkles" = "sparkles", "magic sparkles" = "sparkles", "stars" = "sparkles", "white stars" = "sparkles", "magic wand" = "sparkles", "fairy dust" = "fairydust", "gold dust" = "fairydust", "golden dust" = "fairydust", "pixie dust" = "fairydust", "moth dust" = "fairydust", "black hole" = "blackhole", "a black hole" = "blackhole", "gravity" = "blackhole", "event horizon" = "blackhole", "code rain" = "hackerman", "matrix" = "hackerman", "the matrix" = "hackerman", "rain" = "hackerman", "hacker" = "hackerman", "fluid" = "plasma", "nothing" = "none", "off" = "none", "dry ice" = "dryice", "fog" = "dryice", "fire" = "hellfire", "flames" = "hellfire", "hell fire" = "hellfire", "deck default" = "default", "deck-default" = "default", "deck" = "default", "normal" = "default", "the usual" = "default", "usual" = "default" }
 sample = "hackerman"
 
 [[slot]]
@@ -734,6 +752,147 @@ theme = "the look"
 [[phrase]]
 say = ["give the mouse fewer petals", "fewer petals from the mouse"]
 run = "mouse set sakura.amount less"
+theme = "the look"
+
+[[setting]]
+key = "mouse.sparkles.amount"
+command = "mouse set sparkles.amount"
+summary = "Sparkles: how many stars leave your pointer when you move"
+schema = { type = "number", minimum = 0.15, maximum = 1.0, default = 0.6 }
+
+[[setting]]
+key = "mouse.sparkles.size"
+command = "mouse set sparkles.size"
+summary = "Sparkles: how big the stars are; their points stay sharp at any size"
+schema = { type = "number", minimum = 0.6, maximum = 1.8, default = 1.0 }
+
+[[setting]]
+key = "mouse.sparkles.twinkle"
+command = "mouse set sparkles.twinkle"
+summary = "Sparkles: how long each star twinkles before it vanishes"
+schema = { type = "number", minimum = 0.5, maximum = 2.0, default = 1.0 }
+
+[[setting]]
+key = "mouse.sparkles.stars"
+command = "mouse set sparkles.stars"
+summary = "Sparkles: how many points the stars have"
+values = ["mixed", "four", "six", "eight"]
+schema = { type = "string", default = "mixed" }
+
+[[setting]]
+key = "mouse.sparkles.click"
+command = "mouse set sparkles.click"
+summary = "Sparkles: what a click on the desktop throws"
+values = ["cards", "ring", "off"]
+schema = { type = "string", default = "cards" }
+
+[[setting]]
+key = "mouse.sparkles.rabbit"
+command = "mouse set sparkles.rabbit"
+summary = "Sparkles: a rabbit hops out when you draw a circle with the pointer"
+values = ["on", "off"]
+schema = { type = "string", default = "on" }
+
+[[setting]]
+key = "mouse.sparkles.palette"
+command = "mouse set sparkles.palette"
+summary = "Sparkles: the color of the stars' points; their middles stay white"
+values = ["white", "deck", "rainbow"]
+schema = { type = "string", default = "white" }
+
+[[phrase]]
+say = ["sparkles mode", "make my mouse sparkle", "let white stars follow the mouse", "give the mouse magic sparkles", "turn the pointer into a magic wand"]
+run = "mouse set effect sparkles"
+theme = "the look"
+
+[[phrase]]
+say = ["give the mouse more stars", "more stars from the mouse"]
+run = "mouse set sparkles.amount more"
+theme = "the look"
+
+[[phrase]]
+say = ["give the mouse fewer stars", "fewer stars from the mouse"]
+run = "mouse set sparkles.amount less"
+theme = "the look"
+
+[[phrase]]
+say = ["make the mouse's stars bigger", "bigger stars from the mouse"]
+run = "mouse set sparkles.size bigger"
+theme = "the look"
+
+[[phrase]]
+say = ["make the mouse's stars smaller", "smaller stars from the mouse"]
+run = "mouse set sparkles.size smaller"
+theme = "the look"
+
+[[phrase]]
+say = ["let the mouse's stars twinkle longer", "longer twinkles from the mouse"]
+run = "mouse set sparkles.twinkle longer"
+theme = "the look"
+
+[[phrase]]
+say = ["let the mouse's stars vanish sooner", "shorter twinkles from the mouse"]
+run = "mouse set sparkles.twinkle shorter"
+theme = "the look"
+
+[[phrase]]
+say = ["mix the shapes of the mouse's stars", "all kinds of stars from the mouse"]
+run = "mouse set sparkles.stars mixed"
+theme = "the look"
+
+[[phrase]]
+say = ["give the mouse's stars four points", "four pointed stars from the mouse"]
+run = "mouse set sparkles.stars four"
+theme = "the look"
+
+[[phrase]]
+say = ["give the mouse's stars six points", "six pointed stars from the mouse"]
+run = "mouse set sparkles.stars six"
+theme = "the look"
+
+[[phrase]]
+say = ["give the mouse's stars eight points", "eight pointed stars from the mouse"]
+run = "mouse set sparkles.stars eight"
+theme = "the look"
+
+[[phrase]]
+say = ["show card suits when i click", "throw spades and hearts when i click"]
+run = "mouse set sparkles.click cards"
+theme = "the look"
+
+[[phrase]]
+say = ["throw a ring of stars when i click", "a ring of stars for every click"]
+run = "mouse set sparkles.click ring"
+theme = "the look"
+
+[[phrase]]
+say = ["no stars when i click", "stop throwing stars when i click"]
+run = "mouse set sparkles.click off"
+theme = "the look"
+
+[[phrase]]
+say = ["show a rabbit when i draw a circle", "let a rabbit hop out when i draw a circle"]
+run = "mouse set sparkles.rabbit on"
+theme = "the look"
+
+[[phrase]]
+say = ["no rabbit when i draw a circle", "stop showing a rabbit when i draw a circle"]
+run = "mouse set sparkles.rabbit off"
+theme = "the look"
+
+[[phrase]]
+say = ["make the mouse's stars white", "pure white sparkles"]
+run = "mouse set sparkles.palette white"
+theme = "the look"
+
+[[phrase]]
+say = ["give the mouse's stars my deck's colors", "sparkles in my deck's colors"]
+run = "mouse set sparkles.palette deck"
+theme = "the look"
+
+[[phrase]]
+say = ["make the mouse's stars rainbow", "rainbow sparkles"]
+run = "mouse set sparkles.palette rainbow"
 theme = "the look"
 
 # ---- Dry Ice and Hellfire (generated by fluid/tools/wire-effects.py from fluid/effects/*.toml; edit there)
@@ -1346,6 +1505,70 @@ summary = "Zalgo: a named starting point that sets every slider in one go"
 values = ["elegant", "zalgo", "max", "steady"]
 schema = { type = "string", default = "zalgo" }
 
+[[setting]]
+key = "mouse.fairydust.amount"
+command = "mouse set fairydust.amount"
+summary = "Fairy dust: how much powder shakes off your pointer"
+schema = { type = "number", minimum = 0.1, maximum = 1.0, default = 0.6 }
+
+[[setting]]
+key = "mouse.fairydust.hang"
+command = "mouse set fairydust.hang"
+summary = "Fairy dust: how long the powder stays in the air before it is gone"
+schema = { type = "number", minimum = 1.0, maximum = 6.0, default = 3.2 }
+
+[[setting]]
+key = "mouse.fairydust.glow"
+command = "mouse set fairydust.glow"
+summary = "Fairy dust: the soft light where the powder is thick"
+schema = { type = "number", minimum = 0.0, maximum = 1.0, default = 0.6 }
+
+[[setting]]
+key = "mouse.fairydust.breeze"
+command = "mouse set fairydust.breeze"
+summary = "Fairy dust: how much the air carries it about (0 = still air, it only sinks)"
+schema = { type = "number", minimum = 0.0, maximum = 1.0, default = 0.5 }
+
+[[setting]]
+key = "mouse.fairydust.click"
+command = "mouse set fairydust.click"
+summary = "Fairy dust: what a click on the desktop does to the powder"
+values = ["surprise", "puff", "moth", "off"]
+schema = { type = "string", default = "surprise" }
+
+[[setting]]
+key = "mouse.fairydust.palette"
+command = "mouse set fairydust.palette"
+summary = "Fairy dust: what the powder is made of"
+values = ["gold", "rose", "copper", "deck"]
+schema = { type = "string", default = "gold" }
+
+[[setting]]
+key = "mouse.fairydust.preset"
+command = "mouse set fairydust.preset"
+summary = "Fairy dust: a named starting point that sets every slider in one go"
+values = ["wingbeat", "whisper", "still", "treasure"]
+schema = { type = "string", default = "wingbeat" }
+
+[[setting]]
+key = "mouse.blackhole.gravity"
+command = "mouse set blackhole.gravity"
+summary = "Black hole: how hard it bends what it passes; at zero it only floats by"
+schema = { type = "number", minimum = 0.0, maximum = 1.0, default = 0.5 }
+
+[[setting]]
+key = "mouse.blackhole.size"
+command = "mouse set blackhole.size"
+summary = "Black hole: how big the black hole is; over windows it is always a third of that"
+schema = { type = "number", minimum = 0.6, maximum = 1.8, default = 1.0 }
+
+[[setting]]
+key = "mouse.blackhole.windows"
+command = "mouse set blackhole.windows"
+summary = "Black hole: whether it comes along over windows and the bar"
+values = ["on", "off"]
+schema = { type = "string", default = "on" }
+
 [[phrase]]
 say = ["dry ice mode", "make the mouse smoke", "fog from the mouse", "make the mouse foggy"]
 run = "mouse set effect dryice"
@@ -1364,6 +1587,46 @@ theme = "the look"
 [[phrase]]
 say = ["zalgo mode", "glitch the mouse", "make the mouse glitch", "break the screen around the mouse"]
 run = "mouse set effect zalgo"
+theme = "the look"
+
+[[phrase]]
+say = ["fairy dust mode", "gold dust on the mouse", "sprinkle fairy dust from the mouse", "make the pointer shed gold powder"]
+run = "mouse set effect fairydust"
+theme = "the look"
+
+[[phrase]]
+say = ["black hole mode", "put a black hole on the mouse", "bend the screen around the mouse", "give the mouse gravity"]
+run = "mouse set effect blackhole"
+theme = "the look"
+
+[[phrase]]
+say = ["keep the black hole off my windows", "black hole on the desktop only", "no black hole over windows"]
+run = "mouse set blackhole.windows off"
+theme = "the look"
+
+[[phrase]]
+say = ["let the black hole over my windows", "black hole over windows", "bring the black hole over my windows"]
+run = "mouse set blackhole.windows on"
+theme = "the look"
+
+[[phrase]]
+say = ["make the black hole bigger", "bigger black hole", "a larger black hole"]
+run = "mouse set blackhole.size more"
+theme = "the look"
+
+[[phrase]]
+say = ["make the black hole smaller", "smaller black hole", "a tiny black hole"]
+run = "mouse set blackhole.size less"
+theme = "the look"
+
+[[phrase]]
+say = ["no gravity on the black hole", "take the gravity out of the black hole", "stop the black hole bending things"]
+run = "mouse set blackhole.gravity 0"
+theme = "the look"
+
+[[phrase]]
+say = ["turn off the black hole", "no black hole", "take the black hole off my mouse"]
+run = "mouse set effect none"
 theme = "the look"
 
 [[phrase]]
@@ -2484,4 +2747,134 @@ theme = "the look"
 [[phrase]]
 say = ["zalgo preset steady", "use the steady glitch", "give me the steady glitch"]
 run = "mouse set zalgo.preset steady"
+theme = "the look"
+
+[[phrase]]
+say = ["more dust on the fairy dust", "turn up the fairy dust's dust", "raise the fairy dust dust"]
+run = "mouse set fairydust.amount more"
+theme = "the look"
+
+[[phrase]]
+say = ["less dust on the fairy dust", "turn down the fairy dust's dust", "lower the fairy dust dust"]
+run = "mouse set fairydust.amount less"
+theme = "the look"
+
+[[phrase]]
+say = ["more hang time on the fairy dust", "turn up the fairy dust's hang time", "raise the fairy dust hang time"]
+run = "mouse set fairydust.hang more"
+theme = "the look"
+
+[[phrase]]
+say = ["less hang time on the fairy dust", "turn down the fairy dust's hang time", "lower the fairy dust hang time"]
+run = "mouse set fairydust.hang less"
+theme = "the look"
+
+[[phrase]]
+say = ["more glow on the fairy dust", "turn up the fairy dust's glow", "raise the fairy dust glow"]
+run = "mouse set fairydust.glow more"
+theme = "the look"
+
+[[phrase]]
+say = ["less glow on the fairy dust", "turn down the fairy dust's glow", "lower the fairy dust glow"]
+run = "mouse set fairydust.glow less"
+theme = "the look"
+
+[[phrase]]
+say = ["more breeze on the fairy dust", "turn up the fairy dust's breeze", "raise the fairy dust breeze"]
+run = "mouse set fairydust.breeze more"
+theme = "the look"
+
+[[phrase]]
+say = ["less breeze on the fairy dust", "turn down the fairy dust's breeze", "lower the fairy dust breeze"]
+run = "mouse set fairydust.breeze less"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fairy dust's when you click to surprise", "fairy dust when you click surprise"]
+run = "mouse set fairydust.click surprise"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fairy dust's when you click to puff", "fairy dust when you click puff"]
+run = "mouse set fairydust.click puff"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fairy dust's when you click to moth", "fairy dust when you click moth"]
+run = "mouse set fairydust.click moth"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fairy dust's when you click to off", "fairy dust when you click off"]
+run = "mouse set fairydust.click off"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fairy dust's color to gold", "fairy dust color gold"]
+run = "mouse set fairydust.palette gold"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fairy dust's color to rose", "fairy dust color rose"]
+run = "mouse set fairydust.palette rose"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fairy dust's color to copper", "fairy dust color copper"]
+run = "mouse set fairydust.palette copper"
+theme = "the look"
+
+[[phrase]]
+say = ["set the fairy dust's color to deck", "fairy dust color deck"]
+run = "mouse set fairydust.palette deck"
+theme = "the look"
+
+[[phrase]]
+say = ["fairy dust preset wingbeat", "use the wingbeat fairy dust", "give me the wingbeat fairy dust"]
+run = "mouse set fairydust.preset wingbeat"
+theme = "the look"
+
+[[phrase]]
+say = ["fairy dust preset whisper", "use the whisper fairy dust", "give me the whisper fairy dust"]
+run = "mouse set fairydust.preset whisper"
+theme = "the look"
+
+[[phrase]]
+say = ["fairy dust preset still air", "use the still air fairy dust", "give me the still air fairy dust", "fairy dust preset still", "use the still fairy dust", "give me the still fairy dust"]
+run = "mouse set fairydust.preset still"
+theme = "the look"
+
+[[phrase]]
+say = ["fairy dust preset treasure", "use the treasure fairy dust", "give me the treasure fairy dust"]
+run = "mouse set fairydust.preset treasure"
+theme = "the look"
+
+[[phrase]]
+say = ["more gravity on the black hole", "turn up the black hole's gravity", "raise the black hole gravity"]
+run = "mouse set blackhole.gravity more"
+theme = "the look"
+
+[[phrase]]
+say = ["less gravity on the black hole", "turn down the black hole's gravity", "lower the black hole gravity"]
+run = "mouse set blackhole.gravity less"
+theme = "the look"
+
+[[phrase]]
+say = ["more hole size on the black hole", "turn up the black hole's hole size", "raise the black hole hole size"]
+run = "mouse set blackhole.size more"
+theme = "the look"
+
+[[phrase]]
+say = ["less hole size on the black hole", "turn down the black hole's hole size", "lower the black hole hole size"]
+run = "mouse set blackhole.size less"
+theme = "the look"
+
+[[phrase]]
+say = ["set the black hole's over windows to on", "black hole over windows on"]
+run = "mouse set blackhole.windows on"
+theme = "the look"
+
+[[phrase]]
+say = ["set the black hole's over windows to off", "black hole over windows off"]
+run = "mouse set blackhole.windows off"
 theme = "the look"

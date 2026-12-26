@@ -126,6 +126,23 @@ generator = ROOT / "tools/product-names.py"
 if generator.exists() and (ROOT / "tools/public-files").is_dir():
     changes = runpy.run_path(str(generator))["changes"]
     assert not changes(ROOT, products.NAMES)
+    # A new "Noctalia" or "Quickshell" in people's words fails. Commands, comments and later wordings don't.
+    program_names = runpy.run_path(str(generator))["program_names"]
+    assert not program_names(ROOT), program_names(ROOT)
+    with tempfile.TemporaryDirectory() as folder:
+        for file, body, caught in (
+            ("a.json", '{"help": "Restart Noctalia to see it."}', 1),
+            ("a.toml", 'say = ["keep noctalia\'s colors"]\nsummary = "the Noctalia bar"', 1),
+            ("b.toml", 'say = ["keep the bar\'s colors", "keep Noctalia\'s colors"]', 0),
+            ("a.py", 'def f():\n    """Ask Noctalia."""\n    print(f"no Quickshell on {1}")  # Noctalia', 1),
+            ("a.sh", '# Noctalia\ncat <<E\nNoctalia\'s bar is off\nE\nnoctalia msg status', 1),
+            ("a.qml", 'import Quickshell\nText { text: Quickshell.env("HOME") } // Noctalia', 0),
+            ("longboard/customize/longboard.json", '{"value": "Noctalia", "label": "Noctalia built-in"}', 1),
+        ):
+            path = Path(folder, file)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body)
+            assert len(program_names(Path(folder), [file])) == caught, (file, program_names(Path(folder), [file]))
     swapped = changes(ROOT, dict(products.NAMES, tutorial_guide=pet, desktop_pet=guide))
     assert json.loads(swapped[ROOT / "bruddy/component.json"])["title"] == guide
     assert pet in swapped[ROOT / "welcome/data/chapters.json"]

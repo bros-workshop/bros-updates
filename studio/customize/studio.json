@@ -6,6 +6,7 @@
   "icon": "studio",
   "order": 96,
   "store": {
+    "get": ["bro", "studio", "get", "--json"],
     "current": [["assignments", "~/.config/hyprbro/studio.conf", "{name}"]]
   },
   "sections": [

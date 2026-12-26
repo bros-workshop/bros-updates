@@ -22,7 +22,7 @@
 
 # Authored in deck.json. Lingo carries the owner’s reason for each field.
 [deck_authoring]
-fields = ["title", "blurb", "author", "version", "tags", "opt_in", "less_motion"]
+fields = ["title", "blurb", "author", "version", "tags", "opt_in", "less_motion", "bouncer.wallpaper", "cursor.colors", "drip.silk_point", "drip.pour_spots"]
 
 # The existing controls cover these deck keys. Each control is audited under its own key.
 [covered_by]

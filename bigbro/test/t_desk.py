@@ -127,6 +127,21 @@ class RetryDesk(SessionCase):
         self.assertEqual(self.approve(card)["title"], w.EXPIRED)
         self.assertFalse(self.path.exists())
 
+    def test_forgetting_removes_the_setup_and_can_be_put_back(self):
+        self.assertEqual(self.ask("Forget this desk setup")["title"], w.DESK_NONE)
+        self.approve(self.pick(self.ask(REQUEST), "Workspace 2"))
+        kept = self.saved()
+        result = self.ask("Forget this desk setup")
+        self.assertEqual(result["title"], w.DESK_REMOVED)
+        self.assertIsNone(self.saved())
+        self.pick(result, w.PUT_BACK)
+        self.assertEqual(self.saved(), kept)
+        # A button beside two others asks first.
+        card = self.pick(self.ask("Check my desk setup"), w.DESK_FORGET)
+        self.assertEqual(self.saved(), kept)
+        self.approve(card)
+        self.assertIsNone(self.saved())
+
     def test_sound_alone_and_return_to_an_earlier_disabled_setup(self):
         card = self.pick(self.ask(REQUEST), "Sound")
         self.assertIn("review", card)

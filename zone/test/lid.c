@@ -134,6 +134,118 @@ static void compositor_hears(void) {
     W.lid_closed = false;
 }
 
+// A stand-in game: Send says which window it is, a stand-in compositor says where. Both are files here.
+static void put(const char *dir, const char *name, const char *text_) {
+    char p[PATH_MAX];
+    snprintf(p, sizeof p, "%s/%s", dir, name);
+    if (text_) bro_write_file_atomic(p, text_, strlen(text_));
+    else unlink(p);
+}
+static void send_says(const char *level, const char *mode, const char *zone, const char *games) {
+    char line[600];
+    snprintf(line, sizeof line, "{\"level\":\"%s\",\"mode\":\"%s\",\"components\":{\"zone\":\"%s\"},\"inputs\":{\"games\":[%s]}}",
+             level, mode, zone, games);
+    mkdir(bro_state_dir(), 0700);
+    put(bro_state_dir(), "send.json", line);
+}
+static void window(const char *run, const char *title, int full, int at, const char *focused) {
+    char line[600];
+    snprintf(line, sizeof line, "[{\"address\":\"0xaa\",\"class\":\"steam_app_42\",\"title\":\"%s\",\"fullscreen\":%d,"
+             "\"workspace\":{\"id\":%d}},{\"address\":\"0xbb\",\"class\":\"firefox\",\"title\":\"Maps\",\"fullscreen\":0,"
+             "\"workspace\":{\"id\":1}}]", title, full, at);
+    put(run, "clients", line);
+    snprintf(line, sizeof line, "{\"address\":\"%s\"}", focused);
+    put(run, "activewindow", *focused ? line : "{}");
+}
+static void a_game_holds_the_screen(void) {
+    const char *run = getenv("XDG_RUNTIME_DIR"), *game = "{\"class\":\"steam_app_42\",\"address\":\"0xaa\"}";
+    struct sockaddr_un a = {.sun_family = AF_UNIX};
+    snprintf(a.sun_path, sizeof a.sun_path, "%s/hypr/one/.socket.sock", run);
+    unlink(a.sun_path);
+    send_says("locked-in", "auto", "locked-in", game);
+    bool locked = W.locked;
+    W.locked = false;
+    assert(gate(&W, false));                              // no answer: as Send says
+    send_says("chill", "pinned", "chill", game);
+    assert(!gate(&W, false));
+    int s = socket(AF_UNIX, SOCK_STREAM, 0);
+    assert(!bind(s, (struct sockaddr *)&a, sizeof a) && !listen(s, 4));
+    pid_t child = fork();
+    if (!child) {
+        for (;;) {
+            char ask[64] = "", p[PATH_MAX];
+            int c = accept(s, NULL, NULL);
+            if (read(c, ask, sizeof ask - 1) > 2) {
+                snprintf(p, sizeof p, "%s/%s", run, ask + 2);
+                char *is = bro_read_file(p, NULL);
+                if (is && write(c, is, strlen(is)) < 0) _exit(1);
+                free(is);
+            }
+            close(c);
+        }
+    }
+    put(run, "monitors", "[{\"activeWorkspace\":{\"id\":7},\"specialWorkspace\":{\"id\":0}},{\"activeWorkspace\":{\"id\":1}}]");
+    static const struct { const char *level, *mode, *zone; } send[] = {
+        {"full-send", "pinned", "full-send"},             // pinned by hand
+        {"locked-in", "auto", "locked-in"},               // the usual ride
+        {"chill", "auto", "chill"}};                      // Toggles: keep the level while gaming
+    for (size_t i = 0; i < sizeof send / sizeof *send; i++) {
+        send_says(send[i].level, send[i].mode, send[i].zone, game);
+        window(run, "Skate", 2, 7, "0xaa");
+        assert(gate(&W, false) && gate(&W, true));        // full screen and focused
+        window(run, "Skate", 2, 7, "0xbb");
+        assert(gate(&W, false));                          // full screen on the television, a browser here
+        window(run, "Skate", 0, 1, "0xaa");
+        assert(gate(&W, false));                          // in a window, focused
+        window(run, "Skate", 0, 1, "0xbb");
+        assert(!gate(&W, false) && !gate(&W, true));      // in a window behind the browser
+        window(run, "Skate", 2, 3, "0xbb");
+        assert(!gate(&W, false) && !gate(&W, true));      // left open on another workspace
+        window(run, "Skate Launcher", 2, 7, "0xaa");
+        assert(!gate(&W, false));                         // only its launcher
+        window(run, "Skate", 2, 7, "0xaa");
+        W.locked = true;
+        assert(!gate(&W, true));                          // locked away: a laptop on battery may sleep
+        W.locked = false;
+        send_says(send[i].level, send[i].mode, send[i].zone, "");
+        assert(!!gate(&W, false) == !strcmp(send[i].level, "locked-in"));   // gone; locked-in without a game is a choice
+    }
+    send_says("locked-in", "auto", "full-send", game);    // bro send keep zone --in locked-in
+    assert(!gate(&W, false));
+    send_says("locked-in", "pinned", "locked-in", "");    // locked in by hand
+    assert(gate(&W, false));
+    send_says("full-send", "auto", "full-send", "{\"class\":\"(gamemode)\"}");
+    assert(gate(&W, false));                              // GameMode names no window: the full screen one is it
+    window(run, "Skate", 0, 1, "0xaa");
+    assert(!gate(&W, false));
+    // The hold says nothing when it ends, so the saver comes due again after another full wait.
+    struct ext_idle_notification_v1 *saver = W.n_saver;
+    send_says("full-send", "pinned", "full-send", game);
+    W.n_saver = (void *)&W.n_saver;
+    bool covered = W.covered;
+    W.covered = false;
+    int straight = (int)W.locks;
+    char lock[sizeof W.conf.lock_cmd];
+    snprintf(lock, sizeof lock, "%s", W.conf.lock_cmd);
+    snprintf(W.conf.lock_cmd, sizeof W.conf.lock_cmd, "true");
+    n_idled(&W, W.n_saver);
+    assert(W.blocked_idle && (int)W.locks == straight);
+    window(run, "Skate", 2, 3, "0xbb");
+    n_idled(&W, W.n_saver);
+    assert((int)W.locks == straight + 1);                 // nobody came back: the lock (this profile has no saver)
+    snprintf(W.conf.lock_cmd, sizeof W.conf.lock_cmd, "%s", lock);
+    W.locks = (unsigned)straight;
+    W.blocked_idle = W.saver_idle = false;
+    W.covered = covered;
+    W.n_saver = saver;
+    W.locked = locked;
+    kill(child, SIGKILL);
+    waitpid(child, NULL, 0);
+    close(s);
+    unlink(a.sun_path);
+    put(bro_state_dir(), "send.json", NULL);
+}
+
 int main(void) {
     if (!getenv("HYPRBRO_TEST_SANDBOX") || !getenv("DBUS_SYSTEM_BUS_ADDRESS") ||
         !getenv("DBUS_SESSION_BUS_ADDRESS") ||
@@ -175,6 +287,7 @@ int main(void) {
     caffeine_is_remembered();
     bool shut = W.lid_closed;
     compositor_hears();
+    a_game_holds_the_screen();
     W.lid_closed = shut;
     change(false, true);
     assert(lit && W.locked);

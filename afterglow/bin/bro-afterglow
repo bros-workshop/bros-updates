@@ -5,4 +5,4 @@ if [ -z "${HYPRBRO_ROOT:-}" ]; then
     HYPRBRO_ROOT=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
 fi
 export HYPRBRO_ROOT
-exec python3 -I "$HYPRBRO_ROOT/afterglow/lib/afterglow.py" "$@"
+exec python3 -I "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/afterglow/lib/afterglow.py" "$@"

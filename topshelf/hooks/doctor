@@ -7,11 +7,11 @@ export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$TS_COMP")}"
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
 . "$TS_COMP/lib/common.sh"
 problems=() ; rc=0
-command -v noctalia >/dev/null 2>&1 || { echo "topshelf: Noctalia is not installed"; exit 2; }
+command -v noctalia >/dev/null 2>&1 || { echo "topshelf: the bar's program (noctalia) is not installed"; exit 2; }
 ver=$(noctalia --version 2>/dev/null | sed -n 's/^noctalia v\([0-9]*\)\.\([0-9]*\).*/\1 \2/p')
 read -r maj min <<<"${ver:-0 0}"
 if [ "$maj" -lt 5 ] || { [ "$maj" -eq 5 ] && [ "$min" -lt 6 ]; }; then
-    echo "topshelf: Noctalia ${maj}.${min} is too old (plugin API 56 needs 5.6+)"; exit 2
+    echo "topshelf: the bar's program (noctalia ${maj}.${min}) is too old (plugin API 56 needs 5.6+)"; exit 2
 fi
 [ -f "$TS_PLUGIN_DIR/plugin.toml" ] || { echo "topshelf: plugin not installed (${TS_PLUGIN_DIR/#$HOME/\~}) - run bro install --only topshelf"; exit 2; }
 if bro_bailed; then

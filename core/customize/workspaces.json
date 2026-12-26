@@ -15,8 +15,12 @@
       "options": [
         {
           "key": "count",
-          "label": "Workspace count",
-          "help": "Extra workspaces stay open while they contain windows.",
+          "label": "How many desktops",
+          "short_label": "Desktops",
+          "help": "Go past the last one and you get another, for as long as it has windows.",
+          "see": "kickflip.workspaces.count",
+          "try_on": false,
+          "each": "desktops",
           "unset_label": "Reset to 3",
           "type": "number",
           "min": 1,

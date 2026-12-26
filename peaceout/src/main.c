@@ -11,7 +11,7 @@ static int usage(void) {
             "hyprbro-peace %s - HyprBro Peace Out (power menu + send-off)\n"
             "usage:\n"
             "  hyprbro-peace [menu] [--plain]          the power menu (L lock, S sleep, O log out, R restart, T Soft Reset,\n"
-            "                                          P shut down, F firmware, W Windows, B boot menu; Esc stay)\n"
+            "                                          P shut down, F firmware, W Windows, B startup menu; Esc stay)\n"
             "  hyprbro-peace ACTION [--force] [--no-anim] [--no-close]\n"
             "                                          shutdown reboot soft logout lock sleep firmware windows bootmenu:\n"
             "                                          close apps (stops if one holds out), send-off, then the action\n"

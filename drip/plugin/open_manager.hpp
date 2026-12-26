@@ -20,6 +20,7 @@
 #include "../effect/Effects.hpp"
 
 #include <chrono>
+#include <optional>
 #include <vector>
 
 DRIP_NS_BEGIN
@@ -46,12 +47,16 @@ DRIP_NS_BEGIN
         drip::Kind                             m_kind;
         float                                  m_duration;
         float                                  m_seed;
+        bool                                   m_quiet = false;  // Silk
+        std::optional<Vector2D>                m_point;          // Silk: where it comes from, from the window's corner, logical px
+        bool                                   m_neat      = false;  // Pour: the calm one
         std::chrono::steady_clock::time_point  m_start;
         bool                                   m_live      = true;  // false = retired (active() false), waiting for removal
         bool                                   m_loggedFirst = false;
         unsigned                               m_frames      = 0;
 
       private:
+        CBox withMargins(const CBox& box) const;
         struct SCtxState {
             const void* ctx         = nullptr;
             bool        expectMatte = false;
@@ -83,6 +88,7 @@ DRIP_NS_BEGIN
       private:
         void                           retire(CDripTransformer* t, bool damage);
         std::vector<CDripTransformer*> m_live;
+        int                            m_lastTrick = -1; // Silk
     };
 
     extern COpenManager* g_open;

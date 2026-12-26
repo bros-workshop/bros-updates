@@ -95,6 +95,10 @@ class Move:
     seconds: int = 1200
     exact: bool = True
 
+    @property
+    def ability(self):
+        return "playback.restore" if self.source.override else "playback.move"
+
 
 @dataclass(frozen=True)
 class AppChoice:

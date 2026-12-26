@@ -41,6 +41,7 @@ def intent(text):
 
 @dataclass(frozen=True)
 class Hold:
+    ability = "scene.hold"
     notices: quiet.Status
     screen: screen.Reading
     colors: str
@@ -53,6 +54,7 @@ class Hold:
 
 @dataclass(frozen=True)
 class Release:
+    ability = "scene.resume"
     notices: quiet.Status
     mode: str
 

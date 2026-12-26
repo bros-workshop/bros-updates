@@ -652,7 +652,7 @@
       "component": "base",
       "source": "hypr/config/binds.lua",
       "legacy_ids": [{"id": "SUPER + code:10", "when": []}],
-      "signature": {"args": [{"monitor": ""}], "dsp": "focus"}
+      "signature": {"fn": "function() local name, there = _G[\"MONITOR\" .. n], nil if type(name) == \"string\" and name ~= \"\" then there = hl.get_monitor(name) else local all = hl.get_monitors() table.sort(all, function(a, b) return a.x < b.x or a.x == b.x and a.y < b.y end) there = all[2] and all[n] end hl.dispatch(hl.dsp.focus(there and { monitor = there.name } or { workspace = \"m~\" .. n })) end"}
     },
     {
       "slot": "monitor.focus.2",
@@ -661,7 +661,7 @@
       "component": "base",
       "source": "hypr/config/binds.lua",
       "legacy_ids": [{"id": "SUPER + code:11", "when": []}],
-      "signature": {"args": [{"monitor": ""}], "dsp": "focus"}
+      "signature": {"fn": "function() local name, there = _G[\"MONITOR\" .. n], nil if type(name) == \"string\" and name ~= \"\" then there = hl.get_monitor(name) else local all = hl.get_monitors() table.sort(all, function(a, b) return a.x < b.x or a.x == b.x and a.y < b.y end) there = all[2] and all[n] end hl.dispatch(hl.dsp.focus(there and { monitor = there.name } or { workspace = \"m~\" .. n })) end"}
     },
     {
       "slot": "monitor.focus.3",
@@ -670,7 +670,7 @@
       "component": "base",
       "source": "hypr/config/binds.lua",
       "legacy_ids": [{"id": "SUPER + code:12", "when": []}],
-      "signature": {"args": [{"monitor": ""}], "dsp": "focus"}
+      "signature": {"fn": "function() local name, there = _G[\"MONITOR\" .. n], nil if type(name) == \"string\" and name ~= \"\" then there = hl.get_monitor(name) else local all = hl.get_monitors() table.sort(all, function(a, b) return a.x < b.x or a.x == b.x and a.y < b.y end) there = all[2] and all[n] end hl.dispatch(hl.dsp.focus(there and { monitor = there.name } or { workspace = \"m~\" .. n })) end"}
     },
     {
       "slot": "workspace.go.1",

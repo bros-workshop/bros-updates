@@ -89,6 +89,8 @@ elif action == "remote-info":
         print("[Application]\nname=com.discordapp.Discord\n\n[Context]\nshared=network;\nsockets=pulseaudio;fallback-x11;")
     else:
         print("\n     ID: com.discordapp.Discord\n  Download Size: 97.4 MB")
+elif action == "override":
+    assert args == ["--user", "--filesystem=xdg-data/Steam", "com.valvesoftware.Steam"]
 elif action == "run":
     assert args[-1] in {ref.split("/")[1] for _, _, ref in apps}
 elif action in {"list", "install", "uninstall", "update"}:

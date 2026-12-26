@@ -149,6 +149,26 @@
           "preview": "none: Shows the summary from the last update check."
         },
         {
+          "key": "notes",
+          "label": "Release notes",
+          "type": "action",
+          "icon": "notes",
+          "help": "Read what changed in the BrOS version on this PC.",
+          "aliases": [
+            "what’s new",
+            "what’s new in this version",
+            "update notes",
+            "changelog"
+          ],
+          "argv": [
+            "bro",
+            "toggles",
+            "updates",
+            "notes"
+          ],
+          "preview": "none: The notes are the page it opens."
+        },
+        {
           "key": "check",
           "label": "Check now",
           "type": "action",

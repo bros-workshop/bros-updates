@@ -14,6 +14,13 @@ end
 local function find(rows, key)
   for _, r in ipairs(rows or {}) do if r.key == key then return r end end
 end
+-- Linked connections share one row, kept under whichever was saved first.
+local function owner(rows, key)
+  for _, r in ipairs(rows or {}) do
+    if r.key == key then return r end
+    for _, alias in ipairs(r.aliases or {}) do if alias == key then return r end end
+  end
+end
 local function choice(data, id)
   for _, c in ipairs(data.choices or {}) do if c.id == id then return c end end
 end
@@ -93,9 +100,13 @@ function M.new(redraw)
               else "Applied " .. current.label .. "."
           end
         end
-        if selected and selected ~= "all" and not find(data.controllers, selected) then
-          selected, draft, link = nil, nil, nil
-          note = "This controller isn't connected. Connect it and refresh the list."
+        if selected and selected ~= "all" then
+          local row = owner(data.controllers, selected)
+          if row then selected = row.key
+          else
+            selected, draft, link = nil, nil, nil
+            note = "This controller isn't connected. Connect it and refresh the list."
+          end
         end
       else
         data, note = nil, "Couldn’t read controller settings. Choose Refresh to try again."

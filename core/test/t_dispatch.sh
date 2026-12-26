@@ -120,4 +120,8 @@ chmod +x "$R/bravo/hooks/doctor"
 "$R/bin/bro" doctor --json >"$W/doctor.json"
 check "silent doctor failure includes the component, status and reason" jq -e \
     '.checks[] | select(.name == "bravo" and .status == "broken" and (.text | contains("exit 2")))' "$W/doctor.json"
+# A check that ran out of time on a busy PC and is fine when asked again isn't a complaint.
+printf '#!/bin/sh\n[ -e "%s" ] && echo "bravo: fine" && exit 0\ntouch "%s"; echo "bravo: incomplete"; exit 1\n' "$W/asked" "$W/asked" >"$R/bravo/hooks/doctor"
+"$R/bin/bro" doctor --json >"$W/doctor.json"
+check "doctor asks again before it complains" jq -e '.checks[] | select(.name == "bravo" and .status == "ok" and .text == "fine")' "$W/doctor.json"
 t_done

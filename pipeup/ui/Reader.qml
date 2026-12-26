@@ -18,6 +18,7 @@ FocusScope {
         anchors.bottomMargin: 16
         focus: true
         text: r.request.text || ""
+        label: r.request.title || "Text"
         onCopied: { r.flash = true; unflash.restart() }
     }
     Timer { id: unflash; interval: 1400; onTriggered: r.flash = false }
@@ -28,6 +29,7 @@ FocusScope {
         width: parent.width
         height: 42
         Text {
+            Accessible.role: Accessible.StaticText; Accessible.name: text
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: actions.left

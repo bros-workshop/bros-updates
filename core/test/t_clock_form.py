@@ -108,6 +108,12 @@ class Bar(unittest.TestCase):
                 self.generator["main"](["--deck", tmp + "/deck", "--rig", tmp + "/rig", "--local", tmp + "/local", *flags])
         return json.loads(out.getvalue()) if "--clock" in flags else tomllib.loads(out.getvalue())
 
+    def test_a_clock_in_a_fixed_width_font_says_so(self):
+        """There a thin space is as wide as a letter, so clockface.luau leaves them out of the date."""
+        mine = {"profile": "arcade", "workspaces": "numbers", "clock_style": "two-lines", "clock_form": "10:37 23 DEC"}
+        self.assertEqual(self.made(mine)["widget"]["ts_clock"]["family"], "monospace")
+        self.assertNotIn("family", self.made({**mine, "profile": "cockpit"})["widget"]["ts_clock"])
+
     def test_nobody_typed_one(self):
         self.assertNotIn("ts_clock", self.made({})["widget"])
 
@@ -124,6 +130,60 @@ class Bar(unittest.TestCase):
         self.assertNotIn("ts_clock_edp_1", made["widget"])
         # one no wider than the bar's own leaves the rest of the bar as it was
         self.assertNotEqual(self.made({"clock_form": "%-I:%M"})["bar"]["default"]["widget_spacing"], 3)
+
+    def test_a_dot_for_pm_is_only_for_a_clock_of_12_hours(self):
+        def dots(**mine):
+            return sum(value is True for widget in self.made({"clock_style": "two-lines", "clock_pm": "dot", **mine})["widget"].values()
+                       for key, value in widget.items() if key in ("dot", "clock_dot"))
+        for profile in ("cockpit", "hud", "island", "arcade", "neon"):
+            with self.subTest(profile):
+                self.assertTrue(dots(profile=profile, clock_format="12h"))
+                self.assertTrue(dots(profile=profile, clock_form="3:45:10 PM"))
+                self.assertFalse(dots(profile=profile, clock_format="24h"))
+                self.assertFalse(dots(profile=profile, clock_form="WED 12 DEC 15:45"))
+                self.assertFalse(dots(profile=profile, clock_format="12h", clock_style="one-line"))
+                self.assertFalse(dots(profile=profile, clock_format="12h", clock_pm="letters"))
+                # and nothing else about the bar is different
+                bar = {"profile": profile, "clock_style": "two-lines", "clock_format": "12h"}
+                lit = self.made({**bar, "clock_pm": "dot"})
+                for widget in lit["widget"].values():
+                    widget.pop("dot", None), widget.pop("clock_dot", None)
+                self.assertEqual(lit, self.made(bar))
+        self.assertIn("24 hours", self.made({"clock_style": "two-lines", "clock_format": "24h"}, None, "--clock")["dot_note"])
+        self.assertIn("two lines", self.made({"clock_format": "12h"}, None, "--clock")["dot_note"])
+        self.assertEqual(self.made({"clock_style": "two-lines", "clock_format": "12h"}, None, "--clock")["dot_note"], "")
+
+    def test_the_dot_is_there_from_noon(self):
+        code = ('local clock = dofile(arg[1])\nfor _, hour in ipairs({"00", "09", "11", "12", "15", "23"}) do '
+                'print(clock.dot("#38d9de", function() return hour end)) end')
+        with tempfile.NamedTemporaryFile("w", suffix=".lua") as file:
+            file.write(code), file.flush()
+            said = subprocess.run(["lua", file.name, str(ROOT / "topshelf/plugin/lib/clocktext.luau")], check=True,
+                                  capture_output=True, text=True).stdout.splitlines()
+        self.assertEqual(said, ["", "", ""] + ["#38d9de"] * 3)
+
+    def test_the_dot_shows_on_every_bar(self):
+        """Each Deck's color on its own bar and on each of the shell's, dark and light: never lost against it."""
+        sets = json.loads((ROOT / "longboard/customize/plates/builtin.json").read_text())
+        bars = [(roles["surface"], roles["secondary"]) for one in sets.values() for roles in one.values()]
+        jobs = []
+        for deck in sorted((ROOT / "longboard/decks").glob("*/deck.json")):
+            colors = json.loads(deck.read_text()).get("palette") or {}
+            if "accent" in colors:
+                jobs += [(deck.parent.name, colors["accent"], *bar) for bar in [(colors["bg"], colors["accent2"]), *bars]]
+        code = "local clock = dofile(arg[1])\n" + "\n".join(
+            f'print(clock.dot("{color}", function() return "15" end, "{bar}", "{own}"))' for _, color, bar, own in jobs)
+        with tempfile.NamedTemporaryFile("w", suffix=".lua") as file:
+            file.write(code), file.flush()
+            said = subprocess.run(["lua", file.name, str(ROOT / "topshelf/plugin/lib/clocktext.luau")], check=True,
+                                  capture_output=True, text=True).stdout.splitlines()
+        rgb = lambda color: [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+        changed = set()
+        for (deck, color, bar, own), dot in zip(jobs, said, strict=True):
+            self.assertGreater(sum((a - b) ** 2 for a, b in zip(rgb(dot), rgb(bar))) ** .5, 90, (deck, color, bar))
+            if dot != color:
+                changed.add(deck)
+        self.assertIn("business", changed)
 
     def test_going_back_leaves_the_bar_as_it_was(self):
         for profile in ("cockpit", "hud", "island", "arcade", "neon"):

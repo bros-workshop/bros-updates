@@ -26,6 +26,7 @@ enum {
 
 // ------------------------------------------------------------------------------------------ util.c
 double now_s(void);                       // CLOCK_MONOTONIC seconds
+double boot_s(void);                      // CLOCK_BOOTTIME seconds: runs through sleep, as now_s() does not
 double wall_s(void);                      // CLOCK_REALTIME seconds
 void log_open(const char *tag);           // stderr + $HYPRBRO_STATE/bouncer/bouncer.log (size-capped)
 void log_msg(char lvl, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
@@ -35,6 +36,8 @@ void log_msg(char lvl, const char *fmt, ...) __attribute__((format(printf, 2, 3)
 #define LOGD(...) log_msg('D', __VA_ARGS__)
 extern bool log_verbose;
 const char *bro_runtime_dir(void);        // $XDG_RUNTIME_DIR/hyprbro, created 0700
+bool private_read(const char *kind, const char *name, char *body, size_t max);   // ~/.config/hyprbro/NAME, this account's own
+bool private_write(const char *kind, const char *name, const char *body);        // NULL body: remove it
 bool swipe_enabled(void);
 bool set_swipe(bool enable);
 const char *bro_state_dir(void);          // $HYPRBRO_STATE or ~/.local/state/hyprbro
@@ -62,7 +65,7 @@ typedef struct { float r, g, b, a; } rgba;
 enum style { STYLE_CRT = 0, STYLE_GLASS, STYLE_PLAIN };   // lock/unlock transition (plain = no GPU at all)
 enum send_level { SEND_FULL = 0, SEND_CHILL, SEND_LOCKED_IN };
 enum others { OTHERS_CLOCK = 0, OTHERS_FULL, OTHERS_BLANK };
-enum motif { MOTIF_RING = 0, MOTIF_STAR, MOTIF_FLAME, MOTIF_GRID, MOTIF_BLOSSOM };
+enum motif { MOTIF_RING = 0, MOTIF_STAR, MOTIF_FLAME, MOTIF_GRID, MOTIF_BLOSSOM, MOTIF_ECLIPSE, MOTIF_MOTH };
 enum clockfmt { CLOCK_AUTO = 0, CLOCK_24H, CLOCK_12H };
 enum dots { DOTS_GEMS = 0, DOTS_DOTS, DOTS_DIAMONDS };  // password glyphs
 enum slider { SLIDER_NEON = 0, SLIDER_CLASSIC };       // neon glass (house style) or the iOS-6 knob

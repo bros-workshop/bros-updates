@@ -1,10 +1,12 @@
 {
   "contract": 1,
   "id": "backpack",
+  "action_page": {
+    "sign": "backpack", "title": "Your files, on a drive you keep",
+    "detail": "Backpack copies them to a USB drive and can bring them back.",
+    "state": ["bro", "backpack", "status", "--json"], "cards": ["backup", "restore", "stop"]
+  },
   "window": "toggles",
-  "borrow": [
-    {"title": "Windows files", "page": "windows-files", "keys": ["preferred", "effective"]}
-  ],
   "title": "Backpack",
   "icon": "folder",
   "order": 88,
@@ -14,6 +16,7 @@
     "options": [
       {
         "key": "backup",
+        "mark": "backpack",
         "type": "action",
         "label": "Back up my files",
         "button": "Review backup",
@@ -23,11 +26,22 @@
       },
       {
         "key": "restore",
+        "mark": "restore",
         "type": "action",
         "label": "Restore files",
         "button": "Choose a date",
         "help": "Put missing files back where they were. Keep existing files and recover other versions in a separate folder.",
         "argv": ["bro", "backpack", "restore"],
+        "preview": {"image": "{root}/bigbro/customize/backpack.svg"}
+      },
+      {
+        "key": "stop",
+        "mark": "eject",
+        "type": "action",
+        "label": "Stop using this drive",
+        "button": "Stop using it",
+        "help": "BrOS no longer offers to back up when you plug it in. The backups on it stay, and you can use it again.",
+        "argv": ["bro", "backpack", "stop"],
         "preview": {"image": "{root}/bigbro/customize/backpack.svg"}
       }
     ]

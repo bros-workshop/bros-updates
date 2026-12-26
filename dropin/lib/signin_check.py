@@ -14,6 +14,7 @@ import re
 import select
 import signal
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -37,9 +38,12 @@ SAMPLE_ERRORS = (ValueError, OSError, subprocess.SubprocessError, KeyError, Type
 # The boot loader's own count of starts that never got here. See start_record().
 STARTS = boot_target._var("BrOSStart", boot_target._BROS)
 COUNTED = boot_target._var("BrOSStartCounted", boot_target._BROS)
+TRIED = boot_target._var("BrOSStartTried", boot_target._BROS)
+RESTORE_POINTS = Path("/.snapshots")
 SESSIONS = Path("/run/systemd/sessions")
 SETTLED = 60
 BRIEF = 10
+UNPROVEN = "unproven-start"
 NOTICE = {"retry": recovery.RETRY, "previous": recovery.PREVIOUS, "choices": recovery.TITLE}
 
 
@@ -283,7 +287,16 @@ def completed_legacy(journal):
             and type(plan["uid"]) is type(controller["uid"]) is int and plan["uid"] == controller["uid"] > 0)
 
 
-def updates_clear(locks):
+def first_start_ready():
+    """An update that is fully in keeps its marker for its first start. The updater's own runtime judges it."""
+    program = UPDATES / "promotion-runtime/core/lib/promotion_recovery.py"
+    return subprocess.run(["/usr/bin/python3", "-IB", program, "may-soft-reset"], env={"PATH": "/usr/bin", "LANG": "C"},
+                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          timeout=20).returncode == 0
+
+
+def updates_clear(locks, *, first_start=False):
+    """No update is under way. FIRST_START also allows one that only waits for the start being asked for."""
     if not present(UPDATES):
         return True
     st = UPDATES.lstat()
@@ -298,7 +311,9 @@ def updates_clear(locks):
                 return False
             stream = locks.enter_context(path.open("rb"))
             fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
-    if present(UPDATES / "promotion.json") or pending != present(UPDATES / "pending.json"):
+    if pending != present(UPDATES / "pending.json"):
+        return False
+    if present(UPDATES / "promotion.json") and not (first_start and first_start_ready()):
         return False
     if not present(UPDATES / "journal.json"):
         return not pending
@@ -645,6 +660,16 @@ def observe_result(previous, scope):
     return Sample("unknown")
 
 
+def clear_start(signed_in=False):
+    """The start's last picture and text never show again once sign-in is up. A nicety: it can't stop the check."""
+    try:
+        # A text login on startup's own console keeps its words.
+        recovery.clear_start(signed_in and command("systemctl", "show", "getty@tty1.service",
+                                                   "--property=ActiveState", "--value") == "inactive")
+    except SAMPLE_ERRORS as error:
+        print("The start's last picture is still there:", error, flush=True)
+
+
 def same_system(current, tried):
     if not current or not tried:
         return False
@@ -705,6 +730,7 @@ def check(boot, state, persist, report, soft_count=0):
         save("observed-signed")
         return "signed"
     if current.kind in ("signed", "ready"):
+        clear_start(True)
         # Verification is optional. A snapshot we cannot measure will
         # never be offered automatically, even if its greeter just worked.
         proof = boot_target.current_target()
@@ -714,7 +740,7 @@ def check(boot, state, persist, report, soft_count=0):
             outcome = "retried"
         elif previous in ("choices", "retry", "trying-previous") or attempted:
             outcome = "manual"
-        elif previous == "pending":
+        elif previous == "pending" or (second_try() and not soft_count):
             outcome = "interrupted"
         else:
             outcome = "ready"
@@ -770,18 +796,48 @@ def check(boot, state, persist, report, soft_count=0):
     return current.kind
 
 
+def variable(path):
+    """What a firmware variable holds, without its attributes. Empty when there is none."""
+    try:
+        return path.read_bytes()[4:]
+    except FileNotFoundError:
+        return b""
+
+
 def misses():
     """How many starts in a row did not get here, this one included. None without a record."""
+    data = variable(STARTS)
+    return data[0] if len(data) in (1, 5) else None
+
+
+def second_try():
+    """The loader started the normal system once more after a start that failed."""
+    return variable(TRIED) == b"\2"
+
+
+def newest_restore_point():
+    """The highest restore point number now. None when it can't be told.
+
+    The first one after a good start is taken before anything changes, so its
+    number names the system that started well. The loader goes back to it.
+    """
     try:
-        data = STARTS.read_bytes()
-    except FileNotFoundError:
+        return max((int(p.name) for p in RESTORE_POINTS.iterdir() if re.fullmatch("[0-9]{1,9}", p.name)), default=0)
+    except OSError:
         return None
-    return data[4] if len(data) == 5 else None
 
 
-def good_start():
-    """Put the loader's count back to 0, creating it the first time."""
-    if misses() == 0:
+def recorded_restore_point():
+    data = variable(STARTS)
+    return struct.unpack("<xI", data)[0] if len(data) == 5 else None
+
+
+def write_record(count, point=None, *, new_loader=False):
+    """Set the loader's record, creating it the first time."""
+    record = bytes([count])
+    if point is not None and (new_loader or variable(COUNTED) >= b"\2"):  # an older loader reads one byte only
+        record += struct.pack("<I", point)
+    if variable(STARTS) == record:
         return
     if STARTS.exists():
         fd = os.open(STARTS, os.O_RDONLY | os.O_CLOEXEC)
@@ -796,10 +852,25 @@ def good_start():
             os.close(fd)
     fd = os.open(STARTS, os.O_WRONLY | os.O_CREAT | os.O_CLOEXEC, 0o644)
     try:
-        os.write(fd, b"\x07\0\0\0\0")
+        os.write(fd, b"\x07\0\0\0" + record)
     finally:
         os.close(fd)
+
+
+def good_start(point=None):
+    write_record(0, point)
+    (LOG / UNPROVEN).unlink(missing_ok=True)
     print("BrOS start recorded as good", flush=True)
+
+
+def updated(point):
+    """An update put its loader in. Its first start has to count too, and no start has written the record yet.
+
+    The system that ran the update started well, and POINT holds it. A record with a number came from a good start
+    and names that system or an earlier one that worked, so it stays.
+    """
+    if recorded_restore_point() is None:
+        write_record(0, point - 1, new_loader=True)
 
 
 def session_events(scope):
@@ -814,14 +885,20 @@ def session_events(scope):
     return fd
 
 
-def start_record(ready):
+def start_record(ready, newest=None):
     """Tell the boot loader when this start turned out well.
 
     The loader adds one to its record before it starts BrOS and shows the
     startup menu by itself while the record is above 0. A desktop that stays
-    for a minute proves the start. So does an orderly shutdown from the sign-in
-    screen or from a desktop that did not end at once. A desktop that falls
-    back to sign-in within seconds, a hang and a cut of power do not.
+    for a minute proves the start, and only that moves the restore point
+    number. An orderly shutdown from the sign-in screen or from a desktop that
+    did not end at once clears the count.
+
+    A cut of power once sign-in is up says nothing about the system, but a
+    desktop that hangs looks the same from here. So the count is cleared at
+    sign-in as well. If the start before this one ended like that too, both
+    count instead, and after two failed starts the loader goes back. A desktop
+    that falls back to sign-in within seconds puts the count back.
     """
     count = misses()
     if count == 0 or (count is not None and not COUNTED.exists()):
@@ -835,15 +912,24 @@ def start_record(ready):
         scope.callback(signal.signal, signal.SIGTERM, signal.signal(signal.SIGTERM, lambda *_: None))
         scope.callback(signal.set_wakeup_fd, signal.set_wakeup_fd(told))
         events = session_events(scope)
-        good, since = ready, None
+        good, since, settled = ready, None, False
+        point = recorded_restore_point()
+        doubt = ready and bool(count) and not (LOG / UNPROVEN).exists()
+        if doubt:
+            write(LOG / UNPROVEN, "")
+            write_record(0, point)
+        elif ready and count == 1:
+            write_record(2, point)
         while True:
             now = time.monotonic()
             if graphical_login():
                 since = now if since is None else since
             elif since is not None:
                 good, since = now - since >= BRIEF, None
+                if doubt and not good:
+                    write_record(count, point)
             if since is not None and now - since >= SETTLED:
-                good = True
+                good = settled = True
                 break
             woken = select.select([wake, events], [], [], None if since is None else SETTLED - (now - since))[0]
             if wake in woken:
@@ -854,16 +940,30 @@ def start_record(ready):
                 time.sleep(.3)  # logind rewrites a session file a few times in a row
                 os.read(events, 65536)
         if good:
-            good_start()
+            good_start(newest if settled else point)
 
 
 def main():
+    if not os.geteuid() and sys.argv[1:] == ["kept"]:
+        # The copy that is running becomes the normal system, so the next
+        # start is an ordinary one. It has to prove itself before BrOS goes
+        # back to anything again.
+        if STARTS.exists():
+            good_start()
+        return 0
+    if not os.geteuid() and sys.argv[1:2] == ["updated"] and len(sys.argv) == 3:
+        updated(int(sys.argv[2]))
+        return 0
     if os.geteuid() or len(sys.argv) != 1:
         return 64
+    clear_start()  # the splash has just gone, and sign-in takes a moment to draw
     boot = str(uuid.UUID(Path("/proc/sys/kernel/random/boot_id").read_text().strip()))
     # Keep the kernel UUID intact for last-known-good snapshot matching.
     count = int(command("systemctl", "show", "-p", "SoftRebootsCount", "--value") or "0")
     cycle = f"{boot}/{count}"
+    # Before anyone can sign in and change something. A soft start says nothing
+    # about a cold one, so it leaves the number as it is.
+    newest = recorded_restore_point() if count else newest_restore_point()
     private_directory(RUNTIME, 0o755)
     lock = os.open(RUNTIME, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
@@ -899,7 +999,7 @@ def main():
         write(RUNTIME / "finished", "", public=True)
         print("BrOS sign-in check:", result, flush=True)
         if result != "trying-previous":
-            start_record(result in ("ready", "retried", "manual", "interrupted", "signed"))
+            start_record(result in ("ready", "retried", "manual", "interrupted", "signed"), newest)
         return 0
     finally:
         os.close(lock)

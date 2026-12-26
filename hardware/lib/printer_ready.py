@@ -84,24 +84,23 @@ def run(links, runtime, state, seat_factory, desk_factory, show, settle=time.sle
 
         if fingerprints() <= previous or not seat():
             return
-        # Coalesce device and bridge events without delaying graphical login.
-        settle(2)
-        current = attached()
-        if not current:
-            return
-
         def active():
             return bool(seat()) and attached() == current
 
-        if not active():
-            return
-        # A late bridge writes its state file after the device link appears.
-        # Leave the event pending until its listener can be verified.
-        bridges = sum(name.startswith("ipp-") for name in current)
-        legacy = any(name.startswith("usb-") and "ipp-" + name[4:] not in current for name in current)
-        found = discover(desk_factory(), active, state, show, legacy=legacy)
-        if found >= bridges and active():
-            stamp.write_text("\n".join(sorted(fingerprints())))
+        # Coalesce device and bridge events without delaying graphical login.
+        # A printer that has just been plugged in can miss a question. Ask once more.
+        for wait in (2, 5):
+            settle(wait)
+            current = attached()
+            if not current or not active():
+                return
+            # A late bridge writes its state file after the device link appears.
+            # Leave the event pending until its listener can be verified.
+            bridges = sum(name.startswith("ipp-") for name in current)
+            legacy = any(name.startswith("usb-") and "ipp-" + name[4:] not in current for name in current)
+            if discover(desk_factory(), active, state, show, legacy=legacy) >= bridges and active():
+                stamp.write_text("\n".join(sorted(fingerprints())))
+                return
     finally:
         seat.close()
 

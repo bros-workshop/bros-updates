@@ -15,6 +15,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import update_job as job
+import finish_update
 import update
 
 OWNER = """#!/usr/bin/python3 -IB
@@ -35,8 +36,10 @@ if sys.argv[1:] == ["update", "undo", "--confirm"]:
     print("Putting the previous system back…", flush=True)
     data = json.loads(status.read_text())
     data["update"]["version"] = "v2026.12.4"
+    data["finish"] = json.loads((work / "finish").read_text())["full"]
     status.write_text(json.dumps(data))
-    print("Rolled back. You're on v2026.12.4 again. Restart to finish.")
+    print("Rolled back. You're on v2026.12.4 again.")
+    print("Restart to finish. Say: bro restart")
     sys.exit()
 assert sys.argv[1:] == ["update"]
 assert not sys.stdin.isatty() and sys.stdin.read() == ""
@@ -49,15 +52,13 @@ if mode == "cancel":
     sys.exit("bro update: Administrator authorization failed.")
 if mode == "fail":
     sys.exit("bro update: Downloading the release failed. Check your connection.")
-if mode == "generation":
-    (work / "releases.json").write_text('{"pending":{"generation_request":{"tag":"v2026.12.1"}}}')
 print("Saved Snapper root snapshot #14.", flush=True)
-if mode == "packages":
-    print("Sign out and back in to load the updated system packages.")
+if mode == "full":
+    print("Downloading graphics files for Steam…", flush=True)
 if mode != "unchanged":
     data = json.loads(status.read_text())
     data["update"]["version"] = data.pop("tag")
-    data.update(available=False, checked_at=None)
+    data.update(available=False, checked_at=None, finish=json.loads((work / "finish").read_text()).get(mode))
     status.write_text(json.dumps(data))
 """
 
@@ -68,6 +69,7 @@ class StudioInstall(unittest.TestCase):
         bro = self.work / "bro"
         bro.write_text(OWNER)
         bro.chmod(0o700)
+        (self.work / "finish").write_text(json.dumps({level: finish_update.words(level) for level in finish_update.LEVELS}))
         self.enterContext(patch.multiple(job, BRO=bro, STATE=self.work, JOB=self.work / "studio.json"))
         self.real_service = job.service
         self.launch = self.enterContext(patch.object(job, "service"))
@@ -152,15 +154,91 @@ class StudioInstall(unittest.TestCase):
         self.assertEqual(self.run_job("unchanged")["state"], "failed")
         self.assertEqual(self.run_job("desktop")["state"], "done")
 
-    def test_after_packages_restart_until_next_boot(self):
-        self.assertEqual(self.run_job("packages")["state"], "restart")
-        with patch.object(job, "BOOT") as boot:
-            boot.read_text.return_value = "new-boot"
-            self.assertFalse(job.view(job.status())["job"])
-        self.assertFalse(job.view(self.facts)["job"])  # undo
+    def test_the_finish_line_stays_until_its_start(self):
+        for level, button, run in (("soft", "Soft Reset", ["peace", "soft"]), ("full", "Restart", ["peace", "reboot"])):
+            with self.subTest(level):
+                self.save()
+                words = finish_update.words(level)
+                with patch.object(job, "save", wraps=job.save) as saved:
+                    self.assertEqual(self.run_job(level), {"state": "restart", "message": words["line"], "checked_at": 1234, "summary": ""})
+                shown = [call.args[2] for call in saved.call_args_list if len(call.args) > 2]
+                self.assertEqual("Downloading graphics files for Steam…" in shown, level == "full")
+                facts = job.status()
+                self.assertEqual((job.view(facts)["finish"]["button"], job.view(facts)["finish"]["run"]), (button, run))
+                job.start(self.key)
+                self.launch.assert_called_once()
+                # A Soft Reset keeps the kernel, so only the updater can tell that it happened.
+                self.assertFalse(job.view(facts | {"finish": None})["job"])
+                self.launch.reset_mock()
 
-    def test_system_generation(self):
-        self.assertEqual(self.run_job("generation")["state"], "restart")
+    def test_nothing_owed_is_just_installed(self):
+        self.assertEqual(self.run_job("none")["message"], "Update installed")
+        self.assertFalse(job.view(job.status())["finish"])
+
+    def test_an_update_from_the_terminal_shows_the_same_line(self):
+        facts = self.facts | {"available": False, "tag": None, "finish": finish_update.words("soft")}
+        self.assertEqual(job.view(facts)["job"], {"state": "restart", "message": "Soft Reset to finish (about 20 seconds)."})
+
+    def test_the_offer_says_how_it_finishes(self):
+        facts = self.facts | {"finish": finish_update.words("full", before=True)}
+        self.assertEqual((job.view(facts)["forecast"], job.view(facts)["job"]), ("Finishes with a full restart.", {}))
+        self.assertEqual(job.view(self.facts)["forecast"], "")  # checked by the release before this one
+
+    def test_the_notes_stay_from_the_offer_to_the_restart(self):
+        text = "BrOS 2026.12.1\n\nA headline\n  As written."
+        self.facts["reading"] = {"tag": "v2026.12.1", "notes": [{"tag": "v2026.12.1", "text": text},
+                                                               {"tag": "v2026.12.0", "text": "Older"}]}
+        self.save()
+        offered = job.view(self.facts)["notes"]
+        self.assertEqual([block["tag"] for block in offered], ["v2026.12.1", "v2026.12.0"])
+        self.assertEqual(offered[0]["rows"][2:], [["heading", 0, "A headline"], ["text", 2, "As written."]])
+        self.assertEqual(offered[0]["sections"], [{"row": 2, "heading": "A headline", "short": ""}])
+        # The updater drops its offer before the last steps. The reader keeps the page.
+        job.save(dict(offer=self.key, boot=job.BOOT.read_text().strip(), started=job.time.monotonic() - 125, pid=os.getpid(),
+                      dialog="none"), "running", "Installing the desktop…")
+        running = job.view(self.facts | {"available": False, "tag": None})
+        self.assertEqual((running["notes"], running["job"]["seconds"]), (offered, 125))
+        self.assertEqual(self.finished("soft")["notes"], offered)
+        self.assertEqual(self.finished("none")["notes"], offered)
+        # After that start there is nothing left to read here.
+        self.assertEqual(job.view(job.status() | {"finish": None, "checked_at": 1})["notes"], [])
+
+    def finished(self, level):
+        job.JOB.unlink()
+        self.save()
+        self.run_job(level)
+        return job.view(job.status())
+
+    def test_the_notes_of_this_version_open_any_time(self):
+        self.facts.update(available=False, tag=None)
+        self.facts["update"]["version"] = "v2026.12.5"
+        shown = job.view(self.facts)
+        self.assertEqual((shown["notes"], [block["tag"] for block in shown["own_notes"]]), ([], ["v2026.12.5"]))
+        self.assertIn("Every day", [section["heading"] for section in shown["own_notes"][0]["sections"]])
+        for version in ("v2026.12.99", None, "edge"):
+            self.facts["update"]["version"] = version
+            self.assertEqual(job.view(self.facts)["own_notes"], [])
+
+    def test_a_draft_never_reaches_the_updater(self):
+        facts = self.facts | {"reading": {"tag": "v2026.12.1", "notes": [{"tag": "v2026.12.1", "text": "Draft"}]}}
+        for played, state, button in (({"label": "", "seconds": None}, None, None),
+                                      ({"label": "Installing the desktop…", "seconds": 4.2}, "running", None),
+                                      ({"label": "", "seconds": 20}, "restart", "Soft Reset")):
+            with self.subTest(state=state):
+                words = finish_update.words("soft", before=state != "restart")
+                result = job.view(facts | {"preview": played, "finish": words})
+                self.assertEqual((result["job"].get("state"), result["finish"].get("button")), (state, button))
+                self.assertEqual((result["offer"], result["played"], len(result["notes"])), ("preview", True, 1))
+        with patch.object(job.update_notes, "press") as press:
+            job.start("preview")
+        press.assert_called_once_with()
+        self.launch.assert_not_called()
+
+    def test_a_failed_update_that_needs_a_restart_says_both(self):
+        self.run_job("fail")
+        result = job.view(self.facts | {"finish": finish_update.words("full")})
+        self.assertEqual(result["job"]["state"], "failed")
+        self.assertTrue(result["job"]["message"].endswith("try again. Restart to finish."))
 
     def test_reopen_during_install_and_duplicate_press(self):
         job.start(self.key)
@@ -217,9 +295,7 @@ class StudioInstall(unittest.TestCase):
                                  "Putting the previous system back…",
                                  "You're on v2026.12.4 again. Restart to finish."])
         self.assertEqual((result["state"], result["message"]), ("restart", shown[-1]))
-        with patch.object(job, "BOOT") as boot:
-            boot.read_text.return_value = "new-boot"
-            self.assertFalse(job.view(job.status())["job"])
+        self.assertFalse(job.view(job.status() | {"finish": None})["job"])
 
     def test_undo_canceled_or_failed(self):
         self.assertEqual(self.run_undo("cancel")[1]["state"], "canceled")
@@ -232,6 +308,14 @@ class StudioInstall(unittest.TestCase):
         job.start(self.key)
         self.assertEqual(job.view(job.status())["job"]["state"], "failed")
         self.assertFalse((self.work / "calls").exists())
+
+
+class Page(unittest.TestCase):
+    def test_the_list_beside_the_notes(self):
+        result = subprocess.run(["/usr/lib/qt6/bin/qmltestrunner", "-input", Path(__file__).with_name("tst_UpdateNotes.qml")],
+                                env=os.environ | {"QT_QPA_PLATFORM": "offscreen", "QT_QUICK_BACKEND": "software"},
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

@@ -253,8 +253,6 @@ def validate_model() -> list[str]:
                     argvs.append((fld, m[fld]))
             for seq in m.get("run_seq") or []:
                 argvs.append(("run_seq", seq))
-            if m.get("then"):
-                argvs.append(("then", m["then"]["run"]))
             if (m.get("choices_from") or {}).get("argv"):
                 argvs.append(("choices_from", m["choices_from"]["argv"]))
             for c in m.get("choices") or []:
@@ -340,7 +338,7 @@ def apps_problems() -> list[str]:
     probs = []
     cat = apps.catalog_data()
     seen = set()
-    for b in cat["bundles"]:
+    for b in [cat["from_windows"], *cat["bundles"]]:
         for it in b["items"]:
             if it["id"] in seen:
                 probs.append(f"apps: duplicate id {it['id']}")

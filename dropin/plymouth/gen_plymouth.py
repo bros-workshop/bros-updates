@@ -9,15 +9,18 @@ theme will live at (written into the .plymouth file; Plymouth needs absolute Ima
 """
 import argparse
 import json
+import math
+import multiprocessing
 import os
 import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "lib"))
+sys.path[:0] = [os.path.join(HERE, "..", "lib"), HERE]
 
 import numpy as np  # noqa: E402
 
+import console  # noqa: E402
 import ringart as ra  # noqa: E402
 from dropin_common import ALL_ACTS, hex_rgb, load_deck, panel_size  # noqa: E402
 
@@ -42,19 +45,23 @@ def boot_font(family, *, mono=False):
     collection (+4 MB per compressed image, measured). Plymouth's freetype label uses one face anyway."""
     import subprocess
 
-    def resolve(name):
+    def resolve(name, any_family=False):
+        """Its file. fc-match always answers, with another font when this one isn't installed: that's a no here."""
         try:
-            out = subprocess.run(["fc-match", "-f", "%{file}", name], capture_output=True, text=True, timeout=10).stdout
-            return out.strip() if out.strip() and os.path.isfile(out.strip()) else None
+            out = subprocess.run(["fc-match", "-f", "%{family}\t%{file}", name], capture_output=True, text=True, timeout=10).stdout
         except (OSError, subprocess.SubprocessError):
             return None
+        families, _, file = out.strip().partition("\t")
+        if not any_family and name.casefold() not in [f.strip().casefold() for f in families.split(",")]:
+            return None
+        return file if os.path.isfile(file) else None
     fallbacks = (["JetBrains Mono", "DejaVu Sans Mono", "monospace"] if mono else
                  ["Noto Sans", "DejaVu Sans", "Cantarell", "Liberation Sans", "Sans"])
     for name in [family, *fallbacks]:
         f = resolve(name)
         if f and os.path.getsize(f) <= BOOT_FONT_MAX and not f.endswith((".ttc", ".otc")):
             return name, f
-    return fallbacks[-1], resolve(fallbacks[-1])
+    return fallbacks[-1], resolve(fallbacks[-1], any_family=True)
 
 
 def scr_str(s):
@@ -90,41 +97,6 @@ def build(outdir, deck, size, install_dir, act=None):
         th = (h + 0.5) / ra.N_HUES * 2 * np.pi
         ra.save_png(ra.streak(0.035 * S, 0.0040 * S, th, rgb), os.path.join(outdir, "streak_s_%d.png" % h))
         ra.save_png(ra.streak(0.085 * S, 0.0060 * S, th, rgb), os.path.join(outdir, "streak_l_%d.png" % h))
-    # The Phosphor field uses a soft edge mask. Keep the text layer clear.
-    xx, yy = np.meshgrid(np.linspace(-1, 1, 192), np.linspace(-1, 1, 108))
-    edge = np.clip((xx ** 4 + yy ** 4 - 0.36) * 0.32, 0, 0.48)
-    vignette = np.zeros((108, 192, 4), np.uint8)
-    accent = np.array(hex_rgb(pal["accent"]))
-    bg = np.array(hex_rgb(pal["bg"]))
-    glow = np.exp(-((xx * 1.1) ** 2 + (yy * 1.4) ** 2)) * 0.030
-    vignette[:, :, :3] = np.clip(np.rint((bg * (0.86 - edge[..., None]) +
-                                          glow[..., None] * accent) * 255), 0, 255)
-    vignette[:, :, 3] = 255
-    ra.save_png(vignette, os.path.join(outdir, "console_vignette.png"))
-    scan = np.zeros((3, 1, 4), np.uint8)
-    scan[2, 0, 3] = 41
-    ra.save_png(scan, os.path.join(outdir, "console_scan.png"))
-
-    # Console chrome and real progress arc.
-    ra.save_png(ra.glow_dot(0.22 * S, 0, 0.029 * S, hex_rgb(pal["accent"]),
-                            core_white=0, glow_amp=0.36),
-                os.path.join(outdir, "console_aura.png"))
-    for h, rgb in enumerate(ra.hue_colors(pal)):
-        ra.save_png(ra.glow_dot(0.014 * S, 0.0016 * S, 0.0035 * S, rgb, core_white=0.45),
-                    os.path.join(outdir, "progress_%d.png" % h))
-    for name, rgb, alpha in (("console_rule", hex_rgb(pal["muted"]), 80),
-                             ("console_edge", hex_rgb(pal["accent"]), 218),
-                             ("console_surface", hex_rgb(pal["surface"]), 145)):
-        pixel = np.array([[[round(v * 255) for v in rgb] + [alpha]]], dtype=np.uint8)
-        ra.save_png(pixel, os.path.join(outdir, name + ".png"))
-    for name, tint, alpha in (("track", hex_rgb(pal["muted"]), 68),
-                              ("fill", hex_rgb(pal["accent"]), 240)):
-        bar = np.zeros((7, 16, 4), np.uint8)
-        bar[:, :13, :3] = [round(v * 255) for v in tint]
-        bar[:, :13, 3] = alpha
-        bar[0, :13, 3] = round(alpha * 0.52)
-        bar[-1, :13, 3] = round(alpha * 0.72)
-        ra.save_png(bar, os.path.join(outdir, "console_meter_" + name + ".png"))
     ra.save_png(ra.hud_ring(S, pal, 0.135, 96, 0.006, 0.0, 0.55, accent_every=8),
                 os.path.join(outdir, "hud_outer.png"))
     ra.save_png(ra.hud_ring(S, pal, 0.078, 180, 0.0035, 0.0, 0.30),
@@ -145,7 +117,8 @@ def build(outdir, deck, size, install_dir, act=None):
     if choice in ALL_ACTS:
         fixed = choice
     target = os.path.join(outdir, "boot-metrics")
-    if any(name.startswith("verbose") for name in ([fixed] if fixed else rotation)):
+    looks = [name for name in ([fixed] if fixed else rotation) if name.startswith("verbose")]
+    if looks:
         shutil.copyfile(os.path.join(HERE, "boot-metrics"), target)
         os.chmod(target, 0o755)
     elif os.path.isfile(target):
@@ -161,13 +134,26 @@ def build(outdir, deck, size, install_dir, act=None):
     hdr.append("cfg.font = %s;" % scr_str(font_name))
     mono_name, mono_file = boot_font(deck["mono_family"], mono=True)
     hdr.append("cfg.mono = %s;" % scr_str(mono_name))
-    # Plymouth indexes raw bytes. The second bytes of these 64 valid UTF-8
-    # characters enumerate the continuation range, which the script uses to wrap.
-    hdr.append("cfg.utf8_pairs = %s;" % scr_str("".join(chr(0x400 + i) for i in range(64))))
     title = deck.get("title") or str(deck["name"]).replace("-", " ").title()
     label = " ".join(title.split())[:40]
-    hdr.append("cfg.deck_label = %s;" % scr_str(label))
-    hdr.append("cfg.console_crt = %d;" % (deck["name"] in ("hackerman", "root-access")))  # root-access: its id before the rename
+    # The boot logs' pictures, and the function that tells the script where the picked one keeps things.
+    crt = deck["name"] in ("hackerman", "root-access")  # root-access: its id before the rename
+    hdr.append('con.look = "";')
+    hdr.append("fun con_places() {")
+    # A big screen's log is drawn smaller and made larger as it's shown, so the start image stays small. Phosphor's
+    # letters are the largest, and its glow hides the difference soonest.
+    fits = [min(1.0, math.sqrt((2.3e6 if look == "verbose-phosphor" else 4.1e6) / (W * H))) for look in looks]
+    asks = [(outdir, look, round(W * fit), round(H * fit), pal, mono_file, label, crt) for look, fit in zip(looks, fits)]
+    if len(asks) > 1:
+        with multiprocessing.get_context("fork").Pool(len(asks)) as pool:
+            places = pool.starmap(console.draw, asks)
+    else:
+        places = [console.draw(*ask) for ask in asks]
+    for look, lines in zip(looks, places):
+        hdr.append("    if (act == %s) {" % scr_str(look))
+        hdr += ["        " + line for line in lines]
+        hdr.append("    }")
+    hdr.append("}")
     for key in ("bg", "fg", "muted", "accent", "accent2", "good", "warn", "bad"):
         r, gg, b = hex_rgb(pal[key])
         hdr.append("cfg.%s_r = %.4f; cfg.%s_g = %.4f; cfg.%s_b = %.4f;" % (key, r, key, gg, key, b))

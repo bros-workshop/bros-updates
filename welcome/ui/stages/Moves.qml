@@ -245,10 +245,10 @@ Item {
             width: parent.width - Math.min(150, mv.height * 0.75) - 26
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
-            Text { objectName: "lbl:move"; text: ("MOVE " + (mv.at + 1) + " OF " + mv.steps.length); font.family: Theme.fontHud; font.pixelSize: 12 * Theme.ts
+            Text { Accessible.role: Accessible.StaticText; Accessible.name: text; objectName: "lbl:move"; text: ("MOVE " + (mv.at + 1) + " OF " + mv.steps.length); font.family: Theme.fontHud; font.pixelSize: 12 * Theme.ts
                    font.letterSpacing: 2.6; color: Theme.muted }
-            Text { objectName: "lbl:move-title"; text: mv.step.title; font.family: Theme.fontUi; font.pixelSize: 28 * Theme.ts; font.weight: Font.Black; color: Theme.hot }
-            Text { width: parent.width; text: mv.step.say; wrapMode: Text.WordWrap; font.family: Theme.fontUi; font.pixelSize: 16 * Theme.ts; color: Theme.fg }
+            Text { Accessible.role: Accessible.Heading; Accessible.name: text; objectName: "lbl:move-title"; text: mv.step.title; font.family: Theme.fontUi; font.pixelSize: 28 * Theme.ts; font.weight: Font.Black; color: Theme.hot }
+            Text { Accessible.role: Accessible.StaticText; Accessible.name: text; onTextChanged: if (visible) Accessible.announce(mv.step.title + ". " + text); width: parent.width; text: mv.step.say; wrapMode: Text.WordWrap; font.family: Theme.fontUi; font.pixelSize: 16 * Theme.ts; color: Theme.fg }
             Row {
                 spacing: 10
                 // the keys, lit like a keyboard row
@@ -259,7 +259,7 @@ Item {
                         color: Theme.alpha(Theme.accent, 0.25)
                         radius: 5
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 3; color: Theme.accent }
-                        Text { id: kt; anchors.centerIn: parent; text: modelData; color: Theme.hot; font.family: Theme.fontHud; font.pixelSize: 13 }
+                        Text { Accessible.role: Accessible.StaticText; Accessible.name: text; id: kt; anchors.centerIn: parent; text: modelData; color: Theme.hot; font.family: Theme.fontHud; font.pixelSize: 13 }
                     }
                 }
                 NeonButton { visible: mv.step.id === "launcher"; text: "I found it"; primary: true; onClicked: mv.complete("done") }
@@ -288,12 +288,14 @@ Item {
             width: parent.width - 24 - 14 * 3 - pillButtons.width
             spacing: 1
             Text {
+                Accessible.role: Accessible.StaticText; Accessible.name: text
                 objectName: "lbl:move-docked"
                 width: parent.width; elide: Text.ElideRight
                 text: "MOVE " + (mv.at + 1) + " OF " + mv.steps.length + "  ·  " + mv.step.title.toUpperCase()
                 font.family: Theme.fontHud; font.pixelSize: 11 * Theme.ts; font.letterSpacing: 2.2; color: Theme.accent
             }
             Text {
+                Accessible.role: Accessible.StaticText; Accessible.name: text; onTextChanged: if (visible && mv.phase !== "nailed") Accessible.announce(text)
                 width: parent.width; elide: Text.ElideRight
                 text: mv.phase === "nailed"
                       ? (mv.hasOpen ? (mv.holding ? "nailed it. close it when you're done, or go on." : "nailed it. putting it away in " + mv.secsLeft + " s")

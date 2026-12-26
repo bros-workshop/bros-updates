@@ -269,8 +269,8 @@ body = "Scratch space for programs. Anything in it is gone at the next restart."
 id = "dir-boot"
 title = "/boot"
 names = ["/boot", "/efi", "boot folder"]
-summary = "the kernel and the boot menu"
-body = "What the computer needs to start: the Linux kernel and the boot menu. Admin only; `bro update` looks after it."
+summary = "the kernel and the startup menu"
+body = "What the computer needs to start: the Linux kernel and the startup menu. Admin only; `bro update` looks after it."
 
 [[concept]]
 id = "dir-dev"

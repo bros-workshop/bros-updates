@@ -46,6 +46,7 @@ def set_preferences(changes: dict) -> None:
         if refresh:
             try:
                 _refresh_drip()
+                _refresh_pointer()
             except OSError:
                 # Leave the previous selection in place so retrying the same command re-runs the hook.
                 env.write_json(pref_file, prefs)
@@ -63,6 +64,18 @@ def _refresh_drip() -> None:
                             capture_output=True, text=True)
     if result.returncode:
         raise OSError(f"Drip deck refresh failed: {result.stderr.strip() or result.returncode}")
+
+
+def _refresh_pointer() -> None:
+    # Less motion keeps a floppy pointer stiff. Any other pointer has nothing to hear.
+    command = env.ROOT / "fit" / "lib" / "cursorcli"
+    cursor = env.read_json(env.deck_file(), {}).get("cursor")
+    if not isinstance(cursor, dict) or cursor.get("floppy") is not True or not command.is_file():
+        return
+    result = subprocess.run([command, "apply"], env=dict(os.environ, HYPRBRO_ROOT=str(env.ROOT)), stdin=subprocess.DEVNULL,
+                            capture_output=True, text=True)
+    if result.returncode:
+        raise OSError(f"Pointer refresh failed: {result.stderr.strip() or result.returncode}")
 
 
 def path():

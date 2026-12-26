@@ -194,7 +194,7 @@ id = "boot"
 kind = "map"
 map = "boot"
 title = "/boot: the starter"
-body = "The Linux kernel and the boot menu. Only an admin can open it, and bro update looks after it, so you never have to."
+body = "The Linux kernel and the startup menu. Only an admin can open it, and bro update looks after it, so you never have to."
 code = "bro update"
 
 [[beat]]

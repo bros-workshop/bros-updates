@@ -155,6 +155,8 @@ Item {
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         verticalAlignment: Text.AlignVCenter
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
     }
     component Entry: C.TextField {
         id: field
@@ -578,16 +580,16 @@ Item {
                             Layout.fillHeight: true
                             Layout.minimumHeight: 95
                             clip: true
-                            Prism { anchors.fill: parent; edge: effect.key === "open" ? "#61ebef" : "#ff8c93"; beam: true }
+                            Prism { id: pane; anchors.fill: parent; edge: effect.key === "open" ? "#61ebef" : "#ff8c93"; beam: true; picture: true }
                             Image {
                                 anchors.fill: parent
-                                anchors.margins: 2
+                                anchors.margins: pane.clear
                                 fillMode: Image.PreserveAspectCrop
                                 clip: true
                                 source: rules.studio.localUrl(effect.sample?.preview?.image)
                             }
                             Rectangle {
-                                anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
+                                anchors { bottom: parent.bottom; left: parent.left; right: parent.right; margins: pane.clear }
                                 height: caption.implicitHeight + 12
                                 color: "#e0091525"
                                 Note {

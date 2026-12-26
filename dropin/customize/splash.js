@@ -60,6 +60,8 @@ function start(source, screen, act) {
         it.GetHeight = () => it.h
         it.Scale = (w, h) => picture(Object.assign({}, it, {w: whole(w), h: whole(h)}))
         it.Tile = (w, h) => picture(Object.assign({}, it, {tile: [it.w, it.h], w: whole(w), h: whole(h)}))
+        // A piece of a picture, and a piece of that.
+        it.Crop = (x, y, w, h) => picture(Object.assign({}, it, {cut: [whole(x) + (it.cut?.[0] ?? 0), whole(y) + (it.cut?.[1] ?? 0)], w: whole(w), h: whole(h)}))
         it.Rotate = a => picture(Object.assign({}, it, {turn: a}))
         return it
     }
@@ -82,14 +84,12 @@ function start(source, screen, act) {
     }
     const Plymouth = {GetMode: () => "boot", SetRefreshRate: rate => calls.rate = rate}
     for (const name of ["Refresh", "BootProgress", "UpdateStatus", "RootMounted", "DisplayPassword", "DisplayQuestion", "DisplayPrompt",
-        "DisplayNormal", "DisplayMessage", "HideMessage", "SystemUpdate", "Quit"]) Plymouth["Set" + name + "Function"] = f => calls[name] = f
+        "DisplayNormal", "DisplayHotplug", "DisplayMessage", "HideMessage", "SystemUpdate", "Quit"]) Plymouth["Set" + name + "Function"] = f => calls[name] = f
     const Window = {GetWidth: i => i ? 0 : screen.width, GetHeight: i => i ? 0 : screen.height,
         SetBackgroundTopColor: (r, g, b) => screen.color = Qt.rgba(r, g, b, 1), SetBackgroundBottomColor: () => {}}
     const grid = () => new Proxy({}, {get: (o, k) => k in o ? o[k] : o[k] = {}})
     calls.rate = 50
     const code = translate(source).replace(/cfg\.fixed_act = [^;]*;/, "cfg.fixed_act = " + JSON.stringify(act) + ";")
-        // Plymouth counts bytes, and this tells it where a letter of several ends.
-        .replace(/cfg\.utf8_pairs = [^;]*;/, 'cfg.utf8_pairs = "";')
     new Function("Image", "Sprite", "Math", "String", "Plymouth", "Window", "grid", code)(Image, Sprite, Numbers, Words, Plymouth, Window, grid)
     return calls
 }

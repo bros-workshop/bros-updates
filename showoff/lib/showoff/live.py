@@ -1,12 +1,11 @@
 """The new show, live on your desktop: `bro show off` when its files are installed and motion is full.
 
-The picture is the film's own director (showoff/film/show.py) in its live mode: previews drawn on the film clock, deck
-stages started ahead of their cues and retired after them, the Prism wipes drawn by the mixer plugin. What this
+The two private Decks share the audio clock and the outer stage's Prism mixer. What this
 module adds is everything that makes it safe on a session: the stage is one window on your compositor, fullscreen
 and focused; every compositor under it lives in a runtime directory of the show's own (so nothing in the show can
 find your session's sockets, and tools that drive the stages can check they are the show's); any key, click, scroll
 or pointer move ends it, as does the window losing focus, `bro show off stop`, a signal, Bail, or a time limit; and
-whatever ends it, everything exits and the run directory is all that was written.
+whatever ends it, the run directory and persistent shader cache stay under the show cache.
 
 Sound is the one thing that leaves the stage: the score plays through your own audio, started on the film clock.
 """
@@ -27,12 +26,6 @@ from types import SimpleNamespace
 from . import director, env, stage as stagemod
 
 FILM = env.COMP_DIR / "film"
-# Seconds from starting a player to its first sound reaching the sink. Measured on a private PipeWire with a null
-# sink (quantum 1024 at 48 kHz): 39 to 71 ms over five starts, 40 ms in a whole show. A real output adds its own
-# device latency on top, which the sandbox cannot know.
-AUDIO_LEAD = 0.05
-PRESENTER_DELAY = 0.02                 # the presenter puts a frame on the desktop about 20 ms after the stage drew it
-
 
 def assets_root() -> Path:
     v = os.environ.get("HYPRBRO_SHOWOFF_ASSETS", "")
@@ -152,14 +145,13 @@ class LiveRig:
 
 
 class PresenterFailed(Exception):
-    """The presenter could not put the stage on the desktop; the show falls back to the stage's own window."""
+    """The presenter could not put the stage on the desktop; the classic reel takes over."""
 
 
 def presenter_tools() -> tuple[Path | None, Path | None]:
     """(presenter, headless preload) when both are installed (showoff/tools: make install-tools), else (None, None).
     With them the stage renders at the panel's own pixels with no window of its own, and the presenter (a small
-    client of the show's) puts its frames on the desktop 1:1, sharp on a scaled monitor. Without them the stage
-    is itself a window, which a scaled monitor shows scaled up."""
+    client of the show's) puts its frames on the desktop 1:1, sharp on a scaled monitor. Without them, the classic reel plays."""
     if os.environ.get("HYPRBRO_SHOWOFF_NO_PRESENTER") == "1":
         return None, None
     out = []
@@ -178,7 +170,7 @@ class LiveShow(director.Show):
     def __init__(self, *, bars: str = "", **kw):
         super().__init__(**kw)
         self.bars = bars                         # `bro show off check`: the cold open only
-        self.mode = "window"
+        self.mode = "presenter"
         self.presenter = None
 
     def _run(self) -> int:
@@ -195,23 +187,15 @@ class LiveShow(director.Show):
         for d in (FILM, FILM / "bar"):
             if str(d) not in sys.path:
                 sys.path.insert(0, str(d))
-        self.mode = "presenter" if presenter_tools()[0] else "window"
-        if self.mode == "presenter":
-            try:
-                return self._go()
-            except PresenterFailed as e:                     # soft but working: the stage as a window, as before
-                self.log(f"presenter: {e}. The show plays in a window of the stage itself, which a scaled monitor "
-                         "shows scaled up (softer).")
-                self.mode, self.reason, self.ended = "window", "", threading.Event()
+        if not presenter_tools()[0]:
+            raise PresenterFailed("the fullscreen presenter is missing")
+        self.say("Setting the stage…")
         return self._go()
 
     def _go(self) -> int:
         mon = director.focused_monitor()
-        if self.mode == "presenter":                         # the panel's own pixels; the presenter hands them over 1:1
-            w, h = int((mon or {}).get("width", 1920)), int((mon or {}).get("height", 1080))
-            size = (h, w) if int((mon or {}).get("transform", 0)) % 2 == 1 else (w, h)
-        else:
-            size, _scale = director.stage_size(mon)
+        w, h = int((mon or {}).get("width", 1920)), int((mon or {}).get("height", 1080))
+        size = (h, w) if int((mon or {}).get("transform", 0)) % 2 == 1 else (w, h)
         if self.run_dir.exists():
             shutil.rmtree(self.run_dir, ignore_errors=True)
         import rig as rigmod    # noqa: E402  (the film's stage class: a nested compositor on a parent we name)
@@ -219,16 +203,10 @@ class LiveShow(director.Show):
 
         root = assets_root()
         fx = os.environ.get("HYPRBRO_SHOWOFF_FX", "")
-        cursors = os.environ.get("HYPRBRO_SHOWOFF_CURSORS", "")
-        args = SimpleNamespace(
-            out=self.run_dir, plugin=None, score=root, lazy=True, record=False,
-            bars=self.bars or os.environ.get("HYPRBRO_SHOWOFF_BARS", ""),             # tests, and `check`: a short range
-            icons=Path(os.environ["HYPRBRO_SHOWOFF_ICONS"]) if os.environ.get("HYPRBRO_SHOWOFF_ICONS", "").startswith("/") else None,
-            cursors=Path(cursors) if cursors.startswith("/") else None,
-            fx=Path(fx) if fx.startswith("/") else None, toast_speed=0.4, both_live=False, no_bar=False,
-            shoot_clips=False, fixclock=None, no="")
+        args = SimpleNamespace(out=self.run_dir, plugin=None, score=root,
+                               bars=self.bars or os.environ.get("HYPRBRO_SHOWOFF_BARS", ""),
+                               fx=Path(fx) if fx.startswith("/") else None)
         outer_self = self
-        mode = self.mode
         shim = presenter_tools()[1]
 
         class Film(film.Show):
@@ -239,12 +217,8 @@ class LiveShow(director.Show):
                 return LiveRig(self.out, rigmod.FilmStage)
 
             def make_outer(self):
-                if mode == "presenter":                      # no window of its own: headless, at the panel's pixels
-                    st = self.rig.stage("outer", session=True, shim=str(shim), size=size, scale=1.0, log=self.say,
-                                        extra={"HYPRBRO_SHOWOFF_STAGE": "1"})
-                else:
-                    st = self.rig.stage("outer", host=outer_self.host_socket, size=size, scale=1.0, log=self.say,
-                                        extra={"HYPRBRO_SHOWOFF_STAGE": "1"})
+                st = self.rig.stage("outer", session=True, shim=str(shim), size=size, scale=1.0, log=self.say,
+                                    extra={"HYPRBRO_SHOWOFF_STAGE": "1"})
                 orig = st.start
 
                 def start(timeout: float = 30.0) -> None:    # the mixer for this compositor's commit, once it is up
@@ -260,26 +234,21 @@ class LiveShow(director.Show):
                 st.start = start
                 return st
 
-            def outer_output(self) -> str:
-                return stagemod.OUTPUT if mode == "presenter" else "WAYLAND-1"
-
             def summary(self, d: dict) -> None:
                 outer_self.log("summary: " + json.dumps(d))
 
             def on_stage(self) -> None:
                 outer_self._on_stage(self)
 
-            def on_clock(self) -> None:
-                outer_self._on_clock(self)
-
             def on_finish(self) -> None:
                 if not outer_self.reason:
                     outer_self._end("done")
+                outer_self._stop_presenter()
 
         self.film = Film(args)
-        self.film.deck_scale = round(size[0] / 1280 * 120) / 120    # decks are laid out 1280 wide, whatever the monitor
         self.film.deck_size = size
-        self.audio = None
+        self.film.sound = os.environ.get("HYPRBRO_SHOWOFF_QUIET") != "1"
+        self.film.takes = voice_takes() if self.film.sound else {}
         self.presenter = None
         old = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
         for s in old:
@@ -288,20 +257,18 @@ class LiveShow(director.Show):
         threading.Thread(target=self._relay_end, args=(self.ended, self.film), daemon=True).start()
         try:
             self.film.run()
-            self.result = {"reason": self.reason or "done", "elapsed": round(time.monotonic() - t_start, 2), "mode": mode,
-                           "late": self.film.late, "peak_resident_mb": self.film.peak_mb, "motion": "full"}
+            self.result = {"reason": self.reason or "done", "elapsed": round(time.monotonic() - t_start, 2), "mode": self.mode,
+                           "late": self.film.late, "motion": "full"}
         finally:
-            self._stop_audio()
             self._stop_presenter()
             self._teardown()
             for s, h in old.items():
                 signal.signal(s, h)
         r = self.result.get("reason", "")
         if self.bars and r == "done":
-            self.say("That was the cold open" + (", shown at the panel's own pixels." if mode == "presenter"
-                                                 else ", in a window of the stage (the presenter did not start: see the log)."))
+            self.say("That was the cold open, shown at the panel's own pixels.")
         elif r == "done":
-            self.say("That's BrOS. (bro show me around for the guided tour)")
+            self.say("That's BrOS.")
         elif r.startswith("interrupt") or r in ("signal", "focus", "stop"):
             self.say("Show's over.")
         else:
@@ -311,24 +278,18 @@ class LiveShow(director.Show):
     # ------------------------------------------------------------------ hooks from the film's director
     def _on_stage(self, film) -> None:
         self.stage = film.outer
-        env.run_file().write_text(json.dumps({"pid": os.getpid(), "stage_pid": self.stage.proc.pid, "show": "new",
+        # The score plays in this process (film/soundtrack.py), so it is the music player too.
+        env.run_file().write_text(json.dumps({"pid": os.getpid(), "stage_pid": self.stage.proc.pid,
+                                              "player_pid": os.getpid() if film.score.enabled else None, "show": "new",
                                               "started": time.time(), "total": film.shots["bars"] * 2.0}))
-        if self.mode == "presenter":
-            self._start_presenter(film)
-        else:
-            self._place_host_window(self.stage.proc.pid)
-            self.catcher = self.stage.spawn(["qs", "-p", str(env.COMP_DIR / "ui" / "catcher.qml")], log_name="catch.log",
-                                            extra_env={"QT_LOGGING_RULES": "qml.debug=true"})
+        self._start_presenter(film)
         total = (film.shots["bars"] * 2.0) if not self.bars else 8.0
         self.say("bro show off: " + (f"{total // 60:.0f} min {total % 60:.0f} s" if not self.bars else "the cold open, 8 s")
                  + ". Any key ends it.")
-        # What ends the show from here, tried on a test host (2026-12-03): a key (0.4 s, in the suite), a pointer move
-        # (0.3 s), a click with the pointer resting on the window (0.2 s). In the window mode a scroll is the catcher's
-        # onWheel and is not yet tried; with the presenter all four arrive at its own surface.
         threading.Thread(target=self._watch_host, daemon=True).start()
         threading.Thread(target=self._watch_catcher, daemon=True).start()
         over = os.environ.get("HYPRBRO_SHOWOFF_LIMIT", "")              # tests: a short time limit, seconds
-        self._limit = time.monotonic() + (float(over) if over.replace(".", "", 1).isdigit() else film.shots["bars"] * 2.0 + 40.0)
+        self._limit = time.monotonic() + (float(over) if over.replace(".", "", 1).isdigit() else film.shots["bars"] * 2.0 + 75.0)
 
     def _start_presenter(self, film) -> None:
         """The stage's picture on your desktop: one fullscreen surface, made by the show's presenter. It is given the
@@ -358,11 +319,11 @@ class LiveShow(director.Show):
             self._stop_presenter()
             raise PresenterFailed("its window did not appear on the desktop")
         # ...and the stage's picture must really be reaching it (another GPU or driver may accept the window and then
-        # fail every copy): its log shows a frame within a few seconds, or the show falls back to the stage's own window
+        # fail every copy): its log shows a frame within a few seconds, or the classic reel takes over
         deadline = time.monotonic() + 3.0
         while time.monotonic() < deadline:
             try:
-                if any(ln.startswith("Y ") for ln in plog.read_text(errors="replace").splitlines()[:400]):
+                if any(ln.startswith("C ") for ln in plog.read_text(errors="replace").splitlines()[:400]):
                     break
             except OSError:
                 pass
@@ -408,63 +369,6 @@ class LiveShow(director.Show):
         director.host_ctl("dispatch", f'hl.dsp.focus({{ window = "{sel}" }})')
         self.log(f"host: window {addr} on workspace {ws}, fullscreen")
 
-    def _on_clock(self, film) -> None:
-        import sheet as sheetmod                             # (film/ is on sys.path by now)
-        score = assets_root() / (sheetmod.score_name(film.shots) + ".opus")   # one score per length of the show
-        if os.environ.get("HYPRBRO_SHOWOFF_QUIET") == "1" or not score.is_file():
-            self.log("sound: off" if score.is_file() else "sound: no score file")
-            return
-        player = next((p for p in ("pw-play", "paplay") if shutil.which(p)), None)
-        if not player:
-            self.log("sound: no player (pw-play, paplay)")
-            return
-
-        takes = voice_takes()
-        cues = [c for c in film.shots.get("voice", []) if c.get("take", "dry") in takes] if takes else []
-        self.voices: list = []
-        self.log(f"voice: {len(cues)} cues, takes {sorted(takes)}" if takes else "voice: no take recorded (nothing plays in its place)")
-
-        def speak() -> None:                                 # the word, as recorded, at the beat sheet's voice cues
-            for c in sorted(cues, key=lambda c: (c["bar"], c.get("beat", 1))):
-                at = film.t0 + (c["bar"] - 1) * 2.0 + (c.get("beat", 1) - 1) * 0.5
-                if at < time.time():
-                    continue
-                if self.ended.wait(max(0.0, at - AUDIO_LEAD - time.time())):
-                    return
-                g = min(max(float(c.get("gain", 0.7)), 0.0), 1.0)
-                vol = ["--volume", f"{g:.3f}"] if player == "pw-play" else [f"--volume={int(g * 65536)}"]
-                try:
-                    self.voices.append(subprocess.Popen([player, *vol, str(takes[c.get("take", "dry")])], stdin=subprocess.DEVNULL,
-                                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True))
-                except OSError:
-                    return
-        if cues:
-            threading.Thread(target=speak, daemon=True).start()
-
-        def go() -> None:
-            lead = AUDIO_LEAD - (PRESENTER_DELAY if self.mode == "presenter" else 0.0)
-            if self.ended.wait(max(0.0, film.t0 - lead - time.time())):
-                return
-            try:                                             # your session's own audio: the one thing off the stage
-                self.audio = subprocess.Popen([player, str(score)], stdin=subprocess.DEVNULL,
-                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-                self.log(f"sound: {player} started {time.time() - film.t0:+.3f} s from film time 0")
-            except OSError as e:
-                self.log(f"sound: {e}")
-        threading.Thread(target=go, daemon=True).start()
-
-    def _stop_audio(self) -> None:
-        for v in getattr(self, "voices", []):
-            if v.poll() is None:
-                v.terminate()
-        a = getattr(self, "audio", None)
-        if a and a.poll() is None:
-            a.terminate()
-            try:
-                a.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                a.kill()
-
     def _watch_catcher(self) -> None:
         while not self.ended.is_set():
             r = self._ui_reason_of("catch.log")
@@ -495,4 +399,4 @@ class LiveShow(director.Show):
         """Whatever ends the show (a key, focus, a signal) stops the film's clock and cues at once."""
         ended.wait()
         film.ended.set()
-        self._stop_audio()
+        self._stop_presenter()

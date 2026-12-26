@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# phone hooks/install-root [--uninstall] - root's own copy of the firewall helper's source, built when somebody turns Phone on (door/, SECURITY.md).
+set -euo pipefail
+exec "${HYPRBRO_ROOT:?}/phone/door/install" "$@"

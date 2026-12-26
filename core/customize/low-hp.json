@@ -1,0 +1,110 @@
+{
+  "contract": 1,
+  "id": "low-hp",
+  "title": "Low HP",
+  "subtitle": "Critical Battery",
+  "icon": "heart",
+  "order": 35,
+  "needs_pc": {"battery": "This PC has no battery"},
+  "try_on": ["python3", "-I", "{root}/core/lib/low_hp.py", "wear"],
+  "main_controls": ["enabled", "from", "strength", "color", "breathing"],
+  "one_page": {
+    "stage": "LowHp",
+    "poster": "core/customize/low-hp/poster.png",
+    "groups": [
+      {"title": "Low HP", "controls": ["enabled", "from"]},
+      {"title": "Look", "controls": ["strength", "color", "breathing"]}
+    ],
+    "needs": {
+      "from": [{"key": "enabled", "is": [true], "why": "Low HP is off", "go": "Turn on", "set": true}],
+      "strength": [{"key": "enabled", "is": [true], "why": "Low HP is off", "go": "Turn on", "set": true}],
+      "color": [{"key": "enabled", "is": [true], "why": "Low HP is off", "go": "Turn on", "set": true}],
+      "breathing": [{"key": "enabled", "is": [true], "why": "Low HP is off", "go": "Turn on", "set": true}]
+    }
+  },
+  "store": {
+    "setting_prefix": "low-hp",
+    "reset_from_facts": true,
+    "get": ["python3", "-IB", "{root}/core/lib/low_hp.py", "get"],
+    "set": ["bro", "low-hp", "set", "{key}", "{value}"],
+    "unset": ["bro", "low-hp", "unset", "{key}"]
+  },
+  "sections": [
+    {
+      "title": "Low HP",
+      "options": [
+        {
+          "key": "enabled",
+          "label": "Low HP",
+          "type": "toggle",
+          "scope": "machine",
+          "default": true,
+          "help": "Worn edges around your screens as the battery runs down, until you plug in.",
+          "aliases": ["critical battery", "low battery edges", "red edges"],
+          "preview": {"image": "{root}/core/customize/low-hp/on.png"}
+        },
+        {
+          "key": "from",
+          "label": "Starts at",
+          "type": "slider",
+          "scope": "machine",
+          "min": 5,
+          "max": 50,
+          "step": 5,
+          "unit": "%",
+          "default": 15,
+          "help": "The edges start faint here and grow until 5%.",
+          "aliases": ["battery level", "threshold"],
+          "preview": {"image": "{root}/core/customize/low-hp/from.png"}
+        }
+      ]
+    },
+    {
+      "title": "Look",
+      "options": [
+        {
+          "key": "strength",
+          "label": "Strength",
+          "type": "slider",
+          "scope": "machine",
+          "min": 40,
+          "max": 160,
+          "step": 10,
+          "unit": "%",
+          "default": 100,
+          "help": "How far in the edges reach and how solid they are.",
+          "aliases": ["intensity", "subtle", "stronger", "softer"],
+          "preview": {"image": "{root}/core/customize/low-hp/poster.png"}
+        },
+        {
+          "key": "color",
+          "label": "Color",
+          "type": "choice",
+          "layout": "tiles",
+          "scope": "machine",
+          "default": "red",
+          "help": "The house red, or the main color of the Deck you ride.",
+          "choices": [
+            {"value": "red", "label": "Red", "preview": {"tile": "{root}/core/customize/low-hp/color-red.png", "image": "{root}/core/customize/low-hp/color-red.png"}},
+            {"value": "deck", "label": "Deck’s own", "preview": {"tile": "{root}/core/customize/low-hp/color-deck.png", "image": "{root}/core/customize/low-hp/color-deck.png"}}
+          ]
+        },
+        {
+          "key": "breathing",
+          "label": "Breathing",
+          "type": "choice",
+          "layout": "tiles",
+          "explain": true,
+          "scope": "machine",
+          "default": "always",
+          "help": "Whether the edges keep breathing, or rest between one percent and the next.",
+          "aliases": ["breathe", "rest", "still", "pulse", "save battery"],
+          "choices": [
+            {"value": "always", "label": "Keep breathing", "help": "Always moving. Uses a little more battery.", "preview": {"tile": "{root}/core/customize/low-hp/breathing-always.png", "image": "{root}/core/customize/low-hp/breathing-always.png"}},
+            {"value": "rest", "label": "Breathe, then rest", "help": "Still between percents. Saves battery.", "preview": {"tile": "{root}/core/customize/low-hp/breathing-rest.png", "image": "{root}/core/customize/low-hp/breathing-rest.png"}}
+          ]
+        }
+      ]
+    }
+  ]
+}

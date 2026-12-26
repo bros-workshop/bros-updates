@@ -67,8 +67,12 @@ exec /usr/bin/findmnt "$@"
 EOF
 chmod +x "$R/shim/findmnt"
 # test shim: the startup partition check needs a real FAT partition beside the system one. It has its own tests
-# (core/test/test_boot_identity.py); here a stand-in that agrees is bound over it.
+# (core/test/test_boot_identity.py); here a stand-in that agrees is bound over it, and over the one this PC may have
+# installed, which its own limine hook runs.
 : > "$R/shim/boot_identity.py"
+installed=()
+[ -f /usr/local/lib/hyprbro/boot_identity.py ] &&
+    installed=(--ro-bind "$R/shim/boot_identity.py" /usr/local/lib/hyprbro/boot_identity.py)
 # test shim: /usr/bin/mount.nfs is setuid and unreadable to us, so mkinitcpio's filesystems hook could not copy
 # it inside the namespace; a stand-in file is bind-mounted over it for the test only
 printf '#!/bin/sh\nexit 1\n' > "$R/shim/mount.nfs"; chmod +x "$R/shim/mount.nfs"
@@ -76,7 +80,7 @@ printf '#!/bin/sh\nexit 1\n' > "$R/shim/mount.nfs"; chmod +x "$R/shim/mount.nfs"
 # `cp --preserve=mode,ownership` would fail; a wrapper bound over /usr/bin/cp drops ownership preservation
 # (mkinitcpio resets PATH, so a PATH shim would not reach it). Real root has no such problem.
 cp /usr/bin/cp "$R/shim/cp.real"
-sed "s#@CPREAL@#$R/shim/cp.real#" "$here/shim-cp-wrapper.sh" > "$R/shim/cp-wrapper"; chmod +x "$R/shim/cp-wrapper"
+sed "/testguard\.sh/d; s#@CPREAL@#$R/shim/cp.real#" "$here/shim-cp-wrapper.sh" > "$R/shim/cp-wrapper"; chmod +x "$R/shim/cp-wrapper"
 snap() { # what install-root may touch, as a comparable listing
     (cd "$R" && find boot etc_plymouth plythemes sddmthemes sddmconf systemd/sddm.service.d -type f \
         -not -path 'boot/'"$mid"'/*' -print0 2>/dev/null | sort -z | xargs -0 sha256sum)
@@ -89,7 +93,7 @@ box() {
         --bind "$R/plythemes" /usr/share/plymouth/themes --bind "$R/sddmthemes" /usr/share/sddm/themes \
         --bind "$R/sddmconf" /etc/sddm.conf.d --bind "$R/systemd" /etc/systemd/system --bind "$R/lib" /usr/lib/hyprbro \
         --ro-bind "$R/shim/mount.nfs" /usr/bin/mount.nfs --ro-bind "$R/shim/cp-wrapper" /usr/bin/cp \
-        --ro-bind "$R/shim/boot_identity.py" "$(dirname "$dropin")/core/lib/boot_identity.py" \
+        --ro-bind "$R/shim/boot_identity.py" "$(dirname "$dropin")/core/lib/boot_identity.py" "${installed[@]}" \
         --bind "$R/tmp" /tmp --bind "$R/vartmp" /var/tmp --bind "$W" "$W" \
         --setenv DROPIN_VARLIB "$R/varlib/hyprbro/dropin" --setenv DROPIN_BACKUP "$R/varlib/hyprbro/backup/dropin" \
         --setenv PATH "$R/shim:/usr/local/sbin:/usr/local/bin:/usr/bin" \
@@ -110,12 +114,31 @@ grep -q 'smoke test in the installed Plymouth engine: ok' "$W/install1.log" && o
 grep -q 'Failed to create temporary working directory' "$W/install1.log" && bad "unwritable TMPDIR reached mkinitcpio" ||
     ok "unwritable inherited TMPDIR: install-root fell back to /var/tmp"
 grep -q '^Theme=hyprbro' "$R/etc_plymouth/plymouthd.conf" && ok "plymouthd.conf names hyprbro" || bad "plymouthd.conf"
+image=$(find "$R/boot/$mid" -name 'initramfs*' -not -path '*limine_history*' | head -1)
+mkdir -p "$W/image" && (cd "$W/image" && lsinitcpio --cpio -x "$image" etc/plymouth/plymouthd.conf >/dev/null 2>&1)
+sed -n '/^\[Daemon\]$/,/^#/p' "$R/etc_plymouth/plymouthd.conf" | grep -Fxq UseSimpledrm=1 &&
+    [ "$(grep -c UseSimpledrm "$R/etc_plymouth/plymouthd.conf")" = 1 ] &&
+    grep -q '^# Administrator customizations' "$R/etc_plymouth/plymouthd.conf" &&
+    cmp -s "$W/image/etc/plymouth/plymouthd.conf" "$R/etc_plymouth/plymouthd.conf" &&
+    ok "the splash may use the firmware's screen, in the start image too, and the rest of the file is still there" || bad "early splash"
 grep -q '^# >>> hyprbro dropin' "$R/boot/limine.conf" && ok "limine.conf has the managed block after the rebuild" || bad "block missing"
 [ -f "$R/boot/hyprbro/dropin-wallpaper.png" ] && ok "wallpaper on the ESP" || bad "wallpaper missing"
 fh=$(b2sum "$R/boot/hyprbro/dropin-font.bin" 2>/dev/null | cut -d' ' -f1)
 [ -n "$fh" ] && grep -q "^term_font: boot():/hyprbro/dropin-font.bin#$fh\$" "$R/boot/limine.conf" && [ -s "$R/boot/hyprbro/dropin-font-OFL.txt" ] &&
     [ "$(stat -c %s "$R/boot/hyprbro/dropin-font.bin")" = 4096 ] &&
     ok "house font on the ESP (4096 bytes, its OFL next to it), limine.conf names it with the right BLAKE2b" || bad "house font"
+looks_ok() { # every picture of the drawn menu is there with the checksum the menu gives, and no other is
+    local n=0 name sum
+    while IFS='#' read -r name sum; do
+        n=$((n + 1)); name=${name#bros_look: boot():/}
+        [ "$(b2sum "$R/boot/$name" 2>/dev/null | cut -d' ' -f1)" = "$sum" ] || return 1
+    done < <(grep '^bros_look: ' "$R/boot/limine.conf")
+    [ "$n" = "$1" ] && [ "$(find "$R/boot/hyprbro" -name 'look-*' | wc -l)" = "$1" ]
+}
+n_looks=$(grep -c '^bros_look: ' "$R/boot/limine.conf")
+[ "$n_looks" -ge 1 ] && looks_ok "$n_looks" && ! grep -q '@' <(grep '^bros_look' "$R/boot/limine.conf") &&
+    grep -q 'Inter Project Authors' "$R/boot/hyprbro/dropin-font-OFL.txt" &&
+    ok "the drawn menu's $n_looks pictures on the ESP with the right BLAKE2b, and the letters' license" || bad "drawn menu"
 grep -q '^term_background: ff' "$R/boot/limine.conf" && ok "terminal background fully transparent (the scene shows as drawn)" || bad "term_background"
 python3 "$dropin/lib/limineconf.py" check "$R/boot/limine.conf" > "$W/check.json" && ok "limine.conf parses" || bad "limine.conf check"
 grep -c '"/' "$W/check.json" | xargs -I{} echo "     entries now: {}"
@@ -157,6 +180,27 @@ box "$dropin/hooks/install-root" --only limine,plymouth > "$W/install2.log" 2>&1
 grep -q -E '^   greeter: +not run' "$W/install2.log" && ok "greeter left alone by --only" || bad "greeter result on --only"
 grep -q 'no initramfs rebuild needed' "$W/install2.log" && ok "second run skipped the rebuild" || bad "second run rebuilt"
 grep -q 'already up to date' "$W/install2.log" && ok "limine.conf unchanged on the second run" || bad "limine.conf rewritten on the second run"
+
+echo "--- the early splash: added when it is missing, never over someone's choice, not with an encrypted drive"
+cp -- "$R/etc_plymouth/plymouthd.conf" "$W/ours.conf"
+cp -a -- /etc/mkinitcpio.conf.d "$W/hooks.d"
+printf 'HOOKS+=(sd-encrypt)\n' > "$W/hooks.d/zz-encrypted.conf"
+early() { box "$@" "$dropin/hooks/install-root" --dry-run --only plymouth > "$W/early.log" 2>&1; }
+sed -i '/UseSimpledrm/d' "$R/etc_plymouth/plymouthd.conf"
+early env && grep -q 'would run: sed .*UseSimpledrm=1' "$W/early.log" && grep -q 'would run: limine-mkinitcpio' "$W/early.log" &&
+    ok "an unchanged splash still gets it, with a new start image" || bad "early splash on an update"
+early --ro-bind "$W/hooks.d" /etc/mkinitcpio.conf.d && grep -q 'no initramfs rebuild needed' "$W/early.log" &&
+    ok "an encrypted drive keeps the screen it had" || bad "early splash on an encrypted drive"
+sed 's/UseSimpledrm=1/UseSimpledrm=0/' "$W/ours.conf" > "$R/etc_plymouth/plymouthd.conf"
+early env && grep -q 'no initramfs rebuild needed' "$W/early.log" && ok "someone's own choice stays" || bad "early splash over a choice"
+cp -- "$W/ours.conf" "$R/etc_plymouth/plymouthd.conf"
+
+echo "--- another screen: its own pictures, none of the last one's"
+printf '{"boot_panel":{"width":1024,"height":768}}\n' > "$U/.config/hyprbro/rig.json"
+box "$dropin/hooks/install-root" --only limine > "$W/screen.log" 2>&1; rc=$?
+rm -- "$U/.config/hyprbro/rig.json"
+[ $rc = 0 ] && looks_ok 2 && [ -f "$R/boot/hyprbro/look-1024x768.gz" ] && ok "only 1024x768 and 800x600 are left" ||
+    bad "pictures after another screen: exit $rc, $(find "$R/boot/hyprbro" -name 'look-*' -printf '%f ')"
 
 echo "--- a splash the engine cannot read stays out"
 theme() { (cd "$R/plythemes/hyprbro" && find . -type f -print0 | sort -z | xargs -0 sha256sum); }
@@ -204,6 +248,7 @@ grep -q '^Theme=spinner' "$R/etc_plymouth/plymouthd.conf" && [ ! -e "$R/plytheme
     ok "Off restores the prior sign-in theme" || bad "BrOS sign-in theme remained active"
 [ "$(magick identify -format '%wx%h' "$R/boot/hyprbro/dropin-wallpaper.png")" = 1x1 ] &&
     ok "Off replaces the boot menu artwork with its background color" || bad "boot menu still uses the artwork"
+looks_ok 0 && ok "Off leaves the text menu, without the drawn one's pictures" || bad "drawn menu still there"
 
 echo "--- uninstall"
 box "$dropin/hooks/install-root" --uninstall > "$W/uninstall.log" 2>&1; rc=$?
@@ -227,6 +272,7 @@ now_hdr=$(awk '/^[ \t]*\//{exit} {print}' "$R/boot/limine.conf")
 grep -q 'hyprbro' "$R/boot/limine.conf" && bad "hyprbro still mentioned in limine.conf" || ok "no trace of hyprbro in limine.conf"
 [ -e "$R/boot/hyprbro/dropin-wallpaper.png" ] && bad "wallpaper left on the ESP" || ok "wallpaper removed"
 [ -e "$R/boot/hyprbro/dropin-font.bin" ] || [ -e "$R/boot/hyprbro/dropin-font-OFL.txt" ] && bad "font left on the ESP" || ok "font and its license removed"
+[ -z "$(find "$R/boot" -name 'look-*')" ] && ok "the drawn menu's pictures removed" || bad "drawn menu left on the ESP"
 cmp -s "$here/fixtures/plymouthd.conf" "$R/etc_plymouth/plymouthd.conf" && [ ! -e "$R/etc_plymouth/plymouthd.confe" ] &&
     ok "plymouthd.conf is the fixture again (Theme=spinner), no plymouthd.confe left" || bad "plymouth config not restored"
 hist | diff -q - "$W/history.sha" >/dev/null && ok "limine_history untouched through install, re-run and uninstall" || bad "limine_history changed"

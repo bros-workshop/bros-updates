@@ -2,7 +2,7 @@
 id = "finish-while-away"
 kind = "goal"
 topic = "waiting"
-checked = "2026.12.1+56c5623d"
+checked = "2026.12.5+d9dd76e7"
 say = [
   "keep this running while I'm gone",
   "I'm leaving and this needs to finish",
@@ -23,13 +23,16 @@ do = [
   { card = "leaving now", when = "on battery, or the sleep times were changed", use = "awake.hold", back = "awake.resume" },
   { card = "leaving now", when = "they ask to lock after starting the timer", use = "awake.lock", back = "by hand: unlock it" },
   { card = "from a terminal", use = "bro keep the screen awake for 3 hours", back = "bro let it sleep" },
-  { card = "leaving now", use = "power.lid", until = "by hand: leave the lid open", back = "nothing" },
+  { card = "leaving now", use = "power.lid", until = "by hand: leave the lid open unless the charger is in", back = "nothing" },
   { card = "when they're back", use = "job.watch", back = "nothing" },
 ]
 
 [facts]
 "by default the machine never goes to sleep" = ["zone/src/zone/conf.c", ".idle = 300, .saver = 60, .screen_off = 15, .suspend = 0"]
 "it sleeps after 15 minutes" = ["zone/src/zone/conf.c", ".idle = 180, .saver = 0, .screen_off = 10, .suspend = 900"]
+"closing the lid locks the screen" = ["zone/README.md", "closing the lid locks the session"]
+"closing the lid puts the laptop to sleep" = ["zone/README.md", "On battery, closing the lid or unplugging while closed puts the laptop to sleep."]
+"hold sleep back by themselves" = ["zone/README.md", "| a BrOS update or undo, an install (pacman, Apps), a copy or backup by Big Bro, anything root holds | go ahead | held | held |"]
 
 [commands]
 "bro when does it sleep" = "zone"
@@ -61,7 +64,8 @@ Use both halves. Stay awake, then lock by hand. The screen goes dark, the door i
 
 - **Charger in, usual settings:** press Super+L and go. Nothing else is needed.
 - **On battery, or they've changed the sleep times:** Offer `awake.hold` for a little longer than the job needs. Show them when it ends. If they ask to lock up too, `awake.lock` asks for confirmation. They can also press Super+L.
-- **Either way:** leave the lid open. BrOS doesn't decide what the lid does, and `power.lid` is how Big Bro would find out.
+- **The lid:** with the charger in and no other screen, closing the lid locks the screen and the job carries on. On battery, closing the lid puts the laptop to sleep, and so does pulling the charger while it's shut. `power.lid` would say which before they close it.
+- **Nothing to hold:** a BrOS update, an install and a backup by Big Bro hold sleep back by themselves, on battery too.
 
 Set the time past their guess. Signing out or restarting forgets the hold.
 
@@ -71,6 +75,6 @@ Back early? `awake.resume` ends this timer. In a terminal, `bro keep the screen 
 
 ## Say
 
-**Spoken:** Plug it in, lock the screen and leave the lid open. It keeps working behind the lock.
+**Spoken:** Plug it in and lock the screen. You can even shut the lid. It keeps working behind the lock.
 
-**Written:** Locking the screen doesn't stop the work. Sleeping does. On the charger, BrOS stays awake by default, so press Super+L and go. On battery, ask it to stay awake for a little longer than you need, then lock it. The screen goes dark, the job carries on, and nobody reads your mail.
+**Written:** Locking the screen doesn't stop the work. Sleeping does. On the charger, BrOS stays awake by default, so press Super+L and go. You can shut the lid, too, as long as the charger stays in. On battery, ask it to stay awake for a little longer than you need, lock it and leave the lid open.

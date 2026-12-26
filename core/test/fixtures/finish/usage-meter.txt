@@ -1,0 +1,3 @@
+tools/public-manifest.tsv
+topshelf/README.md
+topshelf/plugin/usage.luau

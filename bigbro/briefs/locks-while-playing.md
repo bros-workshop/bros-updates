@@ -12,7 +12,7 @@ say = [
   "laptop falls asleep while I'm on the gamepad",
   "stop locking me out while I game",
 ]
-near = { "keep it awake while a download finishes" = "finish-while-away", "the screen goes black when I plug in the TV" = "screen-not-found", "the game freezes" = "slow", "lock it now" = "none" }
+near = { "keep it awake while a download finishes" = "finish-while-away", "the screen goes black when I plug in the TV" = "screen-not-found", "the game freezes" = "slow", "lock it now" = "none", "switch my controller off" = "none" }
 abilities = ["awake.hold", "awake.resume", "controller.status"]
 missing = ["game.known"]
 do = [
@@ -22,7 +22,7 @@ do = [
 ]
 
 [facts]
-"doesn't lock at all while it knows a game is running" = ["zone/README.md", "a film or a game: it asks the compositor or the desktop, or Send says `locked-in` | held | held | held |"]
+"doesn't lock at all while a game it knows is in front" = ["zone/README.md", "a game in front, or Send pinned to `locked-in` | held | held | held |"]
 "five minutes on the charger" = ["zone/config/zone.example.toml", "ac.idle", 300]
 "three on battery" = ["zone/config/zone.example.toml", "battery.idle", 180]
 
@@ -50,7 +50,7 @@ To finish the fight. They just lost one to a lock screen, so skip the preamble. 
 
 BrOS watches for the keyboard and the mouse to tell whether somebody's there. A controller is neither. So a person can be sweating through a boss, thumbs on fire, and as far as the desktop knows they left the room. After five minutes on the charger, or three on battery, the screensaver or the lock arrives.
 
-Most of the time nobody finds out, because BrOS doesn't lock at all while it knows a game is running. Many games also ask the screen to stay on.
+Most of the time nobody finds out, because BrOS doesn't lock at all while a game it knows is in front. Many games also ask the screen to stay on.
 
 So it takes two facts together: *they play with a controller* and *BrOS didn't recognize the game*. Either one alone is harmless. This is the same gap that makes some games stutter, so ask if it's been choppy, too. Fixing one fixes both.
 

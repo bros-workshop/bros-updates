@@ -33,6 +33,8 @@ namespace kickflip KF_LOCAL {
         // The texture for `path` at w x h, or nullptr while it is being decoded (or failed). Render thread, GL
         // context current (uploads a finished decode). A first request starts the decode.
         SP<Render::ITexture> get(const std::string& path, int w, int h, config::eFit fit, config::SColor bars);
+        // true once `path` could not be shown: get() stays nullptr until the option changes
+        bool                 failed(const std::string& path, int w, int h, config::eFit fit);
         // start decoding without needing it now (no GL)
         void                 prefetch(const std::string& path, int w, int h, config::eFit fit, config::SColor bars);
         // forget everything (option changed). GL context must be current: textures are freed here.

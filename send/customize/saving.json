@@ -2,6 +2,15 @@
   "contract": 1,
   "id": "saving",
   "window": "toggles",
+  "own_page": {
+    "build": "energy",
+    "color": "#b6f37d",
+    "side": "#5ee4ef"
+  },
+  "try_on": [
+    "{root}/send/bin/bro-send",
+    "wear"
+  ],
   "borrow": [
     {"title": "Plugged in", "after": "Automatic levels", "page": "zone", "keys": ["ac.idle", "ac.saver", "ac.screen_off", "ac.suspend"]},
     {"title": "On battery", "after": "Plugged in", "page": "zone", "keys": ["battery.idle", "battery.saver", "battery.screen_off", "battery.suspend"]},
@@ -48,27 +57,25 @@
               "value": "full-send",
               "label": "Full Send",
               "help": "Keeps the full visual effects enabled.",
-              "preview": {
-                "image": "{root}/send/customize/decisions/on_ac-full-send.svg"
-              }
+              "mark": "rocket",
+              "color": "#5ff0cf"
             },
             {
               "value": "chill",
               "label": "Chill",
-              "help": "Limits blur to three passes and shortens window animations.",
-              "preview": {
-                "image": "{root}/send/customize/decisions/on_ac-chill.svg"
-              }
+              "help": "Lighter blur and shorter window animations.",
+              "mark": "palm",
+              "color": "#86c5ff"
             },
             {
               "value": "locked-in",
               "label": "Locked In",
               "help": "Cuts background effects to free up graphics power.",
-              "preview": {
-                "image": "{root}/send/customize/decisions/on_ac-locked-in.svg"
-              }
+              "mark": "games",
+              "color": "#c9a2ff"
             }
-          ]
+          ],
+          "preview": "none: The page shows what each level does to every effect."
         },
         {
           "key": "send.auto.on_battery",
@@ -94,27 +101,25 @@
               "value": "full-send",
               "label": "Full Send",
               "help": "Keeps the full visual effects enabled.",
-              "preview": {
-                "image": "{root}/send/customize/decisions/on_battery-full-send.svg"
-              }
+              "mark": "rocket",
+              "color": "#5ff0cf"
             },
             {
               "value": "chill",
               "label": "Chill",
-              "help": "Limits blur to three passes and shortens window animations.",
-              "preview": {
-                "image": "{root}/send/customize/decisions/on_battery-chill.svg"
-              }
+              "help": "Lighter blur and shorter window animations.",
+              "mark": "palm",
+              "color": "#86c5ff"
             },
             {
               "value": "locked-in",
               "label": "Locked In",
               "help": "Cuts background effects to free up graphics power.",
-              "preview": {
-                "image": "{root}/send/customize/decisions/on_battery-locked-in.svg"
-              }
+              "mark": "games",
+              "color": "#c9a2ff"
             }
-          ]
+          ],
+          "preview": "none: The page shows what each level does to every effect."
         },
         {
           "key": "send.auto.gaming",
@@ -140,27 +145,25 @@
               "value": "full-send",
               "label": "Full Send",
               "help": "Keeps the full visual effects enabled.",
-              "preview": {
-                "image": "{root}/send/customize/decisions/gaming-full-send.svg"
-              }
+              "mark": "rocket",
+              "color": "#5ff0cf"
             },
             {
               "value": "chill",
               "label": "Chill",
-              "help": "Limits blur to three passes and shortens window animations.",
-              "preview": {
-                "image": "{root}/send/customize/decisions/gaming-chill.svg"
-              }
+              "help": "Lighter blur and shorter window animations.",
+              "mark": "palm",
+              "color": "#86c5ff"
             },
             {
               "value": "locked-in",
               "label": "Locked In",
               "help": "Cuts background effects to free up graphics power.",
-              "preview": {
-                "image": "{root}/send/customize/decisions/gaming-locked-in.svg"
-              }
+              "mark": "games",
+              "color": "#c9a2ff"
             }
-          ]
+          ],
+          "preview": "none: The page shows what each level does to every effect."
         },
         {
           "key": "send.thermal",
@@ -181,9 +184,20 @@
             "unset",
             "thermal.enabled"
           ],
-          "preview": {
-            "image": "{root}/send/customize/decisions/thermal.svg"
-          }
+          "preview": "none: This is a rule about heat. The page shows the levels it moves between."
+        },
+        {
+          "key": "send.automatic",
+          "mark": "saving",
+          "button": "Back to automatic",
+          "type": "action",
+          "label": "Pick the level automatically",
+          "help": "Lets the levels for plugged in, on battery and in games decide again after you set one by hand.",
+          "argv": [
+            "bro",
+            "send",
+            "auto"
+          ]
         }
       ]
     },
@@ -212,103 +226,66 @@
           "choices": [
             {
               "value": "drip",
-              "label": "Window effects",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-battery-drip.svg"
-              }
+              "label": "Window effects"
             },
             {
               "value": "kickflip",
-              "label": "Workspace cube",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-battery-kickflip.svg"
-              }
+              "label": "Workspace cube"
             },
             {
               "value": "fluid",
-              "label": "Cursor plasma",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-battery-fluid.svg"
-              }
+              "label": "Cursor plasma"
             },
             {
               "value": "rain",
-              "label": "Live wallpaper",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-battery-rain.svg"
-              }
+              "label": "Live wallpaper"
             },
             {
               "value": "longboard",
-              "label": "Deck effects",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-battery-longboard.svg"
-              }
+              "label": "Deck effects"
             },
             {
               "value": "hypr",
-              "label": "Desktop effects",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-battery-hypr.svg"
-              }
+              "label": "Desktop effects"
             },
             {
               "value": "topshelf",
-              "label": "Top bar",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-battery-topshelf.svg"
-              }
+              "label": "Top bar"
             },
             {
               "value": "zone",
-              "label": "Screensaver",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-battery-zone.svg"
-              }
+              "label": "Screensaver"
             },
             {
               "value": "bouncer",
-              "label": "Lock screen",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-battery-bouncer.svg"
-              }
+              "label": "Lock screen"
             },
             {
               "value": "peaceout",
-              "label": "Power menu",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-battery-peaceout.svg"
-              }
+              "label": "Power menu"
             },
             {
               "value": "boombox",
-              "label": "Sounds",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-battery-boombox.svg"
-              }
+              "label": "Sounds"
             },
             {
               "value": "pacer",
-              "label": "Borders",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-battery-pacer.svg"
-              }
+              "label": "Borders"
+            },
+            {
+              "value": "fit",
+              "label": "Moving cursor"
             },
             {
               "value": "send",
-              "label": "Power effects",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-battery-send.svg"
-              }
+              "label": "Power effects"
             },
             {
               "value": "*",
-              "label": "All",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-battery-all.svg"
-              }
+              "label": "All"
             }
-          ]
+          ],
+          "preview": "none: The page shows which effects are kept."
         },
         {
           "key": "send.keep.gaming",
@@ -332,103 +309,66 @@
           "choices": [
             {
               "value": "drip",
-              "label": "Window effects",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-gaming-drip.svg"
-              }
+              "label": "Window effects"
             },
             {
               "value": "kickflip",
-              "label": "Workspace cube",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-gaming-kickflip.svg"
-              }
+              "label": "Workspace cube"
             },
             {
               "value": "fluid",
-              "label": "Cursor plasma",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-gaming-fluid.svg"
-              }
+              "label": "Cursor plasma"
             },
             {
               "value": "rain",
-              "label": "Live wallpaper",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-gaming-rain.svg"
-              }
+              "label": "Live wallpaper"
             },
             {
               "value": "longboard",
-              "label": "Deck effects",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-gaming-longboard.svg"
-              }
+              "label": "Deck effects"
             },
             {
               "value": "hypr",
-              "label": "Desktop effects",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-gaming-hypr.svg"
-              }
+              "label": "Desktop effects"
             },
             {
               "value": "topshelf",
-              "label": "Top bar",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-gaming-topshelf.svg"
-              }
+              "label": "Top bar"
             },
             {
               "value": "zone",
-              "label": "Screensaver",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-gaming-zone.svg"
-              }
+              "label": "Screensaver"
             },
             {
               "value": "bouncer",
-              "label": "Lock screen",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-gaming-bouncer.svg"
-              }
+              "label": "Lock screen"
             },
             {
               "value": "peaceout",
-              "label": "Power menu",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-gaming-peaceout.svg"
-              }
+              "label": "Power menu"
             },
             {
               "value": "boombox",
-              "label": "Sounds",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-gaming-boombox.svg"
-              }
+              "label": "Sounds"
             },
             {
               "value": "pacer",
-              "label": "Borders",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-gaming-pacer.svg"
-              }
+              "label": "Borders"
+            },
+            {
+              "value": "fit",
+              "label": "Moving cursor"
             },
             {
               "value": "send",
-              "label": "Power effects",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-gaming-send.svg"
-              }
+              "label": "Power effects"
             },
             {
               "value": "*",
-              "label": "All",
-              "preview": {
-                "image": "{root}/send/customize/decisions/keep-gaming-all.svg"
-              }
+              "label": "All"
             }
-          ]
+          ],
+          "preview": "none: The page shows which effects are kept."
         }
       ]
     },
@@ -515,11 +455,33 @@
           "type": "toggle",
           "default": true,
           "help": "Tap the power button on the lock screen to sleep. When this is off, a tap does nothing there. Unlocked, it opens the power menu.",
-          "aliases": ["power button on the lock screen", "power key when locked", "sleep from the lock screen", "sleep button"],
-          "summary": {"on": "A tap on the lock screen sleeps", "off": "A tap on the lock screen does nothing"},
-          "preview": {"image": "{root}/bouncer/customize/previews/preset-neon-idle.jpg"},
-          "set": ["bro", "zone", "behavior", "tap_to_sleep", "{value}"],
-          "unset": ["bro", "zone", "behavior", "tap_to_sleep", "on"]
+          "aliases": [
+            "power button on the lock screen",
+            "power key when locked",
+            "sleep from the lock screen",
+            "sleep button"
+          ],
+          "summary": {
+            "on": "A tap on the lock screen sleeps",
+            "off": "A tap on the lock screen does nothing"
+          },
+          "preview": {
+            "image": "{root}/bouncer/customize/previews/preset-neon-idle.jpg"
+          },
+          "set": [
+            "bro",
+            "zone",
+            "behavior",
+            "tap_to_sleep",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "zone",
+            "behavior",
+            "tap_to_sleep",
+            "on"
+          ]
         },
         {
           "key": "zone.caffeine_at_sign_in",
@@ -527,11 +489,32 @@
           "type": "toggle",
           "default": false,
           "help": "The Caffeine tile starts each session switched on. While it is on, the screen stays lit and unlocked and the computer stays awake, on battery too.",
-          "aliases": ["keep awake after sign-in", "caffeine tile", "stay awake at start"],
-          "summary": {"on": "Caffeine is on after each sign-in", "off": "Caffeine starts switched off"},
-          "preview": {"image": "{root}/zone/customize/previews/caffeine.png"},
-          "set": ["bro", "zone", "behavior", "caffeine_at_sign_in", "{value}"],
-          "unset": ["bro", "zone", "behavior", "caffeine_at_sign_in", "off"]
+          "aliases": [
+            "keep awake after sign-in",
+            "caffeine tile",
+            "stay awake at start"
+          ],
+          "summary": {
+            "on": "Caffeine is on after each sign-in",
+            "off": "Caffeine starts switched off"
+          },
+          "preview": {
+            "image": "{root}/zone/customize/previews/caffeine.png"
+          },
+          "set": [
+            "bro",
+            "zone",
+            "behavior",
+            "caffeine_at_sign_in",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "zone",
+            "behavior",
+            "caffeine_at_sign_in",
+            "off"
+          ]
         }
       ]
     },
@@ -540,10 +523,10 @@
       "options": [
         {
           "key": "pacer.frame_cap",
-          "label": "DisplayLink frame cap",
+          "label": "Limit redraws on a USB dock screen",
           "type": "choice",
           "default": "auto",
-          "help": "Limit DisplayLink redraws to the display’s refresh rate.",
+          "help": "Draws no faster than the screen can show.",
           "set": [
             "bro",
             "border",
@@ -561,33 +544,29 @@
           "choices": [
             {
               "value": "auto",
-              "label": "Automatic",
-              "preview": {
-                "image": "{root}/send/customize/decisions/cap-auto.svg"
-              }
+              "label": "Automatic"
             },
             {
               "value": "true",
-              "label": "On",
-              "preview": {
-                "image": "{root}/send/customize/decisions/cap-on.svg"
-              }
+              "label": "On"
             },
             {
               "value": "false",
-              "label": "Off",
-              "preview": {
-                "image": "{root}/send/customize/decisions/cap-off.svg"
-              }
+              "label": "Off"
             }
-          ]
+          ],
+          "aliases": [
+            "DisplayLink frame cap",
+            "Cap redraws to the display refresh rate. One DisplayLink test"
+          ],
+          "preview": "none: Fewer redraws look the same on the screen."
         },
         {
           "key": "pacer.covered_cull",
-          "label": "Skip hidden drawing",
+          "label": "Don’t draw windows that are covered",
           "type": "toggle",
           "default": false,
-          "help": "Save graphics work by skipping windows under opaque full-screen overlays.",
+          "help": "Saves graphics work while something opaque fills the screen.",
           "set": [
             "bro",
             "border",
@@ -602,9 +581,11 @@
             "covered_cull",
             "false"
           ],
-          "preview": {
-            "image": "{root}/send/customize/decisions/cull.svg"
-          }
+          "aliases": [
+            "Skip hidden drawing",
+            "Save graphics work by skipping windows under opaque full-screen overlays."
+          ],
+          "preview": "none: The windows it skips are covered."
         }
       ]
     }

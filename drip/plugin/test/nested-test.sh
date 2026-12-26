@@ -5,7 +5,7 @@
 #   plugin/test/nested-test.sh [--so PATH] SCENARIO...     (default SCENARIO: basic)
 #   scenarios: basic open-stardust open-liquid open-portal open-glitch close-scatter close-glitch-out close-burn-spirit
 #              openclose rapid wsswitch perapp reload unload floatfs monitor excluded liquid-float keep-popin silent
-#              inert-shader inert-symbol damageprobe slowopen slowopen2 pace xray shuffle hot-swap fire-presets
+#              inert-shader inert-symbol damageprobe slowopen slowopen2 pace xray shuffle hot-swap fire-presets decks
 #
 # Safety: talks to the nested instance ONLY (hyprctl -i <its signature>, WAYLAND_DISPLAY=<its socket>).
 # It never loads/dispatches anything into your real session, never exports environment to systemd/dbus
@@ -367,6 +367,31 @@ close_effect() {
 }
 sc_close-scatter() { close_effect scatter; }
 sc_close-glitch-out() { close_effect glitch-out; }
+sc_decks() { # Totality's, Abracadabro's and Moonshine's own pairs: the program plays each one, and the screen shows it
+    local pair open close f lines bad=0
+    differ() { magick "$OUT/$1.png" "$OUT/$2.png" -metric RMSE -compare -format '%[distortion]' info: | awk '{ exit !($1 > .02) }'; }
+    load_plugin
+    open_static dripBehind
+    for pair in daybreak:eclipse silk:sleeve pour:nightcap; do
+        open=${pair%:*} close=${pair#*:}
+        cfg "open = \"$open\", close = \"$close\""
+        shot_sync "$open-1-empty"
+        open_term_fast "drip-$open"; sleep 0.25; shot_sync "$open-2-opening"
+        sleep 3; shot_sync "$open-3-open"
+        close_cls "drip-$open"; sleep 0.35; shot_sync "$open-4-closing"
+        sleep 3; shot_sync "$open-5-empty"
+        finish_shots
+        for f in 1-empty:2-opening 2-opening:3-open 3-open:4-closing 4-closing:5-empty; do
+            differ "$open-${f%:*}" "$open-${f#*:}" || { log "FAIL: $open/$close: the pictures ${f/:/ and } look the same"; bad=1; }
+        done
+    done
+    lines=$({ cat "$XDG_RUNTIME_DIR/hypr/$NSIG/hyprland.log"; hc rollinglog; } | grep -aF '[hypr-drip]' | sort -u)
+    for pair in daybreak:eclipse silk:sleeve pour:nightcap; do
+        grep -F "first ${pair%:*} frame" <<<"$lines" | head -1 || { log "FAIL: ${pair%:*} never opened a window"; bad=1; }
+        grep -F "${pair#*:} drip-${pair%:*}: " <<<"$lines" | head -1 || { log "FAIL: ${pair#*:} never closed a window"; bad=1; }
+    done
+    return "$bad"
+}
 sc_close-burn-spirit() { load_plugin; cfg 'fire = "spirit"'; open_term dripA; open_term dripB; sleep 1.0; close_cls dripA; burn_sequence C 0.3 0.6 0.9 1.3; finish_shots; }
 
 cfgfor_fire-presets() (
@@ -718,7 +743,7 @@ for s in "${SCENARIOS[@]}"; do
         hc rollinglog > "$OUT/fire-events.txt" || true
         exit "$scenario_status"
     fi
-    if [[ "$scenario_status" != 0 && ( "$s" == shuffle || "$s" == hot-swap ) ]]; then exit "$scenario_status"; fi
+    if [[ "$scenario_status" != 0 && ( "$s" == shuffle || "$s" == hot-swap || "$s" == decks ) ]]; then exit "$scenario_status"; fi
     sleep 0.3
     alive_check
     hc plugin list > "$OUT/plugins.txt" 2>&1

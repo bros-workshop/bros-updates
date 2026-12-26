@@ -51,7 +51,7 @@ class NetworkFixture(unittest.TestCase):
         self.enterContext(patch.object(print_discovery, "_usb", return_value=[]))
         self.show = self.enterContext(patch.object(printer_ready, "notify", return_value=True))
         self.enterContext(patch.object(print_discovery, "_configure",
-            side_effect=lambda name, uri, moving, attrs: self.api.add(name, "bros" + uri)))
+            side_effect=lambda api, name, uri, moving, attrs: self.api.add(name, "bros" + uri)))
         self.probe = Mock(return_value=INFO)
         factory = printer_setup.PrinterSetup
         self.enterContext(patch.object(printer_setup, "PrinterSetup",

@@ -1,0 +1,74 @@
+#!/usr/bin/bash -p
+# switch on|off|update - puts Phone's firewall helper into this PC, or takes it out (SECURITY.md).
+#
+# Phone starts root's own copy of this through pkexec, so somebody gave a password for it. It takes one word, and everything it
+# reads is beside it, where only root can write. An update starts it too, and that only follows what was chosen: the file `on` is
+# the choice. It's written last and goes first, and no unit starts without it, so a power cut halfway leaves nothing running.
+set -euo pipefail
+export PATH=/usr/bin LC_ALL=C
+umask 022
+cd /
+name=bros-phone-door
+dir=/usr/lib/hyprbro/phone-door
+units=/etc/systemd/system
+links=("$units/sockets.target.wants/$name.socket" "$units/sleep.target.wants/$name-asleep.service")
+files=("$name.service" "$name.socket" "$name-asleep.service")
+live() { [[ -d /run/systemd/system ]]; }
+say() { echo "$1"; exit 1; }
+# Both, and every line in ufw's chain that a helper couldn't take back itself.
+shut() {
+    systemctl stop "${files[@]}" 2>/dev/null || true   # A socket can't open while its service is in the pause.
+    while iptables -D ufw-user-input -p tcp --dport 2767 -m mark --mark 0x42524f53 -j ACCEPT 2>/dev/null; do :; done
+}
+
+off() {
+    rm -f -- "$dir/on"
+    if live; then shut; fi
+    rm -f -- "${links[@]}" "${files[@]/#/$units/}" "$dir/phone-door"
+    for part in "${files[@]/#/$units/}" "$dir/phone-door"; do rm -f -- "$part.new"; done
+    rmdir --ignore-fail-on-non-empty -- "${links[@]%/*}" 2>/dev/null || true
+    if live; then systemctl daemon-reload; fi
+}
+# Complete and on the disk before it has its name.
+put() {
+    chmod "$1" "$2.new"
+    sync "$2.new"
+    mv -fT "$2.new" "$2"
+}
+
+# One at a time. Only root can open this file, so nobody else can hold it.
+if [[ -e $dir/.bros ]]; then
+    exec 9<"$dir/.bros"
+    flock -w 30 9 || say "Phone is being turned on or off already."
+fi
+for unit in "${files[@]/#/$units/}"; do
+    [[ ! -L $unit && ( ! -e $unit || $(head -1 "$unit") == '# BrOS phone door' ) ]] || say "$unit is not from BrOS."
+done
+case ${1:-} in
+    on) ;;
+    off) off; exit 0 ;;
+    update) [[ -e $dir/on ]] || { off; exit 0; } ;;
+    *) exit 64 ;;
+esac
+
+trap off EXIT   # Whatever stops this halfway takes it all out again.
+trap 'exit 1' HUP INT TERM
+# An account of this name in the user list would be used instead of a made-up one.
+if grep -qs "^$name:" /etc/passwd /etc/group; then say "This PC has an account named $name."; fi
+env -i PATH=/usr/bin LC_ALL=C make -s -C "$dir" --no-print-directory OUT="$dir/phone-door.new" >&2 || say "The firewall helper didn’t build."
+put 755 "$dir/phone-door"
+for unit in "${files[@]}"; do
+    cp -T -- "$dir/$unit" "$units/$unit.new"
+    put 644 "$units/$unit"
+done
+for link in "${links[@]}"; do
+    mkdir -p "${link%/*}"
+    ln -sfnT "../${link##*/}" "$link"
+done
+: >"$dir/on"
+if live; then
+    systemctl daemon-reload
+    shut
+    systemctl start "$name.socket" || [[ $1 == update ]] || say "The firewall helper didn’t start."
+fi
+trap - EXIT

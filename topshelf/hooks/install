@@ -23,7 +23,7 @@ if [ "${1:-}" = "--uninstall" ]; then
     rm -f -- "$TS_TOML" "$TS_STATE/deck-effective.json"
     # backups are the user's restore point: kept when there are any, the empty dirs go
     rmdir -- "$TS_STATE/backup" 2>/dev/null || true; rmdir -- "$TS_STATE" 2>/dev/null || true
-    bro_ok "topshelf: removed (your Noctalia config.toml was never touched; backups stay in ${TS_STATE/#$HOME/\~}/backup)"
+    bro_ok "topshelf: removed (your own settings for the bar were never touched; backups stay in ${TS_STATE/#$HOME/\~}/backup)"
     exit 0
 fi
 

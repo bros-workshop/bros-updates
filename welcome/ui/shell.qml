@@ -29,6 +29,7 @@ ShellRoot {
     property string sampleWant: ""          // "", "samples", "moves"
     property bool closing: false
     property bool demoOpen: false           // a "try it" surface this chapter opened (a lock screen preview) is up
+    property bool aside: false              // Apps, Steam or settings, opened from here, has the screen and the keys
     property bool moreHere: false
     property int page: 0                    // the options page shown (long chapters page instead of clipping)
     property var pages: []                  // [{y, end, title}]
@@ -85,10 +86,12 @@ ShellRoot {
         Engine.call("chapter", { chapter: id }, function (r) {
             if (!r.ok && Engine.starting) { Engine.failure(r.error); return; }
             if (!r.ok) { say("couldn't open " + id + ": " + r.error, true); return; }
-            if (cur !== id) { page = 0; pages = []; pagerKeep = 0; demoOpen = false; paginate.restart(); }
+            if (cur !== id) { page = 0; pages = []; pagerKeep = 0; demoOpen = aside = false; paginate.restart(); }
             moreHere = false;
             ch = r.chapter;
             Engine.opened();
+            // A new chapter is a new page: say where the tour is.
+            if (cur !== id) scene.Accessible.announce([ch.title, ch.sub].filter(Boolean).join(". "));
             cur = id;
             toast = "";
             refreshState();
@@ -102,7 +105,7 @@ ShellRoot {
     function refresh() {
         Engine.call("chapter", { chapter: cur, more: moreHere }, function (r) { if (r.ok && cur === r.chapter.id) ch = r.chapter; });
     }
-    function say(t, bad) { toast = t; toastBad = !!bad; toastTimer.restart(); }
+    function say(t, bad) { toast = t; toastBad = !!bad; toastTimer.restart(); scene.Accessible.announce(t); }
     Timer { id: toastTimer; interval: 6000; onTriggered: root.toast = "" }
 
     function next() {
@@ -199,9 +202,10 @@ ShellRoot {
             else root.say("Couldn’t open the tour. Try again from Welcome.", true);
         });
     }
-    function action(optId, then) {
-        Engine.call("action", { chapter: cur, option: optId, then: then }, function (r) {
+    function action(optId) {
+        Engine.call("action", { chapter: cur, option: optId }, function (r) {
             if (!r.ok) say(r.error, true);
+            else if (cur === "done" && r.pid > 0) aside = true;
         });
     }
     function undoChapter() {
@@ -328,7 +332,7 @@ ShellRoot {
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "bro-welcome"
         WlrLayershell.keyboardFocus: root.firstLogin && Engine.starting && !Engine.failed ? WlrKeyboardFocus.OnDemand
-                                    : root.stage === "ring" || root.stage === "apps" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
+                                    : !root.aside && (root.stage === "ring" || root.stage === "apps") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
         screen: {
             var fm = Hyprland.focusedMonitor;
             for (var i = 0; i < Quickshell.screens.length; i++)
@@ -347,6 +351,8 @@ ShellRoot {
             id: scene
             anchors.fill: parent
             focus: true
+            Accessible.role: Accessible.Pane
+            Accessible.name: "Welcome to BrOS"
             readonly property real ww: width
             readonly property real hh: height
 
@@ -389,7 +395,7 @@ ShellRoot {
                 id: dim
                 anchors.fill: parent
                 color: Theme.bg
-                opacity: root.closing ? 0.42 : (root.stage === "ring" ? 0.62 : 0.0)
+                opacity: root.closing ? 0.42 : (root.stage === "ring" && !root.aside ? 0.62 : 0.0)
                 Behavior on opacity { NumberAnimation { duration: Theme.calm ? 120 : 600; easing.type: Easing.InOutQuad } }
             }
             Item { id: dimCatcher; width: 0; height: 0 }       // (no input outside the card)
@@ -420,7 +426,7 @@ ShellRoot {
                 visible: root.stage === "plasma"
                 x: scene.ww * 0.56; y: scene.hh * 0.44
                 spacing: 8
-                Text { text: "move your mouse over here"; color: Theme.alpha(Theme.fg, 0.7); font.family: Theme.fontHud; font.pixelSize: 18; font.letterSpacing: 3 }
+                Text { Accessible.role: Accessible.StaticText; Accessible.name: text; text: "move your mouse over here"; color: Theme.alpha(Theme.fg, 0.7); font.family: Theme.fontHud; font.pixelSize: 18; font.letterSpacing: 3 }
                 Text { text: "⟶  ⟶  ⟶"; color: Theme.alpha(Theme.accent, 0.6); font.pixelSize: 22 }
             }
             Column {
@@ -428,7 +434,7 @@ ShellRoot {
                 x: scene.ww * 0.56; y: scene.hh * 0.40
                 spacing: 8
                 Text { text: G.g("cursor"); font.family: Theme.fontGlyph; font.pixelSize: 64; color: Theme.hot; style: Text.Outline; styleColor: Theme.accent }
-                Text { text: "move your mouse — that's the new cursor"; color: Theme.alpha(Theme.fg, 0.75); font.family: Theme.fontHud; font.pixelSize: 17; font.letterSpacing: 2.5 }
+                Text { Accessible.role: Accessible.StaticText; Accessible.name: text; text: "move your mouse — that's the new cursor"; color: Theme.alpha(Theme.fg, 0.75); font.family: Theme.fontHud; font.pixelSize: 17; font.letterSpacing: 2.5 }
             }
 
             // ------------------------------------------------ the coach card
@@ -446,12 +452,13 @@ ShellRoot {
                 readonly property bool centered: root.stage === "ring"
                 readonly property bool wide: root.stage === "apps" || (!!root.ch && !!root.ch.wide)
                 readonly property bool strip: root.stage === "moves"
-                readonly property bool docked: (strip && movesView.docked) || (root.demoOpen && !strip && !centered)
+                readonly property bool docked: root.aside || (strip && movesView.docked) || (root.demoOpen && !strip && !centered)
                 readonly property real pillH: 48
                 // the docked pill sits in the larger free band above or below what it yields to
                 readonly property var avoid: strip ? movesView.surface : null
                 readonly property real dockY: {
                     var bottom = scene.hh - pillH - 6;
+                    if (root.aside) return 6;         // over the bar, so the window keeps its last lines
                     if (!avoid) return bottom;
                     if (avoid.y + avoid.h <= bottom - 2) return bottom;
                     if (avoid.y >= pillH + 12) return Math.max(6, avoid.y - pillH - 6);
@@ -488,6 +495,7 @@ ShellRoot {
                         }
                     }
                     Text {
+                        Accessible.role: Accessible.Heading; Accessible.name: text; onTextChanged: Accessible.announce(text)
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: Engine.failed ? "Welcome couldn’t open" : "Getting your desktop ready"
                         color: Theme.hot; font.family: Theme.fontUi; font.pixelSize: card.compact ? 26 : 32; font.bold: true
@@ -541,6 +549,7 @@ ShellRoot {
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 3
                                 Text {
+                                    Accessible.role: Accessible.StaticText; Accessible.name: text
                                     visible: !!root.ch && root.ch.kicker !== ""
                                     text: root.ch ? (String(root.idx).padStart(2, "0") + "  ·  " + root.ch.kicker) : ""
                                     font.family: Theme.fontHud; font.pixelSize: 13 * Theme.ts; font.letterSpacing: 3.2
@@ -548,6 +557,7 @@ ShellRoot {
                                 }
                                 // lil bro's line; a toast takes it over for a few seconds (never over the options)
                                 Text {
+                                    Accessible.role: Accessible.StaticText; Accessible.name: toasting ? root.toast : text
                                     id: speech
                                     objectName: "toast"
                                     readonly property bool toasting: root.toast !== ""
@@ -562,6 +572,7 @@ ShellRoot {
                             }
                         }
                         Text {
+                            Accessible.role: Accessible.Heading; Accessible.name: text
                             visible: !card.strip
                             width: parent.width
                             text: root.ch ? root.ch.title : ""
@@ -579,6 +590,7 @@ ShellRoot {
                                                         shadowHorizontalOffset: 0; shadowVerticalOffset: 0; blurMax: 24; autoPaddingEnabled: true }
                         }
                         Text {
+                            Accessible.role: Accessible.StaticText; Accessible.name: text
                             visible: !card.strip
                             width: parent.width
                             text: root.ch ? root.ch.sub : ""
@@ -615,11 +627,12 @@ ShellRoot {
                                     width: rt.implicitWidth + 18; height: 24
                                     color: Theme.alpha(Theme.bg, 0.45)
                                     border.color: Theme.alpha(Theme.rb(index * 2 + 3), 0.75)
-                                    Text { id: rt; anchors.centerIn: parent; text: modelData; color: Theme.fg; font.family: Theme.fontHud; font.pixelSize: 12; font.letterSpacing: 1.4 }
+                                    Text { Accessible.role: Accessible.StaticText; Accessible.name: text; id: rt; anchors.centerIn: parent; text: modelData; color: Theme.fg; font.family: Theme.fontHud; font.pixelSize: 12; font.letterSpacing: 1.4 }
                                 }
                             }
                         }
                         Text {
+                            Accessible.role: Accessible.StaticText; Accessible.name: text
                             visible: root.stage === "ring" && (root.toast !== "" || (Theme.guide === "lilbro" && !!root.ch && root.ch.lilbro !== ""))
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
@@ -669,14 +682,15 @@ ShellRoot {
                             opacity: live ? 1 : 0
                             enabled: live
                             spacing: 4
-                            Chip { small: true; text: "‹"; enabled_: stepper.live && root.page > stepper.cur.first; onClicked: if (enabled_) root.page-- }
+                            Chip { small: true; text: "‹"; Accessible.name: "Earlier choices"; enabled_: stepper.live && root.page > stepper.cur.first; onClicked: if (enabled_) root.page-- }
                             Chip {
                                 small: true; selected: true
+                                Accessible.name: "Page " + text.replace("/", "of")
                                 width: Math.max(implicitWidth, widest.implicitWidth + 4)
                                 text: stepper.live ? (root.page - stepper.cur.first + 1) + " / " + (stepper.cur.last - stepper.cur.first + 1) : ""
                                 Chip { id: widest; visible: false; small: true; selected: true; text: pager.maxSpan + " / " + pager.maxSpan }
                             }
-                            Chip { small: true; text: "›"; enabled_: stepper.live && root.page < stepper.cur.last; onClicked: if (enabled_) root.page++ }
+                            Chip { small: true; text: "›"; Accessible.name: "More choices"; enabled_: stepper.live && root.page < stepper.cur.last; onClicked: if (enabled_) root.page++ }
                         }
                     }
 
@@ -778,7 +792,7 @@ ShellRoot {
                                             onPick: v => root.pick(modelData.id, v)
                                             onTryIt: v => root.tryIt(modelData.id, v)
                                             onPreviewed: v => Engine.call("preview", { chapter: root.cur, option: modelData.id, value: v }, function () {})
-                                            onAction: t => root.action(modelData.id, t)
+                                            onAction: root.action(modelData.id)
                                         }
                                     }
                                 }
@@ -812,6 +826,7 @@ ShellRoot {
                         width: parent.width
                         onChanged: root.railExtra = "installing in the background"
                         onSaid: (t, bad) => root.say(t, bad)
+                        onOpened: root.aside = true
                     }
                     Moves {
                         id: movesView
@@ -840,16 +855,17 @@ ShellRoot {
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - 22 - 14 * 2 - demoButtons.width
                             spacing: 1
-                            Text { width: parent.width; elide: Text.ElideRight; text: root.ch ? root.ch.title.toUpperCase() : ""
+                            Text { Accessible.role: Accessible.Heading; Accessible.name: root.ch ? root.ch.title : ""; width: parent.width; elide: Text.ElideRight; text: root.ch ? root.ch.title.toUpperCase() : ""
                                    font.family: Theme.fontHud; font.pixelSize: 11 * Theme.ts; font.letterSpacing: 2.2; color: Theme.accent }
-                            Text { width: parent.width; elide: Text.ElideRight; color: Theme.fg; font.family: Theme.fontUi; font.pixelSize: 14 * Theme.ts
-                                   text: root.ch && root.ch.demo_note ? root.ch.demo_note : "trying it — nothing is locked or changed. Esc or close preview when you're done." }
+                            Text { Accessible.role: Accessible.StaticText; Accessible.name: text; width: parent.width; elide: Text.ElideRight; color: Theme.fg; font.family: Theme.fontUi; font.pixelSize: 14 * Theme.ts
+                                   text: root.aside ? "Come back here when you're done." : root.ch && root.ch.demo_note ? root.ch.demo_note : "trying it — nothing is locked or changed. Esc or close preview when you're done." }
                         }
                         Row {
                             id: demoButtons
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 6
-                            NeonButton { text: "close preview"; glyph: G.g("close"); primary: true; onClicked: root.closeDemo() }
+                            NeonButton { text: root.aside ? "back to Welcome" : "close preview"; glyph: G.g(root.aside ? "left" : "close"); primary: true
+                                         onClicked: root.aside ? root.aside = false : root.closeDemo() }
                         }
                     }
 
@@ -895,8 +911,8 @@ ShellRoot {
                             NeonButton {
                                 visible: root.stage === "apps"
                                 property var tot: appsView.total()
-                                text: "install " + tot.n + (tot.n === 1 ? " app · " : " apps · ") + appsView.fmt(tot.mb)
-                                enabled_: tot.n > 0 && !appsView.queued
+                                text: tot.n === 0 && appsView.queued ? "on their way" : "install " + tot.n + (tot.n === 1 ? " app" : " apps") + (tot.mb ? " · " + appsView.fmt(tot.mb) : "")
+                                enabled_: tot.n > 0
                                 onClicked: appsView.install()
                             }
                             Repeater {
@@ -914,7 +930,7 @@ ShellRoot {
                                     text: modelData.label
                                     glyph: G.g("player-play")
                                     enabled_: modelData.available
-                                    onClicked: root.action(modelData.id, false)
+                                    onClicked: root.action(modelData.id)
                                 }
                             }
                             NeonButton {
@@ -938,6 +954,7 @@ ShellRoot {
                 color: Theme.alpha(Theme.bg, 0.94)
                 border.color: Theme.alpha(root.toastBad ? Theme.bad : Theme.good, 0.7)
                 Text {
+                    Accessible.role: Accessible.StaticText; Accessible.name: text
                     id: stripToast
                     anchors.verticalCenter: parent.verticalCenter
                     x: 14; width: parent.width - 28
@@ -978,6 +995,7 @@ ShellRoot {
                 visible: root.closing
                 Ring { id: finalRing; size: 260; anchors.centerIn: parent; anchors.verticalCenterOffset: -40 }
                 Text {
+                    Accessible.role: Accessible.StaticText; Accessible.name: text; onVisibleChanged: if (visible) Accessible.announce(text)
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: finalRing.y + finalRing.height + 30
                     text: Theme.guide === "lilbro" ? "welcome home, bro." : "You're all set."
@@ -1002,8 +1020,8 @@ ShellRoot {
                     anchors.centerIn: parent
                     Column {
                         anchors.fill: parent; anchors.margins: 30; spacing: 14
-                        Text { text: "Take five."; font.family: Theme.fontUi; font.pixelSize: 34; font.weight: Font.Black; color: Theme.hot }
-                        Text { width: parent.width; wrapMode: Text.WordWrap; text: "Quit any time — bro welcome picks up right here."; color: Theme.muted; font.family: Theme.fontUi; font.pixelSize: 15 }
+                        Text { Accessible.role: Accessible.Heading; Accessible.name: text; onVisibleChanged: if (visible) Accessible.announce(text); text: "Take five."; font.family: Theme.fontUi; font.pixelSize: 34; font.weight: Font.Black; color: Theme.hot }
+                        Text { Accessible.role: Accessible.StaticText; Accessible.name: text; width: parent.width; wrapMode: Text.WordWrap; text: "Quit any time — bro welcome picks up right here."; color: Theme.muted; font.family: Theme.fontUi; font.pixelSize: 15 }
                         Row {
                             spacing: 10
                             Repeater {
@@ -1073,6 +1091,7 @@ ShellRoot {
             const r = JSON.parse(text())
             if (r.route) root.switchTour(r.route)
             if (r.chapter && r.chapter !== root.cur) root.go(r.chapter)
+            if (r.chapter) root.aside = false
         }
     }
 
@@ -1107,7 +1126,7 @@ ShellRoot {
         function moveSkip(): void { movesView.complete("skipped") }
         function moves(): string { return JSON.stringify({ step: movesView.step.id, phase: movesView.phase, owned: movesView.owned, shelf: movesView.shelfOpen,
                                                            docked: movesView.docked, surface: movesView.surface, left: movesView.secsLeft }) }
-        function action(option: string): void { root.action(option, false) }
+        function action(option: string): void { root.action(option) }
         function demo(): bool { return root.demoOpen }
     }
 }

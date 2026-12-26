@@ -10,7 +10,7 @@ local plan = require("./lib/wifi_plan.luau")
 
 local W = 356   -- panel width 384 - 2 x Noctalia's panel padding (14, Style::panelPadding)
 local st = { enabled = nil, nets = {}, asking = nil, busy = nil, note = nil, pw = "", mode = "pick",
-  saved = {}, devices = {}, airplane = false, hidden = { ssid = "", pw = "" } }
+  saved = {}, homeBase = {}, devices = {}, airplane = false, hidden = { ssid = "", pw = "" } }
 local RUNTIME = noctalia.getenv("XDG_RUNTIME_DIR")
 local secrets = {}   -- secret files still on disk (normally none: each lives only while `nmcli connection up` runs)
 
@@ -28,7 +28,7 @@ end
 local open = false
 local openGeneration = 0
 local cacheTimer = plan.cacheTimer()
-local render, loadSettings
+local render, loadSettings, loadHomeBase
 local scanHelper = noctalia.pluginDir() .. "/bin/wifi-seen.py"
 local search, lastScan
 
@@ -138,7 +138,7 @@ local function refresh()
   local started = noctalia.runAsync({ "sh", "-c",
     "export LC_ALL=C; if [ -n \"$2\" ]; then seen=$(python3 -I \"$1\" \"$2\") || exit 1; fi;"
       .. " nmcli -t -f WIFI radio || exit 1; printf '\\036'; nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY,FREQ,BSSID dev wifi list --rescan no;"
-      .. " printf '\\036'; nmcli -t -f NAME,TYPE connection show;"
+      .. " printf '\\036'; nmcli -t -f NAME,UUID,TYPE connection show;"
       .. " printf '\\036'; nmcli -t -f TYPE,STATE device status || exit 1;"
       .. " if [ -n \"$2\" ]; then printf '\\036%s' \"$seen\"; fi",
     "wifi", scanHelper, if session then tostring(session.since) else "" }, function(r)
@@ -169,8 +169,8 @@ local function refresh()
     st.wired = plan.wired(parts[4])
     local known = {}
     for line in string.gmatch(parts[3] or "", "[^\n]+") do
-      local name, typ = string.match(line, "^(.*):([^:]+)$")
-      if name and string.find(typ or "", "wireless", 1, true) then known[unescape(name)] = true end
+      local name, uuid, typ = string.match(line, "^(.*):([%x%-]+):([^:]+)$")
+      if name and string.find(typ, "wireless", 1, true) then known[unescape(name)] = known[unescape(name)] or uuid end
     end
     -- one row per SSID: a network with several access points (2.4 + 5 GHz, mesh) is listed once per BSSID and only
     -- the BSSID in use carries "*". Keeping the first line per SSID showed the connected network as not connected
@@ -184,7 +184,7 @@ local function refresh()
         local km = plan.keyMgmt(ap.security)
         if n == nil then
           n = { ssid = ap.ssid, signal = 0, secure = km ~= "none-open" and km ~= "owe", km = km, security = ap.security,
-            active = false, known = known[ap.ssid] == true, aps = {}, apIndex = {} }
+            active = false, known = known[ap.ssid] ~= nil, uuid = known[ap.ssid], aps = {}, apIndex = {} }
           bySsid[ap.ssid] = n
           table.insert(nets, n)
         end
@@ -250,6 +250,24 @@ local function refresh()
   end
 end
 
+-- A switch shows the wanted state at once, then what NetworkManager says as soon as the command is done.
+local function setRadio(on)
+  search, lastScan = nil, nil
+  cacheTimer.cancel()
+  st.enabled, st.roam, st.note = on, nil, nil
+  render()
+  local function done(r)
+    if r.exitCode ~= 0 then
+      st.enabled = not on
+      st.note = if on then "Wi-Fi didn’t turn on. Try again." else "Wi-Fi didn’t turn off. Try again."
+      render()
+    end
+    cacheTimer.cancel()   -- a read that began before the change would show the old state
+    refresh()
+  end
+  if not sys.act({ "nmcli", "radio", "wifi", if on then "on" else "off" }, done, nil, 5000) then done({ exitCode = 1 }) end
+end
+
 local function rescan()
   if search or st.busy then return end
   if not st.enabled then st.note = "Turn on Wi-Fi to look for networks."; render(); return end
@@ -284,14 +302,35 @@ local function joined(n, ok, why)
       x.active = x.ssid == n.ssid
       if x.active then x.known = true end
     end
-    st.asking = nil
+    st.asking, st.pw = nil, ""
+  elseif plan.asksAgain(n) and st.connected ~= n.ssid and st.asking ~= n.ssid then
+    st.asking, st.pw = n.ssid, ""
   end
   render()
   if st.mode == "settings" then loadSettings()      -- this page lists the device and the saved network
   elseif not sys.TEST then refresh() end
 end
 
--- a new secured network: profile without a secret, secret through a 0600 passwd-file (see lib/wifi_plan.luau)
+-- the secret goes through a 0600 passwd-file, never an argument (see lib/wifi_plan.luau)
+local function activate(n, uuid, path, password, refused, failed)
+  if noctalia.fileExists(path) then return failed("can't join: couldn't stage the password") end
+  secrets[path] = true
+  if not noctalia.writeFile(path, plan.secretLine(password)) then
+    dropSecret(path)
+    return failed("can't join: couldn't stage the password")
+  end
+  local activating = sys.act(plan.upArgv(uuid, path), function(r)
+    dropSecret(path)
+    if r.exitCode ~= 0 then return failed(refused) end
+    joined(n, true)
+  end, nil, plan.JOIN_LIMIT_MS)
+  if not activating then
+    dropSecret(path)
+    failed("can't join: couldn't start the Wi-Fi command")
+  end
+end
+
+-- a new secured network gets a profile without a secret first; a saved one (n.uuid) keeps its own
 local function joinWithPassword(n, password)
   if n.km == nil then
     return joined(n, false, n.ssid .. (if string.find(n.security or "", "WEP", 1, true) then " uses old WEP security."
@@ -304,29 +343,19 @@ local function joinWithPassword(n, password)
   if path == nil then
     return joined(n, false, "can't join: no private runtime dir for the password")
   end
+  if n.uuid then
+    return activate(n, n.uuid, path, password, "Couldn’t join " .. n.ssid
+      .. " with that password. If it’s right, forget it in network settings and join again.",
+      function(reason) joined(n, false, reason) end)
+  end
   local started = sys.act(plan.addArgv(n.ssid, n.km, n.hidden), function(r)
     local uuid = plan.parseUuid(r.stdout)
     if r.exitCode ~= 0 or uuid == nil then return joined(n, false) end
     if st.attempt ~= n then sys.act(plan.deleteArgv(uuid)); return end
-    local function failed(reason)
-      dropSecret(path)
+    activate(n, uuid, path, password, "couldn't join " .. n.ssid .. " - wrong password?", function(reason)
       sys.act(plan.deleteArgv(uuid))
       joined(n, false, reason)
-    end
-    if noctalia.fileExists(path) then
-      sys.act(plan.deleteArgv(uuid))
-      return joined(n, false, "can't join: couldn't stage the password")
-    end
-    secrets[path] = true
-    if not noctalia.writeFile(path, plan.secretLine(password)) then
-      return failed("can't join: couldn't stage the password")
-    end
-    local activating = sys.act(plan.upArgv(uuid, path), function(r2)
-      if r2.exitCode ~= 0 then return failed("couldn't join " .. n.ssid .. " - wrong password?") end
-      dropSecret(path)
-      joined(n, true)
-    end, nil, plan.JOIN_LIMIT_MS)
-    if not activating then failed("can't join: couldn't start the Wi-Fi command") end
+    end)
   end, "Connection '" .. n.ssid .. "' (00000000-0000-4000-8000-000000000000) successfully added.")
   if not started then joined(n, false, "can't join: couldn't start the Wi-Fi command") end
 end
@@ -335,14 +364,15 @@ local function connect(n, password)
   n = table.clone(n) -- attempt identity must survive duplicate clicks on the same row
   st.attempt, st.busy = n, n.ssid
   st.note = nil
-  st.pw = ""
+  -- the field keeps what was typed, so a second press of join sends it again; another network closes the field
+  if st.asking ~= n.ssid then st.asking, st.pw = nil, "" end
   render()
-  if n.secure and not n.known then
+  if n.secure and (not n.known or (n.uuid and password)) then
     joinWithPassword(n, password)
     return
   end
   local started = sys.act({ "nmcli", "device", "wifi", "connect", n.ssid }, function(r)
-    joined(n, r.exitCode == 0)
+    joined(n, r.exitCode == 0, plan.knownFailure(n, r))
   end, nil, plan.JOIN_LIMIT_MS)
   if not started then joined(n, false, "Couldn't start the connection. Try again.") end
 end
@@ -351,6 +381,7 @@ end
 -- devices, airplane mode, join a hidden network (secret through the same passwd-file path)
 local TYPE_GLYPH = { ["802-11-wireless"] = "wifi", ["802-3-ethernet"] = "network", wireguard = "shield-lock", vpn = "shield-lock" }
 loadSettings = function()
+  loadHomeBase()
   if sys.FAKE() then
     local w = sys.fixture().wifi or {}
     if #st.saved == 0 or st.savedFrom ~= "fixture" then
@@ -409,17 +440,84 @@ local function joinHidden()
   end
 end
 
+-- Home Base: the saved networks where a swipe unlocks. `bro home-base` keeps them and refuses the ones that can be copied.
+loadHomeBase = function()
+  local function keep(result)
+    local ok, data = pcall(noctalia.json.decode, result.stdout or "")
+    st.homeBase = {}
+    for _, n in ipairs(if ok and type(data) == "table" and type(data.networks) == "table" then data.networks else {}) do
+      if not n.why then st.homeBase[n.uuid] = n.rule end
+    end
+    render()
+  end
+  if sys.FAKE() then
+    if next(st.homeBase) == nil then keep({ stdout = noctalia.json.encode((sys.fixture().wifi or {}).homeBase or {}) }) end
+    return
+  end
+  noctalia.runAsync({ broPath(), "home-base", "read" }, keep, 5000)
+end
+
+local function homeBaseSwitch(c)
+  local rule = st.homeBase[c.uuid]
+  if not rule then return ui.spacer({ width = 0 }) end
+  local on = rule ~= "off"
+  return H.iconButton("home", function()
+    st.note, st.homeSaid = nil, nil
+    st.homeBase[c.uuid] = if on then "off" else "connected"
+    render()
+    if not sys.act({ broPath(), "home-base", "set", st.homeBase[c.uuid], c.uuid }, function(r)
+      if r.exitCode == 0 then st.homeSaid = string.match(r.stdout or "", "[^\r\n]+")
+      else st.note = string.match(r.stderr or "", "[^\r\n]+") or "Couldn’t save Home Base. Try again." end
+      loadHomeBase()
+      render()
+    end, if on then c.name .. " asks for your password again." else "Home Base: " .. c.name .. ". Swipe to unlock while you’re connected to it.") then st.note = "Couldn’t save Home Base. Try again."; loadHomeBase() end
+  end, on, if on then "ask for the password on " .. c.name else "swipe to unlock on " .. c.name)
+end
+
+local function setAirplane(on)
+  st.airplane, st.note = on, nil
+  render()
+  local function done(r)
+    if r.exitCode ~= 0 then st.note = "Airplane mode didn’t change. Try again." end
+    loadSettings()
+  end
+  if not sys.act({ "nmcli", "radio", "all", if on then "off" else "on" }, done, nil, 5000) then done({ exitCode = 1 }) end
+end
+
+local function setAutoconnect(c, on)
+  c.autoconnect, st.note = on, nil
+  render()
+  local function done(r)
+    if r.exitCode ~= 0 then st.note = "Couldn’t change " .. c.name .. ". Try again." end
+    loadSettings()
+  end
+  if not sys.act({ "nmcli", "connection", "modify", "uuid", c.uuid, "connection.autoconnect", if on then "yes" else "no" },
+    done, nil, 5000) then done({ exitCode = 1 }) end
+end
+
+-- The typed password lives in st.pw, not in a render-local: the panel re-renders every 2 s while open.
+local function passwordRow(n)
+  return ui.row({ key = "password-" .. n.ssid, gap = 6, align = "center", paddingH = 6 }, {
+    ui.input({ key = "pw-" .. n.ssid, placeholder = (if n.known then "new password for " else "password for ") .. n.ssid,
+      password = true, focus = true, controlSize = "sm", flexGrow = 1,
+      onChange = function(v) st.pw = v end, onSubmit = function(v) connect(n, v) end }),
+    H.action("arrow-right", if st.mode == "settings" and st.busy == n.ssid then "joining..." else "join",
+      function() connect(n, st.pw) end),
+  })
+end
+
 local function settingsKids(kids)
+  -- a saved connection as a network row: its own profile knows the kind of security, so any password may be tried
+  local function saved(c) return { ssid = c.name, uuid = c.uuid, known = true, secure = true, km = "sae" } end
   local rows = { H.caption("Saved connections") }
   for _, c in ipairs(st.saved) do
+    local home = st.homeBase[c.uuid] ~= nil
     rows[#rows + 1] = H.listRow("saved " .. c.name, c.active, {
       ui.glyph({ name = TYPE_GLYPH[c.type] or "plug-connected", size = 14, color = if c.active then H.pal.accent else "on_surface_variant" }),
-      H.label(c.name, 10.5, if c.active then "on_surface" else "on_surface_variant", if c.active then "bold" else "medium", W - 190),
+      H.label(c.name, 10.5, if c.active then "on_surface" else "on_surface_variant", if c.active then "bold" else "medium", W - (if home then 228 else 190)),
       ui.spacer({ flexGrow = 1 }),
-      H.iconButton(if c.autoconnect then "refresh-dot" else "refresh-off", function()
-        c.autoconnect = not c.autoconnect; render()
-        sys.act({ "nmcli", "connection", "modify", "uuid", c.uuid, "connection.autoconnect", if c.autoconnect then "yes" else "no" })
-      end, c.autoconnect, "autoconnect " .. c.name),
+      homeBaseSwitch(c),
+      H.iconButton(if c.autoconnect then "refresh-dot" else "refresh-off", function() setAutoconnect(c, not c.autoconnect) end, c.autoconnect, "autoconnect " .. c.name),
       H.iconButton("trash", function()
         local keep = {}
         for _, x in ipairs(st.saved) do if x.uuid ~= c.uuid then table.insert(keep, x) end end
@@ -428,9 +526,22 @@ local function settingsKids(kids)
       end, false, "forget " .. c.name),
     }, function()
       if c.active then return end
-      sys.act({ "nmcli", "connection", "up", "uuid", c.uuid }, function(r) if r.exitCode == 0 then loadSettings() end end,
-        nil, plan.JOIN_LIMIT_MS)
+      local trying = "Connecting to " .. c.name .. "…"
+      local function done(r)
+        if r.exitCode ~= 0 then
+          st.note = "Couldn’t connect to " .. c.name .. "."
+          if plan.refused(r) then st.note, st.asking, st.pw = plan.knownFailure(saved(c), r), c.name, "" end
+        elseif st.note == trying then st.note = nil end
+        loadSettings()
+      end
+      st.note = trying
+      render()
+      if not sys.act({ "nmcli", "connection", "up", "uuid", c.uuid }, done, nil, plan.JOIN_LIMIT_MS) then done({ exitCode = 1 }) end
     end, 32)
+    if st.asking == c.name and c.type == "802-11-wireless" and not c.active then rows[#rows + 1] = passwordRow(saved(c)) end
+  end
+  if st.homeSaid then
+    rows[#rows + 1] = ui.label({ key = "home-said", text = st.homeSaid, fontSize = 10, color = "on_surface_variant", maxWidth = W - 30, maxLines = 2 })
   end
   kids[#kids + 1] = H.card(rows, { gap = 4 })
   local devs = {}
@@ -441,10 +552,8 @@ local function settingsKids(kids)
     })
   end
   kids[#kids + 1] = ui.row({ gap = 8 }, {
-    H.tile(if st.airplane then "plane" else "plane-off", "Airplane", if st.airplane then "Wi-Fi off" else "off", st.airplane, function()
-      st.airplane = not st.airplane; render()
-      sys.act({ "nmcli", "radio", "all", if st.airplane then "off" else "on" }, function() loadSettings() end)
-    end, 140),
+    H.tile(if st.airplane then "plane" else "plane-off", "Airplane", if st.airplane then "Wi-Fi off" else "off", st.airplane,
+      function() setAirplane(not st.airplane) end, 140),
     H.card(if #devs > 0 then devs else { H.label("no devices", 9.5, "on_surface_variant", "medium") }, { gap = 3 }),
   })
   kids[#kids + 1] = H.card({
@@ -553,6 +662,7 @@ local function networkSettings()
   cacheTimer.cancel()
   st.mode = "settings"
   st.hidden = { ssid = "", pw = "" }   -- the fields start empty
+  st.homeSaid = nil
   H.opened()
   loadSettings()
 end
@@ -572,9 +682,12 @@ render = function()
     local body = {}
     settingsKids(body)
     -- Saved networks pile up over the years. The key changes once they are read, so the view is measured with them.
-    kids[#kids + 1] = H.scroll({ key = "settings-" .. openGeneration .. (if #st.saved > 0 then "-saved" else "") }, body)
+    kids[#kids + 1] = H.scroll({ key = "settings-" .. openGeneration .. (if #st.saved > 0 then "-saved" else ""),
+      reveal = st.asking and ("password-" .. st.asking) }, body)
     local grow = #kids
-    if st.note then kids[#kids + 1] = H.label(st.note, 10, H.pal.warn, "bold") end
+    if st.note then
+      kids[#kids + 1] = ui.label({ text = st.note, fontSize = 10, fontWeight = "bold", color = H.pal.warn, maxWidth = W, maxLines = 2 })
+    end
     kids[#kids + 1] = ui.row({ gap = 8, justify = "end" }, {
       H.action("arrow-back-up", "networks", function() st.mode = "pick"; H.opened(); refresh(); render() end),
     })
@@ -604,14 +717,8 @@ render = function()
   local kids = { H.header("Wi-Fi", if not st.enabled then "off" elseif active then active.ssid
     elseif st.wired then "Ethernet" else "not connected", W) }
   kids[#kids + 1] = ui.row({ gap = 8, align = "center" }, {
-    H.tile(if st.enabled then "wifi" else "wifi-off", "Wi-Fi", if st.enabled then "radio on" else "radio off", st.enabled, function()
-      search, lastScan = nil, nil
-      cacheTimer.cancel()
-      st.enabled = not st.enabled
-      st.roam = nil
-      render()
-      sys.act({ "nmcli", "radio", "wifi", if st.enabled then "on" else "off" })
-    end, (W - 8) / 2),
+    H.tile(if st.enabled then "wifi" else "wifi-off", "Wi-Fi", if st.enabled then "radio on" else "radio off", st.enabled,
+      function() setRadio(not st.enabled) end, (W - 8) / 2),
     H.tile("refresh", "Rescan", if search then "Looking…" else "ask the radio", search ~= nil, rescan, (W - 8) / 2),
   })
   local grow
@@ -648,13 +755,7 @@ render = function()
       if canSignIn and n == active then signinRows(rows, n) end
       if st.expanded == n.ssid then radioRows(rows, n) end
       if st.asking == n.ssid then
-        -- the typed password lives in st.pw, not in a render-local: the panel re-renders every 2 s while open
-        rows[#rows + 1] = ui.row({ key = "password-" .. n.ssid, gap = 6, align = "center", paddingH = 6 }, {
-          ui.input({ key = "pw-" .. n.ssid, placeholder = "password for " .. n.ssid, password = true, focus = true,
-            controlSize = "sm", flexGrow = 1, onChange = function(v) st.pw = v end, onSubmit = function(v) connect(n, v) end }),
-          H.action("arrow-right", "join", function() connect(n, st.pw) end),
-
-        })
+        rows[#rows + 1] = passwordRow(n)
       end
     end
     -- A reused scroll view keeps its previous height. Remeasure when the sign-in block

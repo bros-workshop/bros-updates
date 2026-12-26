@@ -40,7 +40,7 @@ ColumnLayout {
         font.pixelSize: 38
         color: studio.accent
     }
-    Text {
+    Text { Accessible.role: Accessible.StaticText; Accessible.name: text
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
@@ -49,7 +49,7 @@ ColumnLayout {
         font.family: studio.face
         font.pixelSize: 18
     }
-    Text {
+    Text { Accessible.role: Accessible.StaticText; Accessible.name: text
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap

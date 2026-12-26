@@ -14,8 +14,11 @@
 #include "adhd.c"
 #include "zalgo.c"
 #include "sakura.c"
+#include "sparkles.c"
+#include "fairydust.c"
+#include "blackhole.c"
 
-static const struct fx_effect *const fx_registry[] = {&fx_probe, &fx_hackerman, &fx_hellfire, &fx_dryice, &fx_adhd, &fx_zalgo, &fx_sakura};
+static const struct fx_effect *const fx_registry[] = {&fx_probe, &fx_hackerman, &fx_hellfire, &fx_dryice, &fx_adhd, &fx_zalgo, &fx_sakura, &fx_sparkles, &fx_fairydust, &fx_blackhole};
 #define FX_N ((int)(sizeof fx_registry / sizeof fx_registry[0]))
 // Effects that exist in the catalog (fluid/effects/*.toml) but may not be compiled into this build yet: their keys
 // are accepted quietly, and picking one falls back to the plasma until a build has it.
@@ -367,6 +370,7 @@ static void fx_pass_defaults(struct fx_pass *p) {
     p->bleed = -1;
 }
 static bool fx_pass_offline = false;  // fxbook: never tell a running compositor
+static bool fx_fine_supported(void) { return fx_pass_offline || (fx_cursor_ok && (fx_cursor_flags & 16)); }
 static void fx_pass_write(void) {
     static int written_blur_fps = -1, written_glass = -1, written_quiet_ms = -1, written_idle_fps = -1;
     if (fx_pass_offline) return;
@@ -399,6 +403,7 @@ static void fx_pass_write(void) {
     fprintf(f, "blur_fps %d\nblur_hold %d\nblur_quiet_ms %d\n", blur_fps, glass == GLASS_HELD, fx_glass_quiet_ms);
     fprintf(f, "blur_idle_fps %d\n", idle_fps);
     if (p->bleed >= 0) fprintf(f, "bleed %g\n", p->bleed);
+    if (p->fine > 0) fprintf(f, "fine %g\n", p->fine - 1);
     fprintf(f, "ramp");
     for (int i = 0; i < 15; i++) fprintf(f, " %.4f", p->ramp[i / 3][i % 3]);
     fprintf(f, "\nadd");
@@ -435,7 +440,9 @@ static void fx_pass_reset(void) {
 // Outline's plugin publishes three moments (CLOCK_MONOTONIC seconds, the daemon's clock) on one line of
 // $XDG_RUNTIME_DIR/hyprbro/pulse.<signature>: the last mouse button press, key press (the time only) and window
 // opened. CF_PULSE names another file (tests; fxbook reads only that, on its scripted clock).
-static void fx_pulse_poll(double out[3]) {
+static double fx_pulse_clicks[16];  // fxbook --click: presses on its scripted clock
+static int fx_pulse_nclicks = 0;
+static void fx_pulse_poll(double out[3], double t) {
     static char path[600] = "";
     static bool resolved = false;
     static struct timespec seen;
@@ -457,6 +464,8 @@ static void fx_pulse_poll(double out[3]) {
         }
     }
     memcpy(out, last, sizeof last);
+    for (int i = 0; i < fx_pulse_nclicks; i++)
+        if (fx_pulse_clicks[i] <= t && fx_pulse_clicks[i] > out[0]) out[0] = fx_pulse_clicks[i];
 }
 
 static void fx_note_windows(const struct winfo *w, int n) {
@@ -469,6 +478,59 @@ static void fx_note_windows(const struct winfo *w, int n) {
         fx_wins[fx_nwins].h = (float)w[i].sh;
         fx_nwins++;
     }
+}
+
+// The lights in the air, for a living wallpaper: $XDG_RUNTIME_DIR/hyprbro/mouse-lights.<signature>.<output>. "BROSLIT1",
+// the time (CLOCK_MONOTONIC), how many, then x, y (0 to 1 across the output), glow and radius (of the output's height) of each. CF_LIGHTS names another file,
+// and CF_LIGHTS_LOG keeps every record in it, one after the other.
+static void fx_lights(const struct fx_input *in, const struct fx_light *lights, int n) {
+    const char *over = getenv("CF_LIGHTS"), *rt = getenv("XDG_RUNTIME_DIR"), *sig = getenv("HYPRLAND_INSTANCE_SIGNATURE");
+    char path[600];
+    if (over && *over) snprintf(path, sizeof path, "%s", over);
+    else if (!fx_pass_offline && rt && sig && *rt && *sig) snprintf(path, sizeof path, "%s/hyprbro/mouse-lights.%s.%s", rt, sig, in->output);
+    else return;
+    struct { char magic[8]; double t; uint32_t n, unused; float light[FX_LIGHTS_MAX][4]; } rec = {.t = in->t};
+    memcpy(rec.magic, "BROSLIT1", 8);
+    rec.n = (uint32_t)(n < FX_LIGHTS_MAX ? n : FX_LIGHTS_MAX);
+    for (uint32_t i = 0; i < rec.n; i++) {
+        rec.light[i][0] = lights[i].x / in->bw;
+        rec.light[i][1] = lights[i].y / in->bh;
+        rec.light[i][2] = lights[i].glow;
+        rec.light[i][3] = lights[i].soft / in->bh;
+    }
+    const int log = getenv("CF_LIGHTS_LOG") ? O_APPEND : 0, fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC | log, 0600);
+    if (fd < 0) return;
+    // One write of one size: a reader never sees half a record from before and half from now for longer than a frame.
+    if (pwrite(fd, &rec, sizeof rec, 0) != (ssize_t)sizeof rec) unlink(path);
+    close(fd);
+}
+
+static bool fx_sun(const struct fx_input *in, float sun[3]) {
+    char path[600], line[96] = "";
+    const char *over = getenv("CF_SUN"), *rt = getenv("XDG_RUNTIME_DIR"), *sig = getenv("HYPRLAND_INSTANCE_SIGNATURE");
+    int pid = 0;
+    if (over) snprintf(line, sizeof line, "%s", over);
+    else if (!fx_pass_offline && rt && sig) {
+        snprintf(path, sizeof path, "%s/hyprbro/picture-sun.%s.%s", rt, sig, in->output);
+        FILE *f = fopen(path, "re");
+        if (!f) return false;
+        if (!fgets(line, sizeof line, f)) line[0] = 0;
+        fclose(f);
+    }
+    // The program that draws the picture leaves its number: a sun outlives it by nothing.
+    return sscanf(line, "%f %f %f %d", &sun[0], &sun[1], &sun[2], &pid) >= 3 && sun[2] > 0 && sun[2] < 1 && (pid <= 0 || kill(pid, 0) == 0);
+}
+
+static void fx_edges(const struct fx_input *in, float edges[4]) {
+    static char buf[65536];
+    char name[96];
+    const char *over = getenv("CF_EDGES");
+    memset(edges, 0, 4 * sizeof *edges);
+    if (over) sscanf(over, "%f %f %f %f", &edges[0], &edges[1], &edges[2], &edges[3]);
+    if (fx_pass_offline || hypr_request("j/monitors", buf, sizeof buf) <= 0) return;
+    snprintf(name, sizeof name, "\"name\": \"%s\"", in->output);
+    const char *p = strstr(buf, name), *r = p ? strstr(p, "\"reserved\": [") : NULL;
+    if (r) sscanf(r + 13, "%f, %f, %f, %f", &edges[0], &edges[1], &edges[2], &edges[3]);
 }
 
 static bool fx_front_pass = false;  // fxbook --front: render draw_front() instead of draw()
@@ -544,6 +606,11 @@ static void fx_front_target(struct fx_front *f, int w, int h) {  // GL context c
 static void fx_fill_input(struct fx_input *in, const struct output *o, double t, const struct fx_effect *E) {
     memset(in, 0, sizeof *in);
     int idx = fx_index(E);
+    double pulse[3];
+    fx_pulse_poll(pulse, t);
+    // The list of windows is up to two seconds old. A press or a new window usually changes it: ask again then, and once
+    // more a moment later, when the window is where it is going.
+    if (!fx_pass_offline && fmax(pulse[0], fmax(pulse[1], pulse[2])) > last_game_query - .15 && now_s() - last_game_query > .3) refresh_clients();
     in->t = t;
     in->dt = o->fx_t > 0 ? t - o->fx_t : 0;
     in->still = t - o->last_motion;
@@ -558,19 +625,21 @@ static void fx_fill_input(struct fx_input *in, const struct output *o, double t,
     in->x1 = (float)(bx * in->scale);
     in->y1 = (float)(by * in->scale);
     in->covered = o->covered;
-    if (in->has_pos) {
-        float gx = (float)(o->gx + bx), gy = (float)(o->gy + by);
-        for (int i = 0; i < fx_nwins && !in->over_window; i++)
-            in->over_window = fx_wins[i].mon == o->mon_id && gx >= fx_wins[i].x && gx < fx_wins[i].x + fx_wins[i].w &&
-                              gy >= fx_wins[i].y && gy < fx_wins[i].y + fx_wins[i].h;
+    static float here[FX_WINS_MAX][4];
+    in->output = o->name;
+    in->windows = here;
+    for (int i = 0; i < fx_nwins; i++) {
+        if (fx_wins[i].mon != o->mon_id) continue;
+        float *w = here[in->nwindows++];
+        w[0] = (float)(fx_wins[i].x - o->gx) * in->scale, w[1] = (float)(fx_wins[i].y - o->gy) * in->scale;
+        w[2] = fx_wins[i].w * in->scale, w[3] = fx_wins[i].h * in->scale;
+        in->over_window |= in->has_pos && in->x1 >= w[0] && in->x1 < w[0] + w[2] && in->y1 >= w[1] && in->y1 < w[1] + w[3];
     }
     in->chill = fx_chill;
     in->idle_seconds = cfg.idle_seconds;
     in->p = fx_vals[idx];
     in->c = fx_cols[idx];
     in->cursor = fx_cursor_poll();
-    double pulse[3];
-    fx_pulse_poll(pulse);
     in->last_click = pulse[0];
     in->last_key = pulse[1];
     in->last_window = pulse[2];
@@ -862,7 +931,9 @@ static void fx_render_output(struct output *o, double t) {
     bool resized = false;
     struct fx_front *f = fx_front_for(o);
     int front = f && o->viewport ? fx_front_wanted() : 1;
-    if (f && f->window != (void *)o->egl_window) {  // a new surface: single height, no source rectangle yet
+    // A new surface: single height, no source rectangle yet. Its window can get the address of the one before it, so the
+    // frame count says it too: without this the parts in front and the lens were missing after a rest.
+    if (f && (f->window != (void *)o->egl_window || o->frame_no == 0)) {
         f->window = (void *)o->egl_window;
         f->on = 1;
         f->want = 1;

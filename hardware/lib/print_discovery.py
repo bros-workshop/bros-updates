@@ -1,12 +1,13 @@
 """One bounded discovery pass. Automatic USB setup never browses the network."""
 from collections import defaultdict
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 import re
 from time import monotonic
 from urllib.parse import urlsplit
 
-from . import print_network, printer_setup as setup
+from . import print_network, print_queue, printer_setup as setup
 from .printing import PrintError, _call
 
 
@@ -20,12 +21,20 @@ def find(active):
     return rows if active() and link.matches() else []
 
 
-def _usb(directory=Path("/var/ipp-usb/dev"), table=Path("/proc/net/tcp")):
-    """Only probe the bridge's assigned ports with a live root-owned loopback listener."""
+# The bridge listens on every address and drops callers from elsewhere. Its unit lets nobody else in either.
+LISTENS = {"0100007F", "0" * 8, "0" * 32}
+
+
+def _usb(directory=Path("/var/ipp-usb/dev"), tables=(Path("/proc/net/tcp"), Path("/proc/net/tcp6"))):
+    """Only probe the bridge's assigned ports with a live root-owned listener that loopback reaches."""
     try:
-        ports = {int(row[1][9:], 16) for line in table.read_text().splitlines()[1:]
-                 if len(row := line.split()) >= 8 and row[1].startswith("0100007F:")
-                 and row[3] == "0A" and row[7] == "0"}
+        ports = set()
+        for table in tables:
+            for line in table.read_text().splitlines()[1:] if table.is_file() else ():
+                row = line.split()
+                address, _, port = row[1].partition(":") if len(row) >= 8 else ("", "", "")
+                if address in LISTENS and row[3] == "0A" and row[7] == "0":
+                    ports.add(int(port, 16))
         for state in directory.glob("*.state"):
             if state.is_symlink() or state.stat().st_uid or state.stat().st_size > 16384:
                 continue
@@ -62,8 +71,11 @@ def sights(usb, network, probe, deadline, active=lambda: True):
 
 
 def reconcile(wizard, groups, apply, active):
-    """Only move a BrOS queue with the same identity. Never touch a manual destination."""
-    for uid, choices in groups.items():
+    """Only move a BrOS queue with the same identity. Never touch a manual destination.
+
+    A printer that stops answering leaves groups, so it counts as not found yet.
+    """
+    for uid, choices in list(groups.items()):
         if not active():
             return
         rank, uri, printer, attrs = min(choices, key=lambda row: row[:2])
@@ -83,7 +95,9 @@ def reconcile(wizard, groups, apply, active):
                 if not previous.startswith(("brosipp:", "brosipps:")):
                     continue
                 previous = previous[4:]
-                if (previous == uri or old.get("printer-is-shared") is not False
+                # CUPS starts a job over when its queue changes, so a busy queue moves to the engine another time.
+                stay = previous == uri and (old.get("printer-state") == 4 or print_queue.current(wizard._connection, name))
+                if (stay or old.get("printer-is-shared") is not False
                         or not setup._endpoint(previous, loopback=True)
                         or previous.startswith("ipps:") and rank == 2):
                     continue
@@ -107,22 +121,12 @@ def reconcile(wizard, groups, apply, active):
                             and not _call(wizard._connection.getDefault)):
                         wizard._first(name)
         except PrintError:
-            continue
+            del groups[uid]
 
 
-def _configure(name, uri, moving, attrs):
-    # Generate the Everywhere PPD without enabling the new queue. Only accept
-    # jobs after the identity-checking transport is attached. Never resume an
-    # existing queue that the user may have paused.
-    command = ["lpadmin", "-h", "/run/cups/cups.sock", "-p", name]
-    if not moving:
-        status, _ = setup._run(command + ["-v", uri, "-m", "everywhere", "-o",
-                                          "printer-is-shared=false", "-D", setup._describe(attrs).name], 10)
-        if status:
-            raise PrintError("Couldn’t set up the printer.")
-    status, _ = setup._run(command + ["-v", "bros" + uri] + ([] if moving else ["-E"]), 5)
-    if status:
-        raise PrintError("Couldn’t reconnect this printer.")
+def _configure(api, name, uri, moving, attrs):
+    if not print_queue.configure(api, setup._run, name, uri, setup._describe(attrs).name, moving):
+        raise PrintError("Couldn’t reconnect this printer." if moving else "Couldn’t set up the printer.")
 
 
 def refresh(wizard, active, *, network=None):
@@ -143,5 +147,5 @@ def refresh(wizard, active, *, network=None):
             except PrintError:
                 pass
         groups = sights(_usb(), entries, wizard._probe, deadline, valid)
-        reconcile(wizard, groups, _configure, valid)
+        reconcile(wizard, groups, partial(_configure, wizard._connection), valid)
         return groups if valid() else {}

@@ -41,7 +41,7 @@ run = "hyprctl version | head -n 3"
 badge = "reads"
 needs = { command = "hyprctl" }
 title = "Which desktop"
-body = "Hyprland draws every window you see; hyprctl talks to it while it runs. hyprctl binds lists every keyboard shortcut."
+body = "Halfpipe, BrOS's own build of Hyprland, draws every window you see. hyprctl talks to it, and hyprctl binds lists every shortcut."
 bro = "bro keys"
 
 [[beat]]

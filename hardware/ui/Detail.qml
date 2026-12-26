@@ -49,6 +49,8 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: contentHeight > height
+        Accessible.role: Accessible.Pane
+        Accessible.name: detail.device?.name || ""
         ScrollBar.vertical: ScrollBar {}
         Keys.onDownPressed: contentY = Math.min(Math.max(contentHeight-height, 0), contentY+50)
         Keys.onUpPressed: contentY = Math.max(0, contentY-50)
@@ -74,6 +76,7 @@ Item {
             }
             Ink {
                 objectName: "deviceName"
+                Accessible.role: Accessible.Heading
                 width: parent.width
                 text: detail.device?.name || ""
                 wrapMode: Text.Wrap
@@ -114,7 +117,9 @@ Item {
                         required property int index
                         required property var modelData
                         objectName: "open-" + modelData.page
-                        text: modelData.title
+                        readonly property bool ejecting: modelData.page === "eject" && ui.ejecting
+                        text: ejecting ? "Ejecting…" : modelData.title
+                        enabled: !ejecting
                         size: 14 + ui.extra
                         height: 42
                         primary: index === 0

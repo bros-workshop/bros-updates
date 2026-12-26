@@ -13,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "boombox")]
 import desktop  # Boombox's, which loads GLib the light way.
 from desktop import Gio, GLib
+import palm
 import speech
 import voice_setting
 
@@ -64,17 +65,21 @@ def launch(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE):
     return subprocess.Popen(args, stdin=stdin, stdout=stdout, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
-def recorder(output, source=None):
-    target = [f"--target={source}", "--properties={ node.dont-reconnect = true }"] if source else []
+def recorder(output, source=None, name="BigBroEars"):
+    # core/lib/sound_names.py turns the name into the one people see beside the microphone.
+    target = ([f"--target={source}"] if source else []) + [f"--properties={{ application.name = {name}{' node.dont-reconnect = true' if source else ''} }}"]
     return launch(["pw-record", *target, "--raw", "--rate=16000", "--channels=1", "--format=s16",
                    "--latency=40ms", "-"], subprocess.DEVNULL, output)
 
 
+# Speak Easy builds on this class (speakeasy/ears.py): after a change here, run speakeasy/test/t_words.py and t_sign.py.
 class Talk:
     def __init__(self, emit):
         self.emit = emit
         self.record = self.asr = self.jean = None
         self.speaking = False
+        self.answer = ""
+        self.palm = palm.Palm(self.palm_shown)
         self.expiry = None
         self.ready = False
         self.cue = None
@@ -86,6 +91,8 @@ class Talk:
         self.automatic = False
         self.require_wake = False
         self.last_wake = 0
+        self.heard = {}  # what the words alone can't say: clipped, or added to an open conversation
+        self.last = False
         self.dot = None
 
     def session_guard(self):
@@ -129,7 +136,10 @@ class Talk:
                 self.listen(True)
 
     def listen(self, require_wake):
+        if self.deaf():
+            return
         self.automatic = True
+        self.heard = {}
         self.require_wake = require_wake
         self.prepare(self.wake)
 
@@ -189,7 +199,8 @@ class Talk:
         kill(self.record)
         self.clear_gate()
         self.clear_dot()
-        self.automatic = self.require_wake = False
+        self.automatic = self.require_wake = self.last = False
+        self.heard = {}
         BUSY.unlink(missing_ok=True)
         self.turn += 1
         self.held = False
@@ -197,7 +208,11 @@ class Talk:
         self.record = self.asr = None
         self.silence()
 
+    def palm_shown(self):
+        self.event(b'{"stopSpeech": true}')
+
     def silence(self):
+        self.palm.rest()
         kill(self.cue)
         self.cue = self.pending = None
         if self.speaking and self.jean:
@@ -240,7 +255,7 @@ class Talk:
             self.cancel()
             return
         if state == "tap":
-            if 0 <= time.time_ns() - stamp < 3_000_000_000 and PYTHON.is_file() and self.allowed():
+            if 0 <= time.time_ns() - stamp < 3_000_000_000 and voice_setting.kit() and self.allowed():
                 # A quick tap may finish before this process even starts.
                 # Do not replay that tap when reopened from the launcher.
                 seen = KEY.with_name("bro-bigbro-last-tap")
@@ -279,8 +294,18 @@ class Talk:
             return
         self.hold()
 
+    def deaf(self):
+        """Without the full speech kit there is nothing to listen with. The window offers it."""
+        if voice_setting.kit():
+            return False
+        self.stop()
+        self.emit(kit=True)
+        return True
+
     def hold(self):
         from handsfree import microphone_off
+        if self.deaf():
+            return
         if microphone_off():
             self.error()
             return
@@ -298,7 +323,7 @@ class Talk:
         self.emit(processing=True)
         if self.jean and not self.ready and self.allowed():
             try:
-                self.cue = launch(["pw-play", "--properties={ application.name = BigBroVoice }",
+                self.cue = launch(["pw-play", "--properties={ application.id = bros.bigbro application.name = BigBroVoice }",
                                    str(HERE / "voice/heard-neutral-04.opus")], subprocess.DEVNULL)
                 GLib.timeout_add(40, self.cue_done, self.cue)
             except OSError:
@@ -423,6 +448,8 @@ class Talk:
             self.emit(idle=True)
             return
         if self.gate and result.get("endpoint"):
+            if result.get("clipped"):
+                self.heard["clipped"] = True
             if self.record and self.gate.allowed():
                 self.release()
             else:
@@ -442,12 +469,12 @@ class Talk:
         self.asr = None
         if not self.allowed():
             self.cancel()
-        elif self.automatic and speech.key(result["text"]) == speech.key(voice_setting.phrase()):
+        elif self.automatic and speech.only_wake(result["text"]):
             self.silence()
             self.emit(idle=True)
             self.follow(self.turn)
         else:
-            self.emit(final=result["text"], turn=self.turn)
+            self.emit(final=result["text"], turn=self.turn, **self.heard)
 
     def prefetch(self):
         try:
@@ -466,20 +493,25 @@ class Talk:
             return
         if raw == b"ready":
             self.ready = True
+            if self.speaking:
+                self.palm.watch(self.answer)
         elif raw == str(self.turn).encode() and self.speaking:
+            self.palm.rest()
             self.speaking = False
             self.expire_after(60)
             self.emit(idle=True)
-            if self.automatic:
+            if self.automatic and not self.last:
                 # The voice acknowledges only after pw-play drains and exits.
-                GLib.timeout_add(250, self.follow, self.turn)
+                GLib.timeout_add(250, self.follow, self.turn, True)
             else:
                 BUSY.unlink(missing_ok=True)
 
-    def follow(self, turn):
+    def follow(self, turn, answered=False):
         if turn == self.turn and self.automatic and not self.speaking and not self.gate and self.allowed():
             self.turn += 1  # Retire the answer before waiting for a new source.
             self.listen(self.require_wake)
+            if answered:
+                self.heard["follow"] = True
         return False
 
     def event(self, raw):
@@ -512,7 +544,11 @@ class Talk:
                 self.warm()
                 self.expire_after(60)
                 self.speaking = True
-                self.send([self.turn, speech.answer(event["answer"], held=not self.automatic)])
+                self.last = bool(event["answer"].get("last"))
+                self.answer = speech.answer(event["answer"], held=not self.automatic)
+                self.send([self.turn, self.answer])
+                if self.ready:  # Otherwise his voice is still loading. The camera waits for it.
+                    self.palm.watch(self.answer)
                 self.emit(speaking=True)
             except OSError:
                 self.stop()

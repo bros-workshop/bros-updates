@@ -14,7 +14,7 @@ Item {
     readonly property var field:panel?.fields[ref]||({})
     readonly property string act:({"boombox.bruddy-level":"sound-level","boombox.bruddy-moves":"sound-moves",
         "boombox.bruddy-props":"sound-props","boombox.bruddy-magic":"sound-magic"})[ref]||ref||"rest"
-    readonly property bool looks:["head","body","more_skater","build"].includes(act)
+    readonly property bool looks:["head","costume","hat","body","more_skater","build"].includes(act)
     readonly property bool talks:["talk","bubble_style","speaker_name"].includes(act)
     readonly property bool game:act==="games"
     readonly property bool calm:!!app?.calm&&!playing
@@ -26,7 +26,7 @@ Item {
     readonly property string cfg:{
         if(!panel)return ""
         const c={}
-        for(const key of ["body","head","more_skater","build","height","motion","idle_moments","talk","bubble_style","speaker_name"])
+        for(const key of ["body","head","costume","hat","more_skater","build","height","motion","idle_moments","talk","bubble_style","speaker_name"])
             c[key]=ref===key&&value!==null&&value!==undefined?value:panel.value(key)
         if(["wandering","getting_around","interactivity","idle_moments","pick"].includes(act))c.motion="normal"
         if(ref==="more_skater")c.body="skater"
@@ -126,14 +126,23 @@ Item {
                 let reply
                 try{reply=JSON.parse(line)}catch(e){return}
                 stage.waiting=false
-                if(reply.error){stage.problem=reply.error;stage.failed=true;return}
+                if(reply.error){stage.problem=reply.error;stage.failed=true;stage.fit(false);return}
                 stage.failed=false
+                stage.fit(true)
                 if(stage.stale){stage.begin();return}
                 stage.shot=reply
                 stage.say=reply.say||null
                 beat.requestUpdate()
             }
         }
+    }
+    // Studio leaves the costume and the hat out on a PC that draws him without 3D graphics. The first frame shows which it is,
+    // so a page that was built on the other answer is read again.
+    property bool fitted:false
+    function fit(solid) {
+        if(fitted||!solid&&problem!=="no 3D graphics")return
+        fitted=true
+        if(solid===!panel.fields.costume)app.load(false)
     }
     QtObject {
         id:beat
@@ -210,14 +219,16 @@ Item {
             }
             Image {
                 id:pet
-                visible:!!stage.shot.img;source:stage.shot.img||"";cache:false;smooth:true;asynchronous:false
+                visible:!!stage.shot.img;source:stage.shot.img||"";cache:false;smooth:true
+                // Qt reads a data URL on another thread, and would show nothing until then.
+                retainWhileLoading:true
                 x:stage.shot.x||0;y:stage.shot.y||0;width:stage.shot.w||0;height:stage.shot.h||0
                 opacity:melt.running?1-ghost.opacity*.6:1
                 Accessible.role:Accessible.Graphic
                 Accessible.name:"Little Bro, "+stage.caption+" "+stage.detail
             }
             Image {
-                visible:!!stage.say?.img;source:stage.say?.img||"";cache:false;smooth:true
+                visible:!!stage.say?.img;source:stage.say?.img||"";cache:false;smooth:true;retainWhileLoading:true
                 x:stage.say?.x||0;y:stage.say?.y||0;width:stage.say?.w||0;height:stage.say?.h||0
                 Accessible.role:Accessible.StaticText;Accessible.name:stage.say?.text||""
             }

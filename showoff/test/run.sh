@@ -23,7 +23,7 @@ say() { printf '\n== %s\n' "$*"; }
 jail() { # HOME + all four XDG dirs in the sandbox (CHARTER incident 2026-11-25); runtime dir + parent display real
     local h="$1"; shift
     mkdir -p "$h/.config/hyprbro" "$h/.config/hypr"
-    env -i HOME="$h" PATH=/usr/bin:/bin LANG=C.UTF-8 HYPRBRO_SHOWOFF_NO_FETCH=1 HYPRBRO_ROOT="$root" HYPRBRO_LIB="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}" \
+    env -i HOME="$h" PATH=/usr/bin:/bin LANG=C.UTF-8 HYPRBRO_ROOT="$root" HYPRBRO_LIB="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}" \
         XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}" "$@"
 }
 canary() { # $1 = sandbox home: config unchanged, nothing outside the show's cache
@@ -42,7 +42,7 @@ check_json() { python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])); e
 print(("  ✓ " if ok else "  ✗ ")+"ended: %s after %.1f s (want %s), plugins %s" % (r["reason"], r["elapsed"], exp, r.get("plugins") or r)); sys.exit(0 if ok else 1)' "$1" "$2" || fail=1; }
 
 say "unit"
-env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HYPRBRO_SHOWOFF_NO_FETCH=1 TMPDIR="$base" python3 -I "$here/test_unit.py" 2>&1 | tail -3 | sed 's/^/  /'
+env -i PATH=/usr/bin:/bin LANG=C.UTF-8 TMPDIR="$base" python3 -I "$here/test_unit.py" 2>&1 | tail -3 | sed 's/^/  /'
 [ "${PIPESTATUS[0]}" = 0 ] || fail=1
 
 say "stagehand guard"
@@ -74,7 +74,7 @@ if [ "$quick" = 0 ]; then
     state="$h/.local/state/hyprbro"
     mkdir -p "$state/longboard"
     printf '{"name":"brain-freeze"}\n' > "$state/deck.json"
-    printf '{"version":2,"acknowledged":{},"session":null}\n' > "$state/longboard/opt-in.json"
+    printf '{"version":2,"acknowledged":{"zalgo":{"classes":["glitch"]}},"session":null}\n' > "$state/longboard/opt-in.json"
     (cd "$state" && sha256sum deck.json longboard/opt-in.json) > "$h.state"
     touch "$h.canary"
     jail "$h" flock "$lock" nice -n 10 timeout 120 python3 -I "$here/stage_run.py" "$base/zalgo/out" \

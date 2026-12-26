@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# bro-help: [quick peek] see a file at once, large, without opening it
+set -euo pipefail
+export HYPRBRO_ROOT=${HYPRBRO_ROOT:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+bro_env_sane || exit 3
+setting=$HYPRBRO_CONFIG/peek.json
+peek=$HYPRBRO_LIB/peek/hyprbro-peek
+
+space() { [[ -f $setting ]] && [[ $(jq -r '.space' "$setting" 2>/dev/null) == false ]] && echo false || echo true; }
+save() {
+    mkdir -p "$HYPRBRO_CONFIG"
+    printf '{"space": %s}\n' "$1" >"$setting.new"
+    mv -f "$setting.new" "$setting"
+}
+show() {
+    [[ -x $peek ]] || { echo "Quick Peek isn't built on this PC. Run: bro install --only peek" >&2; exit 1; }
+    setsid -f "$peek" "$@" </dev/null >/dev/null 2>&1
+}
+# The file picked in the Files window used last. That window shows it itself, so the arrows go on through its folder.
+from_files() {
+    local pid said
+    pid=$(hyprctl clients -j 2>/dev/null | jq -r '[.[] | select(.class == "org.kde.dolphin")] | sort_by(.focusHistoryID)[0].pid // empty' 2>/dev/null) || pid=
+    [[ -n $pid ]] || { echo "Pick a file in Files first." >&2; return 1; }
+    said=$(timeout 3 busctl --user call "org.kde.dolphin-$pid" /hyprbro/peek dev.hyprbro.Peek Peek 2>/dev/null) || {
+        echo "Close Files and open it again, then Quick Peek is there." >&2; return 1; }
+    [[ $said == "b true" ]] || { echo "Pick a file in Files first." >&2; return 1; }
+}
+
+case "${1:-}" in
+'') from_files ;;
+get)
+    [[ $# == 1 || $2 == space ]] || { echo "usage: bro peek get [space]" >&2; exit 64; }
+    if [[ $# == 1 ]]; then printf '{"space": %s}\n' "$(space)"; else space; fi ;;
+set)
+    [[ ${2:-} == space && ( ${3:-} == on || ${3:-} == off || ${3:-} == true || ${3:-} == false ) ]] || { echo "usage: bro peek set space on|off" >&2; exit 64; }
+    if [[ $3 == on || $3 == true ]]; then rm -f -- "$setting"; else save false; fi ;;
+unset) rm -f -- "$setting" ;;
+at)
+    shift
+    [[ $# -gt 0 ]] || { from_files; exit; }
+    # the one picked in Files, whatever it's called
+    if [[ ! -e $1 && "$*" =~ ^(it|(this|that|the)( (file|folder|photo|picture|video|film|song|one))?)$ ]]; then from_files; exit; fi
+    # a name said in several words is one name
+    if [[ $# -gt 1 && ! -e $1 && $1 != \~/* && $1 != file://* ]]; then set -- "$*"; fi
+    files=()
+    for f; do
+        case $f in \~/*) f=$HOME/${f:2} ;; file://*) f=$(python3 -ISc 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1][7:]))' "$f") ;; esac
+        [[ -e $f ]] || { echo "There's no \"$f\" here." >&2; exit 1; }
+        files+=("$(realpath -s -- "$f")")
+    done
+    show "${files[@]}" ;;
+*) echo "usage: bro peek [at FILE…]" >&2; exit 64 ;;
+esac

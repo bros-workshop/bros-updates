@@ -131,6 +131,9 @@ def render(deck, height, pose_name, density=1, *, facing=1, offset_x=0, backdrop
         solved = rig.solve(pose, BODY)
         figure = renderer.frame(ctx, pose, solved, sample, look, facing, ox, oy,
                                 scale, density, backdrop, shelf=headroom is not None)
+        if figure is not None and props:
+            # The figure draws these itself. The flat ones stand in for it without 3D graphics.
+            props.props = [pr for pr in props.props if not pr.get("flat")]
     if figure is None and (breath := pose.get("_breath")):
         from figure.beats import air
         lift_chest = air(breath[0])

@@ -18,10 +18,9 @@ void mic(vec2 p,vec2 a,vec2 b,vec3 tint,float size){
  vec2 v=p-b;
  enamel(length(v/vec2(1.48,1.))-.099*size,.06,tint,.66+3.*v.y);
 }
-void catEar(vec2 p,float side,float yaw){
+void catEar(vec2 v,float side){
  float perk=pulseAt(.58+.32*side)+flash();
  float flex=.025*sin(headTime*tau*.5+side)+.15*gust()*side-.077*perk+.53*sleepMix;
- vec2 v=p-vec2(side*(.62-.10*abs(yaw))+.09*yaw,.96);
  v.x*=side;
  v=rot(v,.23+flex);
  v.y/=(1.-.27*sleepMix+.26*perk-.13*abs(gust()));
@@ -37,11 +36,13 @@ void headset(vec2 p,bool front){
  float yaw=u[2].x;
  vec2 q=rot(p,-u[2].y);
  if(!front){
-   catEar(q,-1.,yaw);catEar(q,1.,yaw);
+#ifndef HAT   // which has them on top, headband() in magic.glsl
+   for(float s=-1.;s<2.;s+=2.)catEar(q-vec2(s*(.62-.10*abs(yaw))+.09*yaw,.96),s);
    float arc=length((q-vec2(0.,.02))/vec2(1.,1.07));
    float band=max(abs(arc-1.075)-.095,-q.y-.08);
    enamel(band,.062,blush,sat(q.y+.34));
    over(rose,fillEdge(max(abs(arc-1.106)-.032,-q.y)));
+#endif
  }
  for(int i=0;i<2;i++){
    float s=i==0?-1.:1.;

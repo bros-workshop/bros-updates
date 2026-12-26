@@ -13,6 +13,8 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "core/lib"))
 from release_names import RELEASE_TAG
+import update_notes
+from whats_new import installed_notes
 
 BRO = ROOT / "bin/bro"
 STATE = Path(os.environ.get("HYPRBRO_STATE") or
@@ -61,9 +63,71 @@ def status():
         raise ValueError("BrOS couldn’t read the update status. Check again.") from error
 
 
+def owed(facts):
+    """What this PC still needs to finish an update, however it was installed. The updater words it."""
+    finish = facts.get("finish")
+    return finish if isinstance(finish, dict) and finish.get("button") else {}
+
+
+def notes(facts, job):
+    """The notes of the update that is offered, going in, or waiting for its restart. Newest first."""
+    reading = facts.get("reading") or {}
+    tag, state = reading.get("tag"), job.get("state")
+    if not tag or job.get("undo"):
+        return []
+    offered = facts.get("available") is True and tag == facts.get("tag")
+    installed = tag == facts.get("update", {}).get("version") and (owed(facts) or state in ("restart", "done"))
+    if not (offered or installed or state in ACTIVE):
+        return []
+    return laid_out(reading["notes"])
+
+
+def laid_out(blocks):
+    """Each release's notes for the page: its lines, and the sections its list leads to."""
+    result = [{"tag": block["tag"], "rows": update_notes.rows(update_notes.safe_text(block["text"]))} for block in blocks]
+    return [block | {"sections": update_notes.sections(block["rows"])} for block in result]
+
+
+def own_notes(facts):
+    """The notes of the release this PC is on, to open any time. BrOS brought them, so this needs no connection."""
+    try:
+        return laid_out(installed_notes(ROOT, facts["update"]["version"]))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
+
+
+def played(facts):
+    """A draft of the notes, offered and installed for show. Nothing here reaches the updater."""
+    label, over = facts["preview"]["label"], bool(facts["finish"].get("button"))
+    job = (dict(state="restart", message=facts["finish"]["line"]) if over else
+           dict(state="running", message=label, seconds=int(facts["preview"]["seconds"])) if label else {})
+    return dict(offer="preview", tag=facts["tag"], job=job, finish=facts["finish"] if over else {}, played=True,
+                forecast="" if label or over else facts["finish"]["line"], notes=notes(facts, job))
+
+
 def view(facts):
+    """The job, and what is still owed once it is over. That line stays until the start that settles it."""
+    if facts.get("preview"):
+        return played(facts)
+    result = report(facts)
+    finish, job = result["finish"], result["job"]
+    state = job.get("state")
+    if finish and state not in ACTIVE:
+        if state == "failed":
+            job["message"] = f"{job['message']} {finish['line']}"
+        elif not (state == "restart" and job.get("undo")):
+            job.update(state="restart", message=finish["line"])
+    elif state == "restart":
+        result["job"] = {}
+    result["notes"] = notes(facts, result["job"])
+    result["own_notes"] = [] if state in ACTIVE else own_notes(facts)
+    return result
+
+
+def report(facts):
     key = offer(facts)
-    result = dict(offer=key, tag=facts["tag"] if key else "", job={})
+    result = dict(offer=key, tag=facts["tag"] if key else "", job={}, finish=owed(facts),
+                  forecast=(facts.get("finish") or {}).get("line", "") if key and not owed(facts) else "")
     job = read(JOB)
     if not job or job.get("boot") != BOOT.read_text().strip():
         return result
@@ -95,6 +159,8 @@ def view(facts):
     elif not job.get("undo") and (not key or job.get("offer") != key):
         return result
     result["job"] = {name: job[name] for name in ("state", "message", "checked_at", "summary", "undo") if name in job}
+    if state in ACTIVE and "started" in job:
+        result["job"]["seconds"] = int(time.monotonic() - job["started"])
     return result
 
 
@@ -137,6 +203,9 @@ def start_undo():
 
 
 def start(key, confirmed=False):
+    if key == "preview":
+        update_notes.press()
+        return {}
     require_live()
     STATE.mkdir(parents=True, exist_ok=True)
     with (STATE / "studio.lock").open("a") as lock:
@@ -184,11 +253,13 @@ def undo(job, dialog):
             if line.startswith(("Going back to ", "Putting ")):
                 save(job, "running", line)
             elif line.startswith("Rolled back."):
-                back = line.removeprefix("Rolled back.").strip()
+                back = line.removeprefix("Rolled back.").strip() + " "
             elif line.startswith("bro update:"):
                 error = line.removeprefix("bro update:").strip()
     if not process.returncode:
-        save(job, "restart", back or "Restart to finish", installed=status()["update"]["version"])
+        after = status()
+        # A release from before the restart advice cannot say what going back to it needs.
+        save(job, "restart", back + (owed(after).get("line") or "Restart to finish."), installed=after["update"]["version"])
     elif error.startswith("Undo canceled") or (dialog / "canceled").exists():
         save(job, "canceled", "Undo canceled.", finished=time.monotonic())
     else:
@@ -201,7 +272,7 @@ def install(job, before, dialog):
     env["BROS_STUDIO_DIALOG"] = str(dialog)
     if before.get("checked_oid"):
         env["BROS_CHECKED_OID"] = before["checked_oid"]
-    restart = False
+    changed = False
     error = FAILED
     canceled = False
     with subprocess.Popen([BRO, "update"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -209,29 +280,30 @@ def install(job, before, dialog):
         for line in process.stdout:
             if line.startswith("Saved Snapper root snapshot"):
                 pending = read(STATE / "releases.json").get("pending") or {}
-                restart |= bool(pending.get("generation_request"))
+                changed |= bool(pending.get("generation_request"))
                 save(job, "running", "Installing the desktop…")
             elif line.startswith("Locking in the tested BrOS package set"):
-                restart = True
+                changed = True
                 save(job, "running", "Installing system packages…")
             elif line.startswith(("Updating to ", "Step 2 of 2. Adding ", "Adding the default desktop")):
                 save(job, "running", "Setting up desktop components…")
+            elif line.startswith("Downloading graphics files for "):  # core/lib/app_graphics.py
+                save(job, "running", line.strip())
             elif line.startswith("Restoring the previous"):
                 save(job, "running", "Restoring the previous release…")
-            elif line.startswith(("Sign out and back in to load the updated system packages.", "Restart required")):
-                restart = True
             elif line.startswith("bro update:"):
                 error = failure(line)
                 canceled = line.startswith("bro update: Update canceled.")
     after = status()
     version = after["update"]["version"]
     if process.returncode:
-        if (canceled or (dialog / "canceled").exists()) and version == before["update"]["version"] and not restart:
+        if (canceled or (dialog / "canceled").exists()) and version == before["update"]["version"] and not changed:
             save(job, "canceled", "Update canceled. Nothing changed.", finished=time.monotonic())
         else:
             save(job, "failed", error, installed=version)
     elif version == before["tag"] or version != before["update"]["version"]:
-        save(job, "restart" if restart else "done", "Restart to finish" if restart else "Update installed",
+        finish = owed(after)
+        save(job, "restart" if finish else "done", finish.get("line", "Update installed"),
              installed=version, summary=before["update"].get("summary", "") if version == before["tag"] else "")
     else:
         save(job, "failed", FAILED)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise conditional notice writes in disposable configuration roots."""
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -8,6 +9,7 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -136,6 +138,50 @@ class Pictures(unittest.TestCase):
                                  "Press Super + Shift + Left to carry it back.", "18:23  ·  Kickflip  ·  Info", ""))
         self.assertEqual(broken, ("", "half a li", "", "", ""))
         self.assertEqual(monitor[-1], "Invalid monitor / monitor doesn't exist")
+
+    def test_a_click_opens_what_the_card_is_about(self):
+        here = str(Path(__file__).resolve().parents[2] / "core/lib/notices")
+        sys.path.insert(0, here)
+        self.addCleanup(sys.path.remove, here)
+        import main as receiver
+        from model import Event, clickable, friendly
+
+        async def click(card):
+            session = receiver.Session("surface")
+            session.child = type("Child", (), {"stdout": asyncio.StreamReader()})()
+            session.child.stdout.feed_data(b"open 1\n")
+            session.child.stdout.feed_eof()
+            session.active = [receiver.Notice(1, card, 0, time.monotonic() + 60, False, True)]
+            with mock.patch.object(receiver.subprocess, "Popen") as started, \
+                    mock.patch.object(receiver, "load", return_value={"click": "open"}):
+                await session.clicks()
+            self.assertEqual(session.active, [])
+            return [str(part) for part in started.call_args[0][0]]
+
+        doctor = friendly(Event("doctor", "error", "x"))
+        self.assertEqual(asyncio.run(click(clickable(doctor)))[1:], ["doctor", "--dialog"])
+        self.assertTrue(asyncio.run(click(doctor))[-1].endswith("log_dialog.py"))
+        log = clickable(friendly(Event("hyprland", "error", "x.so: 0x12345")))
+        self.assertEqual(log.step, "Click for details.")
+        self.assertTrue(asyncio.run(click(log))[-1].endswith("log_dialog.py"))
+
+    def test_the_doctor_starts_with_what_needs_attention(self):
+        import doctor_dialog
+        report = {"status": "broken", "checks": [
+            {"name": "pacer", "status": "ok", "text": "loaded"},
+            {"name": "bail", "status": "degraded", "text": "bailed"},
+            {"name": "loader", "status": "broken", "text": "one file failed"}]}
+        said = list(doctor_dialog.answer(report))
+        self.assertEqual([text.strip() for text, _ in said],
+                         ["Something’s broken.", "Settings", "One file failed", "Bail", "Bailed", "What’s fine", "Pacer  ·  Loaded"])
+        self.assertEqual([doctor_dialog.called(name) for name in ("topshelf", "graphical-session.target", "hyprbro-bigbro.service")],
+                         ["Top Shelf", "Background services", "Big Bro"])
+        self.assertEqual(doctor_dialog.sentence("bro pin verify failed"), "bro pin verify failed")
+        self.assertEqual(doctor_dialog.sentence("hyprland.lua loads HyprBro"), "hyprland.lua loads HyprBro")
+        self.assertEqual(doctor_dialog.sentence("crash guard: last session ended cleanly", "Crash guard"), "Last session ended cleanly")
+        self.assertLessEqual({style for _, style in said}, set(doctor_dialog.styles(doctor_dialog.Gtk.TextBuffer())))
+        self.assertEqual(list(doctor_dialog.answer({"status": "ok", "checks": report["checks"][:1]}))[0][0],
+                         "You’re good, bro. Everything checks out.")
 
 
 if __name__ == "__main__":

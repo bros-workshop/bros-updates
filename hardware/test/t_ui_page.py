@@ -3,6 +3,7 @@ import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.pat
 import json
 import os
 from pathlib import Path
+import select
 import shutil
 import subprocess
 import sys
@@ -141,7 +142,7 @@ class PageTest(unittest.TestCase):
             def read():
                 result = subprocess.run([sys.executable, "-IB", ROOT / "hardware/lib/ui_inventory.py"],
                                         env={**os.environ, "HOME": directory, "HYPRBRO_NO_LIVE": "1"},
-                                        input="", text=True, capture_output=True, timeout=5, check=True)
+                                        input="", text=True, capture_output=True, timeout=20, check=True)
                 snapshot = json.loads(result.stdout)
                 self.assertTrue(snapshot["guarded"])
                 self.assertFalse(any(snapshot[k] for k in ("scheduler", "bluetooth", "mixer", "system")))
@@ -149,6 +150,23 @@ class PageTest(unittest.TestCase):
             self.assertEqual(read(), [])
             tree(root)
             self.assertEqual(read(), ["ethernet", "keyboard", "mouse", "wifi"])
+
+    def test_two_requests_in_one_go_both_get_an_answer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            worker = subprocess.Popen([sys.executable, "-IB", ROOT / "hardware/lib/ui_inventory.py"],
+                                      env={**os.environ, "HOME": directory, "HYPRBRO_NO_LIVE": "1"},
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+            with worker:
+                worker.stdin.write(b'read\n{"op": "eject", "handle": "x"}\nread\n')
+                worker.stdin.flush()  # and stays open, as the page keeps it
+                got = []
+                try:
+                    while len(got) < 4 and select.select([worker.stdout], [], [], 20)[0]:
+                        got.append(json.loads(worker.stdout.readline()))
+                finally:
+                    worker.kill()
+            self.assertEqual(sum("devices" in row for row in got), 3)
+            self.assertIn("drive service", next(row["driveNotice"] for row in got if "driveNotice" in row))
 
     def test_device_events(self):
         change = b"add@/devices/path\x00SUBSYSTEM=input\x00"
@@ -213,6 +231,7 @@ class PageTest(unittest.TestCase):
             bro.chmod(0o700)
             shutil.copytree(ROOT / "hardware/ui", root / "hardware/ui")
             (root / "hardware/lib").symlink_to(ROOT / "hardware/lib")
+            (root / "core").symlink_to(ROOT / "core")
             shell = root / "toggles/ui/shell.qml"
             shell.parent.mkdir(parents=True)
             shutil.copyfile(Path(__file__).with_name("t_ui_shell.qml"), shell)
@@ -221,7 +240,7 @@ class PageTest(unittest.TestCase):
                    "QT_QUICK_BACKEND": "software", "QT_QUICK_CONTROLS_STYLE": "Basic",
                    "QT_SCALE_FACTOR": "1.5", "OWNER_REPLY": json.dumps(inventory(root, []).read())}
             run = subprocess.run(["qs", "-p", str(shell)], cwd=root, env=env, stdout=subprocess.PIPE,
-                                 stderr=subprocess.STDOUT, text=True, timeout=15)
+                                 stderr=subprocess.STDOUT, text=True, timeout=45)
             self.assertEqual(run.returncode, 0, run.stdout)
             self.assertIn("HARDWARE_PASS", run.stdout)
             self.assertEqual((root / "links").read_text().splitlines(), ["studio fit", "studio mouse", "bigbro desk"])

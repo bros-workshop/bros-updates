@@ -98,6 +98,8 @@ class Daemon:
             log(f"config: {p}")
         self.until_fd = None
         self.until = 0
+        self.by_fd = None
+        self.by = None
         self.comps = state.components()
         self.sig = None
         self.s2 = None
@@ -493,7 +495,9 @@ class Daemon:
     def check_games_result(self, initial: bool = False) -> None:
         if self.games_raw:
             self.cancel("games-exit")
-            changed = [g["class"] for g in self.games_raw] != [g["class"] for g in self.games]
+            # A launcher and its game can share a class, and Zone looks for the window itself.
+            changed = [(g["class"], g.get("address")) for g in self.games_raw] != \
+                [(g["class"], g.get("address")) for g in self.games]
             entering = not self.games
             self.games = self.games_raw
             if entering:
@@ -573,6 +577,24 @@ class Daemon:
                 raise
             self.until_fd, self.until = fd, until
 
+    def set_holder(self, by):
+        """A trial ends with the program that holds it. The kernel says when, so nothing polls."""
+        if by == self.by:
+            return
+        if self.by_fd is not None:
+            self.sel.unregister(self.by_fd)
+            os.close(self.by_fd)
+        self.by_fd = self.by = None
+        if by:
+            fd = os.pidfd_open(by[0])
+            self.sel.register(fd, selectors.EVENT_READ, self.on_holder)
+            self.by_fd, self.by = fd, by
+
+    def on_holder(self, fd):
+        if fd == self.by_fd:
+            self.set_holder(None)
+            self.evaluate(reason="trial ended", urgent=True)
+
     def on_deadline(self, fd):
         if fd == self.until_fd:
             self.set_deadline(0)
@@ -583,6 +605,7 @@ class Daemon:
         if not self.dry:
             try:
                 self.set_deadline(selected.until)
+                self.set_holder(selected.by)
             except (AttributeError, OSError) as error:
                 log(f"cannot arm the power timer: {error}")
                 selected = choice.Choice(selected.pin, selected.revision)
@@ -659,6 +682,7 @@ class Daemon:
         finally:
             self.drop_hypr()
             self.set_deadline(0)
+            self.set_holder(None)
             try:
                 if pidf.read_text().strip() == str(os.getpid()):
                     pidf.unlink()

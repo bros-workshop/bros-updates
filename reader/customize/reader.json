@@ -1,0 +1,75 @@
+{
+  "contract": 1,
+  "id": "reader",
+  "window": "toggles",
+  "title": "Read Aloud",
+  "icon": "message-circle",
+  "order": 90,
+  "store": {
+    "get": [
+      "bro",
+      "reader",
+      "get"
+    ]
+  },
+  "reset": [
+    "bro",
+    "reader",
+    "unset"
+  ],
+  "sections": [
+    {
+      "title": "Read Aloud",
+      "options": [
+        {
+          "key": "reader.on",
+          "read_key": "on",
+          "type": "toggle",
+          "label": "Read the screen aloud",
+          "aliases": [
+            "screen reader",
+            "orca",
+            "blind",
+            "low vision",
+            "accessibility",
+            "text to speech"
+          ],
+          "summary": {
+            "on": "Reading",
+            "off": "Off"
+          },
+          "card_help": "A voice reads whatever the keyboard lands on. The first time, it downloads 18 MB.",
+          "help": "A voice reads whatever the keyboard lands on, starting now and again each time you sign in. It can’t read the bar, notices, power menu or lock screen yet. The first time, it downloads 18 MB and takes 40 MB of disk space. When an update needs a newer voice, that downloads by itself.",
+          "default": false,
+          "set": [
+            "bro",
+            "reader",
+            "set",
+            "on",
+            "{value}"
+          ],
+          "unset": [
+            "bro",
+            "reader",
+            "unset",
+            "on"
+          ],
+          "preview": "none: It is heard, not seen."
+        },
+        {
+          "key": "remove",
+          "type": "action",
+          "label": "Remove the voice",
+          "help": "Turns Read Aloud off and frees 40 MB. The voice downloads again when you turn it back on.",
+          "button": "Remove",
+          "argv": [
+            "bro",
+            "reader",
+            "remove"
+          ],
+          "preview": "none: It is heard, not seen."
+        }
+      ]
+    }
+  ]
+}

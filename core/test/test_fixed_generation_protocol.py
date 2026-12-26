@@ -23,6 +23,7 @@ TAG = "v2026.12.2"
 CANDIDATE = {"commit": NEW, "tag": TAG, "tag_object": "c" * 40, "packages": None}
 CHECKPOINT = "55"
 NOTES = "Verified generation notes"
+FINISH = "The finish line."
 UID = 1000
 
 # Start the actual signed apply entry point on an ordinary Python pipe. All
@@ -178,13 +179,17 @@ class GenerationProtocol(unittest.TestCase):
                     return True
                 return False
 
+            def finish(*args, **choices):
+                self.assertEqual((args, choices), ((OLD, NEW), {"desktop_only": False, "quiet": False}))
+                print(FINISH)
+
             def unexpected(*args, **kwargs):
                 self.fail("Generation requested another administrator authorization")
 
             with ExitStack() as patches:
                 for key, value in {
                     "HOME": base, "STATE": base, "RELEASE": base / "release", "RECORD": record,
-                    "STATUS": base / "status", "LEGACY_COMPONENTS": base / "legacy-components",
+                    "STATUS": base / "status", 
                     "FIXED_VERIFIER": install_helper, "run": root_call, "git": git, "pack_desktop_tag": pack,
                     "ready": lambda: (OLD, OLD), "fixed_runtime_present": lambda: True,
                     "available": lambda *a, **kw: CANDIDATE | {"release_notes": {TAG: NOTES}},
@@ -195,7 +200,7 @@ class GenerationProtocol(unittest.TestCase):
                     "install": install, "refresh": lambda **kw: log("desktop-refresh"),
                     "component_plan": lambda *a, **kw: {},
                     "staged_outputs": staged_outputs, "recover": recover, "verify_services": readiness,
-                    "flush_desktop": lambda: log("desktop-durable"),
+                    "flush_desktop": lambda: log("desktop-durable"), "print_finish": finish,
                     "fixed_recovery": unexpected, "sudo_ticket": unexpected,
                 }.items():
                     patches.enter_context(patch.object(update, key, value))
@@ -206,19 +211,19 @@ class GenerationProtocol(unittest.TestCase):
                 if outcome in ("ok", "changed"):
                     patches.enter_context(patch.object(boot_identity, "confirm", return_value=True))
                     update.apply({"channel": "stable"}, TAG)
-                    self.assertLess(output.getvalue().index("BrOS is now on"), output.getvalue().index(NOTES))
+                    self.assertLess(output.getvalue().index(NOTES), output.getvalue().index("Saved Snapper"))
+                    self.assertEqual(output.getvalue().count(NOTES), 1)
+                    self.assertEqual(output.getvalue().splitlines()[-1], FINISH)
                 elif outcome == "service-fails":
                     with self.assertRaisesRegex(update.UpdateError, "The release is installed"):
                         update.apply({"channel": "stable"}, TAG)
                     self.assertNotIn("BrOS is now on", output.getvalue())
-                    self.assertNotIn(NOTES, output.getvalue())
                 else:
                     pattern = {"desktop-fails": "Restored the previous BrOS release",
                                "refused": "Fixture release refused", "stopped": "^Update stopped. BrOS is as it was before.$",
                                "sudo: a password is required": "^Administrator authorization failed.$"}.get(outcome, "Run bro update undo to retry")
                     with self.assertRaisesRegex(update.UpdateError, pattern):
                         update.apply({"channel": "stable"}, TAG)
-                    self.assertNotIn(NOTES, output.getvalue())
                 status = {"restore-fails": 6, "late-error": 6, "refused": 4, "stopped": 4,
                           "early-signal": -15, "late-signal": -15}.get(outcome, int(outcome.startswith("sudo: ")))
                 self.assertEqual([process.returncode for process in processes], [status])
@@ -425,8 +430,8 @@ class ComponentBookkeeping(unittest.TestCase):
             }, clear=True))
             for key, value in {
                 "HOME": home, "STATE": record.parent, "RECORD": record, "RELEASE": release, "STATUS": record.parent / "status",
-                "LEGACY_COMPONENTS": record.parent / "legacy-components", "FIXED_RECOVERY": helper,
-                "ready": ready, "media_candidate": lambda *a: (None, None), "fixed_runtime_present": lambda: True, "sudo_ticket": nullcontext,
+                "FIXED_RECOVERY": helper,
+                "ready": ready, "media_candidate": lambda *a: None, "fixed_runtime_present": lambda: True, "sudo_ticket": nullcontext,
                 "fixed_recovery": root_recovery, "shell": shell,
                 "flip": flip, "checkout": lambda *a: None,
                 "check_hyprland": lambda *a: None,

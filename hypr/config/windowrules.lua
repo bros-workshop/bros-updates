@@ -139,6 +139,8 @@ hl.layer_rule({
   blur = true,
   blur_popups = true,
 })
+-- The low battery edges stay under the bar, notifications and panels, and pulse without an entrance of their own.
+hl.layer_rule({ name = "low-battery-edges", match = { namespace = "^bros-low-battery$" }, order = 1, no_anim = true })
 -- The bar blurs only the wallpaper + plasma (precomputed blur) instead of live-blurring everything
 -- under it on every frame. Nothing but the background sits under the bar, so it looks the same
 -- (only the faint tint the focused window's rainbow border cast on its bottom edge is gone);

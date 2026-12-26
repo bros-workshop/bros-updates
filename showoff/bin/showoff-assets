@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # showoff-assets - Show Off's run-time assets (showoff/lib/showoff/assets.py):
-#   showoff-assets manifest SRC_DIR | pack SRC_DIR ARCHIVE | unpack ARCHIVE [DEST] | check [DEST]
+#   showoff-assets manifest SRC_DIR | check [DEST]
 set -uo pipefail
 self="$(readlink -f "${BASH_SOURCE[0]}")"
 comp="$(dirname "$(dirname "$self")")"

@@ -42,6 +42,18 @@ class FilmStage(stagemod.Stage):
 
     def base_env(self) -> dict:
         e = super().base_env()
+        # Share the login shader warmer's cache even in disposable homes.
+        # The measurement wrapper supplies a private XDG cache instead.
+        cache = str(env.xdg("XDG_CACHE_HOME", ".cache"))
+        for key in ("MESA_SHADER_CACHE_DIR", "__GL_SHADER_DISK_CACHE_PATH"):
+            path = os.environ.get(key, "")
+            e[key] = path if os.path.isabs(path) else cache
+        for key in ("MESA_SHADER_CACHE_DISABLE", "MESA_GLSL_CACHE_DISABLE", "__GL_SHADER_DISK_CACHE"):
+            if key in os.environ:
+                e[key] = os.environ[key]
+        e.update(DBUS_SYSTEM_BUS_ADDRESS="unix:path=/nonexistent",
+                 DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent", PULSE_SERVER="unix:/nonexistent",
+                 SDL_AUDIODRIVER="dummy")
         e.update(self.extra)
         return e
 

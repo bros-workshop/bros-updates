@@ -116,7 +116,7 @@
               "help": "Straight to the lock screen.",
               "glyph": "lock",
               "preview": {
-                "image": "{root}/bouncer/customize/previews/preset-neon-idle.jpg"
+                "image": "{root}/zone/customize/previews/none.jpg"
               }
             }
           ]

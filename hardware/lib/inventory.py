@@ -60,6 +60,7 @@ class Inventory:
     def __init__(self):
         self._key = secrets.token_bytes(32)
         self._present = None
+        self.drives = {}  # handle: kernel name
 
     def _item(self, kind, token, name, state, *facts, **flags):
         handle = blake2s(f"{kind}/{token}".encode(), key=self._key, digest_size=12).hexdigest()
@@ -67,11 +68,19 @@ class Inventory:
 
     def refresh(self, *, system=None, equipment=(), bluetooth=None, audio=None, queues=(), docks=(), dock_names=None):
         """Use only fresh owner snapshots. No IPC, settings writes, scans or background work."""
-        rows = [*self._system(_object(system)), *self._bluetooth(_object(bluetooth)),
+        # A wireless controller or keyboard is one thing: its input row, with what Bluetooth knows about it.
+        inputs, linked = {d.address for d in equipment if d.address}, {}
+        rows = [*self._system(_object(system)), *self._bluetooth(_object(bluetooth), inputs, linked),
                 *self._audio(_object(audio))]
+        self.drives = {}
         for d in equipment:
-            rows.append(self._item(d.kind, d.path, d.name, d.state, *d.facts, built_in=d.built_in,
-                                   attention=d.attention, active=d.active, destination=d.destination))
+            wireless = d.address in linked
+            rows.append(self._item(d.kind, d.path, d.name, "Connected" if wireless else d.state,
+                                   *d.facts, linked.get(d.address, ""), built_in=d.built_in,
+                                   attention=d.attention, active=d.active or wireless,
+                                   destination=d.destination or ("bluetooth" if wireless else None)))
+            if d.block:
+                self.drives[rows[-1].handle] = d.block
         for q in queues:
             # An installed queue is not proof that a physical printer is online.
             jobs = len(q.jobs)
@@ -111,6 +120,7 @@ class Inventory:
             yield self._item("display", (m.get("card"), conn), _display(m.get("name"), conn or "Display"),
                              state, f"Preferred {mode}" if mode else "",
                              f"{hz:g} Hz" if active is True and _number(hz, 1, 2000) else "",
+                             "DisplayLink" if m.get("displaylink") is True else "",
                              destination="displays" if conn else None, built_in=m.get("internal") is True,
                              active=active is True)
         for gpu in _objects(report.get("gpus")):
@@ -144,7 +154,7 @@ class Inventory:
                              _percent(d.get("volume")), destination="mixer", active=active,
                              built_in=d.get("bus") in ("pci", "platform"))
 
-    def _bluetooth(self, state):
+    def _bluetooth(self, state, inputs, linked):
         adapter = _object(state.get("adapter"))
         if not adapter and state.get("service") != "unavailable":
             return
@@ -168,7 +178,10 @@ class Inventory:
             status = "Connected" if connected else "Paired, disconnected" if (
                 powered is False or d.get("connected") is False) else "Paired, status unknown"
             identity = d.get("address")
-            yield self._item("accessory", identity, label, status,
-                             f"Battery {battery}" if battery else "", destination="bluetooth" if identity else None,
+            battery = f"Battery {battery}" if battery else ""
+            if connected and isinstance(identity, str) and identity.lower() in inputs:
+                linked[identity.lower()] = battery
+                continue
+            yield self._item("accessory", identity, label, status, battery, destination="bluetooth" if identity else None,
                              active=connected, attached=True if connected else (
                                  False if powered is False or d.get("connected") is False else None))

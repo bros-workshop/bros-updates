@@ -51,7 +51,7 @@ class Power(SessionCase):
             self.watcher.wait(timeout=5)
         self.watcher.stderr.close()
 
-    def wait_for(self, condition, seconds=4):
+    def wait_for(self, condition, seconds=45):  # only a real hang pays for it
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             if self.watcher.poll() is not None:

@@ -8,6 +8,8 @@
 #   bro bluetooth disconnect NAME    let go of a connected device
 #   bro bluetooth pair NAME          pair a nearby device (the prompt is in the Bluetooth panel on the bar)
 #   bro bluetooth forget NAME        remove a saved pairing
+#   bro bluetooth sound on|off NAME  whether a phone's music and videos play here
+#   bro bluetooth mic on|off NAME    whether a phone's calls and Siri come here, with this PC's mic
 # Every action is one `noctalia msg bluetooth-...` verb, the same ones the Bluetooth panel uses; this file only
 # turns everyday words into one device address. Qoopa (the shell) is the only Bluetooth client.
 import json
@@ -17,7 +19,7 @@ import subprocess
 import sys
 import time
 
-SUBS = {"status", "open", "on", "off", "service", "scan", "connect", "disconnect", "pair", "forget"}
+SUBS = {"status", "open", "on", "off", "service", "scan", "connect", "disconnect", "pair", "forget", "sound", "mic"}
 
 FILLER = {"my", "the", "a", "an", "to", "please", "bro"}
 KINDS = {
@@ -34,9 +36,10 @@ KINDS = {
 # (groups the verb looks in, in order)
 WHERE = {
     "connect": ("remembered",), "disconnect": ("connected",), "pair": ("nearby",),
-    "forget": ("connected", "remembered"),
+    "forget": ("connected", "remembered"), "sound": ("connected", "remembered"), "mic": ("connected", "remembered"),
 }
 GROUP_TITLE = {"connected": "Connected", "remembered": "Remembered", "nearby": "Nearby"}
+NETWORK = re.compile(r"\b(wi[- ]?fi|network|internet)\b", re.I)
 ADDRESS = re.compile(r"^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$")
 
 
@@ -191,11 +194,15 @@ def matches(dev, tokens):
 def resolve(verb, rest):
     """The one device the words mean, or exit with a plain explanation. Returns (state, device)."""
     state = read_state()
+    full = " ".join(rest).strip()
+    devices = visible_devices(state)
+    if NETWORK.search(full) and not any(matches(d, words_of(rest)) for d in devices):
+        act("panel-open", "hyprbro/topshelf:wifi")      # "disconnect wifi", "forget this network": not a device
+        say("That's Wi-Fi, so I opened the Wi-Fi panel.")
+        sys.exit(0)
     problem = check_radio(state)
     if problem and verb in ("connect", "pair"):
         fail(problem)
-    full = " ".join(rest).strip()
-    devices = visible_devices(state)
     if len(rest) == 1 and ADDRESS.match(full):
         exact = [d for d in devices if d.get("address", "").upper() == full.upper()]
         found = exact
@@ -471,13 +478,34 @@ def cmd_forget(rest):
     return 0
 
 
+def cmd_access(what, rest):
+    """One of a phone's two switches. The answer is kept for that phone, so it needn't be here right now."""
+    if rest[:1] not in (["on"], ["off"]):
+        fail(f"Say on or off, for example: bro bluetooth {what} off my phone", 2)
+    on, rest = rest[0] == "on", rest[1:]
+    state, dev = resolve(what, rest or ["phone"])
+    name = label(dev)
+    if "access" not in dev:
+        fail("This session can’t do that yet. Save your work, sign out and sign back in.")
+    if not dev["access"]:
+        fail(f"{name} isn't a phone or a computer, so there's nothing to turn {'on' if on else 'off'}.")
+    act("bluetooth-access", dev["address"], what, "on" if on else "off")
+    siri = "calls and Siri" if dev["access"].get("apple") else "calls"
+    stays = "that phone" if dev.get("kind") == "phone" else "that computer"
+    text = {("sound", True): f"{name} plays its sound here", ("sound", False): f"{name} keeps its sound to itself",
+            ("mic", True): f"{name}'s {siri} come here, with this PC's mic",
+            ("mic", False): f"{name}'s {siri} stay on {stays}"}[what, on]
+    say(text + ("." if dev.get("connected") or not on else (", " if what == "mic" else " ") + "when it's connected."))
+    return 0
+
+
 def main(argv):
     if not argv:
         return cmd_status()
     sub, rest = argv[0].lower(), argv[1:]
     if sub in ("-h", "--help", "help"):
         with open(__file__) as handle:
-            for line in handle.read().splitlines()[2:11]:
+            for line in handle.read().splitlines()[2:13]:
                 say(line[1:].lstrip() if line.startswith("#") else line)
         return 0
     if sub == "status":
@@ -495,9 +523,11 @@ def main(argv):
         return cmd_service(rest)
     if sub == "scan":
         return cmd_scan(rest)
+    if sub in ("sound", "mic"):
+        return cmd_access(sub, rest)
     if sub in ("connect", "disconnect", "pair", "forget"):
         return {"connect": cmd_connect, "disconnect": cmd_disconnect, "pair": cmd_pair, "forget": cmd_forget}[sub](rest)
-    say("Say one of: bro bluetooth, open, on, off, service on, scan, connect, disconnect, pair, forget. For example: bro connect my headphones")
+    say("Say one of: bro bluetooth, open, on, off, service on, scan, connect, disconnect, pair, forget, sound, mic. For example: bro connect my headphones")
     return 2
 
 

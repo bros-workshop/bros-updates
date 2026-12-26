@@ -1,7 +1,7 @@
 import QtQuick
 import Quickshell.Io
 
-// The boot menu, drawn the way Limine draws it with these settings (lib/studio_stage.py).
+// The boot menu, drawn the way the loader draws it with these settings (lib/studio_stage.py).
 Item {
     id: stage
     required property var studio
@@ -16,7 +16,7 @@ Item {
         const all = studio.options(studio.page), ask = {}
         for (const name of ["style", "branding", "wallpaper", "wordmark"]) {
             const key = "dropin.limine." + name
-            ask[name] = option.key === key ? value : all.find(o => o.key === key)?.current
+            ask[name] = (option.key === key ? value : all.find(o => o.key === key)?.current) ?? null
         }
         // Only the minimal menu has the wordmark.
         if (option.key === "dropin.limine.wordmark") ask.style = "minimal"
@@ -26,6 +26,8 @@ Item {
     property string asked: ""
     onQuestionChanged: ask()
     function ask() {
+        // Its settings are still being read.
+        if (!JSON.parse(question).style) return
         if (seen[question]) picture.source = studio.localUrl(seen[question])
         // With the one in question there, the other choices are next.
         const next = [question, ...(option.choices?.map(c => c.value) ?? (option.type === "toggle" ? [true, false] : [])).map(about)]
@@ -53,7 +55,8 @@ Item {
     Image {
         anchors.fill: picture
         visible: !picture.shown
-        source: stage.studio.localUrl(stage.studio.rootPath + "/dropin/customize/previews/" + JSON.parse(stage.question).style + ".webp")
+        readonly property string style: JSON.parse(stage.question).style || ""
+        source: style ? stage.studio.localUrl(stage.studio.rootPath + "/dropin/customize/previews/" + style + ".png") : ""
     }
     Image {
         id: picture

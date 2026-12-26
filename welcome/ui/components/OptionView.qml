@@ -13,7 +13,7 @@ Column {
     signal pick(var value)
     signal tryIt(var value)
     signal previewed(var value)
-    signal action(bool then)
+    signal action()
     spacing: 10
     width: avail
     visible: whenOk()
@@ -74,23 +74,30 @@ Column {
         spacing: 10
         visible: !opt.paths && opt.layout !== "button" && opt.layout !== "slider"
         Text {
+            activeFocusOnTab: !!opt.opt_in
+            Accessible.role: opt.opt_in ? Accessible.Button : Accessible.Heading
+            Accessible.name: (opt.label || "") + (opt.opt_in ? (ov.unfolded ? ", open" : ", closed") : "")
+            Accessible.onPressAction: if (opt.opt_in) ov.unfolded = !ov.unfolded
+            Keys.onReturnPressed: ov.unfolded = !ov.unfolded
+            Keys.onSpacePressed: ov.unfolded = !ov.unfolded
             objectName: "lbl:opt"
             text: (opt.label || "").toUpperCase() + (opt.opt_in ? (ov.unfolded ? "  ▾" : "  ▸") : "")
             font.family: Theme.fontHud
             font.pixelSize: 12 * Theme.ts
             font.letterSpacing: 2.4
-            color: opt.opt_in ? Theme.warn : Theme.label
+            color: activeFocus ? Theme.hot : opt.opt_in ? Theme.warn : Theme.label
             MouseArea { anchors.fill: parent; enabled: !!opt.opt_in; cursorShape: Qt.PointingHandCursor; onClicked: ov.unfolded = !ov.unfolded }
         }
         Row {
             visible: ov.gpages > 1 && grid.visible
             spacing: 4
-            Chip { small: true; text: "‹"; enabled_: ov.gpage > 0; onClicked: ov.gpage-- }
-            Text { objectName: "lbl:gpage"; text: (ov.gpage + 1) + " / " + ov.gpages; color: Theme.muted; font.family: Theme.fontHud; font.pixelSize: 12 * Theme.ts
+            Chip { small: true; text: "‹"; Accessible.name: "Earlier choices"; enabled_: ov.gpage > 0; onClicked: ov.gpage-- }
+            Text { Accessible.role: Accessible.StaticText; Accessible.name: "Page " + (ov.gpage + 1) + " of " + ov.gpages; objectName: "lbl:gpage"; text: (ov.gpage + 1) + " / " + ov.gpages; color: Theme.muted; font.family: Theme.fontHud; font.pixelSize: 12 * Theme.ts
                    anchors.verticalCenter: parent.verticalCenter; leftPadding: 4; rightPadding: 4 }
-            Chip { small: true; text: "›"; enabled_: ov.gpage < ov.gpages - 1; onClicked: ov.gpage++ }
+            Chip { small: true; text: "›"; Accessible.name: "More choices"; enabled_: ov.gpage < ov.gpages - 1; onClicked: ov.gpage++ }
         }
         Text {
+            Accessible.role: Accessible.StaticText; Accessible.name: text
             visible: !opt.available
             text: opt.why || ""
             font.family: Theme.fontUi; font.pixelSize: 12 * Theme.ts; font.italic: true
@@ -98,6 +105,7 @@ Column {
         }
     }
     Text {
+        Accessible.role: Accessible.StaticText; Accessible.name: text
         visible: (opt.help || "") !== "" && opt.layout !== "button" && ov.unfolded && opt.layout !== "slider"
         width: parent.width
         text: opt.help || ""
@@ -190,6 +198,8 @@ Column {
             }
             TextInput {
                 id: field
+                activeFocusOnTab: true
+                Accessible.name: (opt.label || "") + ", your own words"
                 anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
                 verticalAlignment: TextInput.AlignVCenter
                 clip: true
@@ -263,12 +273,13 @@ Column {
             text: opt.label || ""
             glyph: G.g("player-play")
             enabled_: opt.available
-            onClicked: ov.action(false)
+            onClicked: ov.action()
         }
-        Text { visible: !opt.available; text: opt.why || ""; color: Theme.alpha(Theme.warn, 0.85); font.family: Theme.fontUi; font.pixelSize: 12
+        Text { Accessible.role: Accessible.StaticText; Accessible.name: text; visible: !opt.available; text: opt.why || ""; color: Theme.alpha(Theme.warn, 0.85); font.family: Theme.fontUi; font.pixelSize: 12
                anchors.verticalCenter: parent.verticalCenter }
     }
     Text {
+        Accessible.role: Accessible.StaticText; Accessible.name: text
         visible: (opt.layout === "button" || opt.type === "action") && (opt.help || "") !== ""
         width: parent.width
         text: opt.help || ""
@@ -281,7 +292,7 @@ Column {
     Row {
         visible: ov.pendingValue !== undefined
         spacing: 10
-        Text { text: opt.confirm || ""; color: Theme.warn; font.family: Theme.fontUi; font.pixelSize: 13 * Theme.ts; width: ov.avail - 200
+        Text { Accessible.role: Accessible.StaticText; Accessible.name: text; onVisibleChanged: if (visible && text) Accessible.announce(text); text: opt.confirm || ""; color: Theme.warn; font.family: Theme.fontUi; font.pixelSize: 13 * Theme.ts; width: ov.avail - 200
                wrapMode: Text.WordWrap; anchors.verticalCenter: parent.verticalCenter }
         Chip { text: "Keep it"; small: true; tint: Theme.warn; onClicked: { ov.pick(ov.pendingValue); ov.pendingValue = undefined } }
         Chip { text: "Nah"; small: true; onClicked: ov.pendingValue = undefined }

@@ -40,7 +40,7 @@ class Restart(unittest.TestCase):
                     hint.unlink(missing_ok=True)
                 self.assertEqual(env.windows_offered(), present)
                 self.assertEqual(("windows" in dict(grammar.next_words(["boot"], "win", cat))), present)
-                self.assertEqual("boot windows" in dict(grammar.all_surfaces(cat)), present)
+                self.assertEqual("boot windows" in dict(grammar.surfaces("boot windows", cat)), present)
                 lines = say.phrasebook(term.Paint(), "screens")
                 self.assertEqual(any("go to windows" in x for x in lines), present)
             for text in ("restart into windows", "boot windows"):
@@ -88,6 +88,14 @@ class Restart(unittest.TestCase):
             cmd.assert_not_called()
         with patch.object(soft, "command", return_value="overlay /"):
             self.assertIn("switch", soft.reason(1000, None))
+
+    def test_an_update_at_work_says_so(self):
+        row = {"class": "user", "uid": "1000", "seat": "seat0", "session": "3"}
+        with patch.multiple(soft, unsupported=lambda: "", invocation=lambda: "", reboots=lambda: 0, blocked=lambda: False,
+                            sessions=lambda uid: [row], pending_kernel=lambda: "", command=lambda *args: "yes"):
+            for busy in (dict(side_effect=BlockingIOError), dict(return_value=False)):  # its lock is held, or its record is open
+                with patch.object(signin_check, "updates_clear", **busy):
+                    self.assertEqual(soft.reason(1000, None), "A system change is still in progress. Let it finish and try again.")
 
     def test_shutdown_blockers(self):
         for what, mode, blocked in [

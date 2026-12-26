@@ -184,7 +184,7 @@
     "bro": "Load up first.",
     "plain": "Choose your apps"
    },
-   "sub": "Open Apps to find Discord and other apps. Set up the Craft suite while you take the tour, and sign in through Steam's own window when Steam is available.",
+   "sub": "Open Apps to find Discord and other apps. Set up the Craft suite while you take the tour, and sign in through Steam's own window. Steam is part of BrOS and gets its own files from Valve once.",
    "lilbro": "apps first. they'll be ready before you are.",
    "options": []
   },
@@ -1395,6 +1395,7 @@
      "only": [
       "rainbow",
       "deck",
+      "twotone",
       "neon",
       "pink",
       "chrome",
@@ -1881,7 +1882,7 @@
       "bro": "Seconds",
       "plain": "Show seconds"
      },
-     "help": "live seconds (only at full send)",
+     "help": "live seconds (paused while saving power)",
      "journal": "deck",
      "get": [
       "bro",
@@ -2482,6 +2483,9 @@
       "bro": "Keep the fire on battery",
       "plain": "Full effects on battery"
      },
+     "needs": {
+      "rig": "caps.battery"
+     },
      "journal": "value",
      "get": [
       "bro",
@@ -2536,10 +2540,10 @@
      "id": "lift",
      "type": "action",
      "label": {
-      "bro": "Run the 3-minute test",
-      "plain": "Benchmark this machine (3 min)"
+      "bro": "Run the 4-minute test",
+      "plain": "Benchmark this machine (4 min)"
      },
-     "help": "Lift takes the screen for about 3 minutes, hands off. Touch anything and it stops and puts everything back.",
+     "help": "Lift takes the screen for about 4 minutes, hands off. Touch anything and it stops and puts everything back. Its results can set the effects this PC runs best.",
      "run": [
       "bro",
       "lift",
@@ -2548,16 +2552,6 @@
      "detach": true,
      "needs": {
       "tier_not": "potato"
-     },
-     "then": {
-      "id": "recommend",
-      "label": "Use Lift's suggestions",
-      "run": [
-       "bro",
-       "lift",
-       "recommend",
-       "--write"
-      ]
      }
     }
    ]
@@ -2582,7 +2576,7 @@
     "bro": "You're set.",
     "plain": "All done"
    },
-   "sub": "Open settings to change your choices later. Reopen Welcome from the app launcher for another tour. If you get stuck, press SUPER + CTRL + ALT + B to turn off effects.",
+   "sub": "Studio changes your look later, and Toggles has the rest. Reopen Welcome from the app launcher for another tour. If you get stuck, press SUPER + CTRL + ALT + B to turn off effects.",
    "lilbro": "welcome home, bro.",
    "options": [
     {
@@ -2601,6 +2595,23 @@
      "detach": true,
      "needs": {
       "command": "arcade"
+     }
+    },
+    {
+     "id": "move_in",
+     "type": "action",
+     "label": {
+      "bro": "Bring my Windows stuff",
+      "plain": "Move in from Windows"
+     },
+     "help": "Documents, pictures, music and Steam games move here from the Windows on this PC. You pick what comes along.",
+     "run": [
+      "bro",
+      "movein"
+     ],
+     "detach": true,
+     "needs": {
+      "windows": true
      }
     },
     {
@@ -2623,12 +2634,12 @@
      "id": "customize",
      "type": "action",
      "label": {
-      "bro": "Open settings",
-      "plain": "Open settings"
+      "bro": "Open Studio",
+      "plain": "Open Studio"
      },
      "run": [
       "bro",
-      "customize"
+      "studio"
      ],
      "detach": true
     }

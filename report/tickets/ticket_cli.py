@@ -1,8 +1,12 @@
-import argparse
+from pathlib import Path
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[2] / "core/lib"))
+from quick_args import Parser  # noqa: E402
 
 
 def parser():
-    command = argparse.ArgumentParser(prog="bro ticket")
+    command = Parser(prog="bro ticket")
     actions = command.add_subparsers(dest="action")
     for name, help_text in (
         ("list", "show my tickets"), ("connect", "connect ticket delivery"),

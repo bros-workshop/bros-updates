@@ -14,6 +14,7 @@ file. To change or clear the memory of an app we change a stream of that app (a 
 import argparse
 from contextlib import contextmanager
 import fcntl
+from functools import lru_cache
 import json
 import os
 import re
@@ -21,6 +22,10 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[1] / "core/lib"))
+from quick_args import Parser  # noqa: E402
+import sound_names  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 MAX_PCT = 150          # pactl allows it; above 100 can distort
@@ -74,13 +79,14 @@ def run(argv, timeout=10):
 
 
 def short_name(desc):
-    """Same shortening as the panel: '... (HD Audio) HDMI / DisplayPort 3 Output (Stereo)' -> 'HDMI / DisplayPort 3'."""
+    """'... (HD Audio) HDMI / DisplayPort 3 Output (Stereo)' -> 'HDMI / DisplayPort 3'; 'Arctis 7 Analog Stereo' -> 'Arctis 7'."""
     desc = desc or "?"
     m = re.search(r"\)\s+(.+)$", desc)
     if m:
         desc = m.group(1)
     desc = re.sub(r"\s*Output\s*\(.*?\)$", "", desc)
-    return re.sub(r"\s*\(Stereo\)$", "", desc)
+    desc = re.sub(r"\s*\(Stereo\)$", "", desc)
+    return re.sub(r"\s+(?:(?:Analog|Digital) (?:Stereo|Mono|Surround [\d.]+)(?: \([^)]*\))?|Mono|Multichannel)$", "", desc)
 
 
 def pct_of(volumes):
@@ -97,8 +103,33 @@ def linear(pct):
 
 def humanize(name):
     """A device that is gone: all we have is its node name."""
+    name = name or ""
+    if name.startswith("bluez_"):
+        return "a Bluetooth device"
+    if usb := re.match(r"alsa_(?:out|in)put\.usb-(.+?)-\d\d\.", name):
+        words = usb[1].split("_")
+        if words[0] == "DisplayLink":
+            return DOCK
+        if len(words) > 1 and re.fullmatch(r"(?=.*\d)[\w.-]{6,}", words[-1]):
+            words.pop()                                   # its serial number
+        return " ".join(words)
+    if name.startswith("alsa_output.pci-"):
+        kind = classify(name.partition(".pci-")[2].partition(".")[2].replace("HiFi__", ""), "output")
+        return {"display": "HDMI or DisplayPort", "headphones": "Headphones", "headset": "Headset"}.get(kind) or built_in_speakers()
     tail = (name or "").rsplit(".", 1)[-1] if (name or "").count(".") else (name or "")
     return tail.replace("_", " ").replace("-", " ").strip() or "a device that is gone"
+
+
+DOCK = "USB dock"
+
+
+@lru_cache(maxsize=None)
+def built_in_speakers():
+    try:
+        laptop = Path("/sys/class/dmi/id/chassis_type").read_text().strip() in ("8", "9", "10", "14", "31", "32")
+    except OSError:
+        laptop = False
+    return "Laptop speakers" if laptop else "Speakers"
 
 
 def atomic_write(path, text):
@@ -151,7 +182,7 @@ def meta_value(raw):
 
 class Graph:
     def __init__(self, objs):
-        self.nodes, self.devices, self.links = {}, {}, []
+        self.nodes, self.devices, self.links, self.clients = {}, {}, [], []
         self.meta = {}                       # subject id -> {key: value} of the "default" metadata
         self.meta_id = None
         for o in objs:
@@ -160,6 +191,8 @@ class Graph:
                 self.nodes[o["id"]] = o
             elif t.endswith("Interface:Device"):
                 self.devices[o["id"]] = o
+            elif t.endswith("Interface:Client"):
+                self.clients.append(o)
             elif t.endswith("Interface:Link"):
                 self.links.append(o["info"])
             elif t.endswith("Interface:Metadata") and (o.get("props") or {}).get("metadata.name") == "default":
@@ -189,6 +222,8 @@ def flatten_info(info):
     if isinstance(info, dict):
         out.update(info)
     elif isinstance(info, list):
+        if info and isinstance(info[0], int):       # pw-dump puts the number of pairs first
+            info = info[1:]
         if info and all(isinstance(i, dict) for i in info):
             for i in info:
                 out.update(i)
@@ -226,14 +261,30 @@ def active_route(g, node):
     if not dev:
         return None
     props = node["info"]["props"]
-    want = "Input" if props.get("media.class", "").startswith("Audio/Source") else "Output"
-    routes = [r for r in (dev["info"].get("params") or {}).get("Route") or [] if isinstance(r, dict)
-              and str(r.get("direction", "")).lower() == want.lower()]
+    routes = same_way(dev, "Route", props)
     index = props.get("card.profile.device")
+    if index is None:
+        return routes[0] if len(routes) == 1 else None
     for r in routes:
-        if index is not None and str(r.get("device")) == str(index):
+        if str(r.get("device")) == str(index):
             return r
-    return routes[0] if len(routes) == 1 else None
+    ends = [r for r in ends_of(g, node) if r.get("available") != "no"] or ends_of(g, node)
+    return ends[0] if len(ends) == 1 else None
+
+
+def same_way(dev, param, props):
+    want = "input" if props.get("media.class", "").startswith("Audio/Source") else "output"
+    return [r for r in (dev["info"].get("params") or {}).get(param) or [] if isinstance(r, dict)
+            and str(r.get("direction", "")).lower() == want]
+
+
+def ends_of(g, node):
+    """Every socket or speaker this device could play through, in use or not."""
+    props = node["info"]["props"]
+    dev, index = g.devices.get(props.get("device.id")), props.get("card.profile.device")
+    if not dev or index is None:
+        return []
+    return [r for r in same_way(dev, "EnumRoute", props) if str(index) in map(str, r.get("devices") or [])]
 
 
 def device_type(g, node, kind):
@@ -250,6 +301,45 @@ def device_type(g, node, kind):
         if tok and classify(tok, kind):
             return classify(tok, kind)
     return "unknown"
+
+
+def output_name(g, node, kind):
+    """What a person calls an output: the display by its own name, the computer's own parts by what they are."""
+    props = node["info"]["props"]
+    plain = short_name(props.get("node.description") or props.get("node.nick") or props.get("node.name"))
+    card = g.devices.get(props.get("device.id"))
+    if not card:
+        return plain
+    card = card["info"]["props"]
+    if kind == "display":
+        return flatten_info((active_route(g, node) or {}).get("info")).get("device.product.name") or "Display"
+    if card.get("device.vendor.id") == "0x17e9":          # DisplayLink: a dock with screens on it
+        return DOCK
+    if props.get("device.bus", card.get("device.bus")) == "pci":
+        return {"speakers": built_in_speakers(), "headphones": "Headphones", "headset": "Headset"}.get(kind, plain)
+    return plain
+
+
+def about(d):
+    """The small line under a device's name: how it is connected."""
+    if d["kind"] == "input":
+        return {"usb": "USB", "bluetooth": "Bluetooth"}.get(d["bus"]) or {HEADSET_MIC: "In the headphone jack"}.get(d["label"], "")
+    if d["type"] == "display":
+        return "HDMI or DisplayPort"
+    if d["bus"] == "pci" and d["_hardware"]:
+        return "In the headphone jack" if d["type"] in ("headphones", "headset") else "Built in"
+    kind = {"headphones": "Headphones", "headset": "Headset", "speakers": "Speakers"}.get(d["type"])
+    how = {"usb": "USB", "bluetooth": "Bluetooth"}.get(d["bus"])
+    return " · ".join(word for word in (kind, how) if word and word.casefold() not in d["label"].casefold())
+
+
+def tell_apart(devices):
+    """Two devices with one name get a number, always the same one for the same device."""
+    seen = {}
+    for d in sorted((d for d in devices if d["kind"] == "output"), key=lambda d: d["name"]):
+        n = seen[d["label"].casefold()] = seen.get(d["label"].casefold(), 0) + 1
+        if n > 1:
+            d["label"] += f" {n}"
 
 
 def pactl_levels():
@@ -282,23 +372,74 @@ def build_devices(g):
         if name.endswith(".monitor") or p.get("stream.monitor"):
             continue
         pr = props_param(n)
+        looks = device_type(g, n, kind)
+        ends = ends_of(g, n) if kind == "output" else []
         devices.append({
             "id": n["id"], "serial": p.get("object.serial"), "name": name,
-            "label": short_name(p.get("node.description") or p.get("node.nick") or name),
-            "kind": kind, "type": device_type(g, n, kind),
+            "label": output_name(g, n, looks) if kind == "output" else
+            short_name(p.get("node.description") or p.get("node.nick") or name),
+            "kind": kind, "type": looks,
             "volume": pct_of(pr.get("channelVolumes")), "mute": bool(pr.get("mute", False)),
             "bus": p.get("device.bus"), "_hardware": "device.id" in p,
+            "empty": bool(ends) and all(r.get("available") == "no" for r in ends),   # nothing is plugged into it
         })
     if any(d["_hardware"] for d in devices):
         oracle = pactl_levels()
         for d in devices:
             if d["_hardware"] and d["name"] in oracle:
                 d["volume"], d["mute"] = oracle[d["name"]]
+    return devices, name_microphones(devices, microphones(g))
+
+
+# ---------------------------------------------------------------- which microphone (mixer/wireplumber/mics.lua decides)
+
+HEADSET_MIC, BUILT_IN_MIC = "Headset mic", "Built-in mic"
+
+
+def microphones(g):
+    """What the microphone rules know: {"using": key, "jacks": [...]}. Empty when they aren't running."""
+    raw = g.meta.get(0, {}).get("bros.mics")
+    try:
+        told = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        return {}
+    return told if isinstance(told, dict) else {}
+
+
+def name_microphones(devices, told):
+    """Plain names for the built-in and the jack microphone. When both are ends of one device, the end not in use
+    comes back separately: it can be chosen, but it has no level or listeners of its own."""
+    others = []
     for d in devices:
-        d["scope_note"] = f"Changes everything playing on {d['label']}" if d["kind"] == "output" \
-            else f"Changes everything {d['label']} hears"
-        del d["_hardware"]
-    return devices
+        if d["kind"] == "input" and d["bus"] == "pci" and "digital microphone" in d["label"].casefold():
+            d["label"] = BUILT_IN_MIC
+    for jack in told.get("jacks", []):
+        d = next((d for d in devices if d["kind"] == "input" and d["name"] == jack["node"]), None)
+        if not d:
+            continue
+        headset = jack["answer"] == "headset" or not jack["shared"] or "head" in jack["name"].casefold()
+        ends = {jack["key"]: (HEADSET_MIC if headset else jack["name"], "headset" if headset else "microphone")}
+        if not jack["shared"]:
+            if jack["plugged"]:
+                d["label"], d["type"] = ends[jack["key"]]
+                d["key"] = jack["key"]
+            d["empty"] = not jack["plugged"]      # nothing in the jack: there is nothing to choose
+            d["hidden"] = d["empty"] or jack["answer"] == "headphones" and not jack["there"]
+            continue
+        if jack["other"]:
+            ends[jack["node"]] = (BUILT_IN_MIC if "internal" in jack["other"].casefold() else jack["other"], "microphone")
+        using = jack["key"] if jack["turned"] else jack["node"]
+        for key, (label, kind) in ends.items():
+            if key == using:
+                d["label"], d["type"], d["key"] = label, kind, key
+            elif jack["plugged"] or key == jack["node"]:
+                others.append({**d, "name": key if key != d["name"] else key + "#built-in", "label": label, "type": kind, "key": key,
+                               "hidden": key == jack["key"] and jack["answer"] == "headphones" and not jack["there"]})
+    return others
+
+
+def tell_microphones(**what):
+    meta_set(0, "bros.mic", json.dumps(what), "Spa:String:JSON")
 
 
 # ---------------------------------------------------------------- what WirePlumber remembers
@@ -374,8 +515,60 @@ def resolve_target(g, node_id, devices, memory_route):
     return None, False, None
 
 
-def build_streams(g, devices, memory):
+# ---------------------------------------------------------------- phones (their sound, played here over Bluetooth)
+
+PHONE_ID = "bluetooth."          # the application.id mixer/wireplumber/phones.lua gives everything one phone plays or hears
+PHONE_WORDS = {"phone", "iphone", "android", "android phone", "cell phone", "mobile"}
+
+
+def address_of(text):
+    found = re.search(r"[0-9A-F]{2}(?:[:_][0-9A-F]{2}){5}", text or "", re.I)
+    return found[0].replace(":", "_").upper() if found else None
+
+
+def connected_phones(g):
+    """{address: name} of what is connected over Bluetooth to play here: phones, and sometimes another computer."""
+    found = {}
+    for dev in g.devices.values():
+        p, params = dev["info"]["props"], dev["info"].get("params") or {}
+        if p.get("device.api") != "bluez5" or not any(x.get("name") == "audio-gateway" for x in params.get("EnumProfile") or []):
+            continue
+        address = address_of(p.get("api.bluez5.address") or p.get("device.name"))
+        if address and not any(x.get("name") == "off" for x in params.get("Profile") or []):
+            found[address] = p.get("device.description") or p.get("device.alias") or "Phone"
+    for n in g.nodes.values():
+        p = n["info"]["props"]
+        if address := phone_stream(p):
+            found.setdefault(address, p.get("node.description") or p.get("application.name")
+                             or re.sub(r" \(codec [^)]*\)$", "", p.get("media.name") or "Phone"))
+    names = [name.casefold() for name in found.values()]
+    return {address: name if names.count(name.casefold()) == 1 else f"{name} ({address[-5:].replace('_', '')})"
+            for address, name in found.items()}
+
+
+def phone_stream(props):
+    """The phone's address, when this stream is its sound or what it hears."""
+    if props.get("media.class", "").startswith("Stream/") and props.get("node.name", "").startswith(("bluez_input.", "bluez_output.")):
+        return address_of(props.get("api.bluez5.address") or props["node.name"])
+
+
+def phone_calls():
+    """{address: {"here": do its calls come here, with this PC's mic, "siri": is it Apple's}}. Bluetooth keeps the answer, the same one the
+    pairing question and the Bluetooth panel show. A call's sound and its microphone are one line, so they come or stay together."""
+    try:
+        told = json.loads(run(["noctalia", "msg", "bluetooth-devices"], timeout=3).stdout.strip().splitlines()[-1])["devices"]
+        return {address_of(d["address"]): {"here": d["access"]["mic"], "siri": bool(d["access"]["apple"])} for d in told if d.get("access")}
+    except (MixerError, ValueError, LookupError, TypeError):
+        return {}
+
+
+def phone_key(address, kind):
+    return f"{'Output' if kind == PLAYBACK else 'Input'}/Audio:application.id:{PHONE_ID}{address}"
+
+
+def build_streams(g, devices, memory, phones):
     streams = []
+    clients = {o["id"]: o["info"]["props"] for o in g.clients}
     known = {d["id"]: d["name"] for d in devices}
     for n in g.nodes.values():
         p = n["info"]["props"]
@@ -385,7 +578,11 @@ def build_streams(g, devices, memory):
         if p.get("mixer.ghost") or p.get("stream.monitor") or p.get("media.name") == "Peak detect":
             continue
         kind = PLAYBACK if mc == "Stream/Output/Audio" else RECORDING
-        app = p.get("application.name") or p.get("application.process.binary") or p.get("media.name") or p.get("node.name") or "?"
+        binary = p.get("application.process.binary")
+        name = p.get("application.name") or binary or p.get("media.name") or p.get("node.name") or "?"
+        phone = phone_stream(p)
+        pid = p.get("application.process.id") or clients.get(p.get("client.id"), {}).get("application.process.id")
+        app = phones[phone] if phone else sound_names.common(name, binary, pid)
         key = wp_key(p)
         mem = memory.get(key) if key else None
         chosen, missing, raw = resolve_target(g, n["id"], devices, mem and mem["route"])
@@ -404,8 +601,9 @@ def build_streams(g, devices, memory):
             "id": n["id"], "serial": p.get("object.serial"), "app": app, "app_key": app.casefold(),
             "media": p.get("media.name"), "kind": kind, "level": pct_of(pr.get("channelVolumes")),
             "mute": bool(pr.get("mute", False)), "chosen": chosen, "chosen_missing": missing,
-            "effective": eff, "icon": p.get("application.icon-name"), "binary": p.get("application.process.binary"),
-            "_wpkey": key,
+            "effective": eff, "icon": sound_names.ICONS.get(app) or p.get("application.icon-name")
+            or (app != name and sound_names.game_icon(pid, binary)) or None, "binary": binary,
+            "_wpkey": key, "_name": name.casefold(), "_phone": phone,
         })
     return streams
 
@@ -427,13 +625,14 @@ def section(streams, memory, key):
     return sec
 
 
-def build_apps(streams, memory, devices):
+def build_apps(streams, memory, devices, phones):
     groups = {}
     for s in streams:
         groups.setdefault(s["app_key"], []).append(s)
     names = {d["name"] for d in devices}
     apps = []
     seen_keys = set()
+    addresses = {name.casefold(): address for address, name in phones.items()}
     for ak, ss in groups.items():
         play = [s for s in ss if s["kind"] == PLAYBACK]
         rec = [s for s in ss if s["kind"] == RECORDING]
@@ -443,30 +642,48 @@ def build_apps(streams, memory, devices):
                 key = group[0]["_wpkey"]
                 seen_keys.add(key)
                 secs[kind] = section(group, memory, key)
+        if phone := ss[0]["_phone"]:
+            addresses.pop(ak, None)
+            for kind in {PLAYBACK, RECORDING} - secs.keys():
+                secs[kind] = section([], memory, phone_key(phone, kind))
         primary = PLAYBACK if PLAYBACK in secs else RECORDING
-        apps.append(make_app(ss[0]["app"], ak, ss[0]["icon"] or ss[0]["binary"] or ak, ss[0]["binary"], True, secs, primary, names))
-    # silent apps that WirePlumber still remembers
+        apps.append(make_app(ss[0]["app"], ak, ss[0]["icon"] or ss[0]["binary"] or ak, ss[0]["binary"], bool(not phone or play),
+                             secs, primary, names, phone=bool(phone), words={s["_name"] for s in ss}))
+    for ak, address in addresses.items():                # connected, and quiet for now
+        secs = {kind: section([], memory, phone_key(address, kind)) for kind in (PLAYBACK, RECORDING)}
+        apps.append(make_app(phones[address], ak, ak, None, False, secs, PLAYBACK, names, phone=True))
+    # silent apps that WirePlumber still remembers, one entry for all the names one app has gone by
     silent = {}
+    playing = {s["_name"] for s in streams}
     for key in memory:
         m = KEY_RE.match(key)
-        if not m or key in seen_keys:
+        if not m or key in seen_keys or m[3].startswith(PHONE_ID) or m[3].casefold() in sound_names.RETIRED | playing:
             continue
-        kind = PLAYBACK if m.group(1) == "Output" else RECORDING
-        name = m.group(3)
+        kind = PLAYBACK if m[1] == "Output" else RECORDING
+        name = sound_names.common(m[3], look=True if chosen_for(memory[key]) else "menu")
         ak = name.casefold()
         if ak in groups and kind in {s["kind"] for s in groups[ak]}:
             continue
-        silent.setdefault(ak, (name, {}))[1][kind] = section([], memory, key)
-    for ak, (name, secs) in silent.items():
-        if ak in groups:
-            continue
+        entry = silent.setdefault(ak, (name, {}, set()))
+        entry[1].setdefault(kind, []).append(key)
+        entry[2].add(m[3].casefold())
+    for ak, (name, keys, words) in silent.items():
+        secs = {}
+        for kind, saved in keys.items():
+            saved.sort(key=lambda key: not chosen_for(memory[key]))
+            secs[kind] = dict(section([], memory, saved[0]), also=saved[1:])
         primary = PLAYBACK if PLAYBACK in secs else RECORDING
-        apps.append(make_app(name, ak, ak, None, False, secs, primary, names))
+        apps.append(make_app(name, ak, sound_names.ICONS.get(name) or min(words), None, False, secs, primary, names, words=words))
     apps.sort(key=lambda a: (not a["running"], a["app_key"]))
     return apps
 
 
-def make_app(name, ak, icon, binary, running, secs, primary, device_names):
+def chosen_for(mem):
+    """Has somebody set anything for this app? Full volume on the default output is what every app starts with."""
+    return bool(mem and (mem["mute"] or mem["route"] or mem["level"] not in (None, 100)))
+
+
+def make_app(name, ak, icon, binary, running, secs, primary, device_names, *, phone=False, words=()):
     sec = secs[primary]
     app = {"app": name, "app_key": ak, "icon": icon, "binary": binary, "running": running, "kind": primary,
            "level": sec["level"], "mute": sec["mute"], "mixed": sec["mixed"], "chosen": sec["chosen"],
@@ -481,16 +698,37 @@ def make_app(name, ak, icon, binary, running, secs, primary, device_names):
         if rec["remembered"]:
             rec["remembered"] = dict(rec["remembered"], route_exists=(rec["remembered"]["route"] in device_names) if rec["remembered"]["route"] else None)
         app["recording"] = rec
-    app["_secs"] = secs
+    app["phone"] = phone
+    if phone and not sec["streams"] and app["level"] is None:
+        app["level"], app["mute"] = 100, False
+    app["set"] = any(chosen_for(side["remembered"]) for side in secs.values())
+    app["_secs"], app["_words"] = secs, set(words)
     return app
 
 
 def read_state():
     g = Graph(pw_dump())
-    devices = build_devices(g)
+    devices, others = build_devices(g)
     memory = read_memory()
-    streams = build_streams(g, devices, memory)
-    apps = build_apps(streams, memory, devices)
+    phones = connected_phones(g)
+    streams = build_streams(g, devices, memory, phones)
+    apps = build_apps(streams, memory, devices, phones)
+    calls = phone_calls() if phones else {}
+    for app in apps:
+        if app["phone"]:
+            app["calls"] = calls.get(address_of(app["_secs"][PLAYBACK]["wp_key"]))
+    # An HDMI socket with nothing in it is no place to play, unless something is playing there anyway.
+    used = {s["effective"] for s in streams} | {g.default("default.audio.sink")}
+    away = [d for d in devices if d["kind"] == "output" and d["empty"] and d["name"] not in used]
+    devices = [d for d in devices if d not in away]
+    tell_apart(devices)
+    for d in away:
+        d["label"] = "HDMI or DisplayPort" if d["type"] == "display" else d["label"]
+    for d in devices + others:
+        d["about"] = about(d)
+        d["scope_note"] = f"Changes everything playing on {d['label']}" if d["kind"] == "output" \
+            else f"Changes everything {d['label']} hears"
+        d.pop("_hardware")
     names = {d["name"] for d in devices}
     defaults = {}
     for kind, key in (("output", "sink"), ("input", "source")):
@@ -499,13 +737,46 @@ def read_state():
         chosen = cfg or eff
         defaults[kind] = {"chosen": chosen, "effective": eff, "chosen_set": bool(cfg),
                           "chosen_exists": bool(chosen and chosen in names)}
-    return {"schema": 1, "title": title(), "default": defaults, "devices": devices, "apps": apps,
-            "streams": [{k: v for k, v in s.items() if not k.startswith("_")} for s in streams],
-            "overrides": list_overrides(), "_graph": g}
+    overrides = list_overrides()
+    st = {"schema": 1, "title": title(), "default": defaults, "devices": devices, "other_mics": others, "apps": apps,
+          "streams": [{k: v for k, v in s.items() if not k.startswith("_")} for s in streams],
+          "overrides": overrides, "_graph": g, "_away": away}
+    for kind in defaults:
+        defaults[kind].update(default_line(st, kind))
+    # What to call the devices that are chosen somewhere and not here now.
+    wanted = {d["chosen"] for d in defaults.values()} | {r["device"] for r in overrides}
+    for app in apps:
+        for sec in app["_secs"].values():
+            wanted |= {sec["chosen"], (sec["remembered"] or {}).get("route")}
+    st["gone"] = {name: label_for(st, name) for name in wanted if name and name not in names}
+    return st
+
+
+def default_line(st, kind):
+    """One sentence when sound isn't going where the person chose. "calm" when that is just how a headphone jack works."""
+    d = st["default"][kind]
+    if not d["chosen"] or not d["effective"] or d["chosen"] == d["effective"]:
+        return {"line": None, "calm": False}
+    chosen, now_on = label_for(st, d["chosen"]), next((x for x in st["devices"] if x["name"] == d["effective"]), None)
+    here = now_on["label"] if now_on else label_for(st, d["effective"])
+    if kind == "input":
+        line = f"{chosen} isn't connected, so apps listen through {here}."
+    elif d["chosen_exists"]:
+        line = f"You picked {chosen}, but sound is going to {here}. Pick it again to switch."
+    elif now_on and now_on["about"] == "In the headphone jack" and chosen == built_in_speakers():
+        be, it = ("is", "it") if now_on["type"] == "headset" else ("are", "them")
+        return {"line": f"Your {here.lower()} {be} plugged in, so sound goes there. Unplug {it} to go back to the {chosen.lower()}.", "calm": True}
+    elif any(x["name"] == d["chosen"] for x in st["_away"]):
+        line = f"Nothing is plugged into {chosen}, so sound goes to {here}."
+    else:
+        line = f"{chosen} isn't connected, so sound goes to {here}."
+    return {"line": line[0].upper() + line[1:], "calm": False}
 
 
 def public(state):
     out = {k: v for k, v in state.items() if not k.startswith("_")}
+    for key in ("devices", "other_mics"):
+        out[key] = [d for d in state[key] if not d.get("hidden")]
     out["apps"] = [{k: v for k, v in a.items() if not k.startswith("_")} for a in state["apps"]]
     return out
 
@@ -548,8 +819,9 @@ def find_device(devices, text, kind=None, what="device"):
             rest = [w for w in words if w not in TYPE_WORDS]
             if cands:
                 narrowed = [d for d in cands if all(w in (d["label"] + " " + d["name"]).casefold() for w in rest)] if rest else cands
-                if len(narrowed) == 1:
-                    return narrowed[0]
+                said = [d for d in narrowed if types[0].rstrip("s") in d["label"].casefold()]
+                if len(narrowed) == 1 or len(said) == 1:      # "the speakers" are the ones called that, not a dock's
+                    return (said or narrowed)[0]
                 if len(narrowed) > 1:
                     raise MixerError(f"\"{raw}\" fits more than one {what}: {listing(narrowed)}. Say which one, for example "
                                      f"\"{narrowed[0]['label']}\".", 2)
@@ -560,7 +832,21 @@ def find_device(devices, text, kind=None, what="device"):
             return subs[0]
         if len(subs) > 1:
             raise MixerError(f"\"{raw}\" fits more than one {what}: {listing(subs)}. Say which one.", 2)
-    raise MixerError(f"I can't find a {what} called \"{raw}\". These exist: {listing(pool)}.", 2)
+    raise MixerError(f"I can't find {'an' if what[0] in 'aeiou' else 'a'} {what} called \"{raw}\". These exist: {listing(pool)}.", 2)
+
+
+def find_output(st, text):
+    try:
+        return find_device(st["devices"], text, "output", "output device")
+    except MixerError as err:
+        if "more than one" not in err.message:
+            for d in st["_away"]:
+                try:
+                    find_device([d], text, "output")
+                except MixerError:
+                    continue
+                raise MixerError(f"Nothing is plugged into {d['label']} right now, so sound can't go there.", 2) from err
+        raise
 
 
 def find_app(apps, text, kind=None):
@@ -568,8 +854,15 @@ def find_app(apps, text, kind=None):
     t = re.sub(r"^(my|the)\s+", "", raw.casefold()).strip()
     pool = [a for a in apps if kind is None or kind in a["_secs"]]
     names = lambda lst: ", ".join(a["app"] for a in lst) or "no apps"
+    if t in PHONE_WORDS:
+        phones = [a for a in pool if a["phone"]]
+        if len(phones) == 1:
+            return phones[0]
+        raise MixerError(f"More than one phone is connected: {names(phones)}. Say which one." if phones else
+                         "No phone is connected to play its sound here.", 2)
+
     def fields(a):
-        return {a["app_key"], str(a.get("binary") or "").casefold(), str(a.get("icon") or "").casefold()}
+        return {a["app_key"], str(a.get("binary") or "").casefold(), str(a.get("icon") or "").casefold()} | a["_words"]
     exact = [a for a in pool if t in fields(a)]
     if len(exact) == 1:
         return exact[0]
@@ -783,8 +1076,24 @@ def op_app_level(st, app_word, change, kind=PLAYBACK):
     return silent_change(st, app, kind, sec, undo, level=new, change_label=f"{new}%")
 
 
+def op_phone_calls(app, how):
+    """Stop and Allow on a phone's row: its calls, and Siri, stay on it or come here with this PC's mic."""
+    if not app["calls"]:
+        raise MixerError("Bluetooth isn't answering, so I can't change that. Try again in a moment.")
+    before, address = app["calls"]["here"], address_of(app["_secs"][PLAYBACK]["wp_key"])
+    here = not before if how == "toggle" else how == "off"
+    done = run(["noctalia", "msg", "bluetooth-access", address.replace("_", ":"), "mic", "on" if here else "off"])
+    if done.returncode or not wait_for(lambda: phone_calls().get(address, {}).get("here") == here, VERIFY_SECONDS):
+        raise MixerError(f"I asked Bluetooth to change what {app['app']} does with its calls, but it did not take it.")
+    what = "Calls and Siri" if app["calls"]["siri"] else "Calls"
+    return {"ok": True, "message": f"{what} on {app['app']} come here, with this PC’s mic." if here else f"{what} stay on {app['app']}.",
+            "app": app["app"], "mute": not here, "undo": {"app": app["app"], "mute": not before}}
+
+
 def op_app_mute(st, app_word, how, kind=PLAYBACK):
     app, sec = app_target(st, app_word, kind)
+    if app["phone"] and kind == RECORDING:
+        return op_phone_calls(app, how)
     cur = bool(sec["mute"])
     new = (not cur) if how == "toggle" else (how == "on")
     undo = {"app": app["app"], "mute": cur}
@@ -798,20 +1107,27 @@ def op_app_mute(st, app_word, how, kind=PLAYBACK):
         if not wait_for(check, VERIFY_SECONDS):
             raise MixerError(f"I asked for {app['app']} to be {'muted' if new else 'unmuted'} but the audio service did not take it.")
         wait_for(lambda: (memory_of(sec["wp_key"]) or {}).get("mute") == new, SAVE_SECONDS)
-        return {"ok": True, "message": f"{app['app']} is {'muted' if new else 'no longer muted'}. Other apps and the master volume are unchanged.",
-                "app": app["app"], "mute": new, "undo": undo}
+        message = f"{app['app']} is {'muted' if new else 'no longer muted'}. Other apps and the master volume are unchanged."
+        return {"ok": True, "message": message, "app": app["app"], "mute": new, "undo": undo}
     return silent_change(st, app, kind, sec, undo, mute=new, change_label="muted" if new else "unmuted")
 
 
 def silent_change(st, app, kind, sec, undo, level=None, mute=None, route="keep", change_label=""):
     """The app is not playing: change what WirePlumber will give its next stream, through a silent ghost stream."""
-    key = sec["wp_key"]
-    if not sec["remembered"]:
+    if not sec["remembered"] and not app["phone"]:
         raise MixerError(f"{app['app']} isn't playing and the audio service has no saved settings for it yet, so there is nothing "
                          f"to change. Play something in {app['app']} once and ask again.", 2)
-    m = KEY_RE.match(key or "")
-    if not m:
+    if not KEY_RE.match(sec["wp_key"] or ""):
         raise MixerError(f"{app['app']} isn't playing and I can't tell which saved entry is its own. Play something in it and ask again.", 2)
+    ok = all([change_saved(key, kind, level, mute, route) for key in [sec["wp_key"], *sec.get("also", [])]])
+    if not ok:
+        raise MixerError(f"I set {app['app']} but could not confirm that the audio service saved it, so I won't say it will stick.")
+    return {"ok": True, "message": f"{app['app']} isn't playing right now. This applies the next time {app['app']} plays.",
+            "app": app["app"], "applies_next_time": True, "level": level, "mute": mute, "undo": undo}
+
+
+def change_saved(key, kind, level, mute, route):
+    m = KEY_RE.match(key)
     with Ghost(m.group(3), m.group(2) == "id", kind) as ghost:
         ghost.settle(key)
         g = Graph(pw_dump())
@@ -827,17 +1143,13 @@ def silent_change(st, app, kind, sec, undo, level=None, mute=None, route="keep",
             return ((level is None or (mem.get("level") is not None and abs(mem["level"] - level) <= 1))
                     and (mute is None or mem.get("mute") == mute)
                     and (route == "keep" or mem.get("route") == (route or None)))
-        ok = wait_for(saved, SAVE_SECONDS)
-    if not ok:
-        raise MixerError(f"I set {app['app']} but could not confirm that the audio service saved it, so I won't say it will stick.")
-    return {"ok": True, "message": f"{app['app']} isn't playing right now. This applies the next time {app['app']} plays.",
-            "app": app["app"], "applies_next_time": True, "level": level, "mute": mute, "undo": undo}
+        return wait_for(saved, SAVE_SECONDS)
 
 
 def label_for(st, name):
     if not name:
         return "the default output"
-    for d in st["devices"]:
+    for d in st["devices"] + st.get("_away", []):
         if d["name"] == name:
             return d["label"]
     return humanize(name)
@@ -927,8 +1239,8 @@ def op_move(app_word, device_word, recording=False):
     st = read_state()
     app = find_app(st["apps"], app_word, kind)
     to_default = is_default_word(device_word)
-    device = None if to_default else find_device(st["devices"], device_word, "input" if recording else "output",
-                                                 "microphone" if recording else "output device")
+    device = None if to_default else find_device(st["devices"], device_word, "input", "microphone") if recording \
+        else find_output(st, device_word)
     res = change_route(st, app, kind, device["name"] if device else None)
     res["undo"] = res.pop("before")
     res["undo"]["app"] = app["app"]
@@ -962,10 +1274,15 @@ def op_default(which, device_word, *, review=None):
     if which not in ("output", "input"):
         raise MixerError("Say output or input.", 2)
     st = read_state()
-    dev = find_device(st["devices"], device_word, which, "output device" if which == "output" else "microphone")
+    dev = find_microphone(st, device_word) if which == "input" else find_output(st, device_word)
     prev = st["default"][which]["chosen"]
     if review is not None:
         review(st, dev)
+    if dev.get("key"):
+        tell_microphones(use=dev["key"])
+        if not wait_for(lambda: in_use(dev), VERIFY_SECONDS):
+            raise MixerError(f"I asked for the {dev['label']} but the audio service still reports something else.")
+        return {"ok": True, "device": dev["name"], "message": hears(dev), "undo": {"which": which, "previous": prev}}
     p = run(["pactl", f"set-default-{sink_or_source(dev)}", dev["name"]])
     if p.returncode:
         raise MixerError(f"The audio service would not make {dev['label']} the default: {p.stderr.strip() or 'no reason given'}.")
@@ -975,8 +1292,58 @@ def op_default(which, device_word, *, review=None):
         return d["chosen"] == dev["name"] and d["effective"] == dev["name"]
     if not wait_for(check, VERIFY_SECONDS):
         raise MixerError(f"I asked for {dev['label']} to be the default {which} but the audio service still reports something else.")
-    return {"ok": True, "device": dev["name"], "message": f"{dev['label']} is now the default {which}. Apps that follow the default switch with it.",
+    return {"ok": True, "device": dev["name"], "message": hears(dev) if which == "input" else
+            f"{dev['label']} is now the default {which}. Apps that follow the default switch with it.",
             "undo": {"which": which, "previous": prev}}
+
+
+def hears(dev):
+    return f"Big Bro and every app now listen through the {dev['label']}."
+
+
+def mic_key(dev):
+    """What stays the same about a microphone. One device can be the built-in one now and the headset's in a moment."""
+    return dev.get("key") or dev["name"]
+
+
+def current_microphone(st):
+    return next((d for d in st["devices"] if d["kind"] == "input" and d["name"] == st["default"]["input"]["effective"]), None)
+
+
+def in_use(dev):
+    now_on = current_microphone(read_state())
+    return now_on and mic_key(now_on) == mic_key(dev)
+
+
+def find_microphone(st, words):
+    """Any microphone that can be used now, by name, by kind or by its key."""
+    pool = [d for d in st["devices"] + st["other_mics"] if d["kind"] == "input" and not d.get("empty")]
+    if exact := [d for d in pool if words == mic_key(d)]:
+        return exact[0]
+    if re.sub(r"[^a-z]", "", words.casefold()) in ("builtin", "laptop", "internal", "laptops", "computer", "computers"):
+        words = BUILT_IN_MIC
+    return find_device(pool, words, "input", "microphone")
+
+
+def op_jack(word):
+    """What is in the headphone jack, when the jack can't tell. The answer is kept for this computer's jack."""
+    answer = {"headset": "headset", "headphones": "headphones"}.get(word)
+    if not answer:
+        raise MixerError("Say headset or headphones.", 2)
+    jacks = [j for j in microphones(Graph(pw_dump())).get("jacks", []) if j["plugged"]]
+    jack = next((j for j in jacks if j["ask"]), jacks[0] if jacks else None)
+    if not jack:
+        raise MixerError("Nothing is plugged into the headphone jack.")
+    tell_microphones(card=jack["card"], answer=answer)
+
+    def heard():
+        told = next((j for j in microphones(Graph(pw_dump())).get("jacks", []) if j["card"] == jack["card"]), {})
+        return told.get("answer") == answer and (answer != "headset" or told.get("there"))
+    if not wait_for(heard, VERIFY_SECONDS):
+        raise MixerError("The audio service didn’t take that answer. Unplug it, plug it back in and try again.")
+    if answer == "headset":
+        wait_for(lambda: in_use(jack), VERIFY_SECONDS)
+    return {"ok": True, "message": microphone("which")["message"]}
 
 
 def restore_automatic_output(*, review):
@@ -1048,8 +1415,9 @@ def microphone(action, previous=None):
     if action == "off":
         atomic_write(marker, "off\n")
     st = read_state()
+    told = microphones(st["_graph"])
     inputs = [d for d in st["devices"] if d["kind"] == "input"]
-    current = next((d for d in inputs if d["name"] == st["default"]["input"]["effective"]), None)
+    current = current_microphone(st)
     if action == "on" and not current:
         raise MixerError("Connect a microphone first.")
     if action == "sync" and current and previous == str(current["serial"]):
@@ -1072,7 +1440,7 @@ def microphone(action, previous=None):
         op_mute(current["name"], "off", review=exact(current))
         marker.unlink(missing_ok=True)
         current["mute"] = False
-    elif marker.exists():
+    elif action != "which" and marker.exists():
         for dev in sorted(inputs, key=lambda d: d is not current):
             if not dev["mute"]:
                 op_mute(dev["name"], "on", review=exact(dev))
@@ -1085,8 +1453,16 @@ def microphone(action, previous=None):
         message = "The default input is muted." if current else "No default microphone selected."
     if not inputs:
         message = "No microphone connected. New microphones will be muted." if marker.exists() else "No microphone connected."
+    ends = [d for d in inputs + st["other_mics"] if not d.get("hidden")]
+    if action == "which" and current:
+        message = f"Big Bro and every app listen through the {current['label']}." + (" It’s off right now." if muted else "")
+        rest = [d["label"] for d in ends if d is not current]
+        if rest:
+            message += f" Also here: {', '.join(rest)}."
+    if action in ("which", "sync") and any(jack["ask"] for jack in told.get("jacks", [])):
+        message += " If your headset has a mic, " + ("pick it below." if action == "sync" else "say “my headset has a mic”.")
     return {"ok": True, "message": message, "mute": muted, "current": current,
-            "inputs": inputs, "apps": apps}
+            "inputs": ends, "apps": apps}
 
 
 def describe_app(st, app):
@@ -1391,8 +1767,7 @@ def op_override_start(app_word, device_word, duration_words, recording=False, *,
     app = find_app(st["apps"], app_word, kind)
     if is_default_word(device_word):
         raise MixerError("A timed move needs a device to move to. Use a plain move to follow the default again.", 2)
-    dev = find_device(st["devices"], device_word, "input" if recording else "output",
-                      "microphone" if recording else "output device")
+    dev = find_device(st["devices"], device_word, "input", "microphone") if recording else find_output(st, device_word)
     if review is not None:
         review(st, app, dev["name"])
     t = int(now())
@@ -1526,22 +1901,27 @@ def render_state(st):
     lines = [st["title"]]
     for kind in ("output", "input"):
         d = st["default"][kind]
-        lines.append(f"Default {kind}: {label_for(st, d['effective'])}" + ("" if d["chosen"] == d["effective"] else
-                     f" (you chose {label_for(st, d['chosen'])}{'' if d['chosen_exists'] else ', not connected'})"))
+        if not d["effective"]:
+            lines.append("No sound output connected." if kind == "output" else "No microphone connected.")
+            continue
+        lines.append(f"Default {kind}: {label_for(st, d['effective'])}")
+        if d["line"]:
+            lines.append(d["line"])
     lines.append("")
     for d in st["devices"]:
         lines.append(f"  {d['kind']:6} {d['label']:28} {d['type']:10} {d['volume']}%{' muted' if d['mute'] else ''}")
     lines.append("")
     lines.append("Apps")
     for a in st["apps"]:
-        lines.append("  " + describe_app(st, a))
+        if a["running"] or a["set"] or a["phone"]:
+            lines.append("  " + describe_app(st, a))
     for r in st["overrides"]:
         lines.append(f"Temporary: {r['app']} on {humanize(r['device'])} until {r['ends_at']} (id {r['id']})")
     return "\n".join(lines)
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="bro mixer", description="See and change what every app plays, how loud, and where.")
+    p = Parser(prog="bro mixer", description="See and change what every app plays, how loud, and where.")
     sub = p.add_subparsers(dest="cmd")
 
     def add(name, help_text, **kw):
@@ -1559,9 +1939,11 @@ def build_parser():
     s.add_argument("words", nargs="+")
     s = add("volume", "set a device's volume (a number, or up or down)")
     s.add_argument("words", nargs="+")
-    s = add("microphone", "turn the microphone on or off for every app")
-    s.add_argument("action", choices=("on", "off", "sync"))
+    s = add("microphone", "say which microphone is heard, or turn it on or off for every app")
+    s.add_argument("action", nargs="?", default="which", choices=("which", "on", "off", "sync"))
     s.add_argument("--previous", help=argparse.SUPPRESS)
+    s = add("jack", "say what is in the headphone jack: a headset with a microphone, or just headphones")
+    s.add_argument("what", choices=("headset", "headphones"))
     s = add("mute", "mute or unmute a device")
     s.add_argument("words", nargs="+")
     s = add("app-volume", "set one app's volume (a number, or up or down)")
@@ -1622,6 +2004,8 @@ def dispatch(args):
     if cmd == "microphone":
         with route_lock():
             return microphone(args.action, args.previous)
+    if cmd == "jack":
+        return op_jack(args.what)
     if cmd == "mute":
         head, how = split_onoff(words)
         return op_mute(" ".join(head) or "default", how)

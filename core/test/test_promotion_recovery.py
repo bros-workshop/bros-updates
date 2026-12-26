@@ -152,7 +152,7 @@ class PromotionRecovery(unittest.TestCase):
               patch.object(boot, "publish_login", side_effect=self.publish_login),
               patch.object(boot, "startup_screen", side_effect=lambda: self.messages.append(len(self.root_calls))),
               patch.object(boot, "start_missed", side_effect=lambda: self.starts.append(len(self.root_calls))),
-              patch.object(boot, "UNITS", self.root),
+              patch.object(boot, "UNITS", self.root), patch.object(boot, "ready_to_keep"),
               patch.object(system, "recover", side_effect=self.root_restore if restore is None else restore),
               patch.object(system, "active_evidence", return_value={"fixture": True})):
             boot.recover_boot(self.root)
@@ -244,15 +244,24 @@ class PromotionRecovery(unittest.TestCase):
 
         def journal(stopped, account):
             def run(command, **kwargs):
+                if command[0].endswith("systemctl"):
+                    return SimpleNamespace(stdout=b"0\n")
                 self.assertEqual(command[1], "--boot=12")
                 return SimpleNamespace(stdout=stopped if command[-1].startswith("MESSAGE_ID=") else account)
             return patch.object(boot.subprocess, "run", side_effect=run)
 
-        for stopped, account, untried in ((b"Journal stopped", b"", True), (b"Journal stopped", b"line", False),
-                                          (b"", b"", False)):
+        def line(moment):
+            return json.dumps({"__MONOTONIC_TIMESTAMP": str(moment)}).encode()
+
+        # A Soft Reset at 500 shares its journal with the desktop before it.
+        for stopped, account, began, untried in (
+                (line(900), b"", 0, True), (line(900), line(700), 0, False), (b"", b"", 0, False),
+                (line(900), line(400), 500, True), (line(900), line(700), 500, False), (line(499), b"", 500, False),
+                (b"torn", b"", 0, False)):
             with journal(stopped, account):
-                self.assertEqual(boot.never_signed_in("1-2", self.account), untried)
-        with (patch.object(boot, "public_directory", return_value=self.root), journal(b"Journal stopped", b"")):
+                self.assertEqual(boot.never_signed_in("1-2", self.account, began), untried)
+        with (patch.object(boot, "public_directory", return_value=self.root), journal(line(900), b""),
+              patch.object(boot, "confirmed", return_value=False)):
             self.boot()
         self.assertEqual(self.root_calls, [])
         saved = json.loads(self.marker.read_text())
@@ -276,6 +285,87 @@ class PromotionRecovery(unittest.TestCase):
         self.assertFalse(self.marker.exists())
         self.assertFalse(self.root_calls)
         self.assertEqual(self.state(self.account)[1:], (NEW, NEW))
+
+    def soft_trial(self):
+        """An update that is in, and starts made of one kernel start and a count of Soft Resets."""
+        self.simulate(7, undo=False)
+        marker = json.loads(self.marker.read_text())
+        marker["session_trial"] = {"fork": "c" * 40, "resume": {"components": ["core"], "branch": "main", "release_previous": ""}}
+        update.save(self.marker, marker)
+        self.set_desktop({"current": TARGET, "previous": BASE, "snapshots": {"successful": "42"}}, NEW, NEW)
+        self.start, self.answered = "one/0", False
+        self.enterContext(patch.object(boot, "public_directory", return_value=self.root))
+        self.enterContext(patch.object(boot, "this_start", side_effect=lambda tried: self.start))
+        self.enterContext(patch.object(boot, "confirmed", side_effect=lambda account, trial: self.answered))
+
+    def ready(self):
+        with (patch.object(boot, "desktop_state", side_effect=self.state),
+              patch.object(boot.pwd, "getpwuid", return_value=self.account)):
+            return boot.may_soft_reset(self.root)
+
+    def test_a_soft_reset_can_be_the_first_start(self):
+        self.soft_trial()
+        self.assertTrue(self.ready())
+        self.start = "one/1"
+        self.boot()
+        self.assertEqual((self.root / "halfpipe").read_text(), "c" * 40 + " one/1")
+        self.assertFalse(self.ready())  # nobody has seen the new desktop yet
+        self.answered = True
+        self.assertTrue(self.ready())
+        self.start = "one/2"
+        self.boot()
+        self.assertFalse(self.marker.exists())
+        self.assertEqual(self.root_calls, [])
+
+    def test_a_desktop_that_fails_after_a_soft_reset_goes_back_at_the_next_full_start(self):
+        self.soft_trial()
+        for self.start in ("one/1", "one/2"):  # a second Soft Reset is another try, never a way back
+            self.boot()
+            self.assertEqual(json.loads(self.marker.read_text())["session_trial"]["boot"], self.start)
+        self.assertEqual(self.root_calls, [])
+        self.start = "two/0"
+        with patch.object(boot, "never_signed_in", return_value=False) as unseen:
+            self.boot()
+        self.assertEqual(unseen.call_args.args[0], "one")
+        self.assertGreater(unseen.call_args.args[2], 0)  # only what came after that Soft Reset counts
+        self.assertEqual(self.root_calls, [(NEW, TAG)])
+        self.assertEqual(self.state(self.account)[1:], (OLD, OLD))
+
+    def test_a_sign_in_screen_that_fails_after_a_soft_reset_gets_one_full_start(self):
+        # Peace Out's guard restarts the PC when no sign-in screen shows.
+        self.soft_trial()
+        self.start = "one/1"
+        self.boot()
+        with patch.object(boot, "never_signed_in", return_value=True):
+            self.start = "two/0"
+            self.boot()
+            self.assertEqual(self.root_calls, [])
+            self.start = "three/0"
+            self.boot()
+        self.assertEqual(self.root_calls, [(NEW, TAG)])
+
+    def test_soft_reset_waits_for_an_update_that_is_really_in(self):
+        self.soft_trial()
+        marker = json.loads(self.marker.read_text())
+        update.save(self.marker, marker | {"undo": True})
+        self.assertFalse(self.ready())
+        plain = {key: value for key, value in marker.items() if key != "session_trial"}
+        update.save(self.marker, plain)
+        self.assertFalse(self.ready())
+        update.save(self.marker, marker)
+        self.assertTrue(self.ready())
+        self.set_desktop({"current": BASE, "pending": {"generation_request": {"commit": NEW, "tag": TAG}}}, OLD, OLD)
+        self.assertFalse(self.ready())
+        self.set_desktop({"current": TARGET}, NEW, OLD)  # the release switch and the checkout disagree
+        self.assertFalse(self.ready())
+
+    def test_starts_are_told_apart_by_the_count_of_soft_resets(self):
+        identity = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        with patch.object(boot.subprocess, "run", return_value=SimpleNamespace(stdout=b"2\n")):
+            self.assertEqual(boot.this_start(None), identity + "/2")
+        with patch.object(boot.subprocess, "run", side_effect=OSError):
+            self.assertEqual(boot.this_start(identity + "/1"), identity + "/1")  # unsure is never a reason to go back
+            self.assertEqual(boot.this_start("other/1"), identity + "/0")
 
     def test_missing_startup_drive_can_retry_on_next_boot(self):
         self.simulate(2, undo=False)
@@ -377,13 +467,17 @@ class PromotionRecovery(unittest.TestCase):
         self.assertFalse(self.desktop_calls)
 
     def test_boot_orders_recovery_before_sign_in_without_requiring_its_success(self):
-        unit = ConfigParser(interpolation=None)
+        unit = ConfigParser(interpolation=None, strict=False)
         unit.optionxform = str
         unit.read_string(boot.BOOT)
         self.assertTrue({"display-manager.service", "plymouth-quit.service", boot.LEGACY_UNIT} <= set(unit["Unit"]["Before"].split()))
         self.assertIn("display-manager.service", unit["Install"]["WantedBy"].split())
         self.assertFalse({"Requires", "Requisite", "BindsTo", "OnFailure"} & unit["Unit"].keys())
         self.assertFalse({"RequiredBy", "Also"} & unit["Install"].keys())
+        # Any one of these starts it. An ordinary start has none of them.
+        conditions = [line for line in boot.BOOT.splitlines() if line.startswith("Condition")]
+        self.assertEqual(len(conditions), 3)
+        self.assertTrue(all("=|" in line for line in conditions))
         for key, limit in (("TimeoutStartSec", 120), ("TimeoutStopSec", 10)):
             value = unit["Service"][key]
             self.assertIsNotNone(re.fullmatch(r"[1-9][0-9]*s", value))
@@ -391,6 +485,123 @@ class PromotionRecovery(unittest.TestCase):
         self.assertEqual(boot.LEGACY_CONDITION.splitlines(), [
             "[Unit]", f"ConditionPathExists=!{boot.STATE}/promotion.json",
             f"ConditionPathExists={boot.STATE}/legacy-stage"])
+
+    def follow(self, record, *, system, armed=False, stays=False, fails=None):
+        """One start of the system of commit SYSTEM. Return what the desktop was asked and what the session will see."""
+        home = self.root / "home"
+        update.save(home / ".local/state/hyprbro/updates/releases.json", record)
+        self.set_desktop(record, record["current"]["id"], record["current"]["id"])
+        update.save(self.journal, {"phase": "active", "authorization": {"commit": system, "tag": TAG if system == NEW
+                                                                       else BASE["tag"]}})
+        accounts = [SimpleNamespace(pw_uid=uid, pw_dir=str(path)) for uid, path in (
+            (0, home), (1000, home), (1001, self.root / "never-used-bros"), (65534, home))]
+        asked, published = [], []
+
+        def recovery(state, account, stage, *arguments):
+            asked.append((account.pw_uid, *arguments))
+            if fails:
+                raise fails
+            other = BASE if system == OLD else TARGET
+            if not record.get("pending") and record["current"]["commit"] != system:
+                self.set_desktop({"current": other, "pending": {"follow": True, "old": other, "snapshot": "42",
+                                  "fixed_undo": {"commit": record["current"]["commit"], "tag": record["current"]["tag"]}}},
+                                 system, system)
+
+        with (patch.object(boot.pwd, "getpwall", return_value=accounts), patch.object(boot, "desktop_recovery", recovery),
+              patch.object(boot, "desktop_state", side_effect=self.state), redirect_stderr(io.StringIO()) as said,
+              patch.object(boot, "publish_login", side_effect=lambda state, marker, ready: published.append((marker, ready))),
+              patch.object(boot, "ready_to_keep"),
+              patch("root_guard.require_persistent_root", side_effect=None if stays else RuntimeError)):
+            boot.follow_system(self.root, True) if armed else boot.recover_boot(self.root)
+        return asked, published, said.getvalue()
+
+    def test_an_older_saved_copy_can_be_kept(self):
+        runtime, tools = self.root / "promotion-runtime/core/lib", self.root / "tools"
+        runtime.mkdir(parents=True)
+        (runtime / "boot_identity.py").write_text("knows a saved copy")
+        for kind, ours in (("btrfs", False), ("overlay", True)):
+            hooks = tools / kind
+            hooks.mkdir(parents=True)
+            check, last, restore = hooks / "boot_identity.py", hooks / "96-bros-kept", hooks / "restore"
+            check.write_text("older")
+            restore.write_text('#!/bin/sh\necho "tool $*"\n')
+            restore.chmod(0o755)
+            with (patch.multiple(boot, IDENTITY=check, KEPT_HOOK=last, RESTORE=restore),
+                  patch.object(boot.subprocess, "run", return_value=SimpleNamespace(stdout=kind + "\n"))):
+                boot.ready_to_keep(self.root)
+                boot.ready_to_keep(self.root)
+            self.assertEqual(check.read_text(), "knows a saved copy" if ours else "older")
+            self.assertEqual(last.exists(), ours)
+        # The older button opens the newer dialog where there is one, and the tool everywhere else.
+        def older_button(*arguments):
+            return subprocess.run([restore, *arguments], env={"HOME": str(tools), "PATH": "/usr/bin"},
+                                  capture_output=True, text=True, check=True).stdout
+        self.assertEqual(older_button(), "tool \n")
+        card = tools / ".local/lib/hyprbro/release" / NEW / "core/session/keep_copy.py"
+        card.parent.mkdir(parents=True)
+        (card.parents[3] / OLD).mkdir()
+        card.write_text("print('card')\n")
+        self.assertEqual((older_button(), older_button("--notify")), ("card\n", "tool --notify\n"))
+        # The last step counts only a restore that worked.
+        lock, said = tools / "lock", tools / "said"
+        (tools / "python").write_text(f'#!/bin/sh\necho "$@" >>{said}\n')
+        (tools / "python").chmod(0o755)
+        text = last.read_text()
+        for real, stand_in in (("/run/lock/limine-snapper-restore.lock", lock), ("/usr/bin/python3", tools / "python")):
+            self.assertEqual(text.count(real), 1)
+            text = text.replace(real, str(stand_in))
+        last.write_text(text)
+        self.assertEqual(last.stat().st_mode & 0o777, 0o755)
+        for state in (None, "", "restored"):
+            if state is not None:
+                lock.write_text(state)
+            self.assertFalse(said.exists())
+            subprocess.run([last], check=True)
+        self.assertEqual(said.read_text(), f"-IB {boot.STATE}/promotion-runtime/dropin/lib/signin_check.py kept\n")
+        # A PC where that can't be done still starts, and its desktop still follows.
+        with (patch.object(boot, "ready_to_keep", side_effect=OSError("read-only")), redirect_stderr(io.StringIO()),
+              patch.object(boot, "follow_system", return_value=True) as follow):
+            boot.recover_boot(self.root)
+        follow.assert_called_once()
+
+    def test_the_desktop_follows_the_system_that_starts(self):
+        for system, here in ((OLD, TARGET), (NEW, BASE)):
+            other = BASE if system == OLD else TARGET
+            asked, published, _ = self.follow({"current": here}, system=system)
+            self.assertEqual(asked, [(1000, "follow-system", other["tag"], system)])
+            marker, ready = published.pop()
+            self.assertTrue(ready and not published)
+            self.assertEqual(marker, {"uid": 1000, "snapshot": "42", "commit": here["commit"], "tag": here["tag"],
+                                      "predecessor": system, "undo": True, "system_before": system})
+            # The sign-in helper takes exactly this shape.
+            request = self.root / "1000/request.json"
+            update.save(request, marker | {"ready": True})
+            with patch.object(login, "trusted", side_effect=lambda path, kind: path.lstat()):
+                self.assertEqual(login.read_attempt(request.parent), marker | {"ready": True})
+
+    def test_a_restore_point_of_the_same_release_asks_nothing(self):
+        self.assertEqual(self.follow({"current": TARGET}, system=NEW), ([], [], ""))
+
+    def test_a_kept_copy_is_told_once_more(self):
+        update.save(self.root / "home/.local/state/hyprbro/updates/follow.json", {})
+        asked, published, _ = self.follow({"current": BASE, "pending": None}, system=OLD, stays=True)
+        self.assertEqual((asked, published), ([(1000, "follow-system", BASE["tag"], OLD)], []))
+
+    def test_an_unfinished_update_waits_for_its_own_system_or_a_kept_copy(self):
+        pending = {"old": BASE, "snapshot": "42", "generation_request": {"commit": NEW, "tag": TAG}}
+        record = {"current": BASE, "pending": pending}
+        asked, published, _ = self.follow(record, system=OLD)
+        self.assertEqual((len(asked), published), (1, []))
+        asked, published, _ = self.follow(record, system=OLD, stays=True)
+        self.assertEqual((len(asked), published[0][0]["undo"], published[0][0]["commit"]), (1, False, NEW))
+        # With its promotion recorded, the update's own recovery takes this start.
+        self.assertEqual(self.follow(record, system=OLD, armed=True), ([], [], ""))
+
+    def test_a_desktop_that_cannot_follow_never_stops_the_start(self):
+        for error in (OSError("no space"), subprocess.TimeoutExpired("update.py", 60), KeyError("current")):
+            asked, published, said = self.follow({"current": TARGET}, system=OLD, fails=error)
+            self.assertEqual((len(asked), published), (1, []))
+            self.assertIn("keeps its release for now", said)
 
     def test_upgrade_removes_the_old_required_link(self):
         units = self.root / "systemd"
@@ -453,12 +664,25 @@ class PromotionRecovery(unittest.TestCase):
               patch.object(boot.subprocess, "run") as command,
               patch("fixed_release_apply.owned_tree", side_effect=sandbox_path)):
             boot.install_boot_runtime(self.root, NEW, self.root)
-        fetch.assert_called_once_with(self.root, "archive", NEW, "core/lib")
+        fetch.assert_called_once_with(self.root, "archive", NEW, *boot.RUNTIME_FILES)
+        repository = Path(__file__).resolve().parents[2]
+        for name in boot.RUNTIME_FILES:
+            self.assertTrue((repository / name).exists(), name)
         command.assert_any_call(["/usr/bin/systemctl", "--global", "enable", boot.LOGIN_TIMER],
                                 env=boot.ENV, check=True)
         self.assertEqual((units / "user" / boot.LOGIN_SCRIPT).read_bytes(), helper.read_bytes())
         self.assertIn("updates/undo-source.json", (units / "user" / boot.LOGIN_SERVICE).read_text())
         self.assertIn("WantedBy=graphical-session.target", (units / "user" / boot.LOGIN_TIMER).read_text())
+
+    def test_firmware_that_takes_no_record_does_not_stop_an_update(self):
+        with patch.object(boot.subprocess, "run") as run, patch("builtins.print") as said:
+            boot.count_first_start(self.root, "57")
+            self.assertEqual(run.call_args.args[0][2:], [self.root / "promotion-runtime" / boot.START_CHECK, "updated", "57"])
+            said.assert_not_called()
+            for error in (OSError(), subprocess.CalledProcessError(1, "check"), subprocess.TimeoutExpired("check", 30)):
+                run.side_effect = error
+                boot.count_first_start(self.root, "57")
+            self.assertEqual(said.call_count, 3)
 
     def test_login_timer_does_not_hold_graphical_session_opening(self):
         timer, service = (ConfigParser(interpolation=None, strict=False) for _ in range(2))
@@ -698,7 +922,7 @@ class GraphicalLoginRecovery(unittest.TestCase):
 
     def test_halfpipe_confirmation_requires_running_identity_and_monitor(self):
         challenge = self.request.parent / "halfpipe"
-        challenge.write_text("c" * 40 + " " + "1" * 36)
+        challenge.write_text("c" * 40 + " " + "1" * 36 + "/1")
         receipt = self.record.parent / "halfpipe-ready"
         with (patch.object(login.subprocess, "check_output") as query, patch.object(login.time, "sleep")):
             query.return_value = json.dumps({"commit": "a" * 40})
@@ -723,8 +947,51 @@ class GraphicalLoginRecovery(unittest.TestCase):
         self.assertEqual(login.recover_login(), 0)
         self.assertEqual(login.recover_login(), 0)
         self.run.assert_called_once()
-        self.notice.assert_called_once()
-        self.assertIn("restored the previous release", self.notice.call_args.args[0])
+        self.notice.assert_called_once_with("The update to BrOS 12.2 didn’t finish. You can try it again from Updates.",
+                                            title="BrOS 12.0 is ready")
+
+    def test_a_version_somebody_chose_is_simply_ready(self):
+        self.run.side_effect = lambda *args, **options: update.save(self.record, {"current": BASE})
+        for field, undo, more in (("generation_request", False, {"system_started": True}), ("fixed_undo", True, {}),
+                                  ("fixed_undo", True, {"follow": True})):
+            self.notice.reset_mock()
+            update.save(self.request, self.marker | {"undo": undo})
+            update.save(self.record, {"pending": {"old": BASE, "snapshot": "42", field: {"commit": NEW, "tag": TAG}} | more})
+            self.assertEqual(login.recover_login(), 0)
+            self.notice.assert_called_once_with("", title="BrOS 12.0 is ready")
+
+    def test_following_the_system_says_so_and_finds_a_release_with_a_short_folder_name(self):
+        release = self.home / ".local/lib/hyprbro/release"
+        for folder, name in ((NEW, NEW), (NEW[:12], "current")):
+            self.run.reset_mock()
+            self.notice.reset_mock()
+            (release / folder).mkdir(parents=True)
+            update.save(self.record, {"pending": {"old": BASE, "snapshot": "42", "follow": True,
+                                                  "generation_request": {"commit": NEW, "tag": TAG}}})
+            self.run.side_effect = lambda *args, **options: update.save(self.record, {"current": BASE})
+            self.assertEqual(login.recover_login(), 0)
+            self.assertEqual(self.run.call_args.kwargs["env"]["HYPRBRO_ROOT"], str(release / name))
+            self.notice.assert_called_once_with("", title="BrOS 12.0 is ready")
+            (release / folder).rmdir()
+
+    def test_a_card_stays_up_until_the_desktop_is_ready(self):
+        library = self.home / ".local/lib/hyprbro/release" / NEW / "pipeup/lib"
+        library.mkdir(parents=True)
+        # Stands in for Pipe Up: writes down when the card comes and goes.
+        (library / "pipeup.py").write_text("""class Wait:
+    seen = []
+    def __init__(self, source, title, prompt, *, cancel): self.seen.append(title)
+    def __enter__(self): return self
+    def __exit__(self, *problem): self.seen.append("gone")
+""")
+        with patch.object(sys, "path", list(sys.path)), patch.dict(sys.modules):
+            sys.modules.pop("pipeup", None)
+            self.run.side_effect = lambda *args, **options: sys.modules["pipeup"].Wait.seen.append("work")
+            self.assertEqual(login.recover_login(), 1)  # the work left the record as it was
+            self.assertEqual(sys.modules["pipeup"].Wait.seen, ["Getting BrOS 12.0 ready", "work", "gone"])
+            self.run.side_effect = subprocess.CalledProcessError(1, "update.py")
+            self.assertEqual(login.recover_login(), 1)
+            self.assertEqual(sys.modules["pipeup"].Wait.seen[3:], ["Getting BrOS 12.0 ready", "gone"])
 
     def test_undo_without_a_boot_service_warns_at_each_login_without_restoring(self):
         self.request.unlink()

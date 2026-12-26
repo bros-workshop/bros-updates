@@ -18,11 +18,13 @@ FIT_DIRS_LOG="$FIT_STATE/dirs-created"
 fit_mkdirs() {
     local d p new=()
     for d in "$@"; do
+        [ ! -d "$d" ] || continue
         p="$d"
         while [ -n "$p" ] && [ "$p" != / ] && [ ! -d "$p" ]; do new+=("$p"); p=$(dirname "$p"); done
         mkdir -p "$d" 2>/dev/null || return 1
     done
-    mkdir -p "$FIT_STATE" 2>/dev/null || return 0
+    [ "${#new[@]}" -gt 0 ] || return 0
+    [ -d "$FIT_STATE" ] || mkdir -p "$FIT_STATE" 2>/dev/null || return 0
     for p in "${new[@]}"; do printf '%s\n' "$p" >>"$FIT_DIRS_LOG"; done
 }
 

@@ -194,7 +194,8 @@ class Follower:
         return isinstance(d, dict) and d.get("instance") == sig
 
     def sync(self, monitors: list[dict], log=None) -> list[tuple[str, str]]:
-        if not self.active():
+        from . import noctalia
+        if not self.active() or noctalia.worn():     # what is tried on in Studio stays until it ends
             return []
         changed = []
         for conn, img in desired(self.st, monitors).items():

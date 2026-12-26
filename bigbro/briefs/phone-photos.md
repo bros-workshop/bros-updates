@@ -2,7 +2,7 @@
 id = "phone-photos"
 kind = "knowledge"
 topic = "phone"
-checked = "2026.12.1+2bb59e04"
+checked = "2026.12.5+de0faa54"
 say = [
   "get the photos off my phone",
   "connect my phone to this",
@@ -16,50 +16,61 @@ near = { "copy everything to a hard drive" = "back-it-up", "my phone won't pair 
 abilities = ["storage.home", "backup.run", "backup.stop"]
 missing = []
 do = [
-  { card = "make room", use = "storage.home", back = "nothing" },
-  { card = "copy them", when = "it's an Android phone", use = "by hand: plug it in, unlock it and choose file transfer on the phone", back = "by hand: delete the copies" },
-  { card = "copy them", when = "it's an iPhone", use = "by hand: download them from the phone's photo website", back = "by hand: delete the copies" },
+  { card = "make room", when = "there are years of them", use = "storage.home", back = "nothing" },
+  { card = "copy them", use = "bro get the photos off my phone", back = "by hand: delete the copies" },
+  { card = "see them", use = "bro show what my phone sent", back = "nothing" },
+  { card = "send one back", when = "it goes the other way", use = "bro send a file to my phone", back = "by hand: delete it on the phone" },
+  { card = "copy everything", when = "it's an Android phone and the Wi-Fi is slow", use = "by hand: plug it in, unlock it and choose file transfer on the phone", back = "by hand: delete the copies" },
   { card = "keep them safe", when = "they're about to delete from the phone", use = "backup.run", back = "backup.stop" },
 ]
 
+[commands]
+"bro get the photos off my phone" = "phone"
+"bro show what my phone sent" = "phone folder"
+"bro send a file to my phone" = "phone send"
+
 [facts]
+"they land in Downloads, From phone" = ["phone/lib/inbox.py", "From phone"]
 "opens an Android phone over a cable" = ["installer/factory/target-packages.txt", "kio-extras"]
 +++
 # Photos from a phone
 
 ## What they're after
 
-The pictures somewhere safe, or room on the phone, and often both. Ask: **iPhone or Android?** It changes everything that follows, so it's worth the one question.
+The pictures somewhere safe, or room on the phone, and often both. Sometimes it's one file going the other way. Phone does all of it, for an iPhone and an Android alike, over the Wi-Fi they're already on. No app, no account, no cable.
 
 ## Look first
 
-1. `storage.home`. A few years of photos and video can be bigger than the space left here. Find out before an hour of copying.
-2. The phone's own screen. When it's plugged in, it asks a question, and the computer sees nothing until somebody answers it.
+1. `storage.home`, when it's a whole camera roll. A few years of photos and video can be bigger than the space left here. Find out before an hour of copying.
+2. Is the phone on the home network? The PC itself can be on a cable. A phone on mobile data can't find the page.
 
 ## Think
 
-"Nothing happened" almost always means the phone is locked, or it's only charging. That's the phone being careful. Some cables carry power and nothing else, too, so a second cable is a fair test.
+A cable is where most people start, and "nothing happened" is where it ends: the phone is locked, or only charging, or the cable carries power and nothing else. Skip all that. Start with Phone.
 
-**Android** is the easy one. Files opens an Android phone over a cable, like a slow USB drive.
+On a Wi-Fi without a password, Phone shows no code, since anybody on it could swap the page. It suggests the phone's own hotspot, and that works.
 
-**iPhone** is the honest one. BrOS doesn't have a way to open an iPhone's photos over a cable. Say so at the start. The phone's photo website works in Firefox, if their pictures already go there. For a handful, a message or an email to themselves is quicker than any of it.
+**Android** has a second way. Files opens an Android phone over a cable, like a slow USB drive. It's worth it for thousands of files, or where the Wi-Fi crawls.
 
-The tempting answer is to move the photos. Copy them. Moving deletes as it goes, and if the cable slips halfway there's a hole in someone's summer.
+**iPhone** photos don't open here over a cable. Phone is the way.
+
+The tempting answer is to move the photos. Phone only copies, and that's the right thing: clearing the phone is a separate step, for after somebody has looked at the copies.
 
 One copy on this computer isn't a backup once the phone is cleared. It's the only copy, in a new place.
 
 ## Do
 
 1. **Make room.** `storage.home` shows what's filling Home if it's tight.
-2. **Android.** Plug it in and unlock it. Touch the USB notice on the phone and choose file transfer. Open Files, find the phone on the left, open DCIM and copy the folder to Pictures. Keep the phone unlocked until it finishes.
-3. **iPhone.** Sign in to the phone's photo website in Firefox, choose the pictures and download them. Big collections go better a few hundred at a time.
-4. **Check.** Open a few, from the beginning, the middle and the end, before deleting anything.
-5. **Make a second copy** before clearing the phone. After the photos are in Pictures, `backup.run` copies that folder to a USB drive. Turn on Check every file and wait for the files to match. `backup.stop` leaves an incomplete copy.
+2. **Copy them.** `bro get the photos off my phone` opens Phone. The first time, it has one button, Turn on Phone, and asks for the password once. Then there's a code on it. Point the phone's camera at the code, tap the line that pops up and pick the photos. They fly in, and they land in Downloads, From phone. A phone that locks halfway goes on when it's unlocked.
+3. **Look at them.** `bro show what my phone sent` opens the folder. Open a few, from the beginning, the middle and the end, before deleting anything.
+4. **The other way.** `bro send a file to my phone` holds files out on the phone's page. Dropping them on Phone's window does the same.
+5. **Android over a cable.** Plug it in and unlock it. Touch the USB notice on the phone and choose file transfer. Open Files, find the phone on the left, open DCIM and copy the folder to Pictures. Keep the phone unlocked until it finishes.
+6. **Make a second copy** before clearing the phone. `backup.run` copies the folder to a USB drive. Turn on Check every file and wait for the files to match. `backup.stop` leaves an incomplete copy.
 
-Sending a file the other way over a cable works for Android: copy it into the phone's Download folder.
+Next time goes quicker if they choose Remember this phone. That phone's page is then for their own Wi-Fi only, and the phone says so.
 
 ## Say
 
-**Spoken:** iPhone or Android? One of them is easy.
+**Spoken:** Leave the cable in the drawer. Open Phone on this PC, and point your phone's camera at the code.
 
-**Written:** With an Android, plug it in, unlock it and choose file transfer when the phone asks. It'll appear in Files, and your pictures are in the folder called DCIM. Copy them, don't move them, and open a few before you clear the phone. There's plenty of room for them here.
+**Written:** Open Phone, point your phone's camera at the code and tap the line that pops up. Pick your photos there, and they land in Downloads, From phone. iPhone or Android, no app and no cable, only the same network as this PC. You have 212 GB free, so the whole camera roll fits. They're copies, so open a few before you clear the phone.

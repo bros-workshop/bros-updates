@@ -808,10 +808,12 @@ function M.run(opts, hl_api)
         local t0 = clock_ms()
         local okr, res = pcall(require, p.localdir .. "/*.lua")
         if okr and type(res) == "table" then
+            local names -- only looked up for a file that errored
             for i, v in ipairs(res) do
                 local failed = type(v) == "table" and next(v) == nil -- Hyprland's marker for a file that errored
-                st["local"][#st["local"] + 1] = { file = "#" .. i, ok = not failed,
-                                                  error = failed and "see hyprctl configerrors" or nil }
+                if failed then names = names or list_lua(p.localdir) end
+                st["local"][#st["local"] + 1] = { file = failed and names[i] or "#" .. i, ok = not failed, told = failed or nil,
+                                                  error = failed and "see bro notices log" or nil }
                 if failed then st.errors = st.errors + 1 end
             end
             st.local_ms = clock_ms() - t0
@@ -843,9 +845,8 @@ function M.run(opts, hl_api)
                  M.UNBAIL_KEYS .. " to restore them.", "rgba(ff922bff)", "effects")
     end
     if st.pin_blocked and not st.bailed and #st.plugins > 0 then
-        M.notify(p, hl_api, me, "pin:" .. st.hyprland, "Hyprland got updated to " .. st.hyprland .. ". HyprBro's plugins " ..
-            "(fire, cube, border pacer...) were tested on " .. allow .. ".x, so they sit out until `bro update` brings a " ..
-            "tested build. Everything else works as usual.", "rgba(ff922bff)")
+        M.notify(p, hl_api, me, "pin:" .. st.hyprland, "Your desktop effects need a matching build\n" ..
+            "Run bro update to get one.\nVersion " .. st.hyprland .. ", tested on " .. allow .. ".x", "rgba(ff922bff)")
     end
     -- one-off note from the pacman hook (Pin rebuilt or disabled plugins during an upgrade)
     local notice = p.state .. "/pin/notice"
@@ -857,9 +858,13 @@ function M.run(opts, hl_api)
     if st.errors > 0 then
         local names = {}
         for _, f in ipairs(st.fragments) do if not f.ok then names[#names + 1] = f.file end end
-        for _, f in ipairs(st["local"]) do if not f.ok then names[#names + 1] = "local/" .. f.file end end
-        M.notify(p, hl_api, me, "errors:" .. table.concat(names, ","), "HyprBro: " .. #names ..
-            " config piece(s) failed and were skipped: " .. table.concat(names, ", ") .. ". Run `bro doctor`.", "rgba(ff4545ff)")
+        for _, f in ipairs(st["local"]) do
+            if not f.ok and not f.told then names[#names + 1] = "local/" .. f.file end -- Hyprland tells the rest, with the line
+        end
+        if #names > 0 then
+            M.notify(p, hl_api, me, "errors:" .. table.concat(names, ","), "Some desktop settings failed and were skipped\n" ..
+                "Run bro doctor to find out why.\n" .. table.concat(names, ", "), "rgba(ff4545ff)")
+        end
     end
 
     -- 6. status for bro doctor (not in verify mode: that is a separate, short-lived process)
@@ -877,7 +882,7 @@ if rawget(_G, "hl") ~= nil and not getenv("HYPRBRO_NO_AUTORUN") and not rawget(_
         M.last_error = tostring(err)
         pcall(function()
             M._timers = { hl.timer(function()
-                pcall(hl.notification.create, { text = "HyprBro loader error (fragments skipped): " .. tostring(err),
+                pcall(hl.notification.create, { text = "Your desktop settings didn’t finish loading\nRun bro doctor to find out why.\n" .. tostring(err),
                                                 timeout = 15000, icon = "error" })
             end, { timeout = 2500, type = "oneshot" }) }
         end)

@@ -209,7 +209,7 @@ def build_parser():
     parser.add_argument("--notes", metavar="FILE", help="plain-language release notes")
     parser.add_argument("--qualification", metavar="FILE", type=Path,
                         help="accepted publisher commit, tree, parent and approved notes receipt")
-    parser.add_argument("--remote", metavar="REMOTE", default="public", help="publishing remote for release")
+    parser.add_argument("--remote", metavar="REMOTE", help="publishing remote for release, when the checkout has several")
     parser.add_argument("--assets", metavar="DIRECTORY", type=Path, help="pinned attachment files for release")
     parser.add_argument("--secret-file", metavar="FILE", type=Path, help="one-use signing prompt file")
     parser.add_argument("--resume", action="store_true", help="resume a retained release cut")
@@ -221,7 +221,7 @@ def build_parser():
 def main():
     parser = build_parser()
     args = parser.parse_args()
-    release_options = args.qualification or args.assets or args.secret_file or args.resume or args.plan or args.remote != "public"
+    release_options = args.qualification or args.assets or args.secret_file or args.resume or args.plan or args.remote
     if args.destination == "test":
         if args.local or args.push or args.notes or release_options:
             parser.error("use bro ship test [--release-checks FILE]")

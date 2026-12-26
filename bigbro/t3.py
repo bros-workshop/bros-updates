@@ -119,6 +119,7 @@ def split(rows, draft):
 
 @dataclass(frozen=True)
 class Draft:
+    ability = "t3.send"
     thread: str
     project: str
     title: str

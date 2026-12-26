@@ -5,24 +5,24 @@
     "name": "limine-arch-builder.tar.zst"
   },
   "builder_sha256": "0ad62ddb8aa0e14c7278173d49b75acf717d54df6e4252c1f6a9eaaf2e077c1d",
-  "fork_commit": "82eda6f13522afda1b0533e733a62aa2f34a74ba",
+  "fork_commit": "47624b5704623436006ae9597ea4b77641082d05",
   "format": 2,
   "packages": [
     {
-      "name": "bros-limine-12.11.1-3-x86_64.pkg.tar.zst",
-      "sha256": "557895d631dd514d13342ffcb2521bb6b337d477c985129acfe251e64a37995b",
+      "name": "bros-limine-12.11.1-6-x86_64.pkg.tar.zst",
+      "sha256": "af48c5182913cf3e89919bcc256d6328ef1231f863e118d6b6f7cfdfe6bb1a03",
       "ship": true,
-      "size": 1670087
+      "size": 2017218
     }
   ],
   "reproduced": true,
-  "ship": "bros-limine-12.11.1-3-x86_64.pkg.tar.zst",
+  "ship": "bros-limine-12.11.1-6-x86_64.pkg.tar.zst",
   "source": {
-    "name": "menu-skip-limine-82eda6f13522-source.tar.gz",
-    "sha256": "91b61b6a606ac04b7643b4a49af51dfd30dead36e276db22d0e70d853e041423",
-    "size": 2436248
+    "name": "last-good-limine-47624b570462-source.tar.gz",
+    "sha256": "baf23d025015e8b6d8129e983fa2bbf89d3e7fe3a298360fce78e7c9786332c8",
+    "size": 2494220
   },
-  "source_date_epoch": 1797986249,
+  "source_date_epoch": 1798184199,
   "stock": {
     "arch": "x86_64",
     "name": "limine",

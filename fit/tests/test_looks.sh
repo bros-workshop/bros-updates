@@ -39,14 +39,15 @@ LB ride golden-era --no-hooks >/dev/null && ok "sandbox rides golden-era (pairs 
 
 echo "== list / get (nothing built yet)"
 out=$(cur list); echo "$out" | head -3 | sed 's/^/       /'
-for k in rainbow deck neon pink chrome phosphor brimstone ice crosstalk; do echo "$out" | grep -q " $k " && ok "list shows $k" || bad "list: $k"; done
-echo "$out" | grep -q '▶ *rainbow' && ok "list marks rainbow as yours" || bad "list mark"
+for k in rainbow deck twotone neon pink chrome phosphor brimstone ice crosstalk; do grep -q " $k " <<<"$out" && ok "list shows $k" || bad "list: $k"; done
+grep -q '▶ *rainbow' <<<"$out" && ok "list marks rainbow as yours" || bad "list mark"
 check "bare bro cursor = list" bash -c "\"\${@}\" | grep -q 'cursor looks'" _ "${E[@]}" "$FIT/lib/cursorcli"
 [ "$(cur get look)" = rainbow ] && ok "get look = rainbow" || bad "get look"
 [ "$(cur get size)" = 48 ] && ok "get size = 48 (house default)" || bad "get size $(cur get size)"
 
 echo "== every alternate look, both stances"
-for look in deck neon pink chrome phosphor brimstone ice crosstalk; do
+LOOKS=${LOOKS:-deck twotone neon pink chrome phosphor brimstone ice crosstalk}   # LOOKS="twotone deck": only these
+for look in $LOOKS; do
     s=$(date +%s%N)
     cur set "$look" >"$T/set-$look.txt" 2>&1 || bad "set $look: $(tail -1 "$T/set-$look.txt")"
     keep
@@ -67,7 +68,7 @@ for look in deck neon pink chrome phosphor brimstone ice crosstalk; do
     echo "       $look: both stances in $ms ms, $(du -sh "$K/$base" | cut -f1) per theme"
     cur regular >/dev/null 2>&1
 done
-python3 - "$K" <<'EOF' && ok "full and chill animate arrows, hand and rings; still never animates" || bad "animation check"
+python3 - "$K" $LOOKS <<'EOF' && ok "full and chill animate arrows, hand and rings; still never animates" || bad "animation check"
 from pathlib import Path
 import re
 import sys
@@ -76,14 +77,14 @@ import zipfile
 def frames(path):
     return len(re.findall("^define_size = 48,", zipfile.ZipFile(path).read("meta.hl").decode(), re.M))
 
-for look in ("Deck", "Neon", "Pink", "Chrome", "Phosphor", "Brimstone", "Ice", "Crosstalk"):
+for look in map(str.capitalize, sys.argv[2:]):
     for suffix, counts in (("", (24, 24, 12, 8)), ("-Chill", (12, 12, 6, 4)), ("-Still", (1, 1, 1, 1))):
         folder = Path(sys.argv[1]) / f"HyprBro-{look}{suffix}" / "hyprcursors"
         assert tuple(frames(folder / f"{shape}.hlc") for shape in ("default", "pointer", "wait", "progress")) == counts
 EOF
 
 mb=$(du -scm "$I"/HyprBro-* "$H/.cache/hyprbro/tmp/fit/themes/cursors" | tail -1 | cut -f1)
-[ "$mb" -le 100 ] && ok "eight looks later all pointers take $mb MB" || bad "the pointers take $mb MB"
+[ "$mb" -le 100 ] && ok "nine looks later all pointers take $mb MB" || bad "the pointers take $mb MB"
 
 echo "== choices stick: every deck, files, sizes"
 LB set cursor.stance '"regular"' --deck vaporwave --no-apply >/dev/null
@@ -173,7 +174,7 @@ EF=(env -i PATH="/usr/bin:/bin" HOME="$F2/home" LANG=C.UTF-8 TMPDIR="$T/tmp" HYP
 [ "$("${EF[@]}" "$FIT/lib/cursorcli" get source)" = deck ] && ok "a fresh install gets the pairings (no pin)" || bad "fresh install pinned"
 
 echo "== the launcher unit never names a release snapshot that gets pruned"
-RL="$T/rel/release"; mkdir -p "$RL/0123abcd"; cp -r "$FIT" "$RL/0123abcd/fit"; ln -sfn 0123abcd "$RL/current"
+RL="$T/rel/release"; mkdir -p "$RL/0123abcd"; cp -r "$FIT" "$RL/0123abcd/fit"; mkdir -p "$RL/0123abcd/core/lib"; cp "$ROOT/core/lib/quick_args.py" "$RL/0123abcd/core/lib/"; ln -sfn 0123abcd "$RL/current"
 out=$(python3 -I - "$RL/0123abcd/fit/toolkit" <<'PYC'
 import sys; sys.path.insert(0, sys.argv[1]); import fitapply
 print(dict(fitapply.launcher_units())["hyprbro-fit-launchers.service"])

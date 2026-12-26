@@ -49,9 +49,8 @@ Insert the stick in the destination PC. At power-on, open its one-time boot menu
 With Secure Boot on, the blue key manager may ask you twice during setup. The first certificate trusts the installer. The second trusts the system this PC creates. If a trusted key is already enrolled and startup proceeds, leave it in place.
 
 1. If you see **Verification failed (0x1A) Security Violation** on the verified USB, press **Enter**. When **Perform MOK management** starts counting down, press any key. Use the arrows and **Enter**.
-2. Choose **Enroll key from disk → BROS-START → BROS.CER → View key 0**.
-3. Compare **every pair** in the fingerprint with the **USB certificate** in your saved release details. Letter case, spaces and colons can differ. A copy on the stick alone isn’t enough. If anything differs or you can’t see the full value, stop. Only on a match, press **Enter**, then choose **Continue → Yes → Reboot**.
-4. Leave the stick in and choose the USB again if needed.
+2. Choose **Enroll key from disk → BROS-START → BROS.CER → Continue → Yes → Reboot**.
+3. Leave the stick in and choose the USB again if needed.
 
 On some Acer Nitro 5 laptops, **Security Boot Fail** appears before the blue screen. Check the **F12 Boot Menu** setting under **F2** at startup and confirm you picked the verified UEFI USB. If it still fails, record the exact message and stop. Don’t add a firmware trust exception, clear keys or disable signature checks.
 
@@ -67,12 +66,14 @@ On some Acer Nitro 5 laptops, **Security Boot Fail** appears before the blue scr
 
 ## 6. Start the installed system
 
-With Secure Boot on, **photograph the full BROS-PC.CER fingerprint on the completion screen before restarting**. It belongs to this installation. If it’s missing or cut off, keep the session open and get help.
+With Secure Boot on, **take a photo of the steps on the completion screen before restarting**. If the screen says this PC’s key is missing, keep the session open and get help.
 
 Choose **Restart into BrOS**. Remove the stick when the screen goes dark. Start the internal BrOS entry. With Secure Boot on, if the blue screen appears, enter key management as before.
 
-1. Choose **Enroll key from disk → BROSBOOT → BROS-PC.CER → View key 0**. Look for the named volume and scroll past the other files.
-2. Compare the full fingerprint with **your photograph from this installation**. The USB fingerprint won’t match. If the value is missing or different, stop. Only on a match, press **Enter** and choose **Continue → Yes → Reboot**.
+With an installer that asks **Add this PC’s own key?**, press **Enter**. **No**, or a PC that can’t ask, leads to the blue screen and these steps.
+
+1. Choose **Enroll key from disk → BROSBOOT → BROS-PC.CER**. Look for the named volume and scroll past the other files.
+2. Choose **Continue → Yes → Reboot**.
 
 Unlock the disk if prompted. Give BrOS time to prepare the desktop before login. Sign in to open Welcome. For future releases, use **Toggles → Updates**.
 

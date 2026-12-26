@@ -13,6 +13,7 @@ import select
 import socket
 import sqlite3
 import sys
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -225,11 +226,41 @@ def monitor():
         return None
 
 
+class Lines:
+    """The page's requests. Two can arrive in one read, and select() can't see a line Python already holds."""
+    def __init__(self, stream):
+        self.fd, self.data, self.closed = stream.fileno(), b"", False
+
+    def fileno(self):
+        return self.fd
+
+    def waiting(self):
+        return self.closed or b"\n" in self.data
+
+    def ready(self):
+        return self.waiting() or bool(select.select([self], [], [], 0)[0])
+
+    def next(self):
+        """One line, "" at the end, or None while a line is still arriving."""
+        if not self.waiting():
+            more = os.read(self.fd, 65536)
+            self.data += more
+            self.closed = not more
+        line, end, rest = self.data.partition(b"\n")
+        if end:
+            self.data = rest
+            return line.decode(errors="replace") + "\n"
+        return "" if self.closed else None
+
+
 def serve(page, names, events=None, *, guarded=False):
     """Keep one Inventory until the view closes. Stop immediately on stdin EOF."""
+    typed = Lines(sys.stdin)
+
     def progress(percent):
-        if select.select([sys.stdin], [], [], 0)[0]:
-            if sys.stdin.readline().strip() in ("", "cancel-driver"):
+        if typed.ready():
+            line = typed.next()
+            if line is not None and line.strip() in ("", "cancel-driver"):
                 raise InterruptedError
         print(json.dumps({"driverProgress": percent}), flush=True)
 
@@ -244,16 +275,35 @@ def serve(page, names, events=None, *, guarded=False):
             answer = dict(devices=[], error=True)
         print(json.dumps(dict(answer, products=names, guarded=guarded)), flush=True)
 
+    # A slow stick can need minutes to finish. The list stays live meanwhile, so the answer comes from a thread.
+    answers, tell = os.pipe()
+
+    def drive(op, block):
+        from hardware.lib import drives
+
+        def say(text, **fields):
+            os.write(tell, (json.dumps(dict(driveNotice=text, **fields)) + "\n").encode())
+
+        try:
+            answer = drives.act(op, block, waiting=lambda name: say(
+                f"Finishing the last writes to {name}. Keep it plugged in.", waiting=True))
+            say(answer.text, done=answer.done)
+        except Exception:
+            say("Couldn’t check this drive. Keep it plugged in and try again.", done=False)
+
     refresh()
     deadline = None
     while True:
-        sources = [sys.stdin] if events is None else [sys.stdin, events]
-        timeout = None if deadline is None else max(0, deadline - time.monotonic())
+        sources = [typed, answers] if events is None else [typed, answers, events]
+        timeout = 0 if typed.waiting() else None if deadline is None else max(0, deadline - time.monotonic())
         ready, _, _ = select.select(sources, [], [], timeout)
-        if not ready:
+        if not ready and not typed.waiting():
             deadline = None
             refresh()
             continue
+        if answers in ready:
+            sys.stdout.write(os.read(answers, 65536).decode())
+            sys.stdout.flush()
         if events in ready:
             try:
                 payload, address = events.recvfrom(8192)
@@ -268,8 +318,10 @@ def serve(page, names, events=None, *, guarded=False):
                 events = None
                 page.changed()
                 deadline = time.monotonic()
-        if sys.stdin in ready:
-            line = sys.stdin.readline()
+        if typed in ready or typed.waiting():
+            line = typed.next()
+            if line is None:
+                continue
             if not line:
                 page.close()
                 return
@@ -283,6 +335,10 @@ def serve(page, names, events=None, *, guarded=False):
                     message = json.loads(line)
                 except ValueError:
                     message = {}
+                if isinstance(message, dict) and message.get("op") in ("files", "eject"):
+                    threading.Thread(target=drive, args=(message["op"], page.book.drives.get(message.get("handle"), "")),
+                                     daemon=True).start()
+                    continue
                 refresh(message if isinstance(message, dict) else {})
 
 

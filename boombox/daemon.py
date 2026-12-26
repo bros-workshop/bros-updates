@@ -10,16 +10,17 @@ import wave
 
 import bruddy_foley as foley
 
-from desktop import (DEVICE, DISPLAY, LOGIN, MANAGER, PROPERTIES, SESSION, UP, Gio, GLib,
-                     compositor, connect_system, dnd_clear, drip_has_sound, layers, properties,
+from desktop import (CHARGER_PATIENCE, DEVICE, DISPLAY, LOGIN, MANAGER, PROPERTIES, SESSION, UP, Gio, GLib,
+                     compositor, connect_system, dnd_clear, drip_has_sound, layers, low_hp_light, properties,
                      session_path, shell_sound)
 from gi.repository import GLibUnix
 from events import EVENTS
 from first_boot import Arrival, eligible, sink_ready
+from long_cue import LongCue
 from shell_cues import ShellCues
 from sources import Screenshots, Updates, Volume
 from settings import (CONFIG_FILE, RELEASE_LINK, SHELL_SOCKET, SOCKET, STATE, PlaybackSettings,
-                      deck_name, inhibited, play_args, playback_timeout, refresh_ui, release_target,
+                      deck_name, inhibited, long_version, play_args, playback_timeout, refresh_ui, release_target,
                       selected, send_level, switched)
 
 LOCK_CUES = {"lock", "unlock"}
@@ -31,6 +32,8 @@ UP_PATH = "/org/freedesktop/UPower"
 
 
 class Watcher:
+    long = None  # the charger cue while it rings on
+
     def __init__(self, directory, settings):
         self.directory = directory
         self.settings = settings
@@ -81,7 +84,7 @@ class Watcher:
         self.session = session_path(self.bus, self.directory)
         self.locked = properties(self.bus, LOGIN, self.session, SESSION).get("LockedHint")
         if self.locked is not False:
-            self.cancel()
+            self.hush()
 
     def sync_power(self):
         self.ac = properties(self.bus, UP, UP_PATH, UP).get("OnBattery")
@@ -105,7 +108,7 @@ class Watcher:
         previous = self.locked
         self.locked = value
         if value:
-            self.cancel()
+            self.hush()
         if previous is not None:
             self.play("lock" if value else "unlock", priority=True)
 
@@ -127,6 +130,10 @@ class Watcher:
         previous = self.ac
         self.ac = value
         if previous is not None:
+            if value and self.long is not None:
+                # Out again before its sound has left: that one fades and this one is heard.
+                self.let_go()
+                self.cooldown = 0.0
             self.play("charger-out" if value else "charger-in")
 
     def battery_change(self, _path, args):
@@ -149,6 +156,19 @@ class Watcher:
         if self.watchdog is not None:
             GLib.source_remove(self.watchdog)
             self.watchdog = None
+
+    def let_go(self):
+        if self.long is not None:
+            self.long.let_go()
+            self.long = None
+
+    def long_done(self, cue):
+        if self.long is cue:
+            self.long = None
+
+    def hush(self):
+        self.let_go()
+        self.cancel()
 
     def player_done(self, player, result):
         player.wait_finish(result)
@@ -189,7 +209,9 @@ class Watcher:
             if event in SHELL_SOUNDS and not shell_admitted:
                 if shell_sound(self.directory, SHELL_SOUNDS[event]):
                     return
-            dnd = True if shell_admitted and event == "notification" else dnd_clear(self.directory)
+            charger = SHELL_SOUNDS.get(event) == "power"
+            dnd = (True if shell_admitted and event == "notification"
+                   else dnd_clear(self.directory, CHARGER_PATIENCE) if charger else dnd_clear(self.directory))
             if dnd is None and login_retry:
                 GLib.timeout_add(150, self.retry_login, login_retry - 1)
             self.cooldown = now + .30
@@ -198,6 +220,12 @@ class Watcher:
             if priority or self.foley_cue is not None:
                 self.cancel()
             timeout = playback_timeout(path)
+            if event == "charger-in" and (longer := long_version(path)) and low_hp_light(self.directory):
+                # Rings on until the green light has left the edges. Other cues wait only as long as for the short one.
+                self.let_go()
+                self.long = LongCue(longer, volume, self.long_done)
+                self.cooldown = now + timeout
+                return
             self.player = Gio.Subprocess.new(play_args(path, volume), Gio.SubprocessFlags.NONE)
             self.player.wait_async(None, self.player_done)
             self.watchdog = GLib.timeout_add(round(timeout * 1000), self.player_timeout, self.player)
@@ -398,7 +426,7 @@ class Watcher:
                 if self.level != level:
                     self.level = level
                     if level == "locked-in":
-                        self.cancel()
+                        self.hush()
                     else:
                         self.play("send-level")
             case ["bruddy", stamp, event, *param] if len(param) <= 1:
@@ -479,7 +507,7 @@ class Watcher:
         if data["pack"] == "off":
             self.loop.quit()
         elif data["volume"] == 0:
-            self.cancel()
+            self.hush()
         elif self.foley_cue is not None and (previous is None or
                 foley.gain(data, self.foley_cue) != foley.gain(previous, self.foley_cue)):
             self.cancel()
@@ -532,6 +560,8 @@ class Watcher:
                 updates.stop()
                 screenshots.stop()
                 volume.stop()
+                if self.long is not None:
+                    self.long.stop()
                 self.cancel()
                 SOCKET.unlink(missing_ok=True)
 

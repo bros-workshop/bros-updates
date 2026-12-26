@@ -91,8 +91,23 @@ class Change:
     undo: bool = False
 
     @property
+    def ability(self):
+        return "sound.restore" if self.undo else "sound.set"
+
+    @property
     def is_mute(self):
         return self.after.muted != self.before.muted
+
+    @property
+    def guard(self):
+        """Mike, December 24, 2026: “Turning off the mic or the camera should happen without confirmation. Turning
+        on should require confirmation”. Undoing Off is turning it on, so only where it ends up counts."""
+        old, new = self.before, self.after
+        if new.kind == "input" and not new.muted and (old.muted or old.level == 0 < new.level):
+            return "microphone"  # A live call may hear someone the moment this input opens.
+        if new.level > 100 and not new.muted and (old.muted or new.level > old.level):
+            return "loud"
+        return ""
 
 
 def connected(st, device_id):
@@ -111,9 +126,9 @@ def find(st, target):
     apps = playback_apps(st)
     if target in PICK_APP:
         return apps
-    return ([a for a in apps if target == a["app_key"]]
+    return ([a for a in apps if target == a["app_key"] or a["phone"] and target in mixer.PHONE_WORDS]
             + [d for d in st["devices"] if target in (d["label"].casefold(), d["name"].casefold())
-               or d["type"] in mixer.TYPE_WORDS.get(target, ())])
+               or d["kind"] == "output" and d["type"] in mixer.TYPE_WORDS.get(target, ())])
 
 
 def snapshot(st, item, *, partial=None):
@@ -272,6 +287,17 @@ class Levels(Cards):
         except ValueError:
             return dict(title=w.LEVEL_RANGE)
 
+    def nudge(self, up):
+        """One step for whatever changed last, or for the output."""
+        step = mixer.STEP if up else -mixer.STEP
+        try:
+            if self.undo and self.undo.before.kind != "input":
+                item = reread(mixer.read_state(), self.undo.before)
+                return dict(self.preview(Change(item, requested(item, "step", step))), ability="sound.set")
+        except (Changed, OSError, mixer.MixerError):
+            pass  # It has gone, so this is about what plays now.
+        return dict(self.plan("sound.set", target="default", action="step", value=step), ability="sound.set")
+
     def describe(self, st, item):
         if item.kind == "input":
             detail = streams(st, mixer.RECORDING)
@@ -352,5 +378,7 @@ class Levels(Cards):
         title = reading(item)
         if item.muted and not change.is_mute:
             title = w.LEVEL_KEPT_MUTE.format(label=item.label, level=item.level)
-        return dict(kind="result", eyebrow=w.VERIFIED, title=title, command=self.sentence(change),
+        # He can't hear the next sentence, so he says how to turn it back on and stops listening.
+        deaf = dict(spoken=w.SAID_MIC_OFF, last=True) if item.kind == "input" and item.main and item.muted else {}
+        return dict(deaf, kind="result", eyebrow=w.VERIFIED, title=title, command=self.sentence(change),
                     choices=[self.button(w.PUT_BACK, self.undo, "undo")] if self.undo else [])

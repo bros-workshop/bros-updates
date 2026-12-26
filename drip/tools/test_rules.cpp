@@ -1,5 +1,7 @@
 // Unit tests for hypr-drip's pure option parsers (plugin/rules.cpp) and effect kinds (effect/Kinds.cpp).
 // No Hyprland, no GL. Built + run by tools/run_tests.sh.
+#include "../effect/Eclipse.hpp"
+#include "../effect/Weave.hpp"
 #include "../plugin/rules.hpp"
 
 #include <cmath>
@@ -37,6 +39,13 @@ int main() {
           "Smoke and the old Ink selector resolve to Smoke");
     CHECK(drip::kindFromName("shatter") == Kind::SHATTER && drip::kindFromName("slime") == Kind::SLIME,
           "Shatter and Slime are both available closing effects");
+    CHECK(drip::kindFromName("unravel") == Kind::UNRAVEL && drip::isCloseKind(Kind::UNRAVEL) && !drip::isGlitchKind(Kind::UNRAVEL),
+          "Unravel is a closing effect anyone can pick");
+    CHECK(drip::kindFromName("eclipse") == Kind::ECLIPSE && drip::isCloseKind(Kind::ECLIPSE) && drip::kindFromName("daybreak") == Kind::DAYBREAK
+              && drip::isOpenKind(Kind::DAYBREAK) && !drip::isGlitchKind(Kind::ECLIPSE) && !drip::isGlitchKind(Kind::DAYBREAK),
+          "Eclipse closes, Daybreak opens, and anyone can pick them");
+    CHECK(drip::kindFromName("silk") == Kind::SILK && drip::isOpenKind(Kind::SILK) && drip::kindFromName("sleeve") == Kind::SLEEVE && drip::isCloseKind(Kind::SLEEVE),
+          "Silk opens and Sleeve closes");
     drip::SmokeTheme smokeTheme;
     CHECK(drip::SmokeTheme::parse("#ff0000 #001100 #0000ff", smokeTheme)
               && smokeTheme.muted[0] == 1.f && smokeTheme.surface[1] == 17.f / 255.f && smokeTheme.accent[2] == 1.f,
@@ -47,10 +56,104 @@ int main() {
     CHECK(drip::isOpenKind(Kind::PORTAL) && !drip::isOpenKind(Kind::BURN), "open/close split");
     CHECK(drip::isGlitchKind(Kind::GLITCH) && drip::isGlitchKind(Kind::GLITCH_OUT) && !drip::isGlitchKind(Kind::STARDUST), "glitch kinds");
     CHECK(std::fabs(drip::defaultDuration(Kind::BURN) - 1.8F) < 1e-6, "burn keeps 1.8 s");
+    CHECK(drip::kindFromName("pour") == Kind::POUR && drip::isOpenKind(Kind::POUR) && drip::kindFromName("nightcap") == Kind::NIGHTCAP && drip::isCloseKind(Kind::NIGHTCAP),
+          "Pour opens and Nightcap closes");
+    CHECK(drip::defaultDuration(Kind::POUR, true) < drip::defaultDuration(Kind::POUR), "a neat pour is quicker");
+    CHECK(drip::defaultDuration(Kind::UNRAVEL) <= 1.4F && std::fabs(drip::defaultDuration(Kind::UNRAVEL, true) - 1.1F) < 1e-6,
+          "Unravel stays short, and the plain knit keeps its own 1.1 s");
     for (int k = 0; k < drip::kKinds; k++) {
         float m[4];
         drip::effectMargins((Kind)k, 1100, 660, 1.5F, m);
         CHECK(m[0] >= 0 && m[1] >= 0 && m[2] >= 0 && m[3] >= 0, "margins non-negative");
+    }
+
+    // ---- Unravel's plans
+    {
+        int  seen[int(drip::Way::COUNT)] = {}, corners = 0, moths = 0;
+        bool sound = true, same = true;
+        for (int i = 0; i < 2000; i++) {
+            drip::FrameInput in;
+            const float w = 180.F + 60.F * (i % 41), h = 130.F + 50.F * (i % 29);
+            const float box[4] = {40, 60, w, h};
+            std::copy(box, box + 4, in.box);
+            in.fbSize[0] = 2700;
+            in.fbSize[1] = 1700;
+            in.scale     = 1.6F;
+            in.seed      = (i + .5F) / 2000.F;
+            in.caught    = i % 3 == 0;
+            in.impact[0] = (i % 7) / 6.F;
+            in.impact[1] = (i % 5) / 4.F;
+            in.pulled    = i % 4 == 0;
+            in.slashAngle = i * .1F;
+            const auto v = drip::weave(in), again = drip::weave(in);
+            same &= v.way == again.way && v.panel[0].exit[0] == again.panel[0].exit[0] && v.catchAt[1] == again.catchAt[1];
+            seen[int(v.way)]++;
+            moths += v.moth;
+            corners |= 1 << ((v.panel[0].origin[0] > 40 + w / 2) + 2 * (v.panel[0].origin[1] > 60 + h / 2));
+            float cloth = 0;
+            for (int p = 0; p < v.panels; p++) {
+                const auto& k = v.panel[p];
+                cloth += std::fabs(k.along[0] + k.down[0]) * std::fabs(k.along[1] + k.down[1]);
+                for (int c = 0; c < 2; c++) { // every corner of a panel is on the window
+                    const float a = k.origin[c], b = k.origin[c] + k.along[c] + k.down[c];
+                    sound &= std::min(a, b) > box[c] - .1F && std::max(a, b) < box[c] + box[c + 2] + .1F;
+                }
+                sound &= k.tempo[0] < k.tempo[1] && k.tempo[1] + k.tempo[3] < 1.F && k.knit[0] >= 1 && k.knit[1] >= 1;
+            }
+            sound &= std::fabs(cloth / (w * h) - 1.F) < .001F;
+        }
+        CHECK(same, "the same close is planned the same way in every frame");
+        CHECK(sound, "the panels cover the window once and are all gone before the end");
+        CHECK(corners == 15, "a thread can start at any corner");
+        CHECK(std::all_of(std::begin(seen), std::end(seen), [](int n) { return n > 0; }), "every way comes up");
+        CHECK(seen[int(drip::Way::WRITE)] <= 100 && moths > 20 && moths < 140, "the rare ones stay rare");
+        CHECK(drip::wayOf(0.F) == drip::Way::ROWS && drip::wayOf(.99999F) == drip::Way::WRITE, "both ends of the draw are used");
+    }
+
+    // ---- Eclipse's plans
+    {
+        int  guests[int(drip::Guest::COUNT)] = {}, corners[4] = {};
+        bool same = true, whole = true, gone = true, last = true, forward = true;
+        for (int i = 0; i < 2000; i++) {
+            drip::FrameInput in;
+            const float w = 180.F + 60.F * (i % 41), h = 130.F + 50.F * (i % 29);
+            const float box[4] = {40, 60, w, h};
+            std::copy(box, box + 4, in.box);
+            in.fbSize[0] = 2700;
+            in.fbSize[1] = 1700;
+            in.scale     = 1.6F;
+            in.seed      = (i + .5F) / 2000.F;
+            guests[int(drip::eclipseGuest(in.seed))]++;
+            const int corner = drip::eclipseCorner(in.seed);
+            corners[corner]++;
+            const auto out = [&](const drip::Eclipse& e, int c) { // is this corner still in the light?
+                const float x = c == 0 || c == 3 ? box[0] + w : box[0], y = c < 2 ? box[1] + h : box[1];
+                return std::hypot(x - e.moon[0], y - e.moon[1]) > e.moon[2];
+            };
+            float before = -1.F;
+            for (int k = 0; k <= 40; k++) {
+                in.progress = k / 40.F;
+                const auto e = drip::eclipse(in, false), again = drip::eclipse(in, false);
+                same &= e.moon[0] == again.moon[0] && e.last[1] == again.last[1] && e.visit == again.visit;
+                forward &= e.covered > before;
+                before = e.covered;
+                if (k == 0) for (int c = 0; c < 4; c++) whole &= out(e, c);
+                if (e.covered >= 1.F) for (int c = 0; c < 4; c++) last &= c == corner || !out(e, c);
+            }
+            in.progress = 1.F;
+            gone &= drip::eclipse(in, false).crown < .01F && drip::eclipse(in, false).flash < .01F;
+            for (int c = 0; c < 4; c++) whole &= out(drip::eclipse(in, true), c);
+        }
+        CHECK(same && forward, "the same eclipse is planned the same way in every frame, and only goes forward");
+        CHECK(whole, "the window is whole before the moon comes and after it leaves");
+        CHECK(last, "when the last bead goes out, every other corner is already behind the moon");
+        CHECK(gone, "no crown and no flash are left when the window is gone");
+        CHECK(std::all_of(std::begin(guests), std::end(guests), [](int n) { return n > 0; }) && guests[int(drip::Guest::HARE)] < 180,
+              "every guest turns up, the hare seldom");
+        CHECK(std::all_of(std::begin(corners), std::end(corners), [](int n) { return n > 300; }), "the light can go out in any corner");
+        CHECK(drip::eclipseGuest(drip::steadyEclipseSeed) == drip::Guest::NONE, "the steady eclipse has no guests");
+        CHECK(drip::nearestCorner(.9F, .9F) == 0 && drip::nearestCorner(.1F, .9F) == 1 && drip::nearestCorner(.1F, .1F) == 2 && drip::nearestCorner(.9F, .1F) == 3,
+              "the pointer names its own corner");
     }
 
     // ---- per_app rules

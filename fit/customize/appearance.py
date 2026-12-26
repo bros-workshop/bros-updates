@@ -64,7 +64,7 @@ def font_choices(role):
     for name in PICKS[role]:
         if name in installed:
             yield {"label": name, "value": f"{name} {apply.fmt_size(size)}", "current": name == family,
-                   "pick": name == PICKS[role][0], "image": str(font_image(name, role))}
+                   "pick": name == PICKS[role][0], "family": name}
 
 
 def cached_image(key, render):
@@ -77,22 +77,6 @@ def cached_image(key, render):
             render(temp)
             temp.replace(dest)
     return dest
-
-
-def font_image(family, role):
-    """The letters that tell two typefaces apart, big enough to read on a tile."""
-    def render(dest):
-        sample = dest.with_suffix(".png")
-        subprocess.run(["pango-view", "--no-display", "--pixels", "--margin=0", "--background=#151a23",
-                        "--foreground=#edf2ff", f"--font={family}, 82",
-                        "--text=" + ("0Oo 1lI" if role == "mono" else "Brag 27"), f"--output={sample}"],
-                       check=True, stdout=subprocess.DEVNULL)
-        with Image.open(sample) as image:
-            canvas = Image.new("RGB", (384, 216), "#151a23")
-            image.thumbnail((352, 190))
-            canvas.paste(image, ((384 - image.width) // 2, (216 - image.height) // 2))
-            canvas.save(dest, quality=92)
-    return cached_image(("font-v5", family, role), render)
 
 
 def themes(kind):
@@ -237,11 +221,18 @@ def choices(key):
     raise ValueError(f"Unknown appearance choices: {key}")
 
 
+def font_size(key):
+    deck, font = fitdeck.load(), key.removesuffix("_size")
+    return float(fitdeck.get(deck, key, apply.split_font(fitdeck.get(deck, font))[1]))
+
+
 def set_choice(key, value):
     if key in ENUMS:
         if value not in ENUMS[key]:
             raise ValueError(f"{key} expects {' or '.join(ENUMS[key])}")
     elif key in ("fit.font_ui_size", "fit.font_mono_size"):
+        if value in ("bigger", "smaller"):
+            value = min(32, max(8, font_size(key) + (2 if value == "bigger" else -2)))
         value = float(value)
         if not 8 <= value <= 32:
             raise ValueError("Font size must be between 8 and 32 points")
@@ -277,9 +268,7 @@ def browse_fonts(role):
     label = Gtk.Label(label=f"{PANGRAM}\n{DIGITS}", margin=12)
     box.pack_start(label, False, False, 0)
     key = f"fit.font_{role}"
-    deck = fitdeck.load()
-    size = apply.split_font(fitdeck.get(deck, key))[1]
-    size = fitdeck.get(deck, key + "_size", size)
+    size = font_size(key + "_size")
 
     def sample(selection):
         model, row = selection.get_selected()

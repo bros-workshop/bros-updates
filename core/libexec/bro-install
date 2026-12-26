@@ -90,25 +90,13 @@ if [ -n "$SANDBOX" ]; then
     unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
 fi
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
-# v12.0 delegates interrupted additions to the candidate's installer.
-if [ "$mode" = uninstall ] && [ -n "$ONLY" ] && [ "$NO_PKG" = 1 ] && [ "$NO_ROOT" = 1 ] &&
-   [ "${HYPRBRO_UPDATE_COMPONENT_UNDO:-}" = 1 ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
-   [ "${HYPRBRO_INSTALL_LOCKED:-}" = 1 ]; then
-    bro_env_sane || exit 78
-    exec /usr/bin/python3 -IB "$HYPRBRO_ROOT/core/lib/update.py" rollback-legacy-components "$ONLY"
-fi
 # A frozen installation keeps privileged setup with the installed verifier.
-# A staged first-freeze resume can hand off to its installed bootstrap.
 FIXED_RUNTIME=/usr/lib/bros/fixed-release
-FIXED_INSTALLED=0 LEGACY_RESUME=0
+FIXED_INSTALLED=0
 if [ -e "$FIXED_RUNTIME/bro-fixed-release.py" ] || [ -L "$FIXED_RUNTIME/bro-fixed-release.py" ] ||
    [ -e /var/lib/bros-fixed-release ] || [ -L /var/lib/bros-fixed-release ]; then
     FIXED_INSTALLED=1
-    if [ "$NO_ROOT" = 0 ] && [ "$mode" = install ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
-       [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ]; then
-        LEGACY_RESUME=1
-    fi
-    if [ "$NO_PKG" = 0 ] || { [ "$NO_ROOT" = 0 ] && [ "$LEGACY_RESUME" = 0 ]; }; then
+    if [ "$NO_PKG" = 0 ] || [ "$NO_ROOT" = 0 ]; then
         bro_die "This system uses the installed fixed-release verifier. For a desktop reinstall use --no-root --no-packages."
     fi
 fi
@@ -346,16 +334,8 @@ root_components() { # [--uninstall | --planned]: components whose install-root s
 
 ROOT_LIST=()  # uninstall: decided before the components unregister themselves
 root_step() { # [--uninstall]
-    local comps=() cmd c fingerprint sudo_runner=bro_sudo
-    if [ "$FIXED_INSTALLED" = 1 ] && [ "$LEGACY_RESUME" = 0 ]; then
-        return
-    fi
-    if [ "$LEGACY_RESUME" = 1 ] && [ -x "$FIXED_RUNTIME/bro-fixed-release-bootstrap.py" ]; then
-        bro_legacy_sudo "$FIXED_RUNTIME/bro-fixed-release-bootstrap.py" --prepare-legacy \
-            "$HYPRBRO_ROOT" "$HYPRBRO_STATE" "$HYPRBRO_CONFIG" "$HYPRBRO_LIB"
-        return
-    fi
-    # A previous preflight can leave a diagnostics directory before installing the bootstrap.
+    local comps=() cmd c fingerprint
+    [ "$FIXED_INSTALLED" = 0 ] || return 0
     if [ ${#ROOT_LIST[@]} -gt 0 ]; then comps=("${ROOT_LIST[@]}"); else mapfile -t comps < <(root_components "$@"); fi
     if [ ${#comps[@]} -eq 0 ]; then
         if [ "${1:-}" = --uninstall ]; then bro_ok "no root parts to take out"; else bro_ok "root parts unchanged since the last install (no sudo needed; --force-root to redo)"; fi
@@ -377,11 +357,7 @@ root_step() { # [--uninstall]
         return 0
     fi
     bro_say "  one sudo for: ${comps[*]}"
-    if [ "${1:-}" != --uninstall ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
-        [ "${HYPRBRO_UPDATE_SUDO:-}" = 1 ] && [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ]; then
-        sudo_runner=bro_legacy_sudo
-    fi
-    if "$sudo_runner" "${cmd[@]}"; then
+    if bro_sudo "${cmd[@]}"; then
         if [ "${1:-}" != --uninstall ]; then
             for c in "${comps[@]}"; do
                 if fingerprint=$(root_fingerprint "$c"); then
@@ -583,21 +559,8 @@ if [ "$mode" = uninstall ]; then
 fi
 
 # install
-if [ "$NO_ROOT" = 0 ] && [ "$NO_PKG" = 1 ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
-   [ "${HYPRBRO_INSTALL_LOCKED:-}" = 1 ] && [ "${HYPRBRO_UPDATE_SUDO:-}" = 1 ] &&
+if [ "$NO_ROOT" = 1 ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
    [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ]; then
-    # The old controller can stop renewing a valid ticket. Keep its terminal's
-    # ticket alive even while one component is still building.
-    legacy_install_pid=$$
-    (
-        while kill -0 "$legacy_install_pid" && sudo -n true; do sleep 30; done
-    ) <&0 >/dev/null 2>&1 &
-    legacy_ticket_pid=$!
-    trap 'kill "$legacy_ticket_pid" 2>/dev/null || true' EXIT
-    python3 -IB "$HYPRBRO_ROOT/core/lib/fixed_desktop_outputs.py" capture "$HYPRBRO_ROOT" "$HOME" \
-        "$HYPRBRO_STATE" "$HYPRBRO_LIB" "${XDG_DATA_HOME:-$HOME/.local/share}"
-elif [ "$NO_ROOT" = 1 ] && [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
-     [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ]; then
     python3 -IB "$HYPRBRO_ROOT/core/lib/fixed_desktop_outputs.py" record-registrations "$HYPRBRO_ROOT" "$HOME" \
         "$HYPRBRO_STATE" "$HYPRBRO_LIB" "${XDG_DATA_HOME:-$HOME/.local/share}"
 fi
@@ -676,4 +639,5 @@ fi
 rm -f "$PROGRESS"
 bro_say ""
 bro_say "Sent it. $(bro_dry_run && echo '(dry run) ')HyprBro is in.  Panic key: SUPER+CTRL+ALT+B  ·  health: bro doctor  ·  log: ${LOG/#$HOME/\~}"
-[ "$ADOPT" = 1 ] || bro_say "Log out and back in once for the full effect (boot splash and login screen show up at the next boot)."
+# An update installs through here too. It works out how it finishes from what it changed, and says so itself.
+[ "$ADOPT" = 1 ] || [ -n "${HYPRBRO_STAGED_UPDATE:-}" ] || bro_say "$(python3 -IB "$HYPRBRO_ROOT/core/lib/finish_update.py" installed)"

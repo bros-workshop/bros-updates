@@ -97,3 +97,11 @@ today = "nothing"
 ["trail.recent"]
 does = "List the last few windows they used, newest first, with times, and go back to one."
 today = "part of it"
+
+["graphics.card"]
+does = "Say which graphics chip a running game is drawing on, and start a game on the fast one."
+today = "part of it"
+
+["startup.read"]
+does = "Say why the startup menu showed: whether the last start reached the desktop, how the menu is set, and whether another system is listed."
+today = "part of it"

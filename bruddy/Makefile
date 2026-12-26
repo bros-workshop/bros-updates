@@ -33,18 +33,25 @@ test:
 	@"$(CURDIR)/../tools/testguard" check
 	python3 -IB test/slice.py
 	python3 -IB test/mock-session.py
+	python3 -IB test/turn.py
+	$(MAKE) "$(BUILD)/ride-test"
+	"$(BUILD)/ride-test"
 	python3 -IB test/speech.py
 
 $(BUILD)/world-sampler-test: test/world-sampler.cpp src/world-map.hpp src/world-sampler.hpp src/world-interior.hpp
 	mkdir -p "$(BUILD)"
 	$(CXX) -std=c++20 -O2 -Wall -Wextra "$<" $$(pkg-config --cflags --libs egl glesv2) -o "$@"
 
+$(BUILD)/ride-test: test/ride.cpp src/world-ride.hpp ../kickflip/plugin/turn.hpp
+	@mkdir -p "$(BUILD)"
+	$(CXX) -std=c++23 -O1 -g -Wall -Wextra -fsanitize=address,undefined $< -o $@
+
 $(BUILD)/workspace-client: test/workspace-client.c $(BUILD)/xdg.h $(BUILD)/xdg.o
 	$(CC) -O2 -Wall -Wextra -Wno-unused-parameter -I"$(BUILD)" $< $(BUILD)/xdg.o $$(pkg-config --cflags --libs wayland-client cairo) -o "$@"
 
 HYPRLAND_HEADERS ?= /usr/include/hyprland
 PLUGIN_LIBS = pixman-1 libdrm hyprutils aquamarine hyprlang hyprgraphics hyprcursor egl glesv2 cairo pangocairo xkbcommon libinput wayland-server lua
-$(BUILD)/hypr-bruddy.so: src/terrain-feed.cpp $(wildcard src/world-*.hpp) ../drip/plugin/safety.cpp ../drip/plugin/safety.hpp Makefile
+$(BUILD)/hypr-bruddy.so: src/terrain-feed.cpp $(wildcard src/world-*.hpp) $(wildcard ../kickflip/plugin/*.hpp) ../core/lib/gl_program.h ../drip/plugin/safety.cpp ../drip/plugin/safety.hpp Makefile
 	mkdir -p "$(BUILD)"
 	$(CXX) -std=c++26 -O2 -fPIC -fno-gnu-unique -shared -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
 	  -I"$(HYPRLAND_HEADERS)/.." -I"$(HYPRLAND_HEADERS)" -I"$(HYPRLAND_HEADERS)/src" -I"$(HYPRLAND_HEADERS)/protocols" \
@@ -52,9 +59,9 @@ $(BUILD)/hypr-bruddy.so: src/terrain-feed.cpp $(wildcard src/world-*.hpp) ../dri
 	  -DSAFETY_BUILDINFO_TAG='"BRUDDY_BUILDINFO"' -DSAFETY_ALLOWLIST='"0.57"' \
 	  $$(pkg-config --cflags $(PLUGIN_LIBS)) "$<" ../drip/plugin/safety.cpp $$(pkg-config --libs glesv2) -o "$@"
 
-$(BUILD)/figure.so: src/figure/offscreen.c ../core/lib/gl_program.h ../core/lib/offscreen_egl.h
+$(BUILD)/figure.so: src/figure/offscreen.c src/figure/cloth.h ../core/lib/gl_program.h ../core/lib/offscreen_egl.h
 	mkdir -p "$(BUILD)"
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared "$<" -o "$@" -lEGL -lGL -lpng
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared "$<" -o "$@" -lEGL -lGL -lpng -lm
 
 .PHONY: test-character
 # Keep the native GL checks independent of the optional Cairo fallback test.
@@ -64,3 +71,5 @@ test-character:
 	$(MAKE) BUILD="$(HOME)/.local/lib/hyprbro/bruddy" "$(HOME)/.local/lib/hyprbro/bruddy/figure.so"
 	HYPRBRO_LIB="$(HOME)/.local/lib/hyprbro" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 python3 -IB test/character.py
 	HYPRBRO_LIB="$(HOME)/.local/lib/hyprbro" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 python3 -IB test/stage.py
+	HYPRBRO_LIB="$(HOME)/.local/lib/hyprbro" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 python3 -IB test/clearance.py
+	HYPRBRO_LIB="$(HOME)/.local/lib/hyprbro" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 python3 -IB test/hangout.py

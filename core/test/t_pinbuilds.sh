@@ -12,7 +12,8 @@ st="$XDG_STATE_HOME/hyprbro"
 "$R/bin/bro" pin allow >/dev/null
 
 # --- real rebuild of pacer for the installed Hyprland, in an adopted sandbox: fragment switches over
-if command -v Hyprland >/dev/null && [ -d "$R/pacer/src" ]; then
+# A PC on Halfpipe has the modules built in and no Hyprland headers, so there is nothing to build there.
+if command -v Hyprland >/dev/null && [ -d "$R/pacer/src" ] && pkg-config --exists hyprland; then
     t_adopt_home "$HOME"
     "$R/bin/bro" install --adopt --only pacer --no-packages --no-root >"$W/inst.out" 2>&1
     check "adopt for the rebuild test ($(tail -n1 "$W/inst.out"))" grep -q "hypr-pacer/loader.lua" "$HOME/.config/hypr/hyprbro/40-pacer.lua"
@@ -51,7 +52,7 @@ if command -v Hyprland >/dev/null && [ -d "$R/pacer/src" ]; then
     "$R/bin/bro" pacer use hyprbro >>"$W/use.out" 2>&1
     check "pacer use hyprbro: back on the HyprBro build" grep -q 'HyprBro.plugin_path(HyprBro.paths_used, "pacer")' "$HOME/.config/hypr/hyprbro/40-pacer.lua"
 else
-    echo "pin: no Hyprland/pacer here, skipping the real rebuild"
+    echo "SKIPPED: the real Pacer rebuild needs stock Hyprland and its headers; this PC has none"
 fi
 
 # --- round 3: bro fluid rebuild keeps what ran before; bro fluid rollback puts it back (real build)

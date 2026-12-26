@@ -154,6 +154,19 @@ def start(minutes):
     return hold(read(), int(time.time()) + minutes * 60)
 
 
+def page(state):
+    """What the Quiet time page says at the top. Only the button that can do something now is on it."""
+    if state.until:
+        soon = state.until - time.time() < 20 * 3600
+        return {"title": time.strftime("Quiet until " + ("%-I:%M %p" if soon else "%a, %-I:%M %p"), time.localtime(state.until)),
+                "detail": "Pop-ups and their sounds wait. Priority alerts still come through.",
+                "lamps": [1, 1], "hide": ["quiet"], "until": state.until}
+    if state.on:
+        return {"title": "Do Not Disturb is on", "detail": "Press Super+X to switch it off.",
+                "lamps": [1, 1], "hide": ["quiet", "resume"]}
+    return {"title": "Quiet time is off", "detail": "Notifications pop up as they arrive.", "lamps": [1, 0], "hide": ["resume"]}
+
+
 def describe(state):
     if state.until:
         return time.strftime("Do Not Disturb is on until %a, %b %-d at %-I:%M %p.", time.localtime(state.until))

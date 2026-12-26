@@ -192,18 +192,23 @@ from PIL import Image; import numpy as np
 a=np.asarray(Image.open('$OUT/sl_001.0s.png').convert('L')).astype(float); h=a.shape[0]
 band=a[int(h*.5):int(h*.62)]
 print('ok' if a.mean()<10 and (band>70).sum()>150 else 'mean %.1f, text px %d'%(a.mean(),(band>70).sum()))")"
-    # inhibited / needs polkit: no show, the menu steps aside and asks right away (round-2 behavior)
+    # an app holds sleep back: the first pick asks, the second goes ahead with no show
     : >"$OUT/actions.log"
     penv BRO_LOG=debug PEACEOUT_TEST_WARN="T3 Code blocks sleep: Agents are working" "$BIN" >>"$OUT/peace.log" 2>&1 &
     PP=$!; BG_PIDS+=("$PP")
     wait_layer hyprbro-peace; sleep 0.5
+    vin type:s; sleep 0.4; shot 20-held
+    check "held sleep asks first" "$(! action_called sleep && grep -q 'asking about sleep: T3 Code blocks sleep' "$OUT/peace.log" && echo ok || echo "$(cat "$OUT/actions.log")")"
     vin type:s
     local seen=no; for _ in $(seq 1 20); do layers_ns | grep -q hyprbro-peace-sendoff && seen=yes; sleep 0.05; done
     wait_exit 4
-    check "inhibited sleep: no send-off, stub called at once" "$([ $seen = no ] && action_called sleep && echo ok || echo "send-off=$seen")"
+    check "held sleep: the second pick goes ahead, no send-off" "$([ $seen = no ] && action_called 'sleep anyway' && echo ok || echo "send-off=$seen")"
     # logind refuses while the app holds its block: the person hears which app it is
     touch "$OUT/refuse"
-    penv PEACEOUT_TEST_WARN="T3 Code blocks sleep: Agents are working" "$BIN" sleep >>"$OUT/peace.log" 2>&1
+    penv PEACEOUT_TEST_WARN="T3 Code blocks sleep: Agents are working" "$BIN" sleep >>"$OUT/peace.log" 2>&1 &
+    PP=$!; BG_PIDS+=("$PP")
+    wait_layer hyprbro-peace; sleep 0.5
+    vin key:Return; wait_exit 4
     check "refused sleep names the app" "$(grep -q 'refused sleep: T3 Code blocks sleep: Agents are working' "$OUT/peace.log" && echo ok || echo 'no word')"
     rm "$OUT/refuse"
     grep -h "send-off\|confirmed\|asking\|resumed" "$OUT/peace.log"

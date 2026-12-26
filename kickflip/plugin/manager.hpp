@@ -6,7 +6,9 @@
 #include "wallpapers.hpp"
 #include "walls.hpp"
 #include "physics.hpp"
+#include "hand.hpp"
 
+#include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
 #include <hyprland/src/helpers/time/Time.hpp>
 #include <hyprland/src/render/Framebuffer.hpp>
@@ -73,6 +75,7 @@ namespace kickflip KF_LOCAL {
         int                      target     = 0;
         double                   travelSign = 1.0;
         double                   startPos   = 0;
+        int                      base       = 0; // strip index + base = the face's number in turn.hpp, kept across retargets
         // drag
         bool                      dragging   = false;
         bool                      hold       = false;   // this swipe holds the cube (hold_fingers)
@@ -80,6 +83,7 @@ namespace kickflip KF_LOCAL {
         int                       dragWorkspace = 0; // active face when the gesture began
         double                    dragOrigin = 0, dragUnits = 0;
         physics::CVelocityTracker tracker;
+        std::optional<hand::CFollow> hand;             // a hand in front of the camera drags it, not fingers
         double                    lastSampleT = 0;      // event clock (libinput ms / 1000)
         Time::steady_tp           lastSampleWall{};     // when that sample arrived
         // presence (zoom + effects), 0 at rest
@@ -156,6 +160,8 @@ namespace kickflip KF_LOCAL {
         bool gestureBegin(uint32_t timeMs, uint32_t fingers);
         void gestureUpdate(double units, uint32_t timeMs);
         void gestureEnd(uint32_t timeMs, bool canceled);
+        // the same drag from a hand in front of the camera; returns what the helper is told (ok, or no and why)
+        std::string handCommand(const std::string& args);
 
         // drop every transition (each monitor ends on its target workspace, stock render takes over)
         void dropAll(const std::string& why);
@@ -262,6 +268,9 @@ namespace kickflip KF_LOCAL {
         void                    postBegin(STransition& t, const PHLWORKSPACE& from, const PHLWORKSPACE& to, int dir, bool wrapSeam, const char* source);
         void                    postEnd(STransition& t, const char* outcome);
         void                    postProgress(STransition& t);
+        // the same turn for Little Bro, frame by frame and with the geometry (turn.hpp)
+        void                    postTurn(const STransition& t, const PHLMONITOR& mon, int flags) const;
+        SP<Event::CEventBus::CCustomEvent> m_turnEvent;
         void                    armHandoff(STransition& t, const PHLMONITOR& mon);
         void                    commitTarget(STransition& t);
         int                     indexOf(const STransition& t, const PHLWORKSPACE& ws, int from, int dir) const;
@@ -292,6 +301,7 @@ namespace kickflip KF_LOCAL {
         uint32_t                 m_dragFingers = 0;
         void                    damage(STransition& t);
         void                    requestNextFrame(STransition& t);
+        SCubeFrame              geometry(const STransition& t, const PHLMONITOR& mon, double& step) const;
         void                    renderOverlays(Render::CRenderContext& ctx, PHLMONITOR mon, const Time::steady_tp& now);
         void                    feedTest();
     };

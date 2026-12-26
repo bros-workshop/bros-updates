@@ -40,6 +40,8 @@ FocusScope {
         Text {
             width: parent.width
             visible: text !== ""
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
             text: p.request.prompt || ""
             wrapMode: Text.Wrap
             font.family: Theme.fontUi
@@ -58,6 +60,10 @@ FocusScope {
             height: 16
             elide: Text.ElideRight
             readonly property bool alarm: p.tried && !p.valid
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            Accessible.ignored: text === ""
+            onAlarmChanged: if (alarm) Accessible.announce(text)
             text: alarm ? (p.value === "" ? "Type or paste it first." : (p.request.invalid || "That doesn't look right."))
                         : (p.secret ? "Hold the eye to check it. Otherwise only the count shows." : "")
             font.family: Theme.fontUi
@@ -90,6 +96,7 @@ FocusScope {
         id: lineField
         LineField {
             focus: true
+            label: p.request.prompt || p.request.title || ""
             text: p.request.initial || ""
             placeholder: p.request.placeholder || ""
             mono: !!p.request.mono
@@ -102,6 +109,7 @@ FocusScope {
         id: secretField
         SecretField {
             focus: true
+            label: p.request.prompt || p.request.title || "Password"
             wrong: p.tried && !p.valid
             onSubmit: p.submit()
             onTextChanged: if (p.valid) p.tried = false

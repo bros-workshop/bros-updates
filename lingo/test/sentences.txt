@@ -4,6 +4,14 @@ why is it slow|bro load
 who is eating my battery|bro hogs
 how much battery is left|bro battery
 show me the decks|bro deck list
+delete my deck night owl|bro deck delete 'night owl'
+remove deck hawk|bro deck delete hawk
+delete my deck|bro deck delete current
+remove discord|bro apps remove discord
+bring back my deck|bro deck restore
+bring back my deck night owl|bro deck restore 'night owl'
+rename my deck to night owl|bro deck rename current 'night owl'
+share my deck|bro deck export
 ride the hellfire deck|bro deck ride hellfire
 make it chill|bro send chill
 send it|bro send full-send
@@ -26,6 +34,8 @@ do you even lift|bro lift
 spot me|bro spot
 what's my rig|bro rig
 kill firefox|bro kill firefox
+close visual studio code|bro kill visual studio code
+visual studio code is frozen|bro kill visual studio code
 how do i save battery|bro how save battery
 what can i say|bro say
 please make the fire blue|bro set fx spirit
@@ -43,6 +53,10 @@ different wallpaper on each desktop|bro set wallpaper mode variants
 make the bar match the deck|bro set style palette deck
 give me hearts for the battery|bro set bar hearts
 make the cursor goofy|bro cursor --goofy --save
+make my pointer floppy|bro set cursor floppy true
+make my pointer stiff again|bro set cursor floppy false
+floppier cursor|bro cursor floppiness more
+make the hand less floppy|bro cursor floppiness less
 bigger cursor|bro cursor size bigger
 open kitty with a portal|bro deck set drip.per_app.kitty.open portal
 glitch the clock|bro set deck bouncer.clock-style glitch
@@ -56,7 +70,10 @@ make the border pink|bro set windows border-colors '["#ff6fb5"]'
 turn off the effects for steam|bro deck set drip.per_app.steam '{"open":"none","close":"none"}'
 customize the bar|bro customize
 only shuffle orbit and warp at boot|bro set boot rotation orbit,warp
-make the screen sleep after 2 minutes|bro set saver ac.screen-off 120
+make the screen sleep after 2 minutes|bro zone set screen_off 120
+lock the screen after 5 minutes|bro zone set lock 300
+lock my laptop after 90 seconds|bro zone set lock 90
+make the screen sleep after 2 minutes when plugged in|bro set saver ac.screen-off 120
 put the computer to sleep after 15 minutes on battery|bro set saver battery.suspend 900
 show me my idle timings|bro zone get
 show me around|bro tutorial house
@@ -103,22 +120,60 @@ turn down the sound|bro mixer volume default down
 volume 30|bro mixer volume default 30
 turn the volume up to 50 percent|bro mixer volume default 50
 mute|bro mixer mute default on
+play sound through my headphones|bro mixer default output headphones
+switch the sound to my speakers|bro mixer default output speakers
+move all my sound to the tv|bro mixer default output tv
+use my headphones|bro mixer default output headphones
+play firefox through my headphones|bro mixer move firefox headphones
+turn off the mic|bro mixer microphone off
+turn the microphone off|bro mixer microphone off
+turn on my mic|bro mixer microphone on
+use my headset mic|bro mixer default input headset
+use the built-in mic|bro mixer default input built-in
+which mic are you using|bro mixer microphone
+my headset has a mic|bro mixer jack headset
+these are just headphones|bro mixer jack headphones
 get rid of discord|bro apps remove discord
 get rid of little bro|bro set desktop-pet enabled off
 cancel the timer|bro bar timer off
+cancel all timers|bro bar timer off all
+cancel the pizza timer|bro bar timer off pizza
+what timers are running|bro bar timer
+how much time is left on my timer|bro bar timer
+cancel the stay awake timer|bro zone inhibit off
 set a timer for an hour and a half|bro bar timer 90m
 set a 5 min timer|bro bar timer 5m
-remind me to call mom in 5 minutes|bro bar timer 5m call mom
+remind me to call mom in 5 minutes|bro remind me to call mom in 5 minutes
+please remind me tomorrow morning to call the bank|bro remind me tomorrow morning to call the bank
+can you wake me up at 7|bro remind wake me at 7
+set an alarm for 6:30|bro remind set an alarm for 6:30
+show my reminders|bro remind
+cancel my alarm|bro remind cancel the alarm
+forget all my reminders|bro remind forget all
+move the dentist reminder to friday at 3|bro remind move dentist to friday at 3
 stay awake for 1 hour 30 minutes|bro zone inhibit 5400
 set the wake word to hey jarvis|bro set bigbro wake-phrase 'hey jarvis'
 get my wake phrase|bro get bigbro wake-phrase
+what's your wake phrase|bro get bigbro wake-phrase
+change your wake phrase to Hey Computer|bro set bigbro wake-phrase 'Hey Computer'
 turn hey bro off|bro set bigbro hey-bro off
+turn off do it when I say it|bro set bigbro do-it off
+is do it when I say it on|bro get bigbro do-it
 make the lock screen say Don't touch, Bob!|bro deck set bouncer.slide_text 'Don'\''t touch, Bob!' --all
 make the lock screen say The End|bro deck set bouncer.slide_text 'The End' --all
 ride business in the front|bro deck ride business
 never lock the screen|bro zone inhibit on
 don't let the computer sleep for 2 hours|bro zone inhibit 7200
 check for updates|bro update check
+do I need to restart|bro update finish
+do I need to restart to finish updating|bro update finish
+preview the update notes draft.txt|bro update preview draft.txt
+show me the release notes in next.txt|bro update preview next.txt
+show me the release notes|bro whats new
+open the release notes|bro toggles updates notes
+open update notes|bro toggles updates notes
+read the release notes in Toggles|bro toggles updates notes
+should I reboot|bro update finish
 connect to the wi-fi|bro hardware wifi
 connect to my headphones|bro bluetooth connect headphones
 do not disturb for 1 hour|bro notices quiet 60m
@@ -127,9 +182,9 @@ move my things from Windows|bro movein
 use Noto Serif for everything|bro set style font-ui 'Noto Serif'
 set the font to Noto Serif|bro set style font-ui 'Noto Serif'
 use the hdmi monitor for all sound|bro mixer default output 'hdmi monitor'
-bigger text|bro set style font-ui-size 13
-make the font bigger|bro set style font-ui-size 13
-smaller text|bro set style font-ui-size 11
+bigger text|bro style set fit.font_ui_size bigger
+make the font bigger|bro style set fit.font_ui_size bigger
+smaller text|bro style set fit.font_ui_size smaller
 normal text size|bro set style font-ui-size 11
 use the glass icons|bro set style glass
 use candy icons|bro set style candy
@@ -148,6 +203,18 @@ make little bro quiet|bro set desktop-pet talk off
 shut little bro up|bro set desktop-pet talk off
 hide little bro|bro desktop-pet hide
 little bro come back|bro desktop-pet return
+give Little Bro a top hat|bro set desktop-pet hat true
+put the hat on Little Bro|bro set desktop-pet hat true
+take Little Bro's hat off|bro set desktop-pet hat false
+let Little Bro's hat follow my deck|bro reset desktop-pet hat
+give Little Bro the abracadabro head|bro set desktop-pet abracadabro
+do a magic trick|bro desktop-pet trick
+ask Little Bro to do a magic trick|bro desktop-pet trick
+little bro do some magic|bro desktop-pet trick
+do some push-ups|bro desktop-pet pushups
+ask Little Bro to do some push ups|bro desktop-pet pushups
+do some yoga|bro desktop-pet yoga
+ask Little Bro to stretch|bro desktop-pet stretch
 make it rain|bro set wallpaper auto
 turn on the rain|bro set wallpaper auto
 turn off the rain|bro set wallpaper still
@@ -156,8 +223,119 @@ turn it down|bro mixer volume default down
 update bros|bro update
 install the updates|bro update
 stop listening|bro set bigbro hey-bro off
-make the font huge|bro set style font-ui-size 13
-smaller font|bro set style font-ui-size 11
+make the font huge|bro style set fit.font_ui_size bigger
+smaller font|bro style set fit.font_ui_size smaller
 make the font size 14|bro set style font-ui-size 14
 make the font Comic Neue|bro set style font-ui 'Comic Neue'
 code font 13|bro set style font-mono-size 13
+mute nova drift|bro mixer app-mute 'Nova Drift' on
+set nova drift to 70 percent|bro mixer app-volume 'Nova Drift' 70
+turn slay the spire down|bro mixer app-volume 'Slay the Spire 2' down
+set firefox to 40 percent|bro mixer app-volume firefox 40
+set firefox volume to 30|bro mixer app-volume firefox 30
+turn firefox down a bit|bro mixer app-volume firefox down
+turn up firefox|bro mixer app-volume firefox up
+make firefox quieter|bro mixer app-volume firefox down
+make it louder|bro mixer volume default up
+move nova drift to my headphones|bro mixer move 'Nova Drift' headphones
+turn firefox down|bro mixer app-volume firefox down
+firefox up|bro mixer app-volume firefox up
+turn the volume down a bit|bro mixer volume default down
+turn everything down|bro mixer volume default down
+what's the volume|bro mixer
+show the date|bro deck set bouncer.date true --all
+no screen shake|bro set arcade shake off
+hide the numbers|bro set bar values false
+set the font size to 14|bro set style font-ui-size 14
+reset my font size|bro set style font-ui-size 11
+reset my font|bro reset style font-ui
+make the mouse pointer smaller|bro cursor size smaller
+my cursor is too small|bro cursor size bigger
+switch to my headset|bro mixer default output headset
+play discord through my headphones|bro mixer move discord headphones
+play my phone through the headphones|bro mixer move phone headphones
+play my phone's music on the headset|bro mixer move phone headset
+phone quieter|bro mixer app-volume phone down
+make my phone a bit louder|bro mixer app-volume phone up
+stop my phone using my mic|bro bluetooth mic off phone
+let my phone use my mic|bro bluetooth mic on phone
+play my phone's sound here|bro bluetooth sound on phone
+keep my phone's music on my phone|bro bluetooth sound off phone
+take my iphone calls here|bro bluetooth mic on phone
+stop using my mic for my phone|bro bluetooth mic off phone
+play my phone's sound on this pc|bro bluetooth sound on phone
+turn big bro down|bro mixer app-volume 'big bro' down
+volume a bit quieter|bro mixer volume default down
+turn my mic up|bro mixer volume microphone up
+turn off my microphone|bro mixer microphone off
+turn off the notification sound|bro set sound notification off
+turn off the window open sound|bro set sound window-open off
+turn off the arcade music|bro set arcade music 0
+take a note|bro pad
+is my mic on|bro mixer
+is the microphone muted|bro mixer
+what sound packs are there|bro boombox list
+list the sound packs|bro boombox list
+what's my sound pack|bro boombox
+use the arcade sounds|bro set sound arcade
+switch the sound pack to crt|bro set sound crt
+use the skate sound pack|bro set sound skate
+take a screenshot|bro screenshot
+grab a screenshot|bro screenshot
+take a screenshot of the whole screen|bro screenshot screen
+take a full screenshot|bro screenshot screen
+save a screenshot|bro screenshot save
+turn off the screenshot sound|bro set sound screenshot off
+use the german keyboard|bro set keyboard layout german
+switch my keyboard to english uk|bro set keyboard layout 'english uk'
+i have a french keyboard|bro set keyboard layout french
+what keyboard layout am i using|bro get keyboard layout
+go back to my old keyboard layout|bro keyboard back
+change my keyboard layout|bro toggles keyboard
+show my keyboard settings|bro toggles caps
+peek at this file|bro peek
+quick peek|bro peek
+peek at notes.txt|bro peek at notes.txt
+turn off quick peek|bro set peek space off
+high five on|bro highfive on
+turn off high five|bro highfive off
+word grab|bro wordgrab
+copy the words off my screen|bro wordgrab
+copy the text in that window|bro wordgrab window
+start high five|bro highfive on
+use a 24 hour clock|bro clock set bar 24 hour
+24 hour time|bro clock set bar 24 hour
+military time|bro clock set bar 24 hour
+switch the clock to 12 hours|bro clock set bar 12 hour
+12 hour clock on the bar|bro clock set bar 12 hour
+use a dot for pm|bro set bar dot
+show PM as a dot|bro set bar dot
+write AM and PM|bro set bar letters
+show am and pm|bro clock set bar 12 hour
+change the time to 3:15 pm|bro clock set time 3:15 pm
+make the lock clock 24 hour|bro deck set bouncer.clock_format 24h --all
+ride totality|bro deck ride totality
+make windows close with an eclipse|bro set fx close eclipse
+keep the eclipse steady|bro set fx steady
+let the crown sway|bro set wallpaper auto
+keep the wallpaper still|bro set wallpaper still
+ride abracadabro|bro deck ride abracadabro
+pull a rabbit out of a hat|bro deck ride abracadabro
+let the rabbit move|bro set wallpaper auto
+make my mouse sparkle|bro set mouse sparkles
+no rabbit when i draw a circle|bro set mouse sparkles.rabbit off
+ride moonshine|bro deck ride moonshine
+make windows open with pour|bro set fx open pour
+make pour neat|bro set fx neat
+let the moth move|bro set wallpaper auto
+keep the moth still|bro set wallpaper still
+fairy dust mode|bro set mouse fairydust
+gold dust on the mouse|bro set mouse fairydust
+black hole mode|bro set mouse blackhole
+put a black hole on the mouse|bro set mouse blackhole
+keep the black hole off my windows|bro set mouse blackhole.windows off
+make the black hole bigger|bro mouse set blackhole.size more
+no gravity on the black hole|bro set mouse blackhole.gravity 0
+turn off the black hole|bro set mouse none
+use gravity on the mouse|bro set mouse blackhole
+more gravity on the black hole|bro mouse set blackhole.gravity more

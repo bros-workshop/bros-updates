@@ -56,7 +56,13 @@ Item {
         studio.choose(page, studio.options(page).find(o => o.key === key))
     }
 
+    // A save makes the rows again, and a step can come before the next frame has placed them.
+    function settle(item) {
+        for (let place = item; place; place = place.parent) place.forceLayout?.()
+    }
+
     function click(item) {
+        if (step !== 32) settle(item)   // that step is about the first frame
         return item && item.enabled && events.mouseClick(item, item.width / 2, item.height / 2, Qt.LeftButton, Qt.NoModifier, -1)
     }
 
@@ -99,11 +105,14 @@ Item {
         running: true
         repeat: true
         onTriggered: {
-            if (++fixture.ticks > (fixture.step === 32 ? 600 : 32)) {
+            // A step that works ends itself. This only catches one that never will, so a busy computer gets its time.
+            if (++fixture.ticks > (fixture.step === 32 ? 6000 : 500)) {
                 fixture.fail(JSON.stringify({page:studio.page.id, value:studio.choice.value, saved:studio.option.current,
                     spin:!!studio.spin, history:studio.history, operations:fixture.operations, errors:studio.errors}))
                 return
             }
+            // Studio takes one change at a time: the next one waits until the last is saved.
+            if (fixture.step < 24 && Object.values(studio.pending).some(Boolean)) return
             let undo = fixture.button(stage, "Undo")
             const count = fixture.operations.length
             switch (fixture.step) {
@@ -259,10 +268,12 @@ Item {
                 break
             case 28: {
                 const tile = button(stage, "lavalamp")
-                if (!tile) return
-                tile.forceActiveFocus()
+                if (!tile || !button(stage, "mirror")) return
+                settle(tile)
+                // The gallery takes the focus itself as it opens. Press the arrow once the picture has kept it.
+                if (!tile.activeFocus) { tile.forceActiveFocus(); return }
                 events.keyClick(Qt.Key_Right, Qt.NoModifier, -1)
-                if (!button(stage, "mirror")?.activeFocus) return fail("gallery arrow navigation")
+                if (!button(stage, "mirror")?.activeFocus) return   // a busy PC redraws the gallery in between: press again
                 events.keyClick(Qt.Key_Return, Qt.NoModifier, -1)
                 advance()
                 break

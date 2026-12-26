@@ -156,15 +156,32 @@ PICK = 5                                 # the owner's choice
 HOP_SHAPE = [(0, 1, 0), (2, 1, 0), (4, 2, 12), (6, 2, 0), (8, 4, 7)]
 
 
-def use_hook(n: int | None) -> None:
+MELODY_SHIFT = 0
+
+
+def use_hook(n: int | None, melody_shift: int = 0) -> None:
     """Choose a hook: its chords become the track's chords (everything reads ROOTS, CHORDS, POWER, CHORD_PC)."""
     global HOOK, ROOTS, CHORDS, POWER, CHORD_PC
+    global MELODY_SHIFT
     HOOK = n
+    MELODY_SHIFT = melody_shift
     pr = PROGRESSIONS[HOOKS[n]["prog"] if n else "stomp"]
     ROOTS = list(pr["roots"])
     CHORDS = [list(c) for c in pr["chords"]]
     POWER = [[r, r + 7, r + 12] for r in ROOTS]
     CHORD_PC = [set(c) for c in pr["pcs"]]
+
+
+def live_hook() -> None:
+    """h5b in A minor for the live sweep. Keep the stabs in the middle octave,
+    put the hop where it carries on small speakers, leave LIFT on E major.
+    """
+    global ROOTS, CHORDS, POWER, CHORD_PC
+    use_hook(5, melody_shift=-7)
+    ROOTS = [45, 41, 36, 43]
+    CHORDS = [[57, 60, 64, 69], [53, 57, 60, 65], [48, 52, 55, 60], [55, 59, 62, 67]]
+    POWER = [[r, r + 7, r + 12] for r in ROOTS]
+    CHORD_PC = [{x % 12 for x in chord} for chord in CHORDS]
 
 
 def hook_bend(c: int, p: int) -> float:
@@ -185,7 +202,7 @@ def bar_notes(c: int, which: str | None = None, shift: int = 0) -> tuple[list, l
     """(riff notes, answer notes) sounding in cycle bar c: the riff in bars 0-1, the answer in bars 2-3. With a hook
     chosen: no high riff, and the hook in every bar where the answer was."""
     if HOOK:
-        return [], [(p, ln, m + shift) for p, ln, m in HOOKS[HOOK]["bars"][c]]
+        return [], [(p, ln, m + shift + MELODY_SHIFT) for p, ln, m in HOOKS[HOOK]["bars"][c]]
     if c in (0, 1):
         return [(p, ln, m + shift) for p, ln, m in riff(which)[c]], []
     return [], [(p, ln, m + shift) for p, ln, m in ANSWER[c - 2]]

@@ -4,7 +4,7 @@
 # profile=hud send=full-send deck=spirit
 
 [bar.default]
-start = [ "launcher", "ts_chip", "clock", "ts_gap", "ts_sys_c" ]
+start = [ "launcher", "ts_chip", "ts_hands", "clock", "ts_gap", "ts_sys_c" ]
 center = [ "ts_spaces" ]
 end = [ "ts_media", "tray", "notifications", "ts_network", "ts_bluetooth", "ts_heybro", "ts_gap", "ts_io_c", "ts_cell", "ts_gap", "ts_volcap", "ts_update", "ts_power" ]
 position = "top"
@@ -27,7 +27,7 @@ tray_tint = "#38d9de"
 
 [widget.ts_sys_c]
 type = "hyprbro/topshelf:rack"
-meters = [ "cpu", "gpu", "ram", "temp", "disk", "swap" ]
+meters = [ "cpu", "gpu", "ram", "temp" ]
 spark = [ "cpu", "gpu" ]
 history_style = "columns"
 style = "led"
@@ -64,6 +64,9 @@ type = "hyprbro/topshelf:update"
 
 [widget.ts_heybro]
 type = "hyprbro/topshelf:heybro"
+
+[widget.ts_hands]
+type = "hyprbro/topshelf:hands"
 
 [widget.ts_chip]
 type = "hyprbro/topshelf:chip"

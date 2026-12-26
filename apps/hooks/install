@@ -23,10 +23,10 @@ retire_mask() {
     mv -- "$tmp" "$manifest"
 }
 
+share="${XDG_DATA_HOME:-$HOME/.local/share}"
 if [[ ${1:-} == --uninstall ]]; then
     bro_unput_all
 else
-    share="${XDG_DATA_HOME:-$HOME/.local/share}"
     config="${XDG_CONFIG_HOME:-$HOME/.config}"
     hidden="$HYPRBRO_ROOT/apps/share/hidden.desktop"
     hidden_sha=$(_bro_sha "$hidden")
@@ -51,7 +51,12 @@ else
         bro_put "$hidden" "$dst"
     fi
     bro_put "$HYPRBRO_ROOT/apps/share/bros-apps.desktop" "$share/applications/bros-apps.desktop"
+    bro_put "$HYPRBRO_ROOT/apps/share/bros-windows-program.desktop" "$share/applications/bros-windows-program.desktop"
     jq --arg root "$(bro_release_root)" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' \
         "$HYPRBRO_ROOT/apps/customize/apps.json" |
         bro_put_text "$share/hyprbro/customize/apps.json"
+fi
+# What opens a Windows program is found through this index of the folder.
+if [[ -d $share/applications ]] && command -v update-desktop-database >/dev/null; then
+    update-desktop-database "$share/applications"
 fi

@@ -39,7 +39,15 @@ struct FrameInput {
     float  outRect[4] = {0, 0, 0, 0}; // drop-ins: area to fill (fb px); w = 0 -> effectBounds()
     float  slashAngle = .4f;    // Slime knife heading in radians
     int    combo = 1;
-    float  impact[2] = {.47f,.46f}; // Shatter contact in snapshot UV
+    float  impact[2] = {.47f,.46f}; // Shatter contact in snapshot UV; Pour, Nightcap: where the light comes from or goes to
+    bool   plainKnit = false;       // Unravel, Pour, Nightcap: the same calm version every time
+    bool   caught = false;          // Unravel: the pointer is on the window, at impact
+    bool   pulled = false;          // Unravel: and was moving along slashAngle
+    float  frame[4] = {0, 0, 0, 0}; // Eclipse: border and shadow inside `box` around the window itself (fb px: left, top, right, bottom)
+    bool   quietSilk = false;       // Silk, Sleeve: one calm pull, the same every time
+    bool   pointed = false;         // Silk, Sleeve: point says where the silk comes from and goes to,
+    float  point[2] = {0, 0};       // in logical px from the window's top left corner
+    bool   exact = false;           // wait for a simulation instead of drawing without it (the offscreen harness)
     float  cameraAngle = 0.f;      // Shatter preview yaw, in degrees
     float  force = .5f;            // Shatter: calm 0, punchy .5, violent 1
     bool   shatterReducedMotion = false;

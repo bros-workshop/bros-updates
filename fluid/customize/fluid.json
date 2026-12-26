@@ -34,6 +34,47 @@
           ]
         },
         {
+          "key": "palette",
+          "label": "Trail colors",
+          "help": "Match the pointer paints the trail in the pointer's two colors. Storm and Ink always keep their own.",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "look",
+          "choices": [
+            {
+              "value": "look",
+              "label": "The look's own",
+              "help": "the colors the plasma look comes with",
+              "preview": {
+                "image": "{root}/fluid/previews/trail-look.jpg"
+              }
+            },
+            {
+              "value": "pointer",
+              "label": "Match the pointer",
+              "help": "exactly two colors, the Two-Tone pointer's, with a dark fold where they cross",
+              "preview": {
+                "image": "{root}/fluid/previews/trail-pointer.jpg"
+              }
+            }
+          ],
+          "scope": "deck",
+          "try_on": false,
+          "set": [
+            "bro",
+            "deck",
+            "set",
+            "plasma.palette",
+            "{json}"
+          ],
+          "unset": [
+            "bro",
+            "deck",
+            "unset",
+            "plasma.palette"
+          ]
+        },
+        {
           "key": "enabled",
           "label": "Plasma on this deck",
           "help": "Business turns it off; every other deck has it on",

@@ -1,6 +1,6 @@
 --!nonstrict
--- Shared drawing vocabulary. Layouts use the rack's existing samples, clock,
--- sleep policy and click targets. The cell keeps its own Send gestures.
+-- Shared drawing vocabulary for the pieces (pieces.luau) and the battery (cell.luau). Pieces use the rack's existing
+-- samples, clock, sleep policy and click targets. The cell keeps its own Send gestures.
 local core = require("./lib/core.luau")
 local pal = core.palette()
 local rb = pal.rainbow
@@ -8,6 +8,9 @@ local M = {
   blue = rb[6] or pal.accent, violet = rb[7] or pal.accent2,
   down = rb[5] or pal.accent, up = rb[2] or pal.warn,
   good = pal.good, bad = pal.bad, label = "on_surface_variant",
+  -- Upload and download: from the top where they are stacked, from the left where they stand side by side.
+  stacked = { "up", "down" },
+  abreast = { "down", "up" },
 }
 local loadStops = { M.blue, M.down, pal.good, rb[3] or pal.warn, M.up, pal.bad }
 local heatStops = { pal.good, pal.good, pal.warn, pal.bad }
@@ -70,61 +73,58 @@ local function rate(v)
   local text = core.bytes(v)
   return (string.gsub(text, "%.0([BKMG])$", "%1"))
 end
-local function signature(s, parts)
-  if not s.cpu then return table.concat(parts, "|") end
-  for _, item in ipairs({ s.cpu, s.gpu, s.net }) do
-    parts[#parts + 1] = if item.picture then table.concat(item.picture, ",") else "—"
+-- What these pieces would show, as a string. It also works out what several of them ask for.
+local function signature(s, reads, parts)
+  if s.net then s.down, s.up = rate(s.net.v), rate(s.net.v2) end
+  if s.temp then s.hot = (s.temp.v or 0) >= 55 / 65 end
+  for _, id in ipairs(reads) do
+    local item = s[id]
+    if not item then continue end
+    if id == "cpu" or id == "gpu" or id == "net" then
+      parts[#parts + 1] = if item.picture then table.concat(item.picture, ",") else "—"
+      if id == "net" then parts[#parts + 1] = s.down .. "|" .. s.up end
+    else
+      parts[#parts + 1] = item.txt or "—"
+      if id == "ram" then parts[#parts + 1] = math.round((item.v or 0) * 100) end
+    end
   end
-  s.down, s.up = rate(s.net.v), rate(s.net.v2)
-  s.hot = (s.temp.v or 0) >= 55 / 65
-  return table.concat({ table.concat(parts, "|"), s.down, s.up, s.temp.txt, s.ram.txt or "—",
-    math.round((s.ram.v or 0) * 100), s.watts.txt }, "|")
+  return table.concat(parts, "|")
 end
 
-local function renderer(layout)
-  if layout == "four-questions" then return require("./four_questions.luau") end
-  if layout == "wings" then return require("./wings.luau") end
-  if layout == "twin-dials" then return require("./twin_dials.luau") end
-  if layout == "spine" then return require("./spine.luau") end
-  if layout == "headline" then return require("./headline.luau") end
-  if layout == "horizon" then return require("./horizon.luau") end
-  return nil
-end
-function M.selected(paired)
+-- What this rack draws when it draws pieces: `own`, or the ones of its meter layout. `leaves`: when each of its own goes.
+function M.selected(paired, own, leaves)
   local layout = noctalia.getConfig("meter_layout")
-  local draw = renderer(layout)
-  if not draw then return nil end
+  if (not own or #own == 0) and (not layout or layout == "labels-right") then return nil end
+  local pieces = require("./pieces.luau")
+  local list = pieces.list(layout, paired, own)
+  if not list then return nil end
+  local reads, told = pieces.reads(list)
   local output = barWidget.outputName() or ""
-  local key = "rack.watts." .. output
   local function visible(s, parts, battery)
-    if layout == "spine" and not paired then
+    if table.find(list, "power:spine") then
       -- The user can hide a laptop's cell, even while it is discharging.
       s.source = if not battery.path then "AC" elseif battery.status == "Discharging" then "BAT"
         elseif battery.status == "Charging" or battery.status == "Full" then "AC" else "—"
       parts[#parts + 1] = s.source
     end
-    if paired and layout == "headline" then
+    if paired and table.find(list, "summary:headline") then
       local low = noctalia.state.get("cell.low." .. output)
       s.low = if low and low ~= "" then low else nil
       parts[#parts + 1] = s.low or ""
     end
-    return signature(s, parts)
+    pieces.traffic(list, M, s, parts)
+    return signature(s, told, parts)
   end
-  local previous, previousTip
-  return { signature = visible, draw = function(s, tip)
-    if not s.cpu then return ui.row({}, {}) end
-    s.tip, s.paired = tip, paired
-    for _, item in ipairs({ s.cpu, s.gpu }) do
-      item.txt = if item.picture then tostring(item.picture[11]) .. "%" else "—"
+  return { rows = pieces.rows(list), signature = visible, draw = function(s, tip, rows)
+    for _, id in ipairs(reads) do
+      if not s[id] then return ui.row({}, {}) end
     end
-    if paired and (layout == "four-questions" or layout == "spine") then
-      local source = tip("watts")
-      if s.watts.txt ~= previous or source ~= previousTip then
-        previous, previousTip = s.watts.txt, source
-        noctalia.state.set(key, { text = previous, tip = source })
-      end
+    s.tip = tip
+    for _, id in ipairs({ "cpu", "gpu" }) do
+      local item = s[id]
+      if item then item.txt = if item.picture then tostring(item.picture[11]) .. "%" else "—" end
     end
-    return draw(M, s)
+    return pieces.draw(list, M, s, rows, own and leaves)
   end }
 end
 return M

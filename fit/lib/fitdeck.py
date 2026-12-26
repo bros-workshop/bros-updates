@@ -82,6 +82,14 @@ def get(deck, dotted, default=None):
     return cur
 
 
+def pointer_colors(deck):
+    """The two colors of the Two-Tone pointer, exactly as named: `cursor.colors`, else the deck's two accents."""
+    named = get(deck, "cursor.colors")
+    if isinstance(named, list) and len(named) == 2 and all(parse_hex(c) for c in named):
+        return [to_hex(parse_hex(c)) for c in named]
+    return [deck["palette"]["accent"], deck["palette"]["accent2"]]
+
+
 # ---------------------------------------------------------------------------------------- color
 def parse_hex(s):
     if not isinstance(s, str):

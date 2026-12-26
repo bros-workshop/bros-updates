@@ -27,8 +27,9 @@ do = [
 [commands]
 "bro is there anything new" = "update check"
 "bro update everything" = "update"
-"bro remind me in 180 minutes to update" = "bar timer 180m update"
+"bro remind me in 180 minutes to update" = "remind me in 180 minutes to update"
 "bro undo the update" = "update undo"
+"bro do I need to restart" = "update finish"
 "bro what's new" = "whats new"
 +++
 # Update now, or later?
@@ -59,7 +60,7 @@ The tempting answer is "always update right away". It's good advice for a comput
 ## Do
 
 1. **Read it.** `bro is there anything new`, and tell them the one change they'd care about. `update.status` would put that on a card.
-2. **Do it.** `bro update everything`. Leave it plugged in with the lid open until it says it's finished, and restart if it asks.
+2. **Do it.** `bro update everything`. Leave it plugged in with the lid open until it says it's finished. The offer says whether it ends with a Soft Reset or a full restart, and `bro do I need to restart` repeats it.
 3. **Or put it off properly.** `bro remind me in 180 minutes to update`, with a time that suits them. "Later" without a time means never.
 4. **If they don't like it,** `bro undo the update` returns to the release before. It keeps one, so decide before the next update comes.
 

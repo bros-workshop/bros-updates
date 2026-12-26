@@ -1,5 +1,6 @@
 """Offline slice checks without a compositor or desktop commands."""
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
+from contextlib import redirect_stdout
 import json
 import math
 import os
@@ -676,14 +677,15 @@ class Slice(unittest.TestCase):
             {**top, "namespace": "hyprbro-zone"}]}}}, None, 72))
 
     def test_board_runs_only_on_a_clear_supported_ledge(self):
-        from figure.motion import distance
+        from figure import rail
         top = {"id": 3, "box": [290, 209, 662, 366], "fullscreen": False}
         tiled = {"id": 2, "box": [8, 44, 1264, 668], "fullscreen": False}
         world = terrain.World(MON, [], [], (0, 0, 1280, 720), {"windows": [tiled, top]}, actor.bounds(72), None)
         a = terrain.Contact(3, 860, 209, "top", -1)
-        b = terrain.Contact(3, 860-distance(7.1)*.75, 209, "top", -1)
+        b = terrain.Contact(3, 860-rail.LEDGE*.75, 209, "top", -1)
         self.assertTrue(world.route_ok("board", a, b, 72))
-        self.assertEqual(moves.travel("board", 7.1, a.point, b.point, 72)[1], b.point)
+        self.assertEqual(moves.travel("board", moves.PASTIMES["board"], a.point, b.point, 72)[1], b.point)
+        self.assertEqual(moves.PASTIMES["board"], round(rail.RIDE, 2))
         world.snapshot["windows"].reverse()
         self.assertFalse(world.route_ok("board", a, b, 72))
         world.snapshot["windows"] = [top]
@@ -705,7 +707,8 @@ class Slice(unittest.TestCase):
         from figure.heads import DECK_HEADS, MATERIALS, resolve
         self.assertEqual(set(settings.VALUES["head"]), set(MATERIALS) | {"match"})
         self.assertEqual(set(DECK_HEADS), {"golden-era", "hyperborea", "hellfire", "hackerman",
-                                          "vaporwave", "zalgo", "gamergirl", "business"})
+                                          "vaporwave", "zalgo", "gamergirl", "business",
+                                          "abracadabro", "moonshine"})
         for name in DECK_HEADS:
             deck = {"name": name}
             self.assertEqual(resolve("match", deck), "aurora" if name == "hyperborea" else name)
@@ -735,6 +738,62 @@ class Slice(unittest.TestCase):
             self.assertEqual(settings.settings(path)["body"], "skater")
             settings.save(path, {"body": "unknown", "head": "old-arc"})
             self.assertEqual(settings.settings(path), defaults)
+
+    def test_a_costume_is_saved_and_says_when_it_cannot_show(self):
+        from figure.costume import COSTUMES
+        self.assertEqual(set(settings.VALUES["costume"]), {*COSTUMES, "match", "none"})
+        self.assertEqual(settings.DEFAULTS["costume"], "match")
+        with TemporaryDirectory() as directory, \
+                patch.dict(os.environ, HYPRBRO_CONFIG=directory, HYPRBRO_STATE=directory):
+            def say(*words):
+                with patch.object(sys, "argv", ["desktop-pet", *words]), redirect_stdout(StringIO()) as said:
+                    settings.main()
+                return said.getvalue()
+            self.assertEqual(say("set", "costume", "tie"), "")
+            self.assertEqual(say("get", "costume"), "tie\n")
+            settings.flat_mark().touch()
+            self.assertIn("needs 3D graphics", say("set", "costume", "scarf"))
+            self.assertEqual(say("set", "costume", "none"), "")
+            say("unset", "costume")
+            self.assertEqual(say("get", "costume"), "match\n")
+
+    def test_a_moving_wallpaper_is_ground_to_stand_on(self):
+        rain = {"namespace": "hyprbro-rain", "x": 20, "y": 30, "w": 1280, "h": 720}
+        panel = dict(rain, namespace="a-panel")
+        feed = {"windows": [], "focus": 0}
+        still, moving, covered = (terrain.contacts(MON, {"1": layers}, feed, actor.bounds(72))
+                                  for layers in ([], [rain], [panel]))
+        self.assertEqual((still[1], moving), ([], still))     # nothing in his way, or he would be cut out of the picture
+        self.assertTrue(covered[1])
+
+    def test_a_deck_brings_the_hat_until_somebody_chooses(self):
+        magic = json.loads((ROOT.parent / "longboard/decks/abracadabro/deck.json").read_text())
+        session = desktop.Session(Mock(), ROOT)
+
+        def worn(deck, **chosen):
+            with patch.object(session, "stop"), patch.object(session, "mount"):
+                session.follow(MON, [], [], terrain.monitor_bounds(MON), {"windows": [], "focus": 0}, deck,
+                               dict(settings.DEFAULTS, **chosen), "full-send")
+            return session.look[6]
+        self.assertEqual([worn(deck) for deck in ({"name": "hellfire"}, magic, {"name": "hellfire"})], [False, True, False])
+        self.assertEqual([worn(magic, hat="off"), worn({}, hat="on"), worn({"bruddy": "?"})], [False, True, False])
+
+        with TemporaryDirectory() as directory, \
+                patch.dict(os.environ, HYPRBRO_CONFIG=directory, HYPRBRO_DECK=directory + "/deck.json"):
+            def say(*words):
+                with patch.object(sys, "argv", ["desktop-pet", *words]), redirect_stdout(StringIO()) as said:
+                    settings.main()
+                return said.getvalue().strip()
+            deck = Path(directory) / "deck.json"
+            for picked, on in ((magic, "on"), ({"name": "hellfire"}, "off")):
+                deck.write_text(json.dumps(picked))
+                self.assertEqual(say("get", "hat"), on)
+            self.assertFalse((Path(directory) / "bruddy.json").exists())     # changing Decks writes nothing down
+            deck.write_text(json.dumps(magic))
+            say("set", "hat", "off")
+            self.assertEqual(say("get", "hat"), "off")
+            say("unset", "hat")
+            self.assertEqual(say("get", "hat"), "on")
 
     def test_build_preserves_contacts_and_center_pose(self):
         from figure.build import reshape

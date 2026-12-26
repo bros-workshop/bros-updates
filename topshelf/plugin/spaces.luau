@@ -208,6 +208,7 @@ local TOP, HALF, UNDER = noctalia.getConfig("clock_top") or {}, noctalia.getConf
 local TYPED = #TOP + #UNDER > 0
 local STACK = noctalia.getConfig("clock_style") == "two-lines"
 local SECONDS = clock.seconds(TOP) or clock.seconds(UNDER)
+local DOT = noctalia.getConfig("clock_dot") == true and pal.accent
 local function arcadeClock()
   local size = noctalia.getConfig("clock_pixels") or 21
   if not TYPED then
@@ -218,7 +219,8 @@ local function arcadeClock()
   local at = math.floor(noctalia.nowMs() / 1000)
   local function format(code) return noctalia.formatTime(code, at) end
   local top, half, under = clock.text(TOP, format, true), clock.text(HALF, format), clock.text(UNDER, format)
-  if STACK then return face.stack(top, half, under, noctalia.getConfig("clock_mark") or 22, "monospace") end
+  if STACK then return face.stack(top, half, under, noctalia.getConfig("clock_mark") or 22, "monospace", DOT and
+    clock.dot(DOT, format, noctalia.getColor("surface"), noctalia.getColor("secondary"))) end
   return face.line(top, { size = size, weight = "bold", family = "monospace" })
 end
 
@@ -277,7 +279,11 @@ local function simulate(fromId, toId)
 end
 
 local function nextMinute()
-  noctalia.setUpdateInterval(clock.wait(SECONDS, noctalia.nowMs()))
+  noctalia.setUpdateInterval(if DOT and core.young() then 450 else clock.wait(SECONDS, noctalia.nowMs()))
+end
+if DOT and STYLE == "arcade" then
+  noctalia.getSetting("theme")      -- as in clock.luau
+  function onConfigChanged() noctalia.setUpdateInterval(450) end
 end
 
 function update()

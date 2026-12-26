@@ -75,6 +75,7 @@ KINDS = {
     "tv": ("video-display", 0x240428, None), "watch": (None, 0x000704, 0x00C0), "unknown": (None, None, None),
 }
 HID, A2DP = "00001124-0000-1000-8000-00805f9b34fb", "0000110b-0000-1000-8000-00805f9b34fb"
+PHONE = [f"0000{n}-0000-1000-8000-00805f9b34fb" for n in ("110a", "110c", "111f", "112f", "1132")]   # music, its remote, calls
 AUDIO = {"headphones", "headset", "earbuds", "speaker", "microphone", "tv"}
 DEFER = object()
 CANCELS = ("RequestConfirmation", "RequestAuthorization", "AuthorizeService")
@@ -428,11 +429,13 @@ class Mock:
              "Paired": paired, "Bonded": paired, "Trusted": paired and d.get("trusted", True),
              "Blocked": False, "Connected": state == "connected" and powered, "WakeAllowed": False,
              "LegacyPairing": bool(d.get("legacy", False)), "Adapter": ADAPTER,
-             "UUIDs": [A2DP if kind in AUDIO else HID], "ServicesResolved": state == "connected" and powered}
+             "UUIDs": PHONE if kind == "phone" else [A2DP if kind in AUDIO else HID], "ServicesResolved": state == "connected" and powered}
         if name:
             v["Name"] = name
         if icon:
             v["Icon"] = icon
+        if kind == "phone" and "iPhone" in (name or ""):
+            v["Modalias"] = "bluetooth:v004Cp7B05d1A00"
         if cls is not None:
             v["Class"] = cls
         if appearance is not None:
@@ -545,10 +548,16 @@ class Mock:
         return DEFER
 
     def d_ConnectProfile(self, inv, sender, path, uuid):
-        raise BzError("NotAvailable", "br-connection-profile-unavailable")
+        if uuid not in self.getp(path, D1, "UUIDs"):
+            raise BzError("NotAvailable", "br-connection-profile-unavailable")
+        if self.getp(path, D1, "Connected"):
+            return None
+        return self.d_Connect(inv, sender, path)
 
     def d_DisconnectProfile(self, inv, sender, path, uuid):
-        raise BzError("NotSupported", "Operation is not supported")
+        if uuid not in self.getp(path, D1, "UUIDs"):
+            raise BzError("NotSupported", "Operation is not supported")
+        return None
 
     def d_CancelPairing(self, inv, sender, path):
         dev = self.dev_for(path)

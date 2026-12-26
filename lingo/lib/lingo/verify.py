@@ -183,6 +183,15 @@ def check(cat=None) -> list[str]:
             if not (catalog.DISPATCHER_ALIASES.get(p) == a or catalog.DISPATCHER_ALIASES.get(a) or a in exes):
                 probs.add(it["src"], f"`bro {p}` alias {a!r}: neither a dispatcher alias nor a bro-{a} executable")
 
+    from . import grammar
+    # An example that starts with no command is a sentence, and people type what the card shows them.
+    known = {p.split()[0] for p in cat.commands} | documented_exes | set(exes)
+    for p, it in cat.commands.items():
+        for line, _why in it.get("examples", []):
+            words = line.split()
+            if words[:1] == ["bro"] and len(words) > 1 and words[1] not in known and grammar.resolve(words[1:], cat, fuzzy=False)[1] != "ok":
+                probs.add(it["src"], f"`{line}` is an example of `bro {p}`, but no sentence matches it")
+
     # ---- per-command validation
     by_file: dict[str, set] = {}
     plans = []
@@ -252,15 +261,10 @@ def check(cat=None) -> list[str]:
         elif it["kind"] == "place":
             if not it.get("path"):
                 probs.add(where, "a place without a path")
-    # ---- phrases: every pattern parses, slots used by `run` are filled, `run` is a real move
-    from . import grammar
-    for it in cat.of_kind("phrase"):
+    # ---- phrases: slots used by `run` are filled, `run` is a real move (compiling the catalog parsed every pattern)
+    for ph in grammar.phrases(cat):
+        it = ph.it
         where = f"{it['src']} phrase {it.get('say', ['?'])[0]!r}"
-        try:
-            ph = grammar.Phrase(it)
-        except ValueError as e:
-            probs.add(where, str(e))
-            continue
         need = set(re.findall(r"\{(\w+)\}", it["run"]))
         for pat in ph.patterns:
             have = {v for k, v, _o in pat.toks if k == "slot"}

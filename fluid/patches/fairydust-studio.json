@@ -1,0 +1,242 @@
+{
+ "_comment": "Fairy dust on the Mouse effects page (fluid/customize/mouse.json), put there by fluid/tools/wire-effects.py.",
+ "effect_choice": {
+  "value": "fairydust",
+  "label": "Fairy dust",
+  "help": "Fine gold powder shakes off your pointer, hangs in the air and settles. Click for a puff. Now and then the puff opens as a moth.",
+  "preview": {
+   "image": "{root}/fluid/previews/mouse-fairydust.jpg",
+   "loop": "{root}/fluid/previews/mouse-fairydust.gif"
+  },
+  "mark": "dust",
+  "color": "#ffc45c"
+ },
+ "section": {
+  "title": "Fairy dust",
+  "subtitle": "used when Fairy dust follows the mouse",
+  "for": {
+   "key": "effect",
+   "value": "fairydust"
+  },
+  "options": [
+   {
+    "key": "fairydust.preset",
+    "label": "Presets",
+    "type": "choice",
+    "layout": "tiles",
+    "default": "wingbeat",
+    "help": "a starting point: sets everything below in one go",
+    "choices": [
+     {
+      "value": "wingbeat",
+      "label": "Wingbeat",
+      "help": "the house look: a gold cloud behind every stroke",
+      "preview": {
+       "image": "{root}/fluid/previews/fairydust-preset-wingbeat.jpg"
+      },
+      "pick": true
+     },
+     {
+      "value": "whisper",
+      "label": "Whisper",
+      "help": "a pinch of powder that is soon gone, and quiet clicks",
+      "preview": {
+       "image": "{root}/fluid/previews/fairydust-preset-whisper.jpg"
+      }
+     },
+     {
+      "value": "still",
+      "label": "Still air",
+      "help": "fine powder that hangs where you left it and slowly sinks",
+      "preview": {
+       "image": "{root}/fluid/previews/fairydust-preset-still.jpg"
+      }
+     },
+     {
+      "value": "treasure",
+      "label": "Treasure",
+      "help": "as much gold as the air can hold, with a deep glow",
+      "preview": {
+       "image": "{root}/fluid/previews/fairydust-preset-treasure.jpg"
+      }
+     }
+    ]
+   },
+   {
+    "key": "fairydust.palette",
+    "label": "Color",
+    "help": "what the powder is made of",
+    "type": "choice",
+    "layout": "tiles",
+    "default": "gold",
+    "choices": [
+     {
+      "value": "gold",
+      "label": "Gold",
+      "help": "warm gold that turns pale where it catches the light",
+      "preview": {
+       "image": "{root}/fluid/previews/fairydust-palette-gold.jpg"
+      },
+      "pick": true
+     },
+     {
+      "value": "rose",
+      "label": "Rose gold",
+      "help": "a blush of pink in the gold",
+      "preview": {
+       "image": "{root}/fluid/previews/fairydust-palette-rose.jpg"
+      }
+     },
+     {
+      "value": "copper",
+      "label": "Copper",
+      "help": "deep red copper with bright sparks",
+      "preview": {
+       "image": "{root}/fluid/previews/fairydust-palette-copper.jpg"
+      }
+     },
+     {
+      "value": "deck",
+      "label": "Deck colors",
+      "help": "your Deck's accent, whichever Deck you ride",
+      "preview": {
+       "image": "{root}/fluid/previews/fairydust-palette-deck.jpg"
+      }
+     }
+    ]
+   },
+   {
+    "key": "fairydust.amount",
+    "label": "Dust",
+    "help": "how much powder shakes off your pointer",
+    "type": "slider",
+    "default": 0.6,
+    "min": 0.1,
+    "max": 1.0,
+    "step": 0.05,
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-fairydust.jpg",
+     "argv": [
+      "bro",
+      "mouse",
+      "preview",
+      "fairydust.amount",
+      "{value}",
+      "--output",
+      "{output}"
+     ]
+    }
+   },
+   {
+    "key": "fairydust.hang",
+    "label": "Hang time",
+    "help": "how long the powder stays in the air before it is gone",
+    "type": "slider",
+    "default": 3.2,
+    "min": 1.0,
+    "max": 6.0,
+    "step": 0.2,
+    "unit": "s",
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-fairydust.jpg",
+     "argv": [
+      "bro",
+      "mouse",
+      "preview",
+      "fairydust.hang",
+      "{value}",
+      "--output",
+      "{output}"
+     ]
+    }
+   },
+   {
+    "key": "fairydust.glow",
+    "label": "Glow",
+    "help": "the soft light where the powder is thick",
+    "type": "slider",
+    "default": 0.6,
+    "min": 0.0,
+    "max": 1.0,
+    "step": 0.05,
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-fairydust.jpg",
+     "argv": [
+      "bro",
+      "mouse",
+      "preview",
+      "fairydust.glow",
+      "{value}",
+      "--output",
+      "{output}"
+     ]
+    }
+   },
+   {
+    "key": "fairydust.breeze",
+    "label": "Breeze",
+    "help": "how much the air carries it about (0 = still air, it only sinks)",
+    "type": "slider",
+    "default": 0.5,
+    "min": 0.0,
+    "max": 1.0,
+    "step": 0.05,
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-fairydust.jpg",
+     "argv": [
+      "bro",
+      "mouse",
+      "preview",
+      "fairydust.breeze",
+      "{value}",
+      "--output",
+      "{output}"
+     ]
+    }
+   },
+   {
+    "key": "fairydust.click",
+    "label": "When you click",
+    "help": "what a click on the desktop does to the powder",
+    "type": "choice",
+    "layout": "tiles",
+    "default": "surprise",
+    "choices": [
+     {
+      "value": "surprise",
+      "label": "Surprise",
+      "help": "a soft puff, and once in a while the puff opens as a moth",
+      "preview": {
+       "image": "{root}/fluid/previews/fairydust-click-surprise.jpg"
+      },
+      "pick": true
+     },
+     {
+      "value": "puff",
+      "label": "Puff",
+      "help": "a soft puff every time",
+      "preview": {
+       "image": "{root}/fluid/previews/fairydust-click-puff.jpg"
+      }
+     },
+     {
+      "value": "moth",
+      "label": "Moth",
+      "help": "the powder opens as a moth every time, beats its wings and falls",
+      "preview": {
+       "image": "{root}/fluid/previews/fairydust-click-moth.jpg"
+      }
+     },
+     {
+      "value": "off",
+      "label": "Nothing",
+      "help": "clicks leave the powder alone",
+      "preview": {
+       "image": "{root}/fluid/previews/fairydust-click-off.jpg"
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

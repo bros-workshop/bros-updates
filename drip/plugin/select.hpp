@@ -8,6 +8,8 @@
 
 #include "../effect/Effects.hpp"
 
+#include <optional>
+
 DRIP_NS_BEGIN
 
     struct SChoice {
@@ -24,6 +26,10 @@ DRIP_NS_BEGIN
 
     void initializeSelection();
     void rememberEffect(bool open, drip::Kind kind);
+
+    // The seed of one eclipse. It ends (or begins) in the corner nearest the pointer, given as 0..1 across the window,
+    // and nobody turns up twice in a row. A steady one is always the same.
+    float pickEclipse(bool open, std::optional<Vector2D> pointer);
 
     // Seconds for kind k: per-app override > plugin:drip:*_duration > the effect's own; chill (quality < 1)
     // shortens drop-ins a little.

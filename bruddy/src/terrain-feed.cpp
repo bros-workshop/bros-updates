@@ -28,6 +28,7 @@
 
 #include "../../drip/plugin/safety.hpp"
 #include "world-view.hpp"
+#include "world-rider.hpp"
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -36,9 +37,10 @@ bool enabled;
 Clock::time_point sampled;
 CHyprSignalListener render, layerOpen, layerClose, destroyed, newPluginEvent, burn;
 CHyprSignalListener layout, focusedMonitor, reloaded, opened;
-SP<IPC::Socket1::SCommand> watch, worldCommand, contextCommand, speechCommand;
+SP<IPC::Socket1::SCommand> watch, worldCommand, contextCommand, speechCommand, turnCommand;
 CHyprSignalListener worldFrame;
 bruddy::WorldView worldView;
+bruddy::Rider rider;
 HANDLE plugin;
 unsigned layerVersion, nextId, burned;
 std::unordered_map<const void*, unsigned> names;
@@ -94,8 +96,10 @@ void publish(bool immediate) {
     std::string json = "{}";
     if (monitor && monitor->m_dpmsStatus && !monitor->isMirror()) {
         static const CConfigValue<Config::INTEGER> animations("animations:enabled");
-        json = std::format(R"({{"monitor":{},"focus":{},"layers":{},"burn":{},"animations":{},"windows":[)",
-                           monitor->m_id, id(focus), layerVersion, burned, animations.good() && *animations);
+        // Only to tell one page from another. A workspace's name can be the person's own words, and stays here.
+        const auto page = monitor->m_activeWorkspace ? std::hash<std::string>{}(monitor->m_activeWorkspace->addressableName()) : 0;
+        json = std::format(R"({{"monitor":{},"workspace":{},"focus":{},"layers":{},"burn":{},"animations":{},"windows":[)",
+                           monitor->m_id, page, id(focus), layerVersion, burned, animations.good() && *animations);
         const auto full = Fullscreen::controller()->getFullscreenWindow(monitor);
         bool first = true;
         auto stacking = Desktop::windowState()->windows();
@@ -129,8 +133,8 @@ void publish(bool immediate) {
         previous = std::move(json);
 }
 
-void changedLayer(const PHLLS& layer) {
-    if (layer && layer->m_namespace == "hyprbro-bruddy") return;
+void changedLayer(const PHLLS& layer, bool opened) {
+    if (layer && layer->m_namespace == "hyprbro-bruddy") return rider.layer(layer, opened);
     ++layerVersion;
     publish(true);
 }
@@ -150,13 +154,18 @@ void listenForBurn(const SP<Event::CEventBus::CCustomEvent>& event) {
 void watchFrames() {
     auto& events = Event::bus()->m_events;
     render = events.render.pre.listen([](const PHLMONITOR&) { publish(false); });
-    worldFrame = events.render.stage.listen([](const Event::SRenderStageEvent& e) { worldView.frame(e, id); });
+    worldFrame = events.render.stage.listen([](const Event::SRenderStageEvent& e) {
+        worldView.landing = rider.moving();
+        worldView.frame(e, id);
+        rider.frame(e);
+    });
 }
 
 void disable() {
     render.reset();
     worldFrame.reset();
     worldView.disable();
+    rider.off();
     enabled = false;
     previous.clear();
     names.clear();
@@ -200,6 +209,14 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     });
     auto& events = Event::bus()->m_events;
     worldView.start();
+    rider.start();
+    turnCommand = HyprlandAPI::registerHyprCtlCommand(handle, {
+        .name = "bruddyturn",
+        .match = IPC::Socket1::COMMAND_MATCH_PREFIX,
+        .handler = [](const IPC::Socket1::SRequest& request) -> IPC::Socket1::SResponse {
+            return enabled ? rider.command(request.command) : "Little Bro is off";
+        },
+    });
     worldCommand = HyprlandAPI::registerHyprCtlCommand(handle, {
         .name = "bruddyworld",
         .match = IPC::Socket1::COMMAND_MATCH_PREFIX,
@@ -230,8 +247,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     });
     // The first frame after mapping a window may also be the last on a quiet desktop.
     opened = events.window.open.listen([](const PHLWINDOW&) { sampled = {}; });
-    layerOpen = events.layer.opened.listen(changedLayer);
-    layerClose = events.layer.closed.listen(changedLayer);
+    layerOpen = events.layer.opened.listen([](const PHLLS& layer) { changedLayer(layer, true); });
+    layerClose = events.layer.closed.listen([](const PHLLS& layer) { changedLayer(layer, false); });
     layout = events.monitor.layoutChanged.listen([] {
         ++layerVersion;
         publish(true);
@@ -254,6 +271,8 @@ APICALL EXPORT void PLUGIN_EXIT() {
     if (!plugin) return;
     disable();
     worldView.stop();
+    rider.stop();
+    if (turnCommand) HyprlandAPI::unregisterHyprCtlCommand(plugin, turnCommand);
     if (worldCommand) HyprlandAPI::unregisterHyprCtlCommand(plugin, worldCommand);
     if (speechCommand) HyprlandAPI::unregisterHyprCtlCommand(plugin, speechCommand);
     if (contextCommand) HyprlandAPI::unregisterHyprCtlCommand(plugin, contextCommand);

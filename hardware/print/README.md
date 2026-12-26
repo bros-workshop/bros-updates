@@ -1,5 +1,7 @@
 # Local printing
 
+[ENGINE.md](ENGINE.md) says how BrOS prints to driverless printers, what stays from CUPS and what comes next.
+
 The factory and offline builder both read core/component.json. Leave sealed historical inventories alone.
 For the fixed generation, obtain the signed Arch extra archives named in stock.json from the November 26
 2026 snapshot and authenticate each against the distribution keyring before staging. Keep the corresponding
@@ -68,23 +70,21 @@ notice paths in these builds. The paths under `/usr/share/licenses/` use the ups
 | cups-filters | `2.0.1-3` | Apache 2.0 with LLVM exception. See `cups-filters/COPYING` and `cups-filters/NOTICE`. |
 | ipp-usb | `0.9.34-2` | BSD 2-Clause. See `ipp-usb/LICENSE`. |
 | libpaper | `2.2.8-1` | LGPL 2.0 or later, LGPL 2.1 or later, GPL 3.0 or later, MIT, FSFAP and `LicenseRef-Public-Domain`. See `libpaper/COPYING`, `COPYING-GPL-3` and `COPYING-MIT` in that directory. |
-| libcupsfilters | `2.2.1.r108.g3bf18925-1` | Apache 2.0 with LLVM exception. See `libcupsfilters/COPYING` and `libcupsfilters/NOTICE`. |
+| libcupsfilters | `2.2.1.r108.g3bf18925-1` | Apache 2.0 with LLVM exception. See `bros-libcupsfilters/COPYING` and `NOTICE`. BrOS builds this one itself. See “The page renderer”. |
 | libppd | `2.1.1-2` | Apache 2.0 with LLVM exception. See `libppd/COPYING` and `libppd/NOTICE`. |
 | PDFio | `1.6.6-1` | Apache 2.0 with LLVM exception. See `pdfio/LICENSE` and `pdfio/NOTICE`. |
 | python-pycups | `2.0.4-5` | GPL 2.0 or later. See `/usr/lib/python3.14/site-packages/pycups-2.0.4.dist-info/licenses/COPYING`. |
 
-When included, the offline pack travels inside `bros-cups-filters`. Its [four inputs](drivers.json)
-are Foomatic DB and Foomatic DB PPDs (both `3:20260904-1`), Gutenprint `5.3.5-1` and HP HPLIP
-`2:3.26.6-2`. The [pack builder](pack.py) retains each package’s `COPYING` under
+When included, the offline pack travels inside `bros-cups-filters`. Its [six inputs](drivers.json)
+are Foomatic DB and Foomatic DB PPDs (both `3:20260904-1`), Gutenprint `5.3.5-1`, HP HPLIP
+`2:3.26.6-2`, brlaser `6.2.8-1` and Epson ESC/P-R `1.8.10-1`. BrOS builds the last two. The [pack builder](pack.py) retains each package’s `COPYING` under
 `/usr/share/bros-print/pack/usr/share/licenses/` in the `foomatic-db`, `foomatic-db-ppds`,
-`gutenprint` and `hplip` directories. The installed `/usr/share/bros-print/pack/sources.json`
+`gutenprint`, `hplip`, `brlaser` and `epson-escpr` directories. The installed `/usr/share/bros-print/pack/sources.json`
 lists their hashes, project links and package license fields.
 
-Keep the notices inside each printer description when extracting or repacking it. Foomatic
-explicitly points to those comments for individual terms. HPLIP directs readers to the source
-file headers and lists separate terms for proprietary plug-ins. The offline pack excludes those
-plug-ins. Review the selected HP files and `LicenseRef-hplip` against the matching source before
-distribution. Keep the corresponding source, recipes and notices with each released binary.
+[LICENSES.md](LICENSES.md) says what each group of files allows, what goes with it and what was
+left out. Keep the notices inside each printer description when extracting or repacking it. Keep
+the corresponding source, recipes and notices with each released binary.
 
 ## Optional official USB driver
 
@@ -101,40 +101,88 @@ privileged scripts are unsupported. Epson ESC/P-R2 and other binary-only paths n
 terms, exact pins and confinement tests before inclusion. A network printer would need a BrOS transport
 separate from its filter. Keep the driverless path or save as PDF for those printers.
 
+## Shipping the drivers
+
+`bros-cups-filters` with drivers inside is a newer package than the one without, because the updater refuses new contents
+under an old version. Raise `PACKED` in [build.py](build.py) whenever the drivers change. After check.py, run `sources.py assemble`
+on its output. It reads the package’s own list of drivers and adds their source to that package’s source archive. Then pass the
+receipt it writes to the stager’s `house` step as `--house-package cups-filters RECEIPT`, with `--attach-sources`.
+The store needs `source-foomatic-db`, and `recipe-` and `source-` for each of `gutenprint`, `hplip`, `brlaser` and `epson-escpr` that you pack.
+`sources.py plan STORE --pack PACK` names whatever is missing.
+
+The set in [the house packages](../../installer/factory/fixed-release/house/cups-filters/house-build.json) is 2.0.1-3.3, with
+BrOS’s own Epson descriptions and the PCL 6 filter: 2,267 printers.
+Name it in the release recipe as `cups-filters = "cups-filters/house-build.json"`, together with the renderer below.
+
+## The page renderer
+
+`libcupsfilters` draws the pages for every packed driver. The version Arch ships prints white on black for a printer that takes plain
+black dots, and every Brother printer brlaser drives is one. It also loses the number of copies and counts a failed page as printed.
+The project fixed all three in December 2026. [BrOS’s build](../../installer/factory/fixed-release/house/libcupsfilters/house-build.json) is Arch’s
+version with that one file from the project’s commit `c441f3408634`, and its own tests run in the build. Name it in the release recipe as
+`libcupsfilters = "libcupsfilters/house-build.json"`. When Arch ships a version with every fix, go back to repacking Arch’s.
+
+A fourth mistake is in both versions. The renderer works out where the printable part of the sheet starts and then ignores it, so every page from a
+packed driver lands one margin too far right and down, about 3 mm, and loses twice that at the right and bottom edges.
+[page-renderer.patch](page-renderer.patch) fixes it and adds the case to the renderer’s own test. BrOS’s build has it from pkgrel 3 on, and so does
+the fork, on its branch `bros/page-renderer-3`. The two packages ship together: the drivers in 2.0.1-3.3 count on pages in the right place.
+
+To change the renderer again, commit to the fork, name the change in `packaging/SOURCE.md`, raise `pkgrel` in `packaging/PKGBUILD`, and put the new
+checksum of the source there. Then run core/tools/house-package-build.py with the builder named in house-build.json. Keep that builder and the packages
+it was made from until the release is out.
+
+## Building brlaser and Epson’s driver
+
+[drivers/build.py](drivers/build.py) builds each from the source store, twice, with nothing online, and stops if the two differ. It needs a
+builder from `core/tools/make-house-builder.py` with the packages in [drivers/SHA256SUMS](drivers/SHA256SUMS). Put the new
+size and SHA-256 in drivers.json. The recipes say what BrOS changes: four misspelled USB IDs in brlaser, and three missing declarations in Epson’s.
+
+Both run like HP’s filter does: in a bubblewrap box with no network, no home folder and no other printer’s settings, and they never
+learn the document’s name, the PC’s name or who printed it. A new queue starts on the paper of the PC’s region, Letter or A4.
+
 ## Building the offline driver set
 
-Give pack.py the directory containing the four archives in drivers.json and an empty output
+Give pack.py the directory containing the six archives in drivers.json and an empty output
 directory. Keep that result read-only during the package build. Use a second empty directory for
 the finished packages. The final PACK argument to check.py includes the driver set in bros-cups-filters.
-Omitting it builds a baseline for the size comparison.
+Omitting it builds a baseline for the size comparison. To pack only some of the drivers, add any of
+`foomatic`, `gutenprint`, `hp`, `brlaser` and `epson` to the pack.py command.
 
 ```sh
 tools/testguard run --write-dir "$PACK" python3 -IB hardware/print/pack.py "$DRIVERS" "$PACK"
 tools/testguard run --write-dir "$OUTPUT" python3 -IB hardware/print/check.py "$INPUT" "$OUTPUT" "$PACK"
 ```
 
-The builder checks every archive hash. Blocks hold up to 8 MiB of uncompressed descriptions in
-archive order. The reader verifies each description against the SHA-256 of the original PPD text,
-including line endings. The original gzip envelope is discarded. The build reads all 7,262 files
-back, covering 720,837,445 bytes. The 6,749 Foomatic descriptions and notices occupy 8,262,625 bytes,
-the 513 HP descriptions, filter and notices add 513,848 bytes and the shared index uses 332,105 bytes.
-Gutenprint includes the driver, modules, tuning data, compiled translations and notices. All four
-inputs together consume 80,504,806 download bytes. The package comparison below includes compression
+The builder checks every archive hash. It keeps a description only when a printer's own USB ID leads to
+it, because nothing else could ever choose it. A Foomatic description must also carry a license that lets
+everyone pass it on. That leaves 1,506 files. BrOS writes 280 more, in
+[epson.py](epson.py) and [laser.py](laser.py), and 2,267 known printers find a match. A description
+that comes in several languages is kept once, in English, so more printers set themselves up. Blocks hold
+up to 8 MiB of uncompressed descriptions. The reader verifies each one against the SHA-256 of its
+text, including line endings, and the build reads them all back.
+
+BrOS changes one number in 236 of HP’s descriptions. HP’s filter 3.26.6 takes pure black out of their pages and never sends it,
+so text printed hollow. They now ask for plain RGB, as HP’s other descriptions for the same printer language do.
+The optional HP download gets the same change. Look at a new HP version’s pages before dropping it.
+
+The descriptions occupy 864,282 bytes, the index 92,362, HP's filter 370,264, Epson's 212,504, brlaser's 39,000 and the PCL 6 one 5,823.
+Gutenprint includes the driver, modules, tuning data and notices. A build takes about ten seconds. The package comparison below includes compression
 of all these parts and the packaged source references.
 
 | Package | Compressed bytes | When it runs |
 | --- | ---: | --- |
 | bros-cups | 5,518,816 | Socket activation, then idle exit |
-| bros-cups-filters | 10,767,338 | Per job, including the offline drivers |
+| bros-cups-filters | 2,557,136 | Per job, including the offline drivers |
 | bros-ipp-usb | 2,595,147 | With an attached IPP USB device |
 | bros-libpaper | 51,504 | Loaded by clients |
 | bros-libcupsfilters | 627,488 | Loaded by filters |
 | bros-libppd | 350,020 | Loaded by filters |
 | bros-pdfio | 792,439 | Loaded by clients |
 | python-pycups | 69,463 | Loaded by Hardware and notices |
-| Total | 20,772,215 | No printing processes at rest without a printer |
+| Total | 12,562,013 | No printing processes at rest without a printer |
 
-Without the pack, bros-cups-filters occupies 212,778 bytes. The pack adds 10,554,560 bytes.
+The renderer BrOS builds itself replaces bros-libcupsfilters. It is about 1.7 MB, stored unpacked so later updates stay small.
+Without the pack, bros-cups-filters occupies 212,778 bytes. The pack adds 2,344,358 bytes.
 Poppler is in the factory system. The Ghostscript and MuPDF conversion tables stay outside
 the active MIME directory to avoid selecting an absent renderer.
 
@@ -159,8 +207,8 @@ before activation. Verify a second print after recovery. Only CUPS has an instal
 reviewed stock archives, with no removal function. The installed ipp-usb record has a configuration
 backup. The script and hook flags are disabled on the committing handle.
 
-Before shipping, publish corresponding source for the exact binaries with the release, review HP's
-mixed license terms and verify payloads against the signed generation. The test generation used local
+Before shipping, publish corresponding source for the exact binaries with the release
+and verify payloads against the signed generation. The test generation used local
 files, a fixture journal and the real transaction and recovery functions. It did not exercise a signed
 release, the desktop's Undo command or automatic recovery dispatch at boot.
 
@@ -168,7 +216,7 @@ release, the desktop's Undo command or automatic recovery dispatch at boot.
 
 - HP LaserJet 1020 needs firmware loading after a cold start. The print filter alone cannot do that.
 - HP plug-in-only models require a separate licensed component outside the audited free HP payload.
-- Epson ESC/P-R 2 contains proprietary code. No reviewed pin, redistribution terms or confinement proof is available here.
+- Epson ESC/P-R 2, for the newest Epsons, contains proprietary code. No reviewed pin, redistribution terms or confinement proof is available here.
 - Brother and Canon models that require a vendor setup script or proprietary service need a reviewed filter-only alternative. The tested free drivers above remain usable.
 - Other vendor drivers that require online activation, a privileged installer or direct network access from inside a filter are outside this catalog. No blanket maker exclusion is necessary.
 

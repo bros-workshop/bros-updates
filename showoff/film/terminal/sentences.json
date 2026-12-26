@@ -1,8 +1,9 @@
 {
- "_note": "Input to capture.py. typed_only = shown as a typed line only, never executed (its route is still verified with --dry-run). max_lines clips the output at a line boundary (recorded as clipped). why = the pick's reason, copied into content.json.",
+ "_note": "Input to capture.py. typed_only = shown as a typed line only, never executed (its route is still verified with --dry-run). cols = this card's width, for a terminal that shares the screen (default 72). max_lines clips the output at a line boundary (recorded as clipped). why = the pick's reason, copied into content.json.",
  "golden-era": [
   {
    "say": "bro what does super s do",
+   "cols": 56,
    "why": "Studio"
   },
   {
@@ -37,6 +38,11 @@
   {
    "say": "bro define tubular",
    "why": "the offline dictionary answers a surfer word with a straight face"
+  },
+  {
+   "say": "bro good night",
+   "typed_only": true,
+   "why": "the outro"
   }
  ],
  "hellfire": [
@@ -188,6 +194,12 @@
   },
   {
    "say": "bro ride the business deck",
+   "typed_only": true
+  }
+ ],
+ "gamergirl": [
+  {
+   "say": "bro ride the gamer girl deck",
    "typed_only": true
   }
  ]

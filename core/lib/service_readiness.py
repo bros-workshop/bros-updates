@@ -129,7 +129,7 @@ def paused(tree, state, config, component, session):
             return "paused by Send"
         # The watcher stays up for a moving picture, even while windows cover it.
         deck = json_file(state / "rain.deck") or json_file(Path(os.environ.get("HYPRBRO_DECK") or state / "deck.json"))
-        if (deck.get("live", {}).get("wallpaper") not in {"rain", "blossoms"}
+        if (deck.get("live", {}).get("wallpaper") not in {"rain", "blossoms", *json_file(tree / "rain/scenes.json")}
                 and json_file(state / "rain-choice.json").get("rain_choice") != "blossoms"):
             return "still picture in this deck"
     elif component == "roam" and (state / "roam.off").exists():
@@ -291,7 +291,8 @@ def report_after_update(tree, state, config, *, restart=False, quiet=False):
         rows = check(tree, state, config, repair=True, restart=restart)
     except (OSError, ValueError, TypeError, AttributeError) as error:
         rows = [(1, "services", f"could not complete service checks ({error})")]
-    if restart and (state / "fit/unready").exists():
+    # Going back runs this too, and the older release may have no such service.
+    if restart and (state / "fit/unready").exists() and (tree / "fit/systemd/hyprbro-fit-ready.service").is_file():
         manager("start", "--no-block", "hyprbro-fit-ready.service")   # the new release may draw the Decks another way
     problems = [(name, reason) for status, name, reason in rows if status]
     for status, name, reason in rows:

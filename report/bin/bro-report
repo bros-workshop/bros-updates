@@ -25,6 +25,22 @@ RESULTS = {
     "uncertain": "Delivery could not be confirmed.",
     "sent": "Report sent.",
 }
+def page(status):
+    """What Bro Signal's page in Toggles says at the top. The waves on its sign are lit once something can be sent."""
+    ready = status["enabled"] and status["connected"]
+    if not status["enabled"]:
+        title, detail = "Weekly reports are off", "Reports stay on this computer until you send one."
+    elif not status["connected"]:
+        title, detail = "Reports are allowed", "Connect delivery to send them."
+    else:
+        title = "A report goes out about once a week"
+        detail = RESULTS.get(status["last_result"], "None sent yet.")
+    said = {"title": title, "detail": detail, "lamps": [1, int(status["enabled"]), int(ready)]}
+    if not ready:
+        said["off"] = {"now": "Allow reports first." if not status["enabled"] else "Connect delivery first."}
+    return said
+
+
 CRASH_LINE = re.compile(
     r"^- ([0-9]{4}-[0-9]{2}-[0-9]{2}) UTC · (?:BrOS crash guard|Hyprland crash report|systemd coredump)(?: · .*)?$",
     re.IGNORECASE,
@@ -217,7 +233,7 @@ def main(argv):
             "result": RESULTS.get(status["last_result"], "No delivery attempted"),
         }
         if args.json:
-            print(json.dumps(status))
+            print(json.dumps(dict(status, page=page(status))))
             return 0
         print("Reporting is on." if status["enabled"] else "Reporting is off.")
         print("Name sharing is on." if status["include_name"] else "Name sharing is off.")

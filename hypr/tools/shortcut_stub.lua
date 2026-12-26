@@ -60,6 +60,7 @@ function Stub.new(opts)
             self.removed = true
             for i, b in ipairs(hl.live) do if b == self then table.remove(hl.live, i) break end end
         end
+        function kb:set_enabled(on) self.enabled = on end
         hl.live[#hl.live + 1] = kb
         return kb
     end

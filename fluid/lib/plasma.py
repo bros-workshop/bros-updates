@@ -175,6 +175,31 @@ def deck_colors() -> tuple[list[str], str]:
     return list(GOLDEN_ERA), "golden-era (default)"
 
 
+def pointer_colors() -> list[str]:
+    """The Deck's two pointer colors when its trail matches its pointer (`plasma.palette` = pointer), else []. They are
+    the Two-Tone look's (fit/lib/fitdeck.py pointer_colors): `cursor.colors`, else the two accents."""
+    try:
+        d = json.loads(Path(os.environ.get("HYPRBRO_DECK") or state_dir() / "deck.json").read_text())
+        if (d.get("plasma") or {}).get("palette") != "pointer":
+            return []
+        colors = d["palette"]
+        for pair in ((d.get("cursor") or {}).get("colors"), [colors.get("accent"), colors.get("accent2")]):
+            if isinstance(pair, list) and len(pair) == 2 and all(re.fullmatch(r"#[0-9a-fA-F]{6}", str(c)) for c in pair):
+                return pair
+    except (OSError, ValueError, AttributeError, KeyError, TypeError):
+        pass
+    return []
+
+
+PAIRED = {"color_intensity": 0.09, "contrast": 1.4, "core": 0.6, "sheen": 0.5}   # classic's own numbers in two colors
+
+
+def matched(look: str, looks: dict) -> list[str]:
+    """The pointer's two colors for this look, or [] when the look has its own. Storm stays electric blue."""
+    own = (looks[look].get("keys") or {}).get("palette", "rainbow")
+    return pointer_colors() if own in ("rainbow", "deck") else []
+
+
 class State:
     """What config.look says now: the look, the knobs turned on top of it."""
 
@@ -198,7 +223,8 @@ def render(look: str, tweaks: dict[str, float], looks: dict) -> str | None:
     """The config.look text for a look + knobs (None = no file needed: classic with nothing turned)."""
     spec = looks[look]
     keys = dict(spec.get("keys") or {})
-    if not keys and not tweaks:
+    pair = matched(look, looks)
+    if not keys and not tweaks and not pair:
         return None
     lines = ["# Written by HyprBro (bro plasma set). Your own settings stay in ./config; this goes on top of them,",
              "# Send's config.level (chill) on top of this. Don't edit: bro plasma set rewrites it;",
@@ -208,7 +234,13 @@ def render(look: str, tweaks: dict[str, float], looks: dict) -> str | None:
         lines.append(f"# knob {name} = {fmt_knob(name, v)}")
     pal = keys.get("palette")
     vivid = float(spec.get("vivid", 0.0))
-    if pal == "deck":
+    if pair:
+        keys["palette"] = " ".join(c.lstrip("#").lower() for c in pair)
+        keys["tone"] = "pair"            # where the two dyes overlap the stronger one shows: added up they turn pink
+        lines.append("# palette = the pointer's two colors")
+        if look == "classic":            # two colors pile up into a flat disc where six would mix: less of each, and light on the folds
+            keys.update(PAIRED)
+    elif pal == "deck":
         cols, deck = deck_colors()
         keys["palette"] = " ".join(saturate(c, vivid) for c in cols)   # bare hex: cursor-fluid cuts lines at '#'
         lines.append(f"# palette = deck ({deck})" + (f", vivid {vivid:g}" if vivid else ""))
@@ -528,8 +560,13 @@ def mirror(looks: dict) -> None:
 
 
 def cmd_deck_sync(looks: dict, st: State) -> int:
-    """After a deck ride: a look with palette = deck gets the new deck's colors (quietly; nothing if unchanged)."""
-    if st.look not in looks or (looks[st.look].get("keys") or {}).get("palette") != "deck":
+    """After a deck ride: a look with palette = deck, or a Deck whose trail matches its pointer, gets the new deck's colors (quietly; nothing if unchanged)."""
+    try:
+        paired = "# palette = the pointer's two colors" in st.path.read_text(errors="replace")
+    except OSError:
+        paired = False
+    if st.look not in looks or not (paired or matched(st.look, looks)
+                                    or (looks[st.look].get("keys") or {}).get("palette") == "deck"):
         return 0
     if write(st, render(st.look, st.tweaks, looks)) and build_has_looks() is not False:
         print("fluid: plasma colors follow the deck — " + apply_live())

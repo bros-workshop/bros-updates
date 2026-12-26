@@ -11,6 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "hardware/print"))
 sys.path.insert(0, str(ROOT / "core/lib"))
+import build
 import sources
 from fixed_release import house_rows
 
@@ -99,6 +100,51 @@ class Sources(unittest.TestCase):
         entry["package"] = {key: pkg[key] for key in ("name", "version", "arch", "filename", "sha256", "size")}
         entry["package"]["origin"] = "bros"
         self.assertEqual(list(house_rows({"root_hooks": True, "house_packages": {"demo": entry}})), ["demo"])
+
+    def test_drivers_bring_their_source_without_programs_that_have_none(self):
+        (self.store / "source-demo").mkdir()
+        (self.store / "source-demo/demo-1.0.tar.gz").write_bytes(UPSTREAM)
+        (self.store / "source-list").mkdir()
+        (self.store / "source-list/list.pkg.tar.zst").write_bytes(b"database")
+        for name in ("source-ink", "recipe-ink"):
+            (self.store / name).mkdir()
+        archive = self.store / "source-ink/ink-3.tar.gz"
+        tar(archive, {"ink-3/filter.cpp": b"int main() {}\n", "ink-3/plugins/closed.so": b"\x7fELF closed"})
+        checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
+        tar(self.store / "recipe-ink/recipe-ink-3-1.tar.gz", {"ink-3-1/PKGBUILD": b"pkgname=ink\n", "ink-3-1/.SRCINFO": (
+            f"pkgbase = ink\n\tsource = https://example.org/ink-3.tar.gz\n\tsha256sums = {checksum}\n").encode()})
+        held = {"list": {"filename": "list.pkg.tar.zst", "sha256": hashlib.sha256(b"database").hexdigest(), "is_source": True},
+                "ink": {"filename": "ink.pkg.tar.zst", "version": "3-1", "recipe": "https://example.org/r", "leave_out": ["plugins/*.so"]}}
+        rows = json.loads((self.packages / "packages.json").read_text())
+        package = self.packages / rows["demo"]["filename"]
+        tar(package, {".PKGINFO": b"builddate = 1790000000\n",
+                      "usr/share/bros-print/pack/sources.json": json.dumps(held).encode()}, "w:zst")
+        rows["demo"]["sha256"] = hashlib.sha256(package.read_bytes()).hexdigest()
+        (self.packages / "packages.json").write_text(json.dumps(rows))
+        made, _ = sources.assemble(self.store, self.packages, self.tmp / "out", "a" * 40, True, self.pins)
+        with tarfile.open(self.tmp / "out" / made["demo"]["name"]) as bundle:
+            self.assertTrue({"drivers/list/list.pkg.tar.zst", "drivers/ink/recipe/PKGBUILD", "bros/hardware/print/pack.py",
+                             "bros/hardware/lib/print_pack.py"} <= set(bundle.getnames()))
+            self.assertIn("`plugins/closed.so`", bundle.extractfile("SOURCE.md").read().decode())
+            with tarfile.open(fileobj=bundle.extractfile("drivers/ink/upstream/ink-3-trimmed.tar.gz")) as trimmed:
+                self.assertEqual(trimmed.getnames(), ["ink-3/filter.cpp"])
+        with self.assertRaisesRegex(ValueError, "ready-built"):
+            sources.without(archive.read_bytes(), [])
+        archive.unlink()
+        self.assertIn("source-ink/ink-3.tar.gz", sources.assemble(
+            self.store, self.packages, self.tmp / "none", "a" * 40, True, self.pins)[1]["demo"][0])
+
+    def test_the_drivers_come_as_a_newer_package(self):
+        old, new = self.tmp / "old.pkg.tar.zst", self.tmp / "new.pkg.tar.zst"
+        tar(old, {".PKGINFO": b"pkgname = cups-filters\npkgver = 2.0.1-3\nsize = 5\n", "usr/lib/cups/filter/pdftopdf": b"x"}, "w:zst")
+        pack = self.tmp / "pack"
+        pack.mkdir()
+        (pack / "sources.json").write_text(json.dumps({"list": {"licenses": ["MIT"]}}))
+        build.repack(old, new, "cups-filters", "2.0.1-3", pack, build.PACKED)
+        with tarfile.open(new) as archive:
+            said = archive.extractfile(".PKGINFO").read().decode().splitlines()
+        self.assertTrue({f"pkgver = {build.PACKED}", "provides = cups-filters=2.0.1-3", "license = MIT"} <= set(said))
+        self.assertNotIn("pkgver = 2.0.1-3", said)
 
 
 if __name__ == "__main__":

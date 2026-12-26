@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# bro-help: close a USB drive or card so it's safe to unplug
+#   bro eject          the one that's plugged in
+#   bro eject NAME     one of several, by the name Files shows
+set -euo pipefail
+exec python3 -IB "$(dirname "$(dirname "$(dirname "$(realpath "$0")")")")/hardware/lib/drives.py" "$@"

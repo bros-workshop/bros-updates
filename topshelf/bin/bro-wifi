@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# bro-help: Wi-Fi: see it, turn it on or off, airplane mode
+#   bro wifi                  is Wi-Fi on, and what it is connected to
+#   bro wifi on | off         turn Wi-Fi on or off
+#   bro wifi airplane on|off  every network radio at once, like the Airplane tile in the Wi-Fi panel
+# Networks and passwords are in the Wi-Fi panel on the bar (bro show my wifi). NetworkManager does the
+# switching, with the same calls the panel makes.
+set -euo pipefail
+export LC_ALL=C
+
+say() { printf '%s\n' "$1"; }
+fail() { say "$1"; exit 1; }
+
+look() { # hardware wifi wwan: enabled, disabled or missing
+    local row
+    row=$(nmcli -t -f WIFI-HW,WIFI,WWAN radio 2>/dev/null) || fail "The network service isn't answering. Restart the computer, then try again."
+    IFS=: read -r hardware wifi wwan <<<"$row"
+}
+adapter() {
+    nmcli -t -f TYPE device 2>/dev/null | grep -x wifi >/dev/null || fail "This computer has no Wi-Fi adapter that Linux can see. A USB Wi-Fi adapter adds one."
+}
+network() { nmcli -t -f TYPE,STATE,CONNECTION device 2>/dev/null | sed -n '/^wifi:connected/{s/^[^:]*:[^:]*://;s/\\\(.\)/\1/g;p}'; }
+switch() { # RADIO on|off: ask, then wait until NetworkManager says the same
+    local i want=enabled
+    [ "$2" = on ] || want=disabled
+    nmcli radio "$1" "$2" >/dev/null 2>&1 || fail "Wi-Fi didn't change. Look in the Wi-Fi panel on the bar: bro show my wifi"
+    for ((i = 0; i < 20; i++)); do
+        look
+        [ "$wifi" != "$want" ] || return 0
+        sleep 0.1
+    done
+    fail "Wi-Fi didn't change. Look in the Wi-Fi panel on the bar: bro show my wifi"
+}
+
+case "${1:-status}" in
+    status)
+        look
+        adapter
+        if [ "$hardware" = disabled ]; then say "A switch or key on this computer keeps Wi-Fi off."
+        elif [ "$wifi:$wwan" = disabled:disabled ]; then say "Airplane mode is on, so Wi-Fi is off. To turn it off: bro airplane mode off"
+        elif [ "$wifi" = disabled ]; then say "Wi-Fi is off. To turn it on: bro wifi on"
+        elif name=$(network) && [ -n "$name" ]; then say "Wi-Fi is on and connected to $name."
+        else say "Wi-Fi is on, but not connected. Pick a network: bro show my wifi"; fi ;;
+    on)
+        look
+        adapter
+        [ "$hardware" != disabled ] || fail "A switch or key on this computer keeps Wi-Fi off. Use it first, then say: bro wifi on"
+        [ "$wifi" != enabled ] || { say "Wi-Fi is already on. To turn it off: bro wifi off"; exit 0; }
+        switch wifi on
+        say "Wi-Fi is on. It joins a network it knows by itself. To turn it off: bro wifi off" ;;
+    off)
+        look
+        adapter
+        [ "$wifi" != disabled ] || { say "Wi-Fi is already off. To turn it on: bro wifi on"; exit 0; }
+        switch wifi off
+        say "Wi-Fi is off. To turn it back on: bro wifi on" ;;
+    airplane)
+        case "${2:-}" in
+            on)
+                switch all off
+                say "Airplane mode is on: Wi-Fi is off. Bluetooth has its own switch: bro bluetooth off"
+                say "To go back: bro airplane mode off" ;;
+            off)
+                switch all on
+                say "Airplane mode is off, and Wi-Fi is back on. To turn it on again: bro airplane mode on" ;;
+            *) say "Say which: bro airplane mode on, or bro airplane mode off"; exit 2 ;;
+        esac ;;
+    -h | --help) sed -n '2,6s/^# \{0,1\}//p' "$0" ;;
+    *) say "Try: bro wifi, bro wifi on, bro wifi off, bro airplane mode on"; exit 2 ;;
+esac

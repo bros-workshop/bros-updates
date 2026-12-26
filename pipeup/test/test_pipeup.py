@@ -56,6 +56,30 @@ class PipeUpTest(unittest.TestCase):
         self.assertEqual(request["palette"], pipeup.DEFAULT_PALETTE)
         self.assertEqual(request["font"], "Inter")
 
+    def test_a_wait_changes_while_it_is_up_and_its_button_keeps_it_up(self):
+        self.session.plan("wait")
+        with pipeup.Wait("Steam", "Steam is being set up", "Getting it.") as card:
+            card.say(progress=0.5, detail="10 of 20 MB")
+            self.assertIsNone(card.pressed())
+            card.say("Steam needs the internet once.", accept="Try again")
+            self.assertEqual(card.pressed(10), "accept")
+            card.say("Opening Steam…", progress=-1, accept="")
+        seen = self.session.recorded()
+        self.assertEqual(seen["request"]["kind"], "wait")
+        self.assertEqual(seen["changes"], [
+            {"progress": 0.5, "detail": "10 of 20 MB"},
+            {"prompt": "Steam needs the internet once.", "accept": "Try again"},
+            {"prompt": "Opening Steam…", "progress": -1, "accept": ""}])
+        self.assertTrue(seen["done"])
+
+    def test_closing_a_wait_is_a_cancel(self):
+        for mode in ("cancel", "vanish"):
+            with self.subTest(mode=mode):
+                self.session.plan(mode)
+                with pipeup.Wait("Steam", "Steam is being set up", "Getting it.") as card:
+                    self.assertEqual(card.pressed(10), "cancel")
+                    card.say("Nobody reads this.")
+
     def test_huge_text_is_cut_with_a_note(self):
         self.session.plan("accept", "")
         with patch.object(pipeup, "TEXT_LIMIT", 100):
@@ -74,6 +98,17 @@ class PipeUpTest(unittest.TestCase):
         result = self.cli("line", "Test", "Title", "Prompt")
         self.assertEqual(result.returncode, 3)
         self.assertIn("could not open", result.stderr)
+
+    def test_cli_pick(self):
+        ask = "pick", "BrOS", "Bring your apps back?", "BrOS stopped.", "all=Everything", "fresh=Start = fresh"
+        self.session.plan("accept", "all")
+        result = self.cli(*ask)
+        self.assertEqual((result.returncode, result.stdout), (0, "all\n"))
+        self.assertEqual(self.session.recorded()["request"]["choices"],
+                         [{"value": "all", "label": "Everything"}, {"value": "fresh", "label": "Start = fresh"}])
+        self.session.plan("cancel")     # Escape is the last one
+        self.assertEqual(self.cli(*ask).stdout, "fresh\n")
+        self.assertEqual(self.cli(*ask[:5]).returncode, 2)
 
     def test_cli_secret_goes_into_a_pipe_never_onto_a_terminal(self):
         self.session.plan("accept", "s3cret-value")

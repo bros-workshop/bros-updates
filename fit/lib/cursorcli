@@ -2,10 +2,13 @@
 # bro cursor (= bro fit cursors, bro style cursors): the cursor's look, size and stance.
 #   bro cursor list                       every look, size and stance (▶ = yours); also bare `bro cursor`
 #   bro cursor set LOOK                   rainbow | deck | neon | pink | chrome | phosphor | brimstone | ice |
-#                                         crosstalk; deck-default = let each deck pick (its pairing)
+#                                         crosstalk | twotone; deck-default = let each deck pick (its pairing)
 #   bro cursor size N|bigger|smaller      32 · 48 (default) · 64; any 16-128 works
 #   bro cursor stance regular|goofy       right-handed, or goofy: the mirrored left-handed set
 #   bro cursor goofy | bro cursor regular the same, shorter
+#   bro cursor pointer arrow|hand         the main pointer
+#   bro cursor floppy on|off              the main pointer loses its stiffness, whatever its look and shape
+#   bro cursor floppiness N|more|less     how floppy, 0 to 10 (5 is the house mix)
 #   bro cursor get [look|size|stance|style|theme]
 #   bro cursor status                     one line
 # A change shows at once (Hyprland, GTK, Qt; X11 apps you open from now on) and is remembered for every deck
@@ -19,7 +22,7 @@ export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")"
 LB="$HYPRBRO_ROOT/longboard/bin/bro-longboard"
 SIZES_UP=(16 24 32 48 64 72 96 128)
 
-usage() { sed -n '2,13p' "$self" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,16p' "$self" | sed 's/^# \{0,1\}//'; }
 
 looks_py() { python3 "$FIT_DIR/cursors/looks.py" "$@"; }
 
@@ -80,11 +83,24 @@ apply_now() {
     report
 }
 
+# ", floppy", or what keeps a floppy pointer stiff
+floppy_note() {
+    [ "$(bro_deck .cursor.floppy false)" = true ] || return 0
+    if ! grep -qs 'floppy = "D' "$HYPRBRO_HYPR/hyprbro/30-fit.lua"; then
+        echo ", floppy once Less motion is off"
+    elif fit_live_ok && [[ "$(fit_hyprctl eval "$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import floppy; print(floppy.STUCK)' "$FIT_DIR/lib")" 2>&1)" = *stiff* ]]; then
+        echo ", stiff because this pointer theme shows no place to bend"
+    else
+        echo ", floppy"
+    fi
+}
+
 report() {
-    local theme size anim stance style look title note=""
+    local theme size anim stance style look title floppy note=""
     read -r theme size anim stance style look < <(fit_cursor_target6 "$HYPRBRO_SEND")
+    floppy=$(floppy_note)
     if [ "$look" = - ]; then
-        bro_ok "cursor: $theme @ $size ($stance stance) — your cursor theme takes priority over the look"
+        bro_ok "cursor: $theme @ $size ($stance stance)$floppy — your cursor theme takes priority over the look"
         return 0
     fi
     title=$(looks_py title "$look")
@@ -93,7 +109,7 @@ report() {
     drawing) note=" — still drawing it; your pointer changes by itself in a moment" ;;
     esac
     bro_bailed && note=" — bailed: you'll see it after bro unbail"
-    bro_ok "cursor: $title, $size px, $stance stance ($theme) — $(whose)$note"
+    bro_ok "cursor: $title, $size px, $stance stance$floppy ($theme) — $(whose)$note"
 }
 
 cursor_size_of() { read -r _ s _ < <(fit_cursor_target6 full-send); echo "$s"; }
@@ -133,6 +149,22 @@ do_stance() {
     *) bro_die "cursor stance: regular or goofy" ;;
     esac
     save stance "\"$s\""
+    apply_now
+}
+
+do_floppiness() {
+    local want="${1:-}" cur
+    cur=$(python3 -c 'import json,sys; print(round(float((json.load(open(sys.argv[1])).get("cursor") or {}).get("floppiness", 5))))' \
+        "$HYPRBRO_DECK" 2>/dev/null) || cur=5
+    # Asking a stiff pointer for more is asking for a floppy one.
+    if [ "$want" = more ] && [ "$(bro_deck .cursor.floppy false)" != true ]; then save floppy true; apply_now; return; fi
+    case "$want" in
+    more) want=$((cur + 2 > 10 ? 10 : cur + 2)) ;;
+    less) want=$((cur < 2 ? 0 : cur - 2)) ;;
+    reset) unsave floppiness; apply_now; return ;;
+    esac
+    [[ "$want" =~ ^([0-9]|10)$ ]] || bro_die "cursor floppiness: a number from 0 to 10, more, less or reset"
+    save floppiness "$want"
     apply_now
 }
 
@@ -241,6 +273,16 @@ pointer)
     esac
     apply_now
     ;;
+floppy)
+    case "${1:-}" in
+        on|true) save floppy true ;;
+        off|false) save floppy false ;;
+        reset) unsave floppy ;;
+        *) bro_die "cursor floppy: on, off or reset" ;;
+    esac
+    apply_now
+    ;;
+floppiness) do_floppiness "${1:-}" ;;
 animation) # Internal entry point for bro fit set cursor.animation.
     case "${1:-}" in
         full|chill|still) save animation "\"$1\""; apply_now ;;

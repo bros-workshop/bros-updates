@@ -42,6 +42,12 @@ DRIP_NS_BEGIN namespace config {
     float       shatterForce();
     bool        shatterReducedMotion();
     int         combo();          // Slime: 1..3 cuts
+    bool        steadyEclipse();  // Eclipse and Daybreak: the same quiet one every time
+    bool        plainKnit();      // Unravel: the same calm close every time
+    bool        quietSilk();      // Silk, Sleeve: one calm pull, the same every time
+    std::optional<Vector2D> silkPoint(const Vector2D& screen); // where the deck says silk comes from and goes to, on a screen this big
+    bool        neat();           // Pour, Nightcap: the same calm version every time
+    std::string pourSpots();      // where the light in the Deck's pictures is (pour.cpp)
     bool        scanlines();      // house-style CRT scanlines on portal's ring and glitch-out's power-off
     int         maxFps();         // effects never step faster than this (0 = the monitor's refresh; chill = 30)
     int         blurXray();       // close: frosted background from the precomputed blur (0 never, 1 when nothing can slide under, 2 tiled)

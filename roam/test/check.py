@@ -9,6 +9,7 @@ import socket
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import roam as r
+import page
 import radio
 import watch as w
 
@@ -192,6 +193,93 @@ class Test(unittest.TestCase):
         self.run_cmd.return_value.stdout = b"OK\n"
         self.assertEqual(ns["main"](["2"]), 0)
         self.assertEqual(self.run_cmd.call_args.args[0][-1], self.f.other.get_bssid())
+
+
+class PageTest(unittest.TestCase):
+    """What the page says, with the same rules that move the PC."""
+    def setUp(self):
+        self.f = Fixture()
+        c = self.f.client
+        c.get_nm_running.return_value = c.wireless_get_enabled.return_value = True
+        self.f.ap.get_ssid.return_value.get_size.return_value = 4
+        for p in (patch.object(radio, "uptime", side_effect=lambda: self.f.now), patch.object(page, "uptime", side_effect=lambda: self.f.now),
+                  patch.object(page, "paused", return_value=False), patch.object(page, "gaming", return_value=False),
+                  patch.object(page, "config", return_value=dict(r.DEFAULT)), patch.object(page, "state", return_value={})):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def say(self):
+        return page.look(self.f.client)
+
+    def test_the_network_its_signal_and_the_others(self):
+        self.f.other.get_strength.return_value = 50
+        self.assertEqual(self.say(), dict(title="test", band="2.4 GHz", signal=42, others=[50], moves=True))
+        self.f.other.get_strength.return_value = 76
+        self.assertIn("next look", self.say()["next"])
+        boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        page.state.return_value = dict(boot=boot, attempt=self.f.now - 60)
+        self.assertIn("tried to move", self.say()["next"])
+        page.state.return_value = dict(boot=boot, attempt=self.f.now - 200)
+        self.assertIn("next look", self.say()["next"])
+
+    def test_why_it_stays(self):
+        page.gaming.return_value = True
+        self.assertIn("30%", self.say()["stays"])
+        self.assertNotIn("moves", self.say())
+        self.f.ap.get_strength.return_value = 25
+        self.assertNotIn("stays", self.say())
+        page.paused.return_value = True
+        self.assertIn("Roam is off", self.say()["stays"])
+        self.assertNotIn("moves", self.say())
+        page.paused.return_value = False
+        self.f.device.get_access_points.return_value = [self.f.ap]
+        self.assertEqual((self.say()["others"], self.say()["stays"]), ([], "Your PC stays on this one."))
+        self.f.device.get_metered.return_value = r.NM.Metered.YES
+        self.assertIn("metered", self.say()["stays"])
+        self.assertNotIn("others", self.say())
+
+    def test_the_middle_choice_is_what_roam_starts_with(self):
+        plan = json.loads((Path(page.__file__).parent / "customize/roam.json").read_text())["own_page"]
+        self.assertEqual({k: v for k, v in plan["paces"][1].items() if k in r.DEFAULT}, {k: r.DEFAULT[k] for k in ("margin", "cooldown")})
+        for pace in plan["paces"]:
+            r.check(r.DEFAULT | {k: pace[k] for k in ("margin", "cooldown")})
+
+    def test_every_refusal_has_the_rules_own_words(self):
+        rules = Path(radio.__file__).read_text()
+        for why in page.STAYS:
+            self.assertIn(f'"{why}"', rules)
+
+    def test_without_a_connection_there_is_no_signal(self):
+        c = self.f.client
+        self.f.device.get_state.return_value = r.NM.DeviceState.DISCONNECTED
+        self.assertEqual(self.say()["title"], "Not on Wi-Fi")
+        c.wireless_get_enabled.return_value = False
+        self.assertEqual(self.say()["title"], "Wi-Fi is off")
+        c.get_devices.return_value = []
+        self.assertEqual(self.say()["title"], "No Wi-Fi here")
+        c.get_nm_running.return_value = False
+        self.assertNotIn("signal", self.say())
+
+    def test_it_reads_and_ends_with_the_page(self):
+        """A new answer once, nothing for a change that changes nothing, and gone when the page closes its input."""
+        ours, theirs = os.pipe()
+        said, stdin = [], os.dup(0)
+        os.dup2(ours, 0)
+        self.addCleanup(os.dup2, stdin, 0)
+        bus = self.f.client.get_dbus_connection.return_value
+
+        def subscribe(*args):
+            tell, later = args[-1], page.GLib.timeout_add
+            later(50, lambda: tell() or tell() or False)
+            later(500, lambda: setattr(self.f.ap.get_strength, "return_value", 40) or tell() or False)
+            later(1000, lambda: os.close(theirs) or False)
+        bus.signal_subscribe.side_effect = subscribe
+        with patch.object(r.NM.Client, "new", return_value=self.f.client), \
+                patch("builtins.print", side_effect=lambda line, **_: said.append(json.loads(line))):
+            page.follow()
+        self.assertEqual([s["signal"] for s in said], [42, 40])
+        bus.call_sync.assert_not_called()
+
 
 RADIO, OTHER = ("/org/freedesktop/NetworkManager/AccessPoint/" + n for n in "12")
 

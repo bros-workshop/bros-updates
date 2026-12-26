@@ -33,6 +33,13 @@ enum class Kind : int {
     SMOKE,
     SLIME,
     SHATTER,
+    UNRAVEL,     // close: the page is knitted, and one pulled thread undoes it row by row
+    ECLIPSE,     // close: the moon goes over the window, and the last light runs along its edge as beads
+    DAYBREAK,    // open: the other end of the same eclipse
+    SILK,        // open: the window whips out of thin air as a silk scarf
+    SLEEVE,      // close: and goes like a scarf up a sleeve
+    POUR,        // open: folds of light pour out and slide into focus (Pour.hpp)
+    NIGHTCAP,    // close: the window gives its light back
     COUNT
 };
 constexpr int kKinds = (int)Kind::COUNT;
@@ -43,7 +50,7 @@ bool        isOpenKind(Kind k);                     // drop-ins (live window)
 bool        isCloseKind(Kind k);                    // closing window snapshot
 bool        isGlitchKind(Kind k);                   // opt-in only
 constexpr float shatterReducedDuration = .14f;
-float       defaultDuration(Kind k);                // seconds, full-send
+float       defaultDuration(Kind k, bool plain = false); // seconds, full-send
 
 // How far effect k draws beyond the window box, in fb px: left, top, right, bottom.
 void effectMargins(Kind k, float boxW, float boxH, float scale, float out[4]);
@@ -56,6 +63,11 @@ class LiquidFx;
 class GlitchFx;
 class PebbleMesh;
 class ShatterMesh;
+class UnravelFx;
+class FreestyleFx;
+class EclipseFx;
+class SilkFx;
+class PourFx;
 
 class EffectLibrary {
   public:
@@ -79,6 +91,12 @@ class EffectLibrary {
     // blending set here). GL state is NOT restored: callers wrap this in their own state guard.
     void draw(Kind k, const FrameInput& in);
 
+    void keepGround(const FrameInput& in); // Eclipse: what is behind the window, before its glass is drawn
+
+    void prepare(Kind k, const FrameInput& in); // work an effect wants done before its first frame
+    bool resting() const;                       // is there anything for rest() to free
+    void rest();                                // nothing is playing: free what only a running effect needs
+
     burn::BurnEffect& burnEffect() { return *m_burn; }
 
     bool benchParticles = true; // harness --bench only: false skips the stars / sparks pass (per-part timing)
@@ -94,6 +112,11 @@ class EffectLibrary {
     LiquidFx*         m_liquid   = nullptr;
     GlitchFx*         m_glitch   = nullptr;
     ShatterMesh*      m_shards = nullptr;
+    UnravelFx*        m_unravel = nullptr;
+    FreestyleFx*      m_freestyle = nullptr;
+    EclipseFx*        m_eclipse = nullptr;
+    SilkFx*           m_silk = nullptr;
+    PourFx*           m_pour = nullptr;
     GLuint            m_shatter = 0, m_slime = 0;
     GLuint            m_slimeBackdropFbo = 0, m_slimeBackdrop = 0;
     int               m_slimeBackdropSize[2] = {};

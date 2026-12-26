@@ -11,7 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "core/lib"))
 from notices import model, render
 
 EVENTS = (model.Event("kickflip", "good", "window-moved"),
-          model.Event("hyprland", "error", "Invalid monitor / monitor doesn't exist"))
+          model.Event("hyprland", "error", "preview", "No screen that way, bro.",
+                      "Use Super + Ctrl + Shift + Left or Right to move it one desktop."))
 
 
 def picture(raster):

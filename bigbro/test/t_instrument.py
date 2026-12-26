@@ -1,6 +1,7 @@
 """Guarded checks for the instrument's local observations, questions and playback reviews."""
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 
+import json
 import os
 from pathlib import Path
 import sys
@@ -368,11 +369,13 @@ class Storage(unittest.TestCase):
             self.dictate("What's filling my disc?")
         browser = self.session.survey
         self.assertIsInstance(browser, session.storage.Browser)
-        # Deliver just the real worker's first Home report, keeping the
+        # Deliver just the real worker's first report of all three files, keeping the
         # system count in flight even on a very fast test machine.
         pipe = browser.scan.worker.stdout
         os.set_blocking(pipe.fileno(), True)
-        first = pipe.readline()
+        first = b"{}"
+        while json.loads(first).get("files", 0) < 3:
+            first = pipe.readline()
         with patch.object(pipe, "read", return_value=first):
             view = self.session.receive(dict(type="scan"))["view"]
         self.assertTrue(view["scan"])
@@ -461,7 +464,7 @@ class Storage(unittest.TestCase):
     def test_many_small_files_progress_and_du(self):
         folder = self.home / "Videos"
         folder.mkdir()
-        for n in range(160100):
+        for n in range(60100):  # enough for several progress reports
             fd = os.open(folder / str(n), os.O_CREAT | os.O_WRONLY, 0o600)
             os.close(fd)
         (folder / "movie").write_bytes(b"x" * 5000)
@@ -478,7 +481,7 @@ class Storage(unittest.TestCase):
         self.assertFalse(view["scan"])
         self.assertTrue(progress)
         self.assertEqual(sorted(progress), progress)
-        self.assertEqual(self.session.survey.scan.files, 160101)
+        self.assertEqual(self.session.survey.scan.files, 60101)
         expected = int(subprocess.check_output(["du", "-sx", "-B1", self.home]).split()[0])
         self.assertEqual(self.session.survey.scan.total, expected)
 

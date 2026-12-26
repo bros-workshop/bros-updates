@@ -47,6 +47,7 @@ def problem(key, reason="unknown"):
 
 @dataclass(frozen=True)
 class Changes:
+    ability = "routine.start"
     mode: str
     minutes: int
     steps: tuple
@@ -58,6 +59,7 @@ class Changes:
 
 @dataclass(frozen=True)
 class Receipt:
+    ability = "routine.restore"
     mode: str
     token: str
     until: int

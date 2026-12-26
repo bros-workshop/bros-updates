@@ -91,6 +91,12 @@ namespace kickflip {
         return tex;
     }
 
+    bool CWallpaperStore::failed(const std::string& path, int w, int h, config::eFit fit) {
+        std::lock_guard lk(m_mutex);
+        const auto      IT = m_entries.find(keyOf(path, w, h, fit));
+        return IT != m_entries.end() && IT->second.state == SEntry::FAILED;
+    }
+
     void CWallpaperStore::clear() {
         std::lock_guard lk(m_mutex);
         m_jobs.clear();

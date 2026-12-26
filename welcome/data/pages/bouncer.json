@@ -345,7 +345,7 @@
     {
      "key": "seconds",
      "label": "Seconds",
-     "help": "live seconds on the neon and classic clocks (only at full send)",
+     "help": "live seconds on the neon and classic clocks (paused while saving power)",
      "type": "toggle",
      "default": false
     },

@@ -10,6 +10,6 @@ Rectangle {
     border.color: Theme.alpha(Theme.accent, 0.6)
     z: 10
     visible: text !== ""
-    Text { id: t; anchors.centerIn: parent; width: parent.width - 16; elide: Text.ElideRight; text: tt.text; color: Theme.fg
+    Text { Accessible.role: Accessible.StaticText; Accessible.name: text; id: t; anchors.centerIn: parent; width: parent.width - 16; elide: Text.ElideRight; text: tt.text; color: Theme.fg
            font.family: Theme.fontUi; font.pixelSize: 12 }
 }

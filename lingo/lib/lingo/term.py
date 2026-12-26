@@ -5,6 +5,7 @@ pipe rule, never NO_COLOR). Truecolor when the terminal says so (COLORTERM, kitt
 Non-UTF-8 locale or LINGO_ASCII=1 -> pure ASCII. Width from LINGO_WIDTH, COLUMNS or the tty.
 Inline markup in catalog text: `code` (a command: accent), **strong**, _muted_.
 """
+from functools import lru_cache
 import json
 import os
 import re
@@ -176,6 +177,7 @@ def strip_ansi(s: str) -> str:
     return _ANSI.sub("", s)
 
 
+@lru_cache(maxsize=4096)
 def cwidth(ch: str) -> int:
     o = ord(ch)
     if o < 32 or 0x7F <= o < 0xA0:
@@ -190,7 +192,8 @@ def cwidth(ch: str) -> int:
 
 
 def swidth(s: str) -> int:
-    return sum(cwidth(c) for c in strip_ansi(s))
+    s = strip_ansi(s)
+    return len(s) if s.isascii() and s.isprintable() else sum(map(cwidth, s))
 
 
 def truncate(s: str, w: int, ell: str = "…") -> str:

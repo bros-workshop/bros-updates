@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# peek hooks/doctor: one line. 0 ok, 1 degraded, 2 broken.
+set -uo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+lib=$HYPRBRO_LIB/peek plugin=$HYPRBRO_LIB/fit/plugins/kf6/overlayicon/hyprbropeek.so
+[[ -x $lib/hyprbro-peek && -x $lib/hyprbro-peek-box ]] || { echo "Quick Peek: its program is missing. Run: bro install --only peek"; exit 2; }
+for f in "$lib"/hyprbro-peek* "$lib"/peek-*.so; do
+    ldd "$f" 2>/dev/null | grep -q 'not found' && { echo "Quick Peek: ${f##*/} needs a rebuild. Run: bro install --only peek"; exit 1; }
+done
+[[ -f $plugin ]] || { echo "Quick Peek: Space does nothing in Files, its plugin is missing. Run: bro install --only peek"; exit 1; }
+# a new Dolphin can move what the plugin holds on to; then Dolphin leaves it out and Space is Dolphin's again
+if ldd -r "$plugin" 2>&1 | grep -qE 'undefined symbol|not found'; then
+    echo "Quick Peek: this Files is newer than its plugin. Right-click still works. Run: bro install --only peek"; exit 1
+fi
+echo "Quick Peek: ready. Pick a file in Files and press Space"

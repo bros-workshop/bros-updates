@@ -25,6 +25,16 @@
       "--all"
     ]
   },
+  "borrow": [
+    {
+      "title": "Other pointers",
+      "page": "appearance",
+      "keys": [
+        "cursor.style",
+        "cursor.theme"
+      ]
+    }
+  ],
   "sections": [
     {
       "title": "Look",
@@ -62,6 +72,16 @@
                 "tile": "{root}/fit/customize/previews/tile-look-deck.jpg",
                 "image": "{root}/fit/customize/previews/cursor-deck.jpg",
                 "loop": "{root}/fit/customize/previews/loop-deck.webp"
+              }
+            },
+            {
+              "value": "twotone",
+              "label": "Two-Tone",
+              "help": "exactly two colors with a seam between them; a deck can name them, else its two accents",
+              "preview": {
+                "tile": "{root}/fit/customize/previews/tile-look-twotone.jpg",
+                "image": "{root}/fit/customize/previews/cursor-twotone.jpg",
+                "loop": "{root}/fit/customize/previews/loop-twotone.gif"
               }
             },
             {
@@ -139,7 +159,7 @@
               "label": "Follow Deck",
               "help": "let every deck bring its pairing (golden-era rainbow, hackerman phosphor, hellfire brimstone…)",
               "preview": {
-                "image": "{root}/fit/customize/previews/cursor-pairings.webp"
+                "image": "{root}/fit/customize/previews/cursor-pairings.jpg"
               }
             }
           ],
@@ -184,6 +204,33 @@
               }
             }
           ]
+        },
+        {
+          "key": "floppy",
+          "label": "Floppy",
+          "help": "Your pointer loses its stiffness, whatever its look, shape and size. It stands up straight over anything you can click. It’s stiff in games and full screen, and is a little more work for your computer while it moves.",
+          "type": "toggle",
+          "default": false,
+          "set": ["bro", "cursor", "floppy", "{value}"],
+          "unset": ["bro", "cursor", "floppy", "reset"],
+          "preview": {"stage": "fit/customize/PointerPlay.qml"},
+          "scope": "all-decks"
+        },
+        {
+          "key": "floppiness",
+          "label": "Floppiness",
+          "help": "0 is a hint of jiggle, 5 is the house mix and 10 is very floppy.",
+          "for": {"key": "floppy", "value": true},
+          "type": "slider",
+          "default": 5,
+          "min": 0,
+          "max": 10,
+          "step": 1,
+          "set": ["bro", "cursor", "floppiness", "{value}"],
+          "unset": ["bro", "cursor", "floppiness", "reset"],
+          "preview": {"stage": "fit/customize/PointerPlay.qml"},
+          "scope": "all-decks",
+          "unset_label": "Clear shared choice"
         },
         {
           "key": "size",

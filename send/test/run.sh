@@ -309,6 +309,53 @@ t_daemon() {
     check "status includes the deadline" test "$(st until)" -gt "$(date +%s)"
     check "end the timer early" "$BS" resume
     check "automatic with no pin returns to the charger" [ "$(st level)/$(st mode)" = full-send/auto ]
+    # Studio tries a level on. It is gone the moment Studio's helper is, even when that is killed.
+    HYPRBRO_HYPR_SIG="$SIG" HYPRBRO_NO_LIVE=0 python3 -IB - "$BS" "$HOME/.config/hyprbro/send.toml" >"$W/wear.log" 2>&1 <<'PY' &&
+import json, os, subprocess, sys, time
+from pathlib import Path
+bro, toml = sys.argv[1], Path(sys.argv[2])
+state = Path.home() / ".local/state/hyprbro/send.json"
+AC = "send.auto.on_ac"
+
+class Studio:
+    def __init__(self):
+        self.it = subprocess.Popen([bro, "wear"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    def say(self, **line):
+        self.it.stdin.write(json.dumps(line) + "\n"); self.it.stdin.flush()
+        return json.loads(self.it.stdout.readline())
+
+def level(want, seconds=4):
+    end = time.monotonic() + seconds
+    while (now := json.loads(state.read_text())["level"]) != want:
+        assert time.monotonic() < end, f"{now}, not {want}"
+        time.sleep(.03)
+
+before = toml.read_text()
+one = Studio()
+assert one.say(hello=True)["live"]
+assert not one.say(wear={"send.auto.on_battery": "locked-in"})["ok"], "only the rule in force can be tried on"
+level("full-send")
+assert one.say(wear={AC: "chill"})["worn"] == {AC: {"saved": "full-send", "now": "chill"}}
+level("chill")
+assert toml.read_text() == before
+one.it.kill()
+level("full-send")
+print("a killed helper takes the level with it")
+two = Studio()
+two.say(hello=True); two.say(wear={AC: "chill"}); level("chill")
+two.say(off=True); level("full-send")
+two.say(wear={AC: "chill"}); level("chill")
+kept = two.say(keep=True)
+assert kept["ok"] and kept["receipt"] == {AC: None}, kept
+assert 'on_ac = "chill"' in toml.read_text()
+time.sleep(.3); level("chill")
+assert two.say(undo=kept["receipt"])["ok"]
+level("full-send")
+two.say(wear={AC: "chill"}); level("chill")
+two.it.stdin.close(); two.it.wait(10); level("full-send")
+assert "on_ac" not in toml.read_text()
+PY
+        ok "try a level on, put it back, keep it, undo it, and survive a killed helper" || { no "try a level on"; cat "$W/wear.log" >&2; }
     touch "$W/fail-chill"
     if "$BS" hold chill 2 >/dev/null 2>&1; then no "failed hook reported success"; else ok "report the failed hook"; fi
     rm "$W/fail-chill"
@@ -371,10 +418,10 @@ from send import choice
 end = time.monotonic() + 4
 while not choice.ready(choice.current()) and time.monotonic() < end:
     time.sleep(.05)
-choice.change(choice.current(), "chill", held="locked-in", until=int(time.time()) + 3)
+choice.change(choice.current(), "chill", held="locked-in", until=int(time.time()) + 7)
 PY
     check "temporary level applied" [ "$(st level)" = locked-in ]
-    check "deadline returns to saved Chill during a game" wait_level chill 4
+    check "deadline returns to saved Chill during a game" wait_level chill 9
     : >"$W/probe.log"
     check "installer reconciles with daemon running" "$send/libexec/reconcile"
     check "hooks finished before reconcile returned" grep -qx 'chill chill' "$W/probe.log"

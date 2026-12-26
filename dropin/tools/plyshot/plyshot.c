@@ -8,11 +8,14 @@
  *   -m MODE       boot|shutdown|reboot|updates|system-upgrade|firmware-upgrade (default boot)
  *   -f FPS        capture rate (default 25)
  *   -t SECONDS    run time (default 8)
- *   -r ROTATION   unused
+ *   -x            exact time: every frame comes on time, however busy this computer is. For films, not for costs.
+ *   -d WxH        a second display beside the first
  * events: "T:password:PROMPT:N"  "T:question:PROMPT:ENTRY"  "T:normal"  "T:message:TEXT"  "T:hide-message:TEXT"
  *         "T:status:TEXT"  "T:update:PERCENT"  "T:root-mounted"  "T:progress:FRACTION"  "T:quit"  "T:quit-retain"
- * output: OUTDIR/frames.rgba (BGRA little-endian ARGB32 frames, W*H*4 each), OUTDIR/frames.txt (index time),
- *         OUTDIR/stats.txt (frame timing: refresh CPU cost).
+ *         "T:resize:WxH" (the first display goes and one of this size comes, as when the graphics driver loads)
+ * output: OUTDIR/frames.rgba (BGRA little-endian ARGB32 frames, W*H*4 each), OUTDIR/frames.txt (index time);
+ *         every later display (-d, resize) has its own frames-1.rgba, frames-2.rgba and so on.
+ *         OUTDIR/stats.txt: "SECONDS MS" for each frame the theme drew: the CPU time of its script and drawing.
  * MIT license (HyprBro).
  */
 #define _GNU_SOURCE
@@ -23,6 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/epoll.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -56,18 +60,49 @@ void *dlopen(const char *file, int mode)
     return real_dlopen(file, mode);
 }
 
+/* ---------------------------------------------------------------- exact time: waiting moves the clock instead */
+static bool exact;
+static double exact_now = 1000;
+int clock_gettime(clockid_t id, struct timespec *ts)
+{
+    static int (*real)(clockid_t, struct timespec *);
+    if (!real) real = (int (*)(clockid_t, struct timespec *))dlsym(RTLD_NEXT, "clock_gettime");
+    if (!exact || id != CLOCK_MONOTONIC) return real(id, ts);
+    ts->tv_sec = (time_t)exact_now;
+    ts->tv_nsec = (long)((exact_now - (double)ts->tv_sec) * 1e9);
+    return 0;
+}
+int epoll_wait(int fd, struct epoll_event *events, int most, int timeout)
+{
+    static int (*real)(int, struct epoll_event *, int, int);
+    if (!real) real = (int (*)(int, struct epoll_event *, int, int))dlsym(RTLD_NEXT, "epoll_wait");
+    if (!exact || timeout < 0) return real(fd, events, most, timeout);
+    int found = real(fd, events, most, 0);
+    if (!found) exact_now += (timeout > 0 ? timeout : 0.05) / 1e3;
+    return found;
+}
+
 /* ---------------------------------------------------------------- headless renderer backend */
-struct _ply_renderer_head { ply_pixel_buffer_t *pixel_buffer; ply_rectangle_t area; };
+struct _ply_renderer_head { ply_pixel_buffer_t *pixel_buffer; ply_rectangle_t area; ply_pixel_display_t *display; FILE *frames; };
 struct _ply_renderer_input_source { int dummy; };
 struct _ply_renderer_backend {
-    ply_renderer_head_t head;
     ply_list_t *heads;
     ply_renderer_input_source_t input;
     unsigned long flushes;
 };
 
-static unsigned long g_w = 1920, g_h = 1080;
+static unsigned long g_w = 1920, g_h = 1080, g_w2, g_h2;
 static ply_renderer_backend_t *g_backend;
+
+static ply_renderer_head_t *add_head(ply_renderer_backend_t *b, unsigned long w, unsigned long h)
+{
+    ply_renderer_head_t *head = calloc(1, sizeof *head);
+    head->area.width = w; head->area.height = h;
+    head->pixel_buffer = ply_pixel_buffer_new(w, h);
+    ply_pixel_buffer_fill_with_color(head->pixel_buffer, NULL, 0, 0, 0, 1.0);
+    ply_list_append_data(b->heads, head);
+    return head;
+}
 
 static ply_renderer_backend_t *create_backend(const char *d, ply_terminal_t *t, ply_terminal_t *l)
 {
@@ -84,11 +119,8 @@ static bool query_device(ply_renderer_backend_t *b, bool force)
 {
     (void)force;
     if (ply_list_get_length(b->heads) == 0) {
-        b->head.area.x = 0; b->head.area.y = 0;
-        b->head.area.width = g_w; b->head.area.height = g_h;
-        b->head.pixel_buffer = ply_pixel_buffer_new(g_w, g_h);
-        ply_pixel_buffer_fill_with_color(b->head.pixel_buffer, NULL, 0, 0, 0, 1.0);
-        ply_list_append_data(b->heads, &b->head);
+        add_head(b, g_w, g_h);
+        if (g_w2) add_head(b, g_w2, g_h2);
     }
     return true;
 }
@@ -137,18 +169,58 @@ typedef struct { double t; char *kind, *a, *b; } event_t;
 static ply_event_loop_t *loop;
 static ply_boot_splash_t *splash;
 static ply_progress_t *progress;
-static FILE *frames, *index_f;
+static ply_renderer_t *renderer;
+static const char *outdir;
+static FILE *index_f, *stats;
 static double t0, run_time = 8.0, fps = 25.0;
-static unsigned long nframes;
-static ply_renderer_head_t *g_head;
+static unsigned long nframes, ndisplays, ndrawn;
+static double drawn_from = -1, drawn_ms, drawn_worst;
 
 static double now(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec / 1e9; }
+
+static double cpu(void) { struct timespec ts; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts); return ts.tv_sec * 1e3 + ts.tv_nsec / 1e6; }
+
+/* The script plugin asks for its next frame, runs the script and draws, then unpauses the displays. */
+static void capture(void *u, ply_event_loop_t *l);
+static void fire(void *u, ply_event_loop_t *l);
+void ply_event_loop_watch_for_timeout(ply_event_loop_t *l, double seconds, ply_event_loop_timeout_handler_t handler, void *user)
+{
+    static void (*real)(ply_event_loop_t *, double, ply_event_loop_timeout_handler_t, void *);
+    if (!real) real = (void (*)(ply_event_loop_t *, double, ply_event_loop_timeout_handler_t, void *))dlsym(RTLD_NEXT, "ply_event_loop_watch_for_timeout");
+    if (stats && handler != (ply_event_loop_timeout_handler_t)capture && handler != (ply_event_loop_timeout_handler_t)fire) drawn_from = cpu();
+    real(l, seconds, handler, user);
+}
+void ply_pixel_display_unpause_updates(ply_pixel_display_t *display)
+{
+    static void (*real)(ply_pixel_display_t *);
+    if (!real) real = (void (*)(ply_pixel_display_t *))dlsym(RTLD_NEXT, "ply_pixel_display_unpause_updates");
+    real(display);
+    ply_renderer_head_t *last = g_backend ? ply_list_node_get_data(ply_list_get_last_node(g_backend->heads)) : NULL;
+    if (drawn_from < 0 || !stats || !last || last->display != display) return;
+    double ms = cpu() - drawn_from;
+    fprintf(stats, "%.3f %.3f\n", now() - t0, ms);
+    drawn_from = -1; ndrawn++; drawn_ms += ms;
+    if (ms > drawn_worst) drawn_worst = ms;
+}
+
+static void show_on(ply_renderer_head_t *head)
+{
+    char path[4096], name[32] = "";
+    if (ndisplays) snprintf(name, sizeof name, "-%lu", ndisplays);
+    snprintf(path, sizeof path, "%s/frames%s.rgba", outdir, name);
+    if (!(head->frames = fopen(path, "wb"))) { perror("plyshot: output"); exit(1); }
+    ndisplays++;
+    head->display = ply_pixel_display_new(renderer, head);
+    ply_boot_splash_add_pixel_display(splash, head->display);
+}
 
 static void capture(void *u, ply_event_loop_t *l)
 {
     (void)u;
-    uint32_t *px = ply_pixel_buffer_get_argb32_data(g_head->pixel_buffer);
-    fwrite(px, 4, g_w * g_h, frames);
+    for (ply_list_node_t *n = ply_list_get_first_node(g_backend->heads); n; n = ply_list_get_next_node(g_backend->heads, n)) {
+        ply_renderer_head_t *head = ply_list_node_get_data(n);
+        fwrite(ply_pixel_buffer_get_argb32_data(head->pixel_buffer), 4, head->area.width * head->area.height, head->frames);
+    }
     fprintf(index_f, "%lu %.3f\n", nframes, now() - t0);
     nframes++;
     double next = t0 + nframes / fps;
@@ -174,6 +246,16 @@ static void fire(void *u, ply_event_loop_t *l)
     else if (!strcmp(e->kind, "root-mounted")) ply_boot_splash_root_mounted(splash);
     else if (!strcmp(e->kind, "progress")) ply_progress_set_percentage(progress, atof(e->a));
     else if (!strcmp(e->kind, "quit")) ply_boot_splash_hide(splash);
+    else if (!strcmp(e->kind, "resize")) {
+        unsigned long w = 0, h = 0;
+        sscanf(e->a, "%lux%lu", &w, &h);
+        ply_renderer_head_t *old = ply_list_node_get_data(ply_list_get_first_node(g_backend->heads));
+        ply_renderer_head_t *head = add_head(g_backend, w, h);
+        ply_list_remove_data(g_backend->heads, old);
+        ply_boot_splash_remove_pixel_display(splash, old->display);
+        fclose(old->frames);
+        show_on(head);
+    }
     else if (!strcmp(e->kind, "quit-retain")) {
         /* plymouthd with --retain-splash: the splash is freed without being hidden; the buffer keeps
          * the last drawn frame */
@@ -197,30 +279,30 @@ int main(int argc, char **argv)
 {
     const char *mode = "boot";
     int opt;
-    while ((opt = getopt(argc, argv, "s:m:f:t:v")) != -1) {
+    while ((opt = getopt(argc, argv, "s:d:m:f:t:vx")) != -1) {
         switch (opt) {
         case 's': sscanf(optarg, "%lux%lu", &g_w, &g_h); break;
+        case 'd': sscanf(optarg, "%lux%lu", &g_w2, &g_h2); break;
         case 'm': mode = optarg; break;
         case 'f': fps = atof(optarg); break;
         case 't': run_time = atof(optarg); break;
+        case 'x': exact = true; break;
         case 'v': ply_logger_toggle_tracing(ply_logger_get_error_default()); break;
         default: return 64;
         }
     }
-    if (argc - optind < 2) { fprintf(stderr, "usage: plyshot THEME.plymouth OUTDIR [-s WxH] [-m MODE] [-f FPS] [-t S] [EVENT...]\n"); return 64; }
-    const char *theme = argv[optind], *outdir = argv[optind + 1];
+    if (argc - optind < 2) { fprintf(stderr, "usage: plyshot THEME.plymouth OUTDIR [-s WxH] [-d WxH] [-m MODE] [-f FPS] [-t S] [EVENT...]\n"); return 64; }
+    const char *theme = argv[optind];
+    outdir = argv[optind + 1];
     mkdir(outdir, 0755);
     char path[4096];
-    snprintf(path, sizeof path, "%s/frames.rgba", outdir); frames = fopen(path, "wb");
+    snprintf(path, sizeof path, "%s/stats.txt", outdir); stats = fopen(path, "w");
     snprintf(path, sizeof path, "%s/frames.txt", outdir); index_f = fopen(path, "w");
-    if (!frames || !index_f) { perror("plyshot: output"); return 1; }
+    if (!stats || !index_f) { perror("plyshot: output"); return 1; }
 
     loop = ply_event_loop_get_default();
-    ply_renderer_t *renderer = ply_renderer_new(PLY_RENDERER_TYPE_X11, NULL, NULL, NULL);
+    renderer = ply_renderer_new(PLY_RENDERER_TYPE_X11, NULL, NULL, NULL);
     if (!ply_renderer_open(renderer, true)) { fprintf(stderr, "plyshot: renderer open failed\n"); return 1; }
-    ply_list_t *heads = ply_renderer_get_heads(renderer);
-    g_head = ply_list_node_get_data(ply_list_get_first_node(heads));
-    ply_pixel_display_t *display = ply_pixel_display_new(renderer, g_head);
 
     ply_buffer_t *boot_buffer = ply_buffer_new();
     splash = ply_boot_splash_new(theme, "/usr/lib/plymouth/", boot_buffer);
@@ -228,7 +310,8 @@ int main(int argc, char **argv)
     ply_boot_splash_attach_to_event_loop(splash, loop);
     progress = ply_progress_new();
     ply_boot_splash_attach_progress(splash, progress);
-    ply_boot_splash_add_pixel_display(splash, display);
+    for (ply_list_node_t *n = ply_list_get_first_node(g_backend->heads); n; n = ply_list_get_next_node(g_backend->heads, n))
+        show_on(ply_list_node_get_data(n));
 
     t0 = now();
     if (!ply_boot_splash_show(splash, parse_mode(mode))) { fprintf(stderr, "plyshot: show failed\n"); return 3; }
@@ -251,10 +334,14 @@ int main(int argc, char **argv)
     }
     ply_event_loop_watch_for_timeout(loop, 0.001, capture, NULL);
     ply_event_loop_run(loop);
-    fflush(frames); fclose(frames); fclose(index_f);
+    fflush(NULL);
     struct rusage ru; getrusage(RUSAGE_SELF, &ru);
     fprintf(stderr, "plyshot: %lu frames captured, %lu flushes in %.2f s, cpu %.2f user %.2f sys (includes capture), maxrss %ld KB\n",
             nframes, g_backend ? g_backend->flushes : 0, now() - t0,
             ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1e6, ru.ru_stime.tv_sec + ru.ru_stime.tv_usec / 1e6, ru.ru_maxrss);
+    getrusage(RUSAGE_CHILDREN, &ru);
+    fprintf(stderr, "plyshot: drew %lu frames, %.2f ms each, %.1f ms the longest; programs it started used %.0f ms\n", ndrawn,
+            ndrawn ? drawn_ms / ndrawn : 0, drawn_worst, ru.ru_utime.tv_sec * 1e3 + ru.ru_utime.tv_usec / 1e3 +
+            ru.ru_stime.tv_sec * 1e3 + ru.ru_stime.tv_usec / 1e3);
     _exit(0); /* skip teardown: the splash plugin may want a terminal on unload */
 }

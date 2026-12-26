@@ -8,23 +8,52 @@ import sys
 from threading import Condition, Thread
 
 
-def recognize():
+BASE = Path.home() / ".local/share/parakeet"
+FULL = BASE / "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
+SMALL = BASE / "parakeet-tdt-ctc-110m-int8"      # Speak Easy's. Big Bro asks for the full one: speakeasy/README.md has the numbers.
+
+
+def full(base=FULL):
+    return all((base / name).is_file() for name in ("tokens.txt", "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx"))
+
+
+def recognize(threads=2):
     import numpy as np
     import sherpa_onnx
-    base = Path.home() / ".local/share/parakeet/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
-    model = sherpa_onnx.OfflineRecognizer.from_transducer(
-        tokens=str(base / "tokens.txt"), num_threads=2, model_type="nemo_transducer",
-        **{part: str(base / (part + ".int8.onnx")) for part in ("encoder", "decoder", "joiner")})
+    if best := full():
+        model = sherpa_onnx.OfflineRecognizer.from_transducer(
+            tokens=str(FULL / "tokens.txt"), num_threads=threads, model_type="nemo_transducer",
+            **{part: str(FULL / (part + ".int8.onnx")) for part in ("encoder", "decoder", "joiner")})
+    else:
+        model = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
+            model=str(SMALL / "small-model.int8.onnx"), tokens=str(SMALL / "small-tokens.txt"), num_threads=threads)
+    # The small one stutters on a first word that starts at once ("Canancel"). Half a second of silence around it cures that.
+    still = np.zeros(0 if best else 8000, np.float32)
 
     def decode(data):
         samples = np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768
         if samples.size < 3200 or np.max(np.abs(samples)) < .001:
             return ""
+        samples = np.concatenate((still, samples, still))
         stream = model.create_stream()
         stream.accept_waveform(16000, samples)
         model.decode_stream(stream)
         return stream.result.text.strip()
     return decode
+
+
+def prepare_idle():
+    """Put the model in the disk cache while the PC is idle on power. Then the first hold doesn't wait for the disk.
+    The cache is spare memory: any program that needs it takes it back."""
+    sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / "lingo/lib")]
+    from thinking import enough_memory, idle_on_power
+    if not (idle_on_power() and enough_memory()):
+        return
+    room = memoryview(bytearray(1 << 20))
+    for path in sorted((FULL if full() else SMALL).glob("*.onnx")):
+        with path.open("rb", buffering=0) as model:
+            while model.readinto(room):
+                pass
 
 
 class Endpoint:
@@ -34,11 +63,19 @@ class Endpoint:
         self.levels = deque(maxlen=25)
         self.speech = self.quiet = 0
         self.started = False
+        self.first = []
+
+    @property
+    def clipped(self):
+        """Somebody was already talking when it opened, so the first words may be missing."""
+        return len(self.first) == 3 and min(self.first) >= self.threshold()
 
     def feed(self, block):
         samples = array("h", block)
         level = math.sqrt(sum(x*x for x in samples) / len(samples))
         self.levels.append(level)
+        if len(self.first) < 3:
+            self.first.append(level)
         # A low percentile rejects clicks and voiced peaks. Wait for a
         # representative sample, then score the buffered onset too.
         if len(self.levels) < 8:
@@ -92,7 +129,7 @@ def listen(source, emit, endpoint=None):
                 changed.notify()
                 if endpoint and len(block) == 1280:
                     if endpoint.feed(block):
-                        emit(dict(endpoint=True))
+                        emit(dict(endpoint=True, **({"clipped": True} if endpoint.clipped else {})))
                         break
                     if not endpoint.speech and len(audio) >= 8 * 32000:
                         quiet = True
@@ -120,6 +157,8 @@ def listen(source, emit, endpoint=None):
             return
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and sys.argv[1:] == ["--prepare"]:
+    prepare_idle()
+elif __name__ == "__main__":
     listen(sys.stdin.buffer, lambda event: print(json.dumps(event), flush=True),
            Endpoint() if sys.argv[1:] == ["--endpoint"] else None)

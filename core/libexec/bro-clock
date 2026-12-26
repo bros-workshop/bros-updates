@@ -7,4 +7,4 @@ export HYPRBRO_ROOT="${HYPRBRO_ROOT:-${here%/*/*}}"
 if [[ ${1:-} == set && ${HYPRBRO_NO_LIVE:-0} != 1 ]]; then
     bro_live_ok || bro_die "The clock can only be set from your own desktop."
 fi
-exec python3 -I "$here/../lib/bro_clock.py" "$@"
+exec python3 -I "$here/../lib/run.py" "$here/../lib/bro_clock.py" "$@"

@@ -6,7 +6,7 @@ For a migrated page such as [Arcade](../arcade/customize/arcade.json), declare e
 
 1. Use `"contract": 2` and give the option a stable key, type, label, short help, default and preview. List choice values or supply a numeric minimum, maximum and step with `min`, `max` and `step`. Deck settings use the schema’s bounds and `x-scope`. Use `--all` on both writes and resets for personal choices. Preserve per-deck values.
 2. Give the owner both `set` and `unset` argument lists. An option with its own setter needs its own unsetter. Others inherit the pair from `store`. For example, Arcade's volume uses `["bro","arcade","set","volume","{value}"]` and `["bro","arcade","unset","volume"]`. Use `{json}` when the owner expects JSON. Use `try` on the option or page for a temporary preview.
-3. In `store.current`, list sources in order of precedence. Arcade reads `[["assignments","~/.config/hyprbro/arcade.conf","{name}"]]`. Each entry has a format, path and field. Formats are `json`, `toml`, `assignments`, `text` and `deck`. Use an empty path for the resolved deck. In sources, `{key}` keeps the whole key and `{name}` drops the page prefix. Without an explicit list, use `store.local` then `store.deck_key`.
+3. In `store.current`, list sources in order of precedence. Arcade reads `[["assignments","~/.config/hyprbro/arcade.conf","{name}"]]`. Each entry has a format, path and field. Formats are `json`, `toml`, `assignments`, `text` and `deck`. Use an empty path for the resolved deck. In sources, `{key}` keeps the whole key and `{name}` drops the page prefix. Without an explicit list, use `store.local` then `store.deck_key`. An option that a Deck can set on a page that keeps its own file brings its own list in `sources`, as Little Bro’s top hat does.
 4. Keep commands and phrases in the owner's `lingo.toml`. Remove migrated `[[setting]]` cards. Use `say` with `area` and `name` for exceptional spoken names and `aliases` for synonyms. A `control` of `"none: <reason>"` keeps a missing control visible to the audit. Omit the reserved `surface` field.
 5. Regenerate the settings index and rescue files with `python3 -B lingo/tools/compile-settings.py` and `python3 -B lingo/tools/compile-rescue.py`. Run Lingo and Studio checks under the test guard. Verify the owner's allowed values and defaults, then save and reset across both interfaces.
 
@@ -55,6 +55,13 @@ section or on one option:
 - `"pinned"` on the page lists the choices that stay at the top as one short row each, in order.
 - `"unmatched"` is the word for a choice when none of its tiles is what the desktop has now ("Yours"). A look the
   Deck came with reads "This Deck's".
+- `"listed": false` with `"opens": "KEY"` gives a setting no line of its own, because it is part of that other one: Yours and
+  the BrOS collection are shelves of Picture. Search still finds it and opens the other. `"shelf"` names the shelf to go to.
+  `"listed": "in use"` has a line only while its `for` counts.
+- `"more": "KEY"` names a button of the page that leads to more choices than the tiles show. It stands beside the tiles ("All
+  installed…").
+- A choice with `"family"` is a font, and its tile is its name in that font.
+- `"each": "panels"` makes a list's value read "3 panels".
 - `"short_label"` is the label on a narrow row. `"show": "%"` writes a slider's 0.17 as 17%.
 
 Never use `visible_when`, and never leave a setting out because something else is picked. `bro studio check` reports both
@@ -72,6 +79,7 @@ When the real thing can show a change before it is saved, the page declares its 
 Studio then plays every change live and offers **Keep** and **Put back**. The [protocol](../studio/README.md#trying-on) is
 six words long. The owner must hold the trial in memory, for as long as the helper's connection is open and no longer, so
 that a crash ends it too. `mirror` opens the big picture to the desktop behind it while the pointer is over it.
+`"mirror": "worn"` also opens it while something is being tried and no other choice is under the pointer (Wallpaper).
 `"try_on": false` on an option leaves that one to its ordinary Save.
 
 ### A stage with real windows
@@ -103,6 +111,54 @@ on the swatches, and a place left alone shows the Deck's own color. On a page wi
 
 A page without a live trial says **Save**. Only something a person is trying on can be kept.
 
+## A stage of your own
+
+`"preview": {"stage": "part/customize/File.qml"}` on an option puts a QML file of the part's own in the big
+picture. It gets `studio`, `option`, `candidate` (the choice under the pointer, or the one in use) and `resting`. It can also
+offer:
+
+- `face`, a `Component` that draws each tile. It gets `key` and `value`. `tileShape` is the tiles' height over their width.
+- `under`, something of its own below the picture in a whole screen, in place of the page's other settings.
+- `instead`, something in place of the tiles. Both get `host`, whose `select(KEY)` opens another setting of the page.
+
+`"layout": "shelves"` shows the choices as pictures on shelves, one for each `group`. `BackgroundStage.qml` in
+`longboard/customize` uses all of these.
+
+## A page of things to do
+
+When a page is mostly buttons, `action_page` shows what is true now beside one card per action:
+
+```json
+"action_page": {
+  "sign": "gauge", "side": "#ffd166", "title": "What the effects cost", "detail": "Lift measures the power they use.",
+  "state": ["bro", "lift", "last", "--json"], "cards": ["start", "deep", "resume", "report"]
+}
+```
+
+`sign` is one of the neon signs in `studio/ui/adaptive/Prism.qml`. `cards` lists actions on the page, each with a `mark` from
+`Mark.qml` and a `button`. The page's other settings follow as rows. `title` and `detail` show until the owner answers, so they
+must be true whatever the answer is.
+
+`state` is a command of the owner's that only reads. Leave it out when the page's own `get` answers. Either one adds `page` to its reply:
+
+| Field | Meaning |
+|---|---|
+| `title`, `detail` | What is true now, in a person's words |
+| `warn` | `true` when it needs a look |
+| `lamps` | Which parts of the sign are lit, 0 to 1 each |
+| `hide` | Actions that make no sense now |
+| `off` | Actions to switch off, each with its reason |
+| `until` | When to ask again, in seconds since 1970 |
+
+A page that needs more than that can have a build of its own: a file in `studio/ui` that starts from `OwnPage.qml`, named in
+`StudioEditor.qml`, and `"own_page": {"build": "energy", "color": "#b6f37d", "side": "#5ee4ef"}` on the page. `OwnPage.qml`
+reads the settings, saves, undoes and shows what a search named. `SettingRows.qml` draws every setting the build doesn't show in
+its own way, so nothing is lost when a page gains a setting. A choice of two shows there as a switch when the option names them, on
+first: `"switch": ["higher", "signal"]`. The owner's `page` reply reaches the build whole, `state` works as
+above, and `try_on` works as on any other page. Energy (`EnergyPage.qml`) is the example. A page about something that changes
+by itself can name a program in `own_page.reads` that writes a line per change and ends with the page: Wi-Fi roaming
+(`RoamPage.qml`, `roam/page.py`).
+
 ## Showing the real thing in the page
 
 A program that can draw its own preview in a window belongs in the page. The page names the command:
@@ -113,6 +169,7 @@ A program that can draw its own preview in a window belongs in the page. The pag
 
 - The command opens one window and reads `{"show": KEY, "value": VALUE}` lines ([the protocol](../studio/README.md#the-real-thing-in-the-page)). It shows that option at that value, with the code that draws the real thing, and never saves. It ends when its input does. Programs in C can use `zone/src/common/follow.c`.
 - `"guest": false` on an option or a choice leaves that one to its picture.
+- An action on such a page (Passwords' At home) shows the program too, with the action's `button` beside it. The program hears an empty value.
 - `"look": [x, y, zoom]` on an option moves close to what it changes: the center as parts of the window, then how much closer.
 - `"guest_app": true` on the page is for an app window: it fills the picture at the desktop's own scale. Without it the program is a whole screen, drawn at the page's exact pixels.
 - `"guest_glass": true` on the page is for a see-through window that is only looked at (Terminal): the wallpaper behind it is soft, as the desktop's blur makes it, and clicks and keys stay with the page.
@@ -137,7 +194,7 @@ A choice's `preview.tile` is the picture on its tile when the big picture is som
 
 ## Contract 1
 
-An option saved in another file than its page's `store.local` names that file in its own `local` (Wallpaper crossfade, on LongBoard's Wallpapers page). When what a choice costs matters, `"explain": true` writes the shown choice's `help` under the tiles.
+An option saved in another file than its page's `store.local` names that file in its own `local` (Wallpaper crossfade, on LongBoard's Wallpapers page). When what a choice costs matters, `"explain": true` writes the shown choice's `help` under the tiles. On a one-page layout every tile carries its own (Low HP's Breathing). When a choice lets other people in, `"warns": true` shows the option's `notice` with a shield, in the color of a warning (Passwords' Lock screen).
 
 This example walks through Drip's `drip.fire`, the color of the close effect.
 The stored value is a named color such as `spirit`. Drip reads it when drawing

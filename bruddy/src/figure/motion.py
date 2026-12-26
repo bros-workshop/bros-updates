@@ -3,6 +3,8 @@ from math import cos, exp, hypot, pi, sin, sqrt
 import ctypes as C
 
 from dataclasses import dataclass
+
+from . import stance
 @dataclass
 class Build:
     ball:float=21.6
@@ -72,7 +74,7 @@ def pose(t,walk,head,scale,body='House',offset=0):
             hand=(elbow[0]-s*3.6+.7*sin(pi*t/2-.58),elbow[1]-10.7,s*6.9)
         for pt,w in [(root,r),(knee,0),(ankle,0),(sh,0),(elbow,0)]:data.append([*pt,w])
         for j,v in enumerate(hand):data[-1-j][3]=v
-    values=(C.c_float*88)(*(v for row in data for v in row))
+    values=(C.c_float*92)(*(v for row in data for v in row))
     values[73]=float(b.athletic)
     values[75]=b.cap_width
     return values
@@ -200,8 +202,6 @@ def keypose(t,name,head,scale,offset=0):
         return v
     if name=='sack':
         return sack(t,head,scale,offset)
-    if name=='board':
-        return board(t,head,scale,offset)
     if name=='sit':return sit(t,head,scale,offset)
     return pose(t,int(name=='walk'),head,scale,offset=offset)
 
@@ -235,12 +235,14 @@ def apply_build(v,body):
 
 
 def distance(t):
+    """How far the pushing foot is made for. A ride of any other length moves it by the difference."""
     def ramp(t,d):
         h=max(0,min(1,t/d))
         return d*h**3*(1-.5*h)+max(0,t-d)
-    return 72*ramp(t-.66,.62)+21*ramp(t-2.13,.48)-93*ramp(t-5.03,1.12)
+    return 72*ramp(t-.66,.62)+21*ramp(t-2.13,.48)
 
-def board(t,head,scale,offset):
+def board(t,head,scale,offset,side=1):
+    """A push, a second one, then a long glide standing sideways. side is 1 with his toes toward us, -1 with his back."""
     v=pose(t,1,head,scale,offset=offset)
     def e(a,b):return ease((t-a)/(b-a))
     real=t
@@ -248,56 +250,63 @@ def board(t,head,scale,offset):
     dip=e(1.71,2.08)-e(2.33,2.81)
     look=e(3.03,3.50)-e(3.98,4.44)
     bump=exp(-((t-3.17)/.146)**2)+.87*exp(-((t-4.48)/.145)**2)
+    back=e(1.69,2.08)-e(2.51,2.96)
     t-=min(1.08,max(0,t-2.3))
     load=e(.12,.67)-e(.83,1.43)
     kick=e(.67,1.24)-e(1.39,1.96)
-    glide=e(1.30,1.93)-e(3.45,4.06)
-    brake=e(3.52,4.11)-e(4.65,5.28)
+    glide=e(1.30,1.93)
     lift=e(1.31,1.54)-e(1.55,1.9)
     load+=.57*dip
     kick+=.85*second
-    lean=2+7*load+4.2*kick+.97*glide-4*look-5.1*brake
-    hip=27.9+5.65*glide-4.6*load-2*kick-1.5*brake+glide*.85*sin(5*real)-3.8*bump-3.5*second
-    dx=-3.5+3.5*glide+3.2*load
+    # He turns to face ahead for a push, and sideways again to ride.
+    down=max(1-e(1.44,1.94),back)
+    across=glide*(1-.75*back)
+    lean=2+7*load+4.2*kick+.97*glide-4*look
+    hip=27.9+9.2*glide-4.6*load-2*kick+glide*.85*sin(5*real)-3.8*bump-3.5*second
+    dx=5.5-5*across+3.2*load
     sy=hip+19.6-2.5*load+sin(3*t)*.6
     cx=dx+lean*1.46
     v[4:6]=[cx,sy+25-1.7*load]
-    v[8:12]=[.4+.07*kick,.05-.21*load-.09*brake,-.11*(1-glide)+.04*glide, ease(min(abs(t-1.57),abs(t-5.1))/.08)]
+    v[8:12]=[.4+.07*kick+(.17 if side<0 else 0)*across,.05-.21*load,-.11*(1-glide)+.04*glide, ease(min(abs(t-1.57),abs(t-5.1))/.08)]
     v[8]-=.85*look
     v[9]+=.14*look
     v[10]+=.11*look
-    v[12:15]=[dx,hip,0]
+    v[12:15]=[dx,hip,down*(2 if side>0 else -11)]
     v[16:19]=[dx+lean,sy,0]
     v[66:69]=[1,1,distance(real)]
-    # Ground foot has a fixed world position until toe release.
-    x=mix(-7.6-distance(min(t,1.31)), -31.4,e(1.31,1.53))
-    x=mix(x,-16.7,e(1.51,1.94))+7*e(3.6,4.1)-5*brake
+    # The pushing foot has a fixed place on the ground until its toe leaves it.
+    start=-2.6
+    x=mix(start-distance(min(t,1.31)),start-24,e(1.31,1.53))
     r=-1.08*(e(1.08,1.49)-e(1.54,1.88))
     x+=7.9*(1-cos(r))*(1-e(1.31,1.50))
-    y=5+10*glide+lift*4+3*(e(3.43,3.67)-e(3.7,4.0))
+    # Near us it lands beside the board. On the far side it shows under the deck, between the wheels.
+    ground=(4.4,20.) if side>0 else (5.4,-28.)
+    y=ground[0]+lift*4
     if 1.64<real<2.98:
-        def q(a,b):return ease((real-a)/(b-a))
-        back=q(1.69,2.08)-q(2.51,2.96)
         contact=-3.5-(distance(min(real,2.46))-distance(2.08))
         x=mix(x,contact,back)
-        y=mix(y,5.,q(1.84,2.08)-q(2.46,2.81))
-        r-=.92*(q(2.31,2.61)-q(2.62,2.93))
+        r-=.92*(e(2.31-(real-t),2.61-(real-t))-e(2.62-(real-t),2.93-(real-t)))
         x+=7.9*(1-cos(r))
     y+=hypot(8.98*sin(r),4.95*cos(r))-4.95+.05*(cos(r)-1)-3.65*sin(r)
+    rest,way=stance.planted(stance.BACK,1.42*(1-down),side)
+    lifted=9*down*(1-down)*4
+    feet=((mix(rest[0],x,down),mix(rest[1],y,down)+lifted,mix(rest[2],ground[1],down)),way),stance.planted(stance.FRONT,.34+.92*across,side)
     for j,s in enumerate((1,-1)):
-        root=(dx-3.4*s,hip,s*5)
-        foot=(x,y,7) if not j else (10.8,15,-6)
+        aside=down*(2 if side>0 else -11)
+        root=(dx-s*mix(3.4,4.6,across),hip,s*mix(5,1.5,across)*side+aside)
+        foot,way=feet[j]
+        stance.point(v,j,way)
         fx,fy,fz=foot
-        kx=(root[0]+fx)*.5+(4.2+3.4*glide-3.7*kick if not j else 8+4.6*load)
-        ky=(hip+fy)*.5+(-3.9*kick if not j else 5+2*load)
-        knee=(kx,ky,fz)
-        sh=(dx+lean-s*4,sy-1,s*8)
-        spread=glide*.88+load*.74+.78*kick+.41*brake
+        kx=(root[0]+fx)*.5+(4.2+3.4*glide-3.7*kick if not j else 8+4.6*load)*(1-across)-s*3.4*across
+        ky=(hip+fy)*.5+(-3.9*kick*(side>0) if not j else 5+2*load)
+        knee=(kx,ky,mix(fz,(root[2]+fz)*.5+6*side,across))
+        sh=(dx+lean-s*mix(4,8,across),sy-1,s*mix(8,3.4,across)*side)
+        spread=glide*.88+load*.74+.78*kick
         spread=min(1,spread)
-        elbow=(sh[0]-s*(6+8*spread),sh[1]-12+7*spread,s*11)
-        hand=(elbow[0]-s*(3+9*spread),elbow[1]-11+(8-5*s)*spread+2*sin(4*real+s)*glide,s*13)
+        elbow=(sh[0]-s*(6+8*spread),sh[1]-12+7*spread,s*mix(11,6,across)*side)
+        hand=(elbow[0]-s*(3+9*spread),elbow[1]-11+(8-5*s)*spread+2*sin(4*real+s)*glide,s*mix(13,7,across)*side)
         setlimb(v,j,root,knee,foot,r if not j else 0,sh,elbow,hand)
-    v[77:79]=[e(.66,1.28)-e(3.94,5.05),e(4.42,5.05)-e(5.08,5.66)]
+    v[77]=e(.66,1.28)
     return v
 
 

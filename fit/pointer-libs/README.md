@@ -43,4 +43,4 @@ refuse a build that needs a newer processor than plain x86-64.
 After a change to a patch or to the reader, run `pin.sh`. It writes the new checksums into both recipes. Then run
 `tools/testguard run fit/tests/test_pointer_reader.py`.
 
-A release that ships these packages declares them as [house packages](../../docs/HOUSE-PACKAGES.md).
+A release that ships these packages declares them as house packages.

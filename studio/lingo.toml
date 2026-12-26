@@ -73,6 +73,7 @@ path = "studio get"
 summary = "read one of Studio's own settings"
 usage = "bro studio get changes|messages|levels|apps"
 safety = "read"
+flags = [{ name = "--json", summary = "what is saved, for the settings pages" }]
 args = [{name="KEY", values=["changes","messages","levels","apps"], summary="which setting"}]
 
 [[command]]

@@ -69,8 +69,8 @@ def blocked():
     return any("shutdown" in row["what"].split(":") and row["mode"] != "delay" for row in rows)
 
 
-def reason(uid, locks):
-    """The single admission decision. Keep locks held through the request."""
+def unsupported():
+    """What this PC lacks for a Soft Reset at any time. Anyone may ask."""
     if os.path.lexists("/run/nextroot") or command("findmnt", "-n", "-o", "FSTYPE,FSROOT", "/").split() != ["btrfs", "/@"]:
         return "Soft Reset cannot switch system copies. Choose Restart to load the selected system."
     if command("findmnt", "-n", "-o", "FSTYPE,FSROOT", "/home").split() != ["btrfs", "/@home"]:
@@ -84,6 +84,13 @@ def reason(uid, locks):
             return "Automatic sign-in is on. Turn on the login password before restarting softly."
     except (OSError, subprocess.SubprocessError):
         return "BrOS cannot confirm password sign-in. Check sign-in settings before trying again."
+    return ""
+
+
+def reason(uid, locks):
+    """The single admission decision. Keep locks held through the request."""
+    if problem := unsupported():
+        return problem
     invocation()
     reboots()
     rows = sessions(uid)
@@ -95,7 +102,11 @@ def reason(uid, locks):
         return "An app is blocking shutdown. Let it finish and try again."
     sys.path.insert(0, "/usr/lib/hyprbro/sign-in")
     import signin_check
-    if (not signin_check.updates_clear(locks) or signin_check.password_pending()
+    try:
+        settled = signin_check.updates_clear(locks, first_start=True)
+    except BlockingIOError:  # the updater holds its lock while it works
+        settled = False
+    if (not settled or signin_check.password_pending()
             or Path("/var/lib/pacman/db.lck").exists() or Path("/run/systemd/shutdown/scheduled").exists()
             or command("systemctl", "show", "-p", "SystemState", "--value") not in ("running", "degraded")):
         return "A system change is still in progress. Let it finish and try again."

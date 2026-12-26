@@ -57,7 +57,7 @@ write_fragment() {
     bro_deck_read
     fps=$(bro_deck '.window.border_fps' 15)
     level="${HYPRBRO_SEND_NOW:-}"   # set by hooks/send (the level being applied right now)
-    [ -n "$level" ] || level=$(cat "$HYPRBRO_STATE/send" 2>/dev/null || echo "$HYPRBRO_SEND")
+    [ -n "$level" ] || { read -r level <"$HYPRBRO_STATE/send"; } 2>/dev/null || [ -n "$level" ] || level=$HYPRBRO_SEND
     case "$level" in chill) div=2 idle=20 ;; locked-in) div=4 idle=10 ;; *) div=1 idle=60 ;; esac
     fps=$(((fps + div - 1) / div))
     [ "$fps" -lt 2 ] && fps=2

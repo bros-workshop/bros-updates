@@ -601,6 +601,10 @@ SvHead survivors_head(void) {
     static const char *const styles[SV_HEADS] = {
         "glass_ring", "fx_fire", "fx_fog", "fx_code", "adhd_sun", "cat_headset", "mullet", "zalgo_prism"
     };
+    // The Plasma, Sakura and silk heads keep their Decks' Survivors worlds until Survivors draws them. Moonshine's takes the ring.
+    if (style && !strcmp(style, "fx_plasma")) return SV_RING;
+    if (style && !strcmp(style, "fx_sakura")) return SV_CATS;
+    if (style && !strcmp(style, "fx_silk")) return SV_FOG;
     if (style) for (int i = 0; i < SV_HEADS; i++) if (!strcmp(style, styles[i])) return i;
     return SV_RING;
 }

@@ -1784,6 +1784,7 @@
           "min":5.0,
           "max":3600.0,
           "step":1.0,
+          "unit":"s",
           "try":false,
           "preview":{
             "image":"{root}/bouncer/customize/previews/password_seconds-sample.webp",

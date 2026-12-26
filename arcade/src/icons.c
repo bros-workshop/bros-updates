@@ -51,7 +51,7 @@ bool icon_render(Gfx *g, const char *which, int size, const char *out) {
     } else if (!strcmp(which, "cartridges")) {
         shelf_glyph(g, size / 2.f, size / 2.f, size);
     } else if (!strcmp(which, "survivors")) {
-        gfx_set_pet_style(g, 2);  // The launcher always wears Golden Era.
+        gfx_set_pet_style(g, 2);  // The launcher always wears the neon ring.
         sv_face(g, 256*k, 256*k, 137*k, (SvPose){.dx=.5f, .cast=.8f});
     } else if (!strcmp(which, "grind")) {
         const float p[][2] = {{96, 420}, {96, 288}, {256, 288}, {256, 150}, {380, 150}};

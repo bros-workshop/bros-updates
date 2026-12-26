@@ -12,7 +12,7 @@ Item {
     readonly property string appearance:JSON.stringify({
         deck:controls.app.ridingDeck.name, head:controls.value("head"),
         body:controls.value("body"), more_skater:controls.value("more_skater"),
-        build:controls.value("build"), talk:choice("talk"),
+        build:controls.value("build"), costume:choice("costume")||"none", hat:choice("hat")===true, talk:choice("talk"),
         style:choice("bubble_style"), name:controls.value("speaker_name")!==false, calm:calm, beside:beside
     })
     readonly property string wandering:controls.value("wandering")||"off"

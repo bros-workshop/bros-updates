@@ -1,13 +1,15 @@
 """Simulated DNS-SD and local scheduler responses. No real printer or network."""
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
+import os
 from pathlib import Path
 import plistlib
 import sys
+import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from lib import printer_setup as setup
+sys.path[:0] = [str(Path(__file__).resolve().parents[at]) for at in (1, 2)]
+from lib import print_queue, printer_setup as setup
 from lib.printing import Changed, PrintError, PrintDesk, Unverified
 
 
@@ -27,6 +29,7 @@ class FakeCups:
         self.calls = []
         self.accepting = True
         self.shared = False
+        self.described = print_queue.LAID_OUT
 
     def getPrinters(self):
         return self.rows.copy()
@@ -34,6 +37,11 @@ class FakeCups:
     def getPrinterAttributes(self, name, *, requested_attributes):
         assert name in self.rows
         return {"printer-uuid": "queue-id", "printer-is-accepting-jobs": self.accepting}
+
+    def getPPD(self, name):
+        with tempfile.NamedTemporaryFile("w", delete=False) as saved:  # The reader removes it, as with CUPS.
+            saved.write(self.described)
+        return saved.name
 
     def add(self, name, uri):
         self.calls.append((name, uri))
@@ -300,7 +308,7 @@ class PrinterSetupTest(unittest.TestCase):
                 row["ResponseAttributes"] = body
             value = plistlib.dumps({"Tests": [row]})
             with patch.object(setup, "_run", return_value=(0, value)), self.assertRaises(PrintError):
-                setup._probe(DEVICE)
+                setup._probe_with_cups(DEVICE)
 
     def test_no_stale_or_canceled_approval(self):
         for close in (self.wizard.discard, self.wizard.find, lambda: setattr(self, "clock", self.clock + 60)):
@@ -314,20 +322,44 @@ class PrinterSetupTest(unittest.TestCase):
         envelope = {"Tests": [{"Successful": True, "Operation": "Get-Printer-Attributes",
                                "ResponseAttributes": [{}, INFO]}]}
         with patch.object(setup, "_run", return_value=(0, plistlib.dumps(envelope))) as run:
-            self.assertEqual(setup._probe(DEVICE), INFO)
+            self.assertEqual(setup._probe_with_cups(DEVICE), INFO)
             self.assertEqual(run.call_args.args[0][4], DEVICE)
         for reply in (b"no", b"<plist>", b"", plistlib.dumps({}), plistlib.dumps({"Tests": []})):
             with patch.object(setup, "_run", return_value=(0, reply)), self.assertRaises(PrintError):
-                setup._probe(DEVICE)
+                setup._probe_with_cups(DEVICE)
 
-    def test_local_operation_has_no_default_or_share_switch(self):
-        with patch.object(setup, "_run", return_value=(0, b"")) as run:
-            setup._add("Office", SECURE)
-            self.assertEqual(run.call_args.args[0],
-                             ["lpadmin", "-h", "/run/cups/cups.sock", "-p", "Office", "-E",
-                              "-v", SECURE, "-m", "everywhere", "-o", "printer-is-shared=false"])
-        with patch.object(setup, "_run", return_value=(1, b"")), self.assertRaises(PrintError):
-            setup._add("Office", SECURE)
+    def test_a_new_queue_prints_through_the_engine_and_is_never_shared_or_half_made(self):
+        name, host = "Office-bros-" + "a" * 24, "ipps://10.0.0.8:631/ipp/print"
+        options = '*PPD-Adobe: "4.3"\n*cupsFilter2: "image/urf image/urf 100 -"\n*DefaultDuplex: None\n'
+
+        def ppd(_):
+            Path(saved).write_text(options)
+            return saved
+
+        def tool(argv, seconds):
+            ran.append(argv)
+            if "-P" in argv:
+                given.append(Path(argv[argv.index("-P") + 1]).read_text())
+            return int(len(ran) == broken), b""
+
+        with tempfile.TemporaryDirectory() as folder:
+            saved = folder + "/ppd"
+            ran, given, broken = [], [], 0
+            self.enterContext(patch.object(print_queue, "ENGINE", Path(__file__)))
+            with patch.object(setup, "_run", side_effect=tool):
+                setup._add(Mock(getPPD=ppd), name, host)
+            asked, attached = ran
+            self.assertIn("printer-is-shared=false", asked)
+            self.assertNotIn("-E", asked)  # No job is taken before the printer's identity is attached.
+            self.assertEqual(attached[attached.index("-v") + 1], "bros" + host)
+            self.assertFalse({"-d", "printer-is-shared=true"} & {*asked, *attached})
+            self.assertIn("application/vnd.cups-pdf application/pdf 0 -", given[0])
+            self.assertNotIn("image/urf", given[0])
+            self.assertIn("*DefaultDuplex: None", given[0])
+            ran, broken = [], 2
+            with patch.object(setup, "_run", side_effect=tool), self.assertRaises(PrintError):
+                setup._add(Mock(getPPD=ppd), name, host)
+            self.assertEqual(ran[-1][-2:], ["-x", name])
 
     def test_tool_output_limit_and_timeout(self):
         with self.assertRaisesRegex(PrintError, "too much"):
@@ -360,6 +392,17 @@ class AutomaticTest(unittest.TestCase):
             groups = discovery.sights(wired, network, probe, float("inf"))
             discovery.reconcile(wizard, groups, apply, lambda: True)
         self.assertEqual(changes, [(usb, False), (moved, True)])
+        cups.described = '*cupsFilter2: "image/pwg-raster image/pwg-raster 0 -"'  # Made before the engine.
+        row, = cups.rows.values()
+        discovery.reconcile(wizard, groups, apply, lambda: True)
+        self.assertEqual(changes[2:], [])  # The engine isn't installed yet.
+        with patch.object(print_queue, "ENGINE", Path(__file__)):
+            row["printer-state"] = 4
+            discovery.reconcile(wizard, groups, apply, lambda: True)
+            self.assertEqual(changes[2:], [])  # Changing a queue starts its job over.
+            row["printer-state"] = 3
+            discovery.reconcile(wizard, groups, apply, lambda: True)
+        self.assertEqual(changes[2:], [(moved, True)])
         self.assertEqual(len(cups.rows), 1)
 
     def test_first_default_only_when_there_is_none(self):
@@ -372,6 +415,39 @@ class AutomaticTest(unittest.TestCase):
             self.assertEqual(preview.changes_default, not existing)
             wizard.confirm(preview.token)
             self.assertEqual(selected, [] if existing else [preview.name])
+
+    def test_usb_bridge_is_found_where_it_really_listens(self):
+        from lib import print_discovery as discovery
+        head = "  sl  local_address remote_address st tx_queue rx_queue tr tm->when retrnsmt uid timeout inode"
+        line = "   0: {}:EA60 {}:0000 {} 00000000:00000000 00:00000000 00000000 {:5} 0 24153 1 0 100 0 0 10 0"
+        any6, any4, local, lan = "0" * 32, "0" * 8, "0100007F", "0701A8C0"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "printer.state").write_text("[device]\nhttp-port = 60000\ndns-sd-name = X\n")
+            tables = root / "tcp", root / "tcp6"
+            real = Path.stat
+
+            def owned(path, **kw):  # The bridge writes its state as root.
+                info = list(real(path, **kw))
+                info[4] = 0
+                return os.stat_result(info)
+
+            def found(four, six):
+                for table, rows in zip(tables, (four, six)):
+                    table.unlink(missing_ok=True)
+                    if rows is not None:
+                        table.write_text("\n".join([head, *(line.format(at, "0" * len(at), state, uid)
+                                                            for at, state, uid in rows)]) + "\n")
+                with patch.object(Path, "stat", owned):
+                    return list(discovery._usb(root, tables))
+
+            usb = ["ipp://127.0.0.1:60000/ipp/print"]
+            self.assertEqual(found([], [(any6, "0A", 0)]), usb)  # As ipp-usb 0.9.34 listens.
+            self.assertEqual(found([(any4, "0A", 0)], None), usb)  # IPv6 turned off.
+            self.assertEqual(found([(local, "0A", 0)], []), usb)
+            self.assertEqual(found([(lan, "0A", 0)], []), [])
+            self.assertEqual(found([], [(any6, "0A", 1000)]), [])  # Someone else's program on that port.
+            self.assertEqual(found([], [(any6, "01", 0)]), [])
 
     def test_unknown_network_is_never_browsed(self):
         from lib import print_discovery as discovery

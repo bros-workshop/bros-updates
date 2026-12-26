@@ -82,7 +82,7 @@ class ReportTests(unittest.TestCase):
         self.trusted = False
         self.assertEqual(self.deliver(), "queued")
         self.assertEqual(self.sender.mock_calls, [])
-        with patch("test_transport.build", side_effect=AssertionError("queue already built")):
+        with patch(f"{__name__}.build", side_effect=AssertionError("queue already built")):
             body = self.reports.preview(build, render)
         self.assertEqual(self.reports.queue.stat().st_mode & 0o777, 0o600)
         self.now += HOUR
@@ -269,6 +269,15 @@ class MaintainerTests(unittest.TestCase):
         spec = importlib.util.spec_from_loader(loader.name, loader)
         cls.cli = importlib.util.module_from_spec(spec)
         loader.exec_module(cls.cli)
+
+    def test_what_its_page_says(self):
+        def said(enabled, connected, last="none"):
+            return self.cli.page({"enabled": enabled, "connected": connected, "last_result": last})
+        self.assertEqual((said(False, False)["title"], said(False, False)["lamps"]), ("Weekly reports are off", [1, 0, 0]))
+        self.assertEqual(said(True, False)["off"], {"now": "Connect delivery first."})
+        ready = said(True, True, "sent")
+        self.assertEqual((ready["detail"], ready["lamps"]), ("Report sent.", [1, 1, 1]))
+        self.assertNotIn("off", ready)
 
     def test_overlapping_windows_count_distinct_crash_refs(self):
         machine = "6b0ad439-f61a-4e8d-8e2d-5d8902e4547c"

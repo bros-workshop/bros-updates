@@ -123,6 +123,10 @@ class Change:
     minutes: int = 0
     undo: bool = False
 
+    @property
+    def ability(self):
+        return "screen.backlight.restore" if self.undo else "screen.backlight"
+
     def command(self):
         if self.undo:
             return w.LIGHT_UNDO
@@ -253,6 +257,9 @@ class Backlight(Cards):
                 return self.status(panel, w.LIGHT_RANGE.format(minimum=panel.floor))
             return self.status(panel, w.LIGHT_LOW.format(minimum=panel.floor) if level == "dimmer" else w.LIGHT_STEP)
         return self.preview((item,) if name.endswith(".choices") else replace(item, minutes=minutes))
+
+    def nudge(self, up):
+        return dict(self.plan("screen.backlight", level="brighter" if up else "dimmer"), ability="screen.backlight")
 
     def sample(self, item):
         before = item.before

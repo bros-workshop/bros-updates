@@ -24,6 +24,12 @@ double now_s(void) {
     return ts.tv_sec + ts.tv_nsec / 1e9;
 }
 
+double boot_s(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_BOOTTIME, &ts);
+    return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
 double wall_s(void) {
     struct timespec ts;
     clock_gettime(CLOCK_REALTIME, &ts);
@@ -43,9 +49,10 @@ static int mkdir_p(const char *path, mode_t mode) {
     return 0;
 }
 
-// Separate from the deck and bouncer.toml. A restored file must still belong to
-// this account, even when a backup tool copied the contents under a new UID.
-static bool swipe_paths(char *dir, char *record, bool create) {
+// Choices about when the lock screen asks for a password live apart from the deck and bouncer.toml, each in a file
+// that starts with "<kind> <uid> <user>". A restored file must still belong to this account, even when a backup tool
+// copied the contents under a new UID.
+static bool private_paths(const char *kind, char *dir, char *head, bool create) {
     const char *cfg = getenv("HYPRBRO_CONFIG"), *xdg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
     int n;
     if (cfg && *cfg) n = snprintf(dir, PATH_MAX, "%s", cfg);
@@ -58,40 +65,55 @@ static bool swipe_paths(char *dir, char *record, bool create) {
     if (lstat(dir, &st) || !S_ISDIR(st.st_mode) || st.st_uid != getuid() || (st.st_mode & 0022)) return false;
     struct passwd *pw = getpwuid(getuid());
     if (!pw) return false;
-    n = snprintf(record, 128, "swipe %u %s\n", (unsigned)getuid(), pw->pw_name);
+    n = snprintf(head, 128, "%s %u %s\n", kind, (unsigned)getuid(), pw->pw_name);
     return n > 0 && n < 128;
 }
 
-bool swipe_enabled(void) {
-    char dir[PATH_MAX], expected[128], data[128];
-    if (!swipe_paths(dir, expected, false)) return false;
-    strcat(dir, "/swipe-unlock");
-    int fd = open(dir, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+// What follows the first line. False unless the file is this account's own, private and whole.
+bool private_read(const char *kind, const char *name, char *body, size_t max) {
+    char path[PATH_MAX], head[128], data[2048];
+    if (!private_paths(kind, path, head, false)) return false;
+    strcat(strcat(path, "/"), name);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) return false;
     struct stat st;
-    size_t n = strlen(expected);
+    size_t n = strlen(head);
     bool ok = !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_uid == getuid() &&
-              st.st_nlink == 1 && (st.st_mode & 07777) == 0600 && st.st_size == (off_t)n &&
-              read(fd, data, sizeof data) == (ssize_t)n && !memcmp(data, expected, n);
+              st.st_nlink == 1 && (st.st_mode & 07777) == 0600 && st.st_size >= (off_t)n &&
+              st.st_size < (off_t)sizeof data && (size_t)st.st_size - n < max &&
+              read(fd, data, sizeof data) == (ssize_t)st.st_size && !memcmp(data, head, n) &&
+              !memchr(data, 0, (size_t)st.st_size);
     close(fd);
-    return ok;
+    if (!ok) return false;
+    memcpy(body, data + n, (size_t)st.st_size - n);
+    body[(size_t)st.st_size - n] = 0;
+    return true;
 }
 
-bool set_swipe(bool enable) {
-    char dir[PATH_MAX], record[128], tmp[PATH_MAX];
-    if (!swipe_paths(dir, record, true)) return false;
-    strcpy(tmp, dir);
-    strcat(tmp, "/.swipe-XXXXXX");
-    strcat(dir, "/swipe-unlock");
-    if (!enable) return !unlink(dir) || errno == ENOENT;
+bool private_write(const char *kind, const char *name, const char *body) {   // NULL: remove it
+    char path[PATH_MAX], head[128], tmp[PATH_MAX];
+    if (!private_paths(kind, path, head, true)) return false;
+    strcpy(tmp, path);
+    strcat(tmp, "/.private-XXXXXX");
+    strcat(strcat(path, "/"), name);
+    if (!body) return !unlink(path) || errno == ENOENT;
     int fd = mkostemp(tmp, O_CLOEXEC);
     if (fd < 0) return false;
-    bool ok = !fchmod(fd, 0600) && write_full(fd, record, strlen(record)) && !fsync(fd);
-    if (close(fd) || !ok || rename(tmp, dir)) {
+    bool ok = !fchmod(fd, 0600) && write_full(fd, head, strlen(head)) && write_full(fd, body, strlen(body)) && !fsync(fd);
+    if (close(fd) || !ok || rename(tmp, path)) {
         unlink(tmp);
         return false;
     }
-    return swipe_enabled();
+    return true;
+}
+
+bool swipe_enabled(void) {
+    char body[8];
+    return private_read("swipe", "swipe-unlock", body, sizeof body) && !body[0];
+}
+
+bool set_swipe(bool enable) {
+    return private_write("swipe", "swipe-unlock", enable ? "" : NULL) && swipe_enabled() == enable;
 }
 
 const char *bro_state_dir(void) {

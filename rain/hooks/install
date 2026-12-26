@@ -5,10 +5,12 @@ bro_env_sane
 export HYPRBRO_COMPONENT=rain
 comp="$HYPRBRO_ROOT/rain"
 unit=hyprbro-fx-rain.service
+timer=hyprbro-fx-holidays.timer
 live() { [[ ${HYPRBRO_NO_LIVE:-0} != 1 && ${HYPRBRO_DRY_RUN:-0} != 1 ]]; }
 if [[ ${1:-} == --uninstall ]]; then
     if live && systemctl --user is-active --quiet "$unit"; then systemctl --user stop "$unit"; fi
-    rm -f "$HYPRBRO_STATE"/rain.{level,bailed,still,deck} "$HYPRBRO_STATE/rain-choice.json"
+    if live; then systemctl --user stop "$timer" || true; fi
+    rm -f "$HYPRBRO_STATE"/rain.{level,bailed,still,deck} "$HYPRBRO_STATE"/{rain-choice,holidays,holidays-shown}.json
     bro_unput_all
     if live; then bro_reload_request; fi
     if live; then systemctl --user daemon-reload; fi
@@ -48,8 +50,10 @@ After=graphical-session.target
 ConditionPathExists=!$HYPRBRO_STATE/bailed
 
 [Service]
-# Open only on a Deck with a moving picture. It follows windows and workspaces, where a start per event would cost more.
-ExecCondition=/usr/bin/grep -qsE '"wallpaper": *"(rain|blossoms)"|"rain_choice": *"blossoms"' "$HYPRBRO_DECK" "$HYPRBRO_STATE/rain.deck" "$HYPRBRO_STATE/rain-choice.json"
+# Open only on a Deck with a moving picture or on a holiday (rain/due). It follows windows and workspaces, where a start
+# per event would cost more.
+ExecCondition=/bin/sh "$root/rain/due"
+Environment="HYPRBRO_DECK=$HYPRBRO_DECK"
 Environment="HYPRBRO_ROOT=$root"
 Environment="HYPRBRO_STATE=$HYPRBRO_STATE"
 Environment="HYPRBRO_CONFIG=$HYPRBRO_CONFIG"
@@ -63,4 +67,27 @@ RestartSec=3
 WantedBy=graphical-session.target
 UNIT
 bro_put_link "../$unit" "$units/graphical-session.target.wants/$unit"
-if live; then systemctl --user daemon-reload; fi
+# The evening begins for a desktop that is already open. systemd keeps the date, so nothing runs until then. It rings
+# late after sleep, and moves with the clock and the time zone.
+bro_put_text "$units/$timer" <<TIMER
+[Unit]
+Description=Begin the holiday effects
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Timer]
+OnCalendar=*-04-01 00:00:00
+OnCalendar=*-12-24 18:00:00
+OnCalendar=*-12-31 18:00:00
+AccuracySec=1s
+Unit=$unit
+
+[Install]
+WantedBy=graphical-session.target
+TIMER
+bro_put_link "../$timer" "$units/graphical-session.target.wants/$timer"
+bro_put "$comp/customize/holidays.json" "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/holidays.json"
+if live; then
+    systemctl --user daemon-reload
+    if systemctl --user is-active --quiet graphical-session.target; then systemctl --user start "$timer"; fi
+fi

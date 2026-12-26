@@ -1,0 +1,106 @@
+format = 1
+component = "phone"
+title = "Phone"
+group = "system"
+summary = "photos, files and links between your phone and this PC"
+headline = "Skip the email to yourself."
+body = """
+Open **Phone** and point your phone's camera at the code. A page opens on the phone: pick photos, and they land in **Downloads, From phone**. No app and no account. Nothing goes over the internet.
+
+- **To your phone**: drop files on the window, or right-click one in Files and choose **Send to phone**.
+- **Links and text** go both ways. A link never opens by itself.
+- **Your phone's notices**: `bro show my iphone notices here`, then pair it once over Bluetooth. An Android phone needs one free app, KDE Connect: `bro show my android notices here`.
+
+Phone is off until you turn it on. Its window has the button, and your password puts in the small helper that lets your phone through the firewall. `bro turn off phone` takes it out again.
+
+The PC only listens while the window is open. A code works for one phone, for five minutes. **Remember this phone** lets it back in without the code. On a Wi-Fi without a password, Phone holds back and suggests your phone's hotspot.
+"""
+names = ["iphone", "android", "airdrop", "photos", "qr", "mobile", "cell"]
+status = "live"
+
+[[command]]
+path = "phone"
+summary = "open Phone, with the code for your camera"
+body = "Point your phone's camera at the code and tap the line that pops up. Pick photos there, and they land here. Drop files on the window to send them the other way. It listens only while it's open."
+safety = "read"
+validate = { kind = "source", files = ["phone/app.py"], subs = "py:SUBS", ignore = ["--dest", "--disable-internal-agent", "--icon", "--method", "--no-block", "--object-path", "--session", "--system", "--user", "--wait"] }
+examples = [["bro phone", "get photos off your phone"], ["bro show my iphone notices here", "its notices, on this PC"]]
+
+[[command]]
+path = "phone on"
+summary = "open Phone, with the button that turns it on"
+body = "Click **Turn on Phone** and type your password once. It puts in the small helper that lets your phone through the firewall while the window is open."
+safety = "read"
+
+[[command]]
+path = "phone off"
+summary = "turn Phone off and take its firewall helper out"
+body = "The port shuts and your phone's notices stop at once. Your password then takes the helper out of this PC. The phones you remembered stay remembered, until you say `bro forget my phone`."
+safety = "changes"
+
+[[command]]
+path = "phone send"
+summary = "hold files out to your phone"
+body = "Opens Phone with the files ready. They show up on the phone's page."
+args = [{ name = "FILE", optional = true, repeat = true, summary = "what to send" }]
+safety = "read"
+
+[[command]]
+path = "phone text"
+no_sentence = "Pasting into the window is the ordinary way; this one is for scripts."
+summary = "hold a link or some text out to your phone"
+args = [{ name = "TEXT", optional = true, repeat = true, summary = "the link or the words" }]
+safety = "read"
+
+[[command]]
+path = "phone folder"
+summary = "open what your phone sent"
+safety = "read"
+
+[[command]]
+path = "phone notices"
+summary = "your phone's notices as BrOS notices"
+body = "On opens Phone at the iPhone's page. While it's open your iPhone can find this PC, so you can pair it once. After that they show up whenever it's near. An Android phone sends them over your Wi-Fi with a free app, KDE Connect: say android, and Phone shows how."
+args = [{ name = "SWITCH", values = ["on", "off", "android"], optional = true, summary = "on, off or android; without it, says how it stands" }]
+safety = "changes"
+
+[[command]]
+path = "phone forget"
+summary = "forget every remembered phone"
+safety = "changes"
+
+[[phrase]]
+say = ["open phone", "connect my phone", "get photos off my phone", "get the photos off my phone", "get pictures from my phone", "send photos from my phone", "airdrop"]
+run = "phone"
+
+[[phrase]]
+say = ["turn on phone", "turn phone on", "switch on phone", "switch phone on"]
+run = "phone on"
+
+[[phrase]]
+say = ["turn off phone", "turn phone off", "switch off phone", "switch phone off"]
+run = "phone off"
+
+[[phrase]]
+say = ["send files to my phone", "send a file to my phone", "send this to my phone", "send something to my phone"]
+run = "phone send"
+
+[[phrase]]
+say = ["show what my phone sent", "open what my phone sent", "where are my phone photos", "where did my phone photos go"]
+run = "phone folder"
+
+[[phrase]]
+say = ["show my iphone notices here", "show my iphone notifications here", "show my phone notifications", "show my phone's notifications", "turn on phone notifications", "turn on phone notices"]
+run = "phone notices on"
+
+[[phrase]]
+say = ["show my android notices here", "show my android notifications here", "show my android phone's notifications"]
+run = "phone notices android"
+
+[[phrase]]
+say = ["stop phone notifications", "stop my phone notifications", "turn off phone notifications", "turn off phone notices"]
+run = "phone notices off"
+
+[[phrase]]
+say = ["forget my phone", "forget my phones"]
+run = "phone forget"

@@ -237,6 +237,11 @@ def check_setting(case, packed, live):
     argv = [case.input] if packed else shlex.split(case.input)
     with bro_world(live=live, apply=case.mode == "apply") as (home, bro):
         if case.mode == "apply":
+            if case.owner.startswith("mouse "):
+                # Mouse writes require Fluid in the disposable component registry.
+                registry = home / "state/hyprbro/installed"
+                registry.mkdir(parents=True, exist_ok=True)
+                (registry / "fluid").touch()
             if case.id.startswith("cursor-"):
                 # The owner can apply stance and size against an external theme
                 # without building eight sizes of the animated rainbow.

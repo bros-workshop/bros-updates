@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs as Dialogs
 import QtQuick.Layouts
+import "Nav.js" as Nav
 import "adaptive" as A
 
 ColumnLayout {
@@ -111,9 +112,9 @@ ColumnLayout {
             onClicked: editor.pick(0)
         }
         A.Chip {
-            visible: ["directory", "image"].includes(editor.option.picker)
+            visible: ["directory", "image", "sound"].includes(editor.option.picker)
             text: "Browse…"
-            onClicked: editor.option.picker === "image" ? imagePicker.open() : folderPicker.open()
+            onClicked: editor.option.picker === "directory" ? folderPicker.open() : filePicker.open()
         }
         A.Chip {
             visible: editor.typed
@@ -181,8 +182,8 @@ ColumnLayout {
         onAccepted: edit.text = decodeURIComponent(selectedFolder.toString().replace(/^file:\/\//, ""))
     }
     Dialogs.FileDialog {
-        id: imagePicker
-        nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.avif *.bmp *.gif *.svg)", "All files (*)"]
+        id: filePicker
+        nameFilters: [editor.option.picker === "sound" ? Nav.sounds : "Images (*.png *.jpg *.jpeg *.webp *.avif *.bmp *.gif *.svg)", "All files (*)"]
         onAccepted: edit.text = decodeURIComponent(selectedFile.toString().replace(/^file:\/\//, ""))
     }
 }

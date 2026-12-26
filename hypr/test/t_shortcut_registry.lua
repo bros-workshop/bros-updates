@@ -240,7 +240,7 @@ do
     local doc = M.json_decode(read(REPO .. "/hypr/config/shortcut-editions.json"))
     eq("two editions", #doc.editions, 2)
     eq("edition 1 has no changes", #doc.editions[1].changes, 0)
-    eq("edition 2 names all moves and additions", #doc.editions[2].changes, 14)
+    eq("edition 2 names all moves and additions", #doc.editions[2].changes, 17)
     eq("edition 2 is the automatic one", doc.editions[2].auto, true)
     check("edition 1 is not automatic", not doc.editions[1].auto)
     eq("the newest edition with changes is 2", M.newest_edition(doc), 2)
@@ -249,6 +249,8 @@ do
     for _, c in ipairs(G.COMPONENTS) do component(c.name) end
     dofile(REPO .. "/bigbro/hyprland/bigbro.lua")
     dofile(REPO .. "/pad/hyprland/pad.lua")
+    dofile(REPO .. "/wordgrab/hyprland/wordgrab.lua")
+    dofile(REPO .. "/speakeasy/hyprland/speakeasy.lua")
     S.apply_added()
     eq("edition 2 opens Pad", S.by_id["pad.open"].effective, "ALT + N")
     eq("classic leaves Alt+N free", (M.default_for("pad.open", "ALT + N", doc, 1, 2)), nil)
@@ -586,6 +588,29 @@ do
     load_base()
     S6.apply_added()
     check("two shipped defaults on one key is a load error", has_error(S6, "Two shipped shortcuts are on SUPER + S"))
+end
+
+-- Super+E was Files and is Speak Easy now. Whoever chose Super+E for Files keeps it.
+do
+    local function talk(overrides)
+        local S, hl = boot({ overrides = overrides and overrides_v2(2, overrides) })
+        load_base()
+        hl.bind("SUPER + E", function() end, { action = "speakeasy.talk", since = 2, description = "Hold and talk to type" })
+        S.apply_added()
+        for chord, n in pairs(S.live_report()) do check("(Speak Easy) at most one live bind on " .. chord, n <= 1, n) end
+        return S, hl
+    end
+    local S = talk()
+    eq("Super+E talks", S.by_id["speakeasy.talk"].effective, "SUPER + E")
+    eq("... Files is on Alt+E", S.by_id["apps.files"].effective, "ALT + E")
+    eq("... and nothing gave way", #S.conflict_list, 0)
+    S = talk('  actions = { ["apps.files"] = { keys = "SUPER + E" } },\n')
+    eq("a chosen Super+E stays with Files", S.by_id["apps.files"].effective, "SUPER + E")
+    eq("... Speak Easy takes Super+H", S.by_id["speakeasy.talk"].effective, "SUPER + H")
+    eq("... and Shortcuts says where it went", S.conflict_list[1] and S.conflict_list[1].displaced.now, "SUPER + H")
+    S = talk('  added = { { uid = "add-1", kind = "alias", keys = "ALT + E", action = "window.close" } },\n')
+    eq("somebody's own Alt+E doesn't push Speak Easy off Super+E", S.by_id["speakeasy.talk"].effective, "SUPER + E")
+    eq("... it takes the key from Files", S.by_id["apps.files"].effective, "")
 end
 
 -- changes written against another map are refused
@@ -1330,6 +1355,33 @@ do
     eq("notice: not after going back (edition 1)", #run_case((ov:gsub("edition = 2,", "edition = 1,")), false), 0)
     write(snap .. "/pending-notice.json", (pending:gsub('"sent_at": null', '"sent_at": "2026-12-15T00:00:00Z"')))
     eq("notice: not once it was sent", #run_case(ov, false), 0)
+end
+
+-- SUPER + 1..3: the display named in MONITORn, else the nth from the left, else desktop n
+do
+    boot({})
+    load_base()
+    local plugged, went = {}, nil
+    hl.get_monitors = function() return { table.unpack(plugged) } end
+    hl.get_monitor = function(name) for _, m in ipairs(plugged) do if m.name == name then return m end end end
+    hl.dispatch = function(d) went = d.args[1].monitor or d.args[1].workspace end
+    local function press(n)
+        for _, b in ipairs(hl.live) do
+            if b.keys:lower():gsub("%s", "") == "super+code:" .. (9 + n) then went = nil b.dispatcher() return went end
+        end
+    end
+    plugged = { { name = "eDP-1", x = 0, y = 0 } }
+    eq("one display: SUPER + 1 is desktop 1", press(1), "m~1")
+    eq("one display: SUPER + 2 is desktop 2", press(2), "m~2")
+    plugged = { { name = "eDP-1", x = 1920, y = 1080 }, { name = "DP-2", x = 3840, y = 0 }, { name = "DP-1", x = 0, y = 0 } }
+    eq("three displays count from the left", press(1) .. press(2) .. press(3), "DP-1eDP-1DP-2")
+    table.remove(plugged)
+    plugged[1].x, plugged[2].x = 0, 0
+    eq("one above the other counts from the top", press(1) .. press(2) .. press(3), "DP-2eDP-1m~3")
+    MONITOR1 = "eDP-1"
+    MONITOR2 = "HDMI-A-1"
+    eq("a named display wins, and one that is unplugged is its desktop", press(1) .. press(2), "eDP-1m~2")
+    MONITOR1, MONITOR2 = "", ""
 end
 
 print(string.format("shortcut registry: %d passed, %d failed", pass, fail))

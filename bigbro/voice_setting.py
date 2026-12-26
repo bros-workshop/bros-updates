@@ -11,6 +11,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wake_phrase  # noqa: E402
 
 
+SWITCHES = ("voice", "hey_bro", "t3_aloud", "do_it")
+DEFAULTS = {"do_it": True}
+
+
 def path():
     base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     return Path(os.environ.get("HYPRBRO_CONFIG") or base / "hyprbro") / "bigbro.json"
@@ -21,7 +25,7 @@ def read():
         data = json.loads(path().read_text())
     except FileNotFoundError:
         return {}
-    if not isinstance(data, dict) or any(type(data.get(k, False)) is not bool for k in ("voice", "hey_bro", "t3_aloud")):
+    if not isinstance(data, dict) or any(type(data.get(k, False)) is not bool for k in SWITCHES):
         raise ValueError("invalid Big Bro settings")
     if type(data.get("wake_phrase", "")) is not str:
         raise ValueError("invalid Big Bro settings")
@@ -33,6 +37,18 @@ def enabled():
         return read().get("voice", False)
     except (ValueError, OSError):
         return False
+
+
+def do_it():
+    """Does a request said out loud start at once? A file nobody can read means he waits."""
+    try:
+        return read().get("do_it", True)
+    except (ValueError, OSError):
+        return False
+
+
+def set_do_it(value, *, expected=...):
+    save(value, key="do_it", expected=expected)
 
 
 def save(value, *, expected=..., key="voice"):
@@ -59,11 +75,9 @@ def save(value, *, expected=..., key="voice"):
 
 
 def kit():
-    """Can he hear at all? The speech model and its Python are both here."""
-    base = Path.home() / ".local/share/parakeet"
-    model = base / "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
-    return (base / "venv/bin/python").is_file() and all(
-        (model / name).is_file() for name in ("tokens.txt", "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx"))
+    """Can he hear at all? The full speech model and its Python are both here."""
+    import parakeet
+    return (Path.home() / ".local/share/parakeet/venv/bin/python").is_file() and parakeet.full()
 
 
 def wake_available():
@@ -72,15 +86,15 @@ def wake_available():
     from jean import CACHE
     try:
         wake.files()
-        return ((CACHE / "sentencepiece").is_dir() and
-                (Path.home() / ".local/share/parakeet/venv/bin/python").is_file())
+        parts = (CACHE, *(Path.home() / ".local/share/parakeet/venv/lib").glob("python3.*/site-packages"))
+        return kit() and any((part / "sentencepiece").is_dir() for part in parts)
     except (ValueError, OSError):
         return False
 
 
 def set_wake(value, *, expected=...):
     if value and not wake_available():
-        sys.exit(f"Listening for “{phrase()}” is off. Install the local wake model and prepare the voice kit first.")
+        sys.exit(f"Big Bro can’t listen for “{phrase()}” until the full speech kit is here. To get it: bro get the full speech kit")
     set_service("hey_bro", value, "bros-hey-bro.service", f"Listening for “{phrase()}”", expected)
 
 
@@ -138,6 +152,12 @@ def main(args):
             set_aloud(None)
         case ["--wake-enabled"]:
             sys.exit(0 if read().get("hey_bro") and wake_available() else 1)
+        case ["get", "do_it"]:
+            print(json.dumps(read().get("do_it", True)))
+        case ["set", "do_it", value] if value in ("on", "off", "true", "false"):
+            set_do_it(value in ("on", "true"))
+        case ["unset", "do_it"]:
+            set_do_it(None)
         case ["get", "hey_bro"]:
             print(json.dumps(read().get("hey_bro", False)))
         case ["set", "hey_bro", value] if value in ("on", "off", "true", "false"):
@@ -154,6 +174,7 @@ def main(args):
             saved = read()
             print(json.dumps({"t3_aloud": saved.get("t3_aloud", False),
                               "hey_bro": saved.get("hey_bro", False), "voice": saved.get("voice", False),
+                              "do_it": saved.get("do_it", True),
                               "wake_phrase": wake_phrase.current(saved),
                               copy_checks.KEY: copy_checks.enabled()}))
         case ["get", "voice"]:
@@ -164,6 +185,7 @@ def main(args):
             set_aloud(None)
             set_wake(None)
             set_phrase(None)
+            set_do_it(None)
             copy_checks.reset()
             save(None)
         case ["unset", "voice"]:

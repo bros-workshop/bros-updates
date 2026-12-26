@@ -14,8 +14,8 @@ Item {
     readonly property var spot: String(candidate || "top_center").split("_")
     readonly property bool ready: launcher ? shot.status === Image.Ready : card.status === Image.Ready
     readonly property string pictures: studio.rootPath + "/studio/customize/popups/"
-    readonly property string scene: [option.key, candidate, ready].join()
-    onSceneChanged: if (ready && !studio.calm && !launcher) arrive.restart()
+    readonly property string pose: [option.key, candidate, ready].join()
+    onPoseChanged: if (ready && !studio.calm && !launcher) arrive.restart()
 
     Rectangle {
         id: frame
@@ -28,6 +28,7 @@ Item {
         color: "black"; clip: true
         border.color: Qt.tint(stage.studio.panel, Qt.alpha(stage.studio.accent, .48))
         Image {
+            id: scene
             anchors.fill: parent; anchors.margins: 1
             visible: !stage.launcher
             source: stage.studio.localUrl(stage.studio.ridingDeck?.desktop || stage.studio.ridingDeck?.wallpaper
@@ -66,6 +67,40 @@ Item {
                 id: arrive
                 NumberAnimation { target: card; property: "slide"; from: 26; to: 0; duration: 320; easing.type: Easing.OutCubic }
                 NumberAnimation { target: card; property: "opacity"; from: 0; to: 1; duration: 220 }
+            }
+        }
+    }
+    // The tiles are the same desktop, with the card larger than life so its place reads at a glance.
+    readonly property Component face: launcher ? null : small
+    Component {
+        id: small
+        Item {
+            id: tile
+            property var value
+            readonly property var at: String(value || "top_center").split("_")
+            clip: true
+            Rectangle { anchors.fill: parent; color: "#050a12" }
+            Image {
+                anchors.fill: parent
+                source: scene.source; asynchronous: true; mipmap: true; sourceSize.width: 1400; fillMode: Image.PreserveAspectCrop
+                opacity: .42
+            }
+            Image {
+                id: top
+                width: parent.width; height: width * implicitHeight / Math.max(1, implicitWidth)
+                source: bar.source; asynchronous: true; mipmap: true
+            }
+            Image {
+                readonly property real edge: tile.width * (stage.level ? .03 : .012)
+                width: tile.width * (stage.level ? .42 : .5); height: width * implicitHeight / Math.max(1, implicitWidth)
+                source: card.source; asynchronous: true; mipmap: true
+                x: ({left: edge, center: (tile.width - width) / 2, right: tile.width - width - edge})[tile.at[1]] ?? 0
+                y: tile.at[0] === "bottom" ? tile.height - height - edge : top.height + edge
+                Rectangle {
+                    // The message's picture holds its glow.
+                    anchors.fill: parent; anchors.margins: stage.level ? 0 : parent.width * .025
+                    color: Qt.alpha(stage.studio.accent, .16); border.color: stage.studio.accent; border.width: 1.5; radius: 3
+                }
             }
         }
     }

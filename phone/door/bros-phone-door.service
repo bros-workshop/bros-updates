@@ -1,0 +1,61 @@
+# BrOS phone door
+[Unit]
+Description=Let a phone on the home network reach Phone (BrOS)
+StartLimitIntervalSec=0
+CollectMode=inactive-or-failed
+
+[Service]
+Type=exec
+# This line opens nothing: no packet carries the mark unless phone-door is holding the other half. It goes last in the chain,
+# so what you told ufw yourself comes first. Without ufw there's no such chain, and nothing to open. One that a failed start
+# left goes first, so they can't pile up.
+ExecStartPre=-/usr/bin/iptables -D ufw-user-input -p tcp --dport 2767 -m mark --mark 0x42524f53 -j ACCEPT
+ExecStartPre=-/usr/bin/iptables -A ufw-user-input -p tcp --dport 2767 -m mark --mark 0x42524f53 -j ACCEPT
+ExecStart=/usr/lib/hyprbro/phone-door/phone-door
+ExecStopPost=-/usr/bin/iptables -D ufw-user-input -p tcp --dport 2767 -m mark --mark 0x42524f53 -j ACCEPT
+# Somebody who keeps knocking gets one start a second.
+ExecStopPost=-/usr/bin/sleep 1
+RuntimeMaxSec=15min
+TimeoutStartSec=10
+TimeoutStopSec=5
+# An account for this one run, with one right. phone-door drops it as soon as the door is open.
+DynamicUser=yes
+User=bros-phone-door
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+NoNewPrivileges=yes
+UMask=0777
+KeyringMode=private
+# It talks to systemd's socket and to the kernel. No internet, no devices, nothing writable.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+PrivateDevices=yes
+DevicePolicy=closed
+PrivateIPC=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=/
+InaccessiblePaths=-/tmp -/dev/shm -/boot -/efi -/root -/run/user -/run/dbus -/srv -/mnt -/media -/opt -/var
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@default @basic-io @file-system @io-event @network-io @signal ioctl capset
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+LimitNOFILE=64
+MemoryMax=32M
+# Not one: while systemd starts a step, the finished one before it still counts, and every start would fail. The list of system
+# calls has none that starts a process or a thread.
+TasksMax=2

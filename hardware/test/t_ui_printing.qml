@@ -171,7 +171,7 @@ ShellRoot {
                 if (events.keyClick(Qt.Key_Return, Qt.NoModifier, -1)) shell.advance()
                 break
             case 30:
-                if (ui.selected?.name.startsWith("Office-printer-") && shell.find(ui, "print-test"))
+                if (ui.selected?.name === "Office-printer" && shell.find(ui, "print-test"))
                     shell.capture("new-queue")
                 break
             case 31: shell.click("print-test"); break

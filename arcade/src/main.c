@@ -106,6 +106,7 @@ typedef struct {
     SDL_Gamepad *pads[2];
     float padxy[2][2];
     int padlast[2];
+    int pad_played;         // 1 + the controller that steered last, 0 for the keyboard
     bool pressed[ACT_COUNT], held[ACT_COUNT];
     bool menu_up, menu_down, menu_left, menu_right, menu_ok, menu_back;
     float mouse_x, mouse_y;
@@ -1787,6 +1788,7 @@ static bool cartridge_key(App *a, SDL_KeyboardEvent *e, SDL_Keycode k, int menu_
 }
 
 static void on_key(App *a, SDL_KeyboardEvent *e) {
+    if (e->down) a->pad_played = 0;
     if (a->scr==SCR_CREDITS) {
         if (e->down && !e->repeat) skip_credits(a);
         return;
@@ -1886,7 +1888,7 @@ static void pad_dir(App *a, int slot, int action, bool down) {
 
 static void on_pad_button(App *a, int slot, int button, bool down) {
     if (a->hh.player && !a->focused) return;
-    if (down) a->quick_tap=0;
+    if (down) { a->quick_tap=0; a->pad_played=slot+1; }
     if (a->hh.player && a->scr==SCR_KEYS) {
         if (a->keys_capture) {
             if (down && a->controls_pad) controls_bind(a,button);
@@ -1958,7 +1960,7 @@ static void on_pad_axis(App *a, int slot, int axis, float v) {
     int last = a->padlast[slot] - 1;
     if (d != last) {
         if (last >= 0) pad_dir(a, slot, last, false);
-        if (d >= 0) pad_dir(a, slot, d, true);
+        if (d >= 0) { a->pad_played = slot+1; pad_dir(a, slot, d, true); }
         a->padlast[slot] = d + 1;
     }
 }
@@ -2437,7 +2439,9 @@ static bool app_frame(App *a, double *last, bool demo, bool stats) {
                     a->controls_note[0]=0;
                     handheld_pause(a);
                     if (a->padlast[i]) pad_dir(a, i, a->padlast[i]-1, false);
-                    a->padlast[i] = 0; }
+                    a->padlast[i] = 0;
+                    // A dead battery must not cost the run it was steering.
+                    if (a->scr == SCR_PLAY && !a->attract && (a->pad_played == i+1 || pad2_active(a))) go(a, SCR_PAUSE); }
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         case SDL_EVENT_GAMEPAD_BUTTON_UP: on_pad_button(a, pad_slot(a, e.gbutton.which), e.gbutton.button, e.gbutton.down); break;

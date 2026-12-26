@@ -1,16 +1,16 @@
 --!nonstrict
 -- Top Shelf rack: a row of glanceable meters in one bar widget.
 --
--- Cost rules (RESEARCH.md section 5, docs/perf/topshelf.md): every rack renders on the pulse service's shared `tick`
--- (one clock for the whole plugin), so all racks and the battery widget of a bar land in the same bar commit; an
--- unchanged tree is a no-op for Noctalia, so values are quantized (LED segments, watts in 0.5 W steps, net in two
--- significant digits) and sparklines advance every 2nd tick only; while nobody is looking (idle) the tick slows to
--- 15 s and sparklines/peaks freeze; it stops while a fullscreen window covers this bar or Send is locked-in.
--- GPU %: a cheap counter (amdgpu gpu_busy_percent, i915 RC6 residency, xe idle residency: one guarded counter read per tick);
--- only without one does it fall back to Noctalia's probe, which walks every fd of every process (~11 ms CPU/s at a
+-- Cost rules (RESEARCH.md section 5, docs/perf/topshelf.md): every rack draws the pulse service's one `reading`
+-- (lib/reading.luau) when it comes, so all racks and the battery of a bar land in the same bar commit; an unchanged
+-- tree is a no-op for Noctalia, so values are quantized (LED segments, watts in 0.5 W steps, net in two significant
+-- digits) and sparklines advance every 2nd tick only; while nobody is looking (idle) the tick slows to 15 s and
+-- sparklines/peaks freeze; it stops while a fullscreen window covers this bar or Send is locked-in.
+-- Without a cheap GPU counter a rack holds Noctalia's probe, which walks every fd of every process (~11 ms CPU/s at a
 -- 2 s poll), and then only in full-send, at the user's gpu_poll_seconds.
 local core = require("./lib/core.luau")
 local counters = require("./lib/counters.luau")
+local reading = require("./lib/reading.luau")
 -- self-heal handle: Pulse rewrites it (same bytes) to get this entry reloaded if Noctalia ever disables it
 local _heal = require("./lib/heal/rack.luau")
 local TESTBED = noctalia.getenv("TOPSHELF_TESTBED") == "1"
@@ -18,8 +18,12 @@ local TESTBED = noctalia.getenv("TOPSHELF_TESTBED") == "1"
 local METERS = noctalia.getConfig("meters") or { "cpu" }
 local SPARK = noctalia.getConfig("spark") or {}
 local history = require("./lib/history.luau")
-local layout = require("./meter_layout.luau").selected(noctalia.getConfig("paired_cell") == true)
-local HISTORY = if layout then "layout" else noctalia.getConfig("history_style") or "columns"
+local layouts = require("./meter_layout.luau")
+local layout = layouts.selected(noctalia.getConfig("paired_cell") == true, noctalia.getConfig("pieces"),
+  noctalia.getConfig("leaves"))
+-- Without a layout every meter here is drawn below, and with a list of pieces the ones in rows are.
+local ownRows = not layout or #layout.rows > 0
+local HISTORY = if ownRows then noctalia.getConfig("history_style") or "columns" else "layout"
 -- What the graphs remember outlives this widget: the shell builds it again after every change of its settings.
 local windows = {}
 for _, id in ipairs({ "cpu", "gpu", "net" }) do windows[id] = noctalia.state.get("rack.past." .. id) or {} end
@@ -42,8 +46,8 @@ local IDLE_PERIOD = math.max(PERIOD, core.num(noctalia.getConfig("idle_period_ms
 local PAUSE_FS = noctalia.getConfig("pause_fullscreen") ~= false
 local PEAK_TICKS = 5
 -- sparkline look: "rainbow" = deck rainbow by value (bands), "time" = rainbow along time, "accent" = one color;
--- paired net graph: "split" = download cool half / upload warm half of the rainbow, "mirror" = download above a
--- baseline, upload flipped below it, "accent" = the old two-color line
+-- paired net graph: "split" = download cool half / upload warm half of the rainbow, "mirror" = upload above a
+-- baseline, download flipped below it, "accent" = the old two-color line
 local SPARK_STYLE = noctalia.getConfig("spark_style") or "rainbow"
 local NET_SPARK = noctalia.getConfig("net_spark") or "split"
 
@@ -77,171 +81,27 @@ local given = nil -- test bed: readings for a picture
 local wantGpu = core.has(METERS, "gpu") or core.has(METERS, "gputemp")
 local gpuHeld = false
 
--- counters: RAPL energy and GPU idle residency are read synchronously (~20 us each) and stamped right after the
--- read; lib/counters.luau turns them into rates and rejects first samples, suspend gaps, resets, clock steps and
--- implausible results (round-3 "PKG 394W" bug: async reads stamped at queue time, see counters.luau)
-local MAX_DT = math.max(30000, 2.5 * IDLE_PERIOD)
-local legacy = { e = nil, t = nil }   -- test bed only, see legacyRapl()
--- The last readings outlive it too, so the numbers do not blink until the next ones.
-local power = noctalia.state.get("rack.power") or {}
-local rapl = { path = nil, st = {}, opts = nil, watts = power.chip, limitW = nil, why = nil }
-local bat = { path = nil, cap = power.cap, status = power.status, watts = power.watts, minutes = power.minutes }
-local wattsSrc = nil
-
--- cheap GPU busy counters (preferred card from the generator: rig.gpu.primary)
-local gpu = { kind = nil, path = nil, st = {}, busy = nil, why = nil }
-local GPU_OPTS = { convert = counters.busy, lo = 0, hi = 1, min_dt = 500, max_dt = MAX_DT }
-local function findGpu()
-  if not wantGpu then return end
-  local cards = {}
-  local pref = noctalia.getConfig("gpu_card") or ""
-  if pref ~= "" then table.insert(cards, pref) end
-  local names = noctalia.listDir("/sys/class/drm") or {}
-  table.sort(names)
-  for _, n in ipairs(names) do if string.match(n, "^card%d+$") and n ~= pref then table.insert(cards, n) end end
-  for _, c in ipairs(cards) do
-    local base = "/sys/class/drm/" .. c
-    local candidates = {
-      { "amd", base .. "/device/gpu_busy_percent" },
-      { "rc6", base .. "/gt/gt0/rc6_residency_ms" },
-      { "rc6", base .. "/power/rc6_residency_ms" },
-      { "xe", base .. "/device/tile0/gt0/gtidle/idle_residency_ms" },
-    }
-    for _, cand in ipairs(candidates) do
-      local status = base .. "/device/power/runtime_status"
-      local v = counters.gpuCounter(noctalia.readFile, status, cand[2])
-      if v then
-        gpu.status = status
-        gpu.kind, gpu.path = cand[1], cand[2]
-        if cand[1] ~= "amd" then counters.step(gpu.st, v, noctalia.nowMs(), GPU_OPTS) end
-        return
-      end
-    end
-  end
+reading.ask("meters")
+if wantGpu then reading.ask("gpu", noctalia.getConfig("gpu_card") or "") end
+if core.has(METERS, "watts") or core.has(METERS, "battery") then reading.ask("power") end
+if core.has(METERS, "disk") then reading.ask("disk") end
+-- The very first rack is quicker than the service, and one whose service is gone goes on alone (update).
+local own = nil
+local function readAlone()
+  own = own or reading.new(math.max(30000, 2.5 * IDLE_PERIOD))
+  return own()
 end
+-- What the meters show. A rack that starts again draws the last one until the next.
+local now = noctalia.state.get("reading") or readAlone()
+local gpuShown = nil      -- what the panel was told
+local wattsSrc = nil
 
 local function setGpu(on)
   -- Noctalia's own GPU probe only when no cheap counter exists, and only in full-send
-  if gpu.kind ~= nil then return end
+  if not now.card or now.card.kind then return end
   on = on and send == "full-send"
   if wantGpu and gpuHeld ~= on then
     if noctalia.setGpuMonitoring(on) then gpuHeld = on end
-  end
-end
-
-local function readGpu()
-  if not gpu.path then return end
-  local v = counters.gpuCounter(noctalia.readFile, gpu.status, gpu.path)
-  if v == nil then
-    gpu.st, gpu.busy = {}, nil -- never average an idle counter across sleep
-    return
-  end
-  local t = noctalia.nowMs()
-  if gpu.kind == "amd" then
-    gpu.busy = counters.gauge(v, 0, 100)
-    if gpu.busy then gpu.busy /= 100 end
-  else
-    local b, why = counters.step(gpu.st, v, t, GPU_OPTS)
-    if why ~= "too-soon" then gpu.busy = b end
-    gpu.why = why
-  end
-end
-
-local function discover()
-  if core.has(METERS, "watts") then
-    -- sysfs reads are immediate: discover synchronously so the first tick already has a baseline
-    local base = "/sys/class/powercap/intel-rapl:0"
-    local e = noctalia.readFile(base .. "/energy_uj")
-    if e and tonumber(noctalia.string.trim(e)) then
-      local t = noctalia.nowMs()
-      local function num(f) return tonumber(noctalia.string.trim(noctalia.readFile(base .. "/" .. f) or "")) end
-      -- package domain only (intel-rapl:0); its sub-domains (core, uncore) are inside it and never added to it
-      rapl.path = base .. "/energy_uj"
-      local pl1, plMax = num("constraint_0_power_limit_uw"), nil
-      for i = 1, 2 do
-        local uw = num("constraint_" .. i .. "_power_limit_uw")
-        if uw and uw > 0 and (plMax == nil or uw > plMax) then plMax = uw end
-      end
-      if pl1 and pl1 > 0 then rapl.limitW = pl1 / 1e6 end
-      rapl.opts = {
-        convert = counters.watts, lo = 0, min_dt = 500, max_dt = MAX_DT, wrap = num("max_energy_range_uj"),
-        hi = counters.maxPackageWatts(rapl.limitW, plMax and plMax / 1e6),
-      }
-      counters.step(rapl.st, tonumber(noctalia.string.trim(e)), t, rapl.opts)
-      legacy.e, legacy.t = tonumber(noctalia.string.trim(e)), t
-    end
-  end
-  if core.has(METERS, "battery") or core.has(METERS, "watts") then
-    local names = noctalia.listDir("/sys/class/power_supply") or {}
-    table.sort(names)
-    for _, n in ipairs(names) do
-      if string.match(n, "^BAT") and bat.path == nil then
-        bat.path = "/sys/class/power_supply/" .. n .. "/uevent"
-      end
-    end
-  end
-end
-
-local function readRapl()
-  if not rapl.path then return end
-  local e = tonumber(noctalia.string.trim(noctalia.readFile(rapl.path) or ""))
-  local w, why = counters.step(rapl.st, e, noctalia.nowMs(), rapl.opts)
-  if why ~= "too-soon" then rapl.watts = w end   -- too soon: keep the last good value, the baseline stays put
-  if TESTBED and why ~= "ok" then noctalia.log("topshelf rapl " .. why) end
-  rapl.why = why
-end
-
--- test bed only: the pre-round-3 algorithm side by side (async read stamped when queued), so the bed's log shows
--- what the old code would have displayed for the same real counter
-local function legacyRapl()
-  local now = noctalia.nowMs()
-  noctalia.readFileAsync(rapl.path, function(data)
-    local e = tonumber(noctalia.string.trim(data or ""))
-    if e == nil then return end
-    local w = nil
-    if legacy.e ~= nil and now > legacy.t then
-      local de = e - legacy.e
-      if de < 0 and rapl.opts.wrap then de += rapl.opts.wrap end
-      if de >= 0 then w = de / ((now - legacy.t) * 1000) end
-    end
-    legacy.e, legacy.t = e, now
-    local function f(x) return if x then string.format("%.1f", x) else "-" end
-    noctalia.log("topshelf rapl legacy=" .. f(w) .. " new=" .. f(rapl.watts) .. " (" .. tostring(rapl.why) .. ")")
-  end)
-end
-
-local function remember()
-  local now = { chip = rapl.watts, cap = bat.cap, status = bat.status, watts = bat.watts, minutes = bat.minutes }
-  for _, k in ipairs({ "chip", "cap", "status", "watts", "minutes" }) do
-    if now[k] ~= power[k] then
-      power = now
-      noctalia.state.set("rack.power", now)
-      return
-    end
-  end
-end
-
-local function readSources()
-  remember()
-  readGpu()
-  readRapl()
-  if TESTBED and rapl.path then legacyRapl() end
-  if bat.path then
-    noctalia.readFileAsync(bat.path, function(data)
-      local f = {}
-      for k, v in string.gmatch(data or "", "POWER_SUPPLY_([%w_]+)=([^\n]+)") do f[k] = v end
-      bat.cap = counters.gauge(tonumber(f.CAPACITY), 0, 110)
-      if bat.cap then bat.cap = math.min(bat.cap, 100) end
-      bat.status = f.STATUS
-      local pw = tonumber(f.POWER_NOW)
-      if pw == nil and tonumber(f.CURRENT_NOW) and tonumber(f.VOLTAGE_NOW) then
-        pw = tonumber(f.CURRENT_NOW) * tonumber(f.VOLTAGE_NOW) / 1e6
-      end
-      bat.watts = counters.batteryWatts(pw)
-      local now_, full = tonumber(f.ENERGY_NOW), tonumber(f.ENERGY_FULL)
-      if now_ == nil and tonumber(f.CHARGE_NOW) then now_, full = tonumber(f.CHARGE_NOW), tonumber(f.CHARGE_FULL) end
-      bat.minutes = counters.batteryMinutes(bat.status, now_, full, tonumber(f.POWER_NOW) or tonumber(f.CURRENT_NOW))
-    end)
   end
 end
 
@@ -254,7 +114,7 @@ local function meterCpu(s)
   return v and v / 100, v and string.format("%d%%", math.round(v)), "CPU", deckColors
 end
 local function meterGpu(s)
-  local v = if gpu.kind and not given then (gpu.busy and gpu.busy * 100) else counters.gauge(s and s.gpu and s.gpu.usagePercent, 0, 100)
+  local v = if now.card and now.card.kind and not given then (now.card.busy and now.card.busy * 100) else counters.gauge(s and s.gpu and s.gpu.usagePercent, 0, 100)
   return v and v / 100, v and string.format("%d%%", math.round(v)) or "—", "GPU", deckColors
 end
 local function meterRam(s)
@@ -278,39 +138,32 @@ local function meterGpuTemp(s)
   local c = counters.gauge(s and s.gpu and s.gpu.tempC, -30, 130)
   return c and tempValue(c), c and string.format("%d°", math.round(c)) or "—", "GTP", heatColors
 end
-local diskCache = nil
 local function meterDisk(_s)
-  local d = noctalia.diskStats("/")
-  if d then diskCache = d end
-  local v = diskCache and diskCache.usagePercent
+  local v = now.disk and now.disk.usagePercent
   return v and v / 100, v and string.format("%d%%", math.round(v)) or "—", "SSD", deckColors
 end
-local function meterNet(s)
+local function rates(s)
   -- Noctalia's sampler computes the rates; drop anything beyond 100 Gbit/s (an interface counter reset) as "—"
   local rx = counters.gauge(s and s.net and s.net.rxBytesPerSec, 0, 12.5e9)
   local tx = counters.gauge(s and s.net and s.net.txBytesPerSec, 0, 12.5e9)
-  if rx == nil or tx == nil then return nil, "—", "NET", deckColors end
+  if rx and tx then return rx, tx end
+  return nil, nil
+end
+local function meterNet(s)
+  local rx, tx = rates(s)
+  if rx == nil then return nil, "—", "NET", deckColors end
   if useHistory("net") then return rx, nil, "NET", deckColors, tx end
-  return core.netScale(rx), "↓" .. core.bytes(rx) .. " ↑" .. core.bytes(tx), "NET", deckColors, core.netScale(tx)
+  local flows = { down = "↓" .. core.bytes(rx), up = "↑" .. core.bytes(tx) }
+  return core.netScale(rx), flows[layouts.abreast[1]] .. " " .. flows[layouts.abreast[2]], "NET", deckColors, core.netScale(tx)
 end
 local function meterWatts(_s)
-  local w, src
-  if bat.status == "Discharging" and bat.watts and bat.watts > 0 then
-    w, src = bat.watts, "bat"            -- whole laptop, from the battery's discharge rate
-  elseif rapl.watts then
-    w, src = rapl.watts, "rapl"          -- CPU package (RAPL), on AC or without a battery
-  elseif bat.status == "Charging" and bat.watts and bat.watts > 0 then
-    w, src = bat.watts, "charge"         -- no RAPL: the charge rate into the battery
-  end
+  local w, src, top = reading.watts(now.power or {})
   if src ~= wattsSrc then hist.watts = nil; wattsSrc = src end
-  if w == nil then return nil, "—", "PWR", heatColors end
-  local top = if src == "bat" then 45 else math.max(15, rapl.limitW or 28)
-  -- quantized so the text (and so the bar) does not change every tick: 0.5 W steps below 10 W, whole watts above
-  local shown = if w < 10 then math.round(w * 2) / 2 else math.round(w)
   -- one self-explanatory label ("PKG" failed the glance test); what it measures is in the hover text
-  return math.clamp(w / top, 0, 1), string.format(if w < 10 then "%.1fW" else "%.0fW", shown), "PWR", heatColors
+  return w and math.clamp(w / top, 0, 1), reading.wattsText(w), "PWR", heatColors
 end
 local function meterBattery(_s)
+  local bat = now.power or {}
   if bat.cap == nil then return nil, "—", "BAT", deckColors end
   local t = core.duration(bat.minutes)
   local txt = string.format("%d%%", bat.cap) .. (if t then " " .. t else "")
@@ -343,18 +196,20 @@ end
 -- --------------------------------------------------------------------------------------------- render
 local frozen = false
 local lastSample = {}
+local pieced = {}      -- the same for pieces
 
 -- hover text for every abbreviation on the bar (static: a changing tooltip would make the tree differ every tick)
-local function explain(id)
-  if id == "watts" then
-    if wattsSrc == "bat" then return "PWR - whole-laptop power draw, from the battery's discharge rate" end
-    if wattsSrc == "charge" then return "PWR - charge rate into the battery (this machine has no CPU power counter)" end
-    -- Noctalia shows at most 3 lines of 280 units in a tooltip (tooltip_manager.cpp): keep every text <= ~120 chars
-    return "PWR - CPU chip power (Intel RAPL): cores, built-in GPU, memory controller; 2 s average. On battery: whole laptop."
-  end
+local FLOWS = { down = "↓ download", up = "↑ upload" }
+local function flows(stacked)
+  local order = if stacked then layouts.stacked else layouts.abreast
+  return FLOWS[order[1]] .. ", " .. FLOWS[order[2]]
+end
+local function explain(id, stacked)
+  if id == "watts" then return reading.wattsTip(wattsSrc) end
   if id == "gpu" then
-    local how = if gpu.kind == "rc6" or gpu.kind == "xe" then "share of time the GPU was out of its idle (RC6) state"
-      elseif gpu.kind == "amd" then "amdgpu busy percent" else "Noctalia's GPU probe"
+    local kind = now.card and now.card.kind
+    local how = if kind == "rc6" or kind == "xe" then "share of time the GPU was out of its idle (RC6) state"
+      elseif kind == "amd" then "amdgpu busy percent" else "BrOS's GPU probe"
     return "GPU - graphics load: " .. how
   end
   return ({
@@ -364,7 +219,7 @@ local function explain(id)
     temp = "TMP - CPU temperature (package sensor)",
     gputemp = "GTP - GPU temperature",
     disk = "SSD - root disk space used",
-    net = "NET - network traffic per second: ↓ download, ↑ upload (all interfaces)",
+    net = "NET - network traffic per second: " .. flows(stacked) .. " (all interfaces)",
     battery = "BAT - battery charge and time left (CHG = charging, FUL = full)",
   })[id] or id
 end
@@ -372,14 +227,14 @@ local function explainSpark(id)
   local every = PERIOD * 2 / 1000
   local window = math.round(every * NSPARK / 60 * 10) / 10
   if id == "net" then
-    return string.format("network: ↓ download %s, ↑ upload %s; log scale to 10 MB/s; a point every %g s, last %g min",
-      if NET_SPARK == "mirror" then "above the line" else "cool colors", if NET_SPARK == "mirror" then "below" else "warm colors", every, window)
+    return string.format("network: %s; log scale to 10 MB/s; a point every %g s, last %g min",
+      if NET_SPARK == "mirror" then flows(true) .. " below the line" else "↓ download cool colors, ↑ upload warm colors", every, window)
   end
   return string.format("%s history: a point every %g s (full-send), last %g min, scale 0-100 %%", string.upper(id), every, window)
 end
 
 -- sparkline: rainbow by value = N clipped bands each showing the same graph in one deck color (bottom = cool,
--- top = hot); by time = N side-by-side slices of the series; mirror = the second series flipped below a baseline
+-- top = hot); by time = N side-by-side slices of the series; mirror = upload above a baseline, download flipped below
 local function bands(vals, cols, w, h, flip)
   -- Qoopa accepts only positive scales. Reverse time before rotating so newest stays on the right.
   if flip then
@@ -414,11 +269,11 @@ local function sparkNode(id, w, h)
     local cool = { rb[7], rb[6], rb[5], rb[4] }   -- download, low -> high: violet .. green
     local warm = { rb[3], rb[2], rb[1] }          -- upload, low -> high: yellow .. red
     if NET_SPARK == "mirror" then
-      local half = h / 2
+      local half, upTop = h / 2, layouts.stacked[1] == "up"
       node = ui.column({ gap = 0, width = w, height = h }, {
-        bands(v1, cool, w, half, false),
+        bands(if upTop then v2 else v1, if upTop then warm else cool, w, half, false),
         ui.box({ width = w, height = 0.6, fill = "outline_variant/0.5" }),
-        bands(v2, warm, w, half - 0.6, true),
+        bands(if upTop then v1 else v2, if upTop then cool else warm, w, half - 0.6, true),
       })
     else
       -- both series in one box: download = cool bands, upload = warm bands, painted over each other
@@ -449,8 +304,12 @@ local function sparkNode(id, w, h)
 end
 
 -- Compact columns share a 64-unit row: label, ring and a fixed right edge for the value.
-local tight = COMPACT and HISTORY == "columns"
-local labelWidth = if tight then 19 else 21
+local tight, labelWidth
+local function dense(on)
+  COMPACT, tight = on, on and HISTORY == "columns"
+  labelWidth = if tight then 19 else 21
+end
+dense(COMPACT)
 local function historyNode(id, s)
   local a, cols = s.picture, s.cols
   local track = core.alpha(cols[1], 0.26)
@@ -478,9 +337,11 @@ local function historyNode(id, s)
   elseif not a then
     kids[1] = ui.label({ text = "—", color = muted })
   elseif id == "net" then
-    for j, n in ipairs(a) do
-      local color = if j == 1 then cols[math.ceil(#cols * 0.7)] else cols[2]
-      local arrow = ui.label({ text = if j == 1 then "↓" else "↑", fontSize = if tight then 8.5 else 10,
+    -- Range has its two lines one above the other, the rest stand side by side.
+    for j, way in ipairs(if HISTORY == "range" then layouts.stacked else layouts.abreast) do
+      local n = if way == "down" then a[1] else a[2]
+      local color = if way == "down" then cols[math.ceil(#cols * 0.7)] else cols[2]
+      local arrow = ui.label({ text = if way == "down" then "↓" else "↑", fontSize = if tight then 8.5 else 10,
         fontWeight = "bold", color = if n == 0 then muted else color })
       local flow = { arrow }
       if HISTORY == "range" then
@@ -567,14 +428,12 @@ end
 
 -- Two rows share a column and a history trace. Keep both within a 36-unit bar.
 local function shortText(id, s)
-  if id == "battery" and bat.cap then return string.format("%d%%", bat.cap) end
+  if id == "battery" and now.power and now.power.cap then return string.format("%d%%", now.power.cap) end
   if id == "net" and s.txt and s.txt ~= "—" then
-    local rx, tx = string.match(s.txt, "↓(%S+) ↑(%S+)")
+    local rx, tx = string.match(s.txt, "↓(%S+)"), string.match(s.txt, "↑(%S+)")
     if rx then
-      local snap = noctalia.systemStats()
-      local r = snap and snap.net and snap.net.rxBytesPerSec or 0
-      local t = snap and snap.net and snap.net.txBytesPerSec or 0
-      return if t > r then tx .. "↑" else rx .. "↓"
+      local net = (given or now).net
+      return if (net.txBytesPerSec or 0) > (net.rxBytesPerSec or 0) then tx .. "↑" else rx .. "↓"
     end
   end
   return s.txt
@@ -606,21 +465,25 @@ local function stackRow(id, s, dimmed)
   return ui.row({ gap = 3, align = "center", tooltip = explain(id) }, kids)
 end
 
-local function stackNodes(dimmed)
-  local nodes, col, traces = {}, {}, {}
+-- -> the nodes, and the meters each of them shows
+local function stackNodes(ids, dimmed)
+  local nodes, shows, col, traces, two = {}, {}, {}, {}, {}
   local function flush()
     if #col == 0 then return end
     table.insert(nodes, ui.column({ gap = 2, justify = "center" }, col))
+    table.insert(shows, two)
     -- Two Classic traces share the same width as one, in meter order.
     if #traces > 0 then
       table.insert(nodes, ui.column({ gap = 2 }, traces))
+      table.insert(shows, two)
     end
-    col, traces = {}, {}
+    col, traces, two = {}, {}, {}
   end
-  for _, id in ipairs(METERS) do
+  for _, id in ipairs(ids) do
     local s = lastSample[id]
     if s then
       table.insert(col, if useHistory(id, s.v) then historyNode(id, s) else stackRow(id, s, dimmed))
+      table.insert(two, id)
       if not useHistory(id, s.v) and core.has(SPARK, id) and hist[id] then
         table.insert(traces, sparkNode(id, 30, 12))
       end
@@ -628,7 +491,7 @@ local function stackNodes(dimmed)
     end
   end
   flush()
-  return nodes
+  return nodes, shows
 end
 
 -- what the bar would show, as a string: the lit LEDs (and peak) per meter, the texts, the sparklines' version, the
@@ -637,10 +500,14 @@ end
 -- overran Noctalia's 25 ms budget on a loaded, throttled laptop).
 local lastSig = nil
 local function renderSig(dimmed)
-  local parts = { tostring(dimmed), tostring(frozen), tostring(histVer), tostring(wattsSrc), tostring(gpu and gpu.kind), STYLE,
+  local parts = { tostring(dimmed), tostring(frozen), tostring(histVer), tostring(wattsSrc), tostring(now.card and now.card.kind), STYLE,
     tostring(core.darkText()) }
-  if layout then return layout.signature(lastSample, parts, bat) end
-  for _, id in ipairs(METERS) do
+  if layout then
+    local told = layout.signature(pieced, parts, now.power or {})
+    if not ownRows then return told end
+    parts = { told }
+  end
+  for _, id in ipairs(if layout then layout.rows else METERS) do
     local s = lastSample[id]
     if s then
       if useHistory(id, s.v) then
@@ -657,24 +524,32 @@ local function renderSig(dimmed)
   return table.concat(parts, "|")
 end
 
+local function openNodes(ids, dimmed)
+  local nodes, shows = {}, {}
+  for _, id in ipairs(ids) do
+    local s = lastSample[id]
+    if s then
+      table.insert(shows, { id })
+      table.insert(nodes, if useHistory(id, s.v) then historyNode(id, s)
+        else meterNode(id, s.v, s.txt, s.label, s.cols, s.v2, dimmed))
+    end
+  end
+  return nodes, shows
+end
+
 local function render(dimmed, force)
   if output and covered[output] then return end
   local sig = renderSig(dimmed)
   if sig == lastSig and not force then return end
   lastSig = sig
-  local nodes = {}
   local tips = {}
-  for _, id in ipairs(METERS) do
-    local s = lastSample[id]
-    if s then
-      if not COMPACT then
-        table.insert(nodes, if useHistory(id, s.v) then historyNode(id, s)
-          else meterNode(id, s.v, s.txt, s.label, s.cols, s.v2, dimmed))
-      end
-    end
-  end
-  if layout then nodes = { layout.draw(lastSample, explain) }
-  elseif COMPACT then nodes = stackNodes(dimmed) end
+  local nodes = if layout then { layout.draw(pieced, explain, function(row, ids)
+      dense(row == "labels-right")
+      HEADLINE = row == "arcade"
+      local kids, shows = (if COMPACT then stackNodes else openNodes)(ids, dimmed)
+      return kids, if tight then 12 elseif COMPACT then 6 else 10, shows
+    end) }
+    elseif COMPACT then stackNodes(METERS, dimmed) else openNodes(METERS, dimmed)
   local container = if vertical then ui.column else ui.row
   barWidget.render(container({ gap = if tight then 12 elseif COMPACT then 6 else 10, align = "center", opacity = if dimmed then 0.45 else 1 }, nodes))
   -- per-meter hover texts carry the explanations; the widget-level tooltip only says when the rack is frozen
@@ -684,9 +559,9 @@ end
 
 local tickN = 0
 local function sample()
-  local s = given or noctalia.systemStats()
+  local s = given or now
   tickN += 1
-  local now = noctalia.nowMs()
+  local at = if given then noctalia.nowMs() else now.at or 0
   local pushSpark = (tickN % 2 == 1) and not idle
   for _, id in ipairs(METERS) do
     local reader = READERS[id]
@@ -697,8 +572,8 @@ local function sample()
       if id == "gpu" then
         -- The panel consumes this same reading, including on RC6-only machines.
         local pct = if v then math.round(v * 100) else -1
-        if pct ~= gpu.published then
-          gpu.published = pct
+        if pct ~= gpuShown then
+          gpuShown = pct
           noctalia.state.set("rack.gpu", pct)
         end
         if v == nil then
@@ -706,9 +581,18 @@ local function sample()
         end
       end
       local window = windows[id]
-      if window and v ~= nil and history.record(window, now, if id == "net" then s.net.rxBytesPerSec else v,
+      if window and v ~= nil and history.record(window, at, if id == "net" then s.net.rxBytesPerSec else v,
           if id == "net" then s.net.txBytesPerSec else nil) then
         noctalia.state.set("rack.past." .. id, window)
+      end
+      if layout then      -- a piece gets the raw rates and the whole two minutes, whatever stands in rows beside it
+        local one = { v = v, v2 = v2, txt = txt, label = label, past = window }
+        if id == "net" then one.v, one.v2 = rates(s) end
+        if window and one.v ~= nil then
+          one.picture = if id == "net" then history.net(window, "layout", one.v, one.v2) else history.load(window, "layout", one.v)
+        end
+        pieced[id] = one
+        if not ownRows then continue end
       end
       if useHistory(id, v) then
         if v ~= nil then
@@ -754,36 +638,39 @@ local function applyMode()
     if TESTBED then noctalia.log("topshelf rack " .. tostring(output) .. " resumed") end
     frozen = false
     setGpu(true)
-    sample(); render(false); readSources()
+    now = noctalia.state.get("reading") or now
+    sample(); render(false)
     if output then noctalia.state.set("rack.at." .. output, noctalia.nowMs()) end
   else
     setGpu(true)
   end
 end
 
-local function tick()
-  lastTickAt = noctalia.nowMs()
+local function tick(r)
+  lastTickAt, now = noctalia.nowMs(), r
   if not active() then return applyMode() end
+  setGpu(true)
   sample()
   render(false)
   if output then noctalia.state.set("rack.at." .. output, lastTickAt) end
-  readSources()
 end
 
--- the pulse service's clock (one per plugin: every widget of the bar renders in the same frame)
+-- the pulse service's reading (one per plugin: every widget of the bar renders in the same frame)
 -- guarded: an error here must not count toward Noctalia disabling the meters (5 errors a minute)
-noctalia.state.watch("tick", function()
-  local ok, err = pcall(tick)
+noctalia.state.watch("reading", function(r)
+  local ok, err = pcall(tick, r)
   if not ok then noctalia.log("topshelf rack tick failed: " .. tostring(err)); lastSig = nil end
 end)
 
 noctalia.getSetting("theme")   -- a change of look comes to onConfigChanged
 function onConfigChanged() noctalia.setUpdateInterval(450) end
--- a change of look, and the watchdog: if the pulse service is gone, keep ticking slowly on our own
+-- a change of look, and the watchdog: if the pulse service is gone, read slowly on our own
 function update()
   noctalia.setUpdateInterval(30000)
   render(frozen)
-  if noctalia.nowMs() - lastTickAt > math.max(3 * PERIOD, 10000) and not idle then tick() end
+  if noctalia.nowMs() - lastTickAt > math.max(3 * PERIOD, 10000) and not idle then
+    tick(readAlone())
+  end
 end
 
 noctalia.state.watch("send", function(v)
@@ -802,7 +689,7 @@ end)
 function onIpc(event, payload)
   -- test bed: an error outside the guard (five get the widget disabled: the self-heal test)
   if TESTBED and event == "crash" then error("test crash") end
-  if event == "refresh" then tick() end
+  if event == "refresh" then tick(now) end
   if event == "seed" and TESTBED and payload and payload ~= "" then
     -- tools/bar-tiles.py: these readings, and what the last two minutes were
     given = noctalia.json.decode(payload)
@@ -835,15 +722,12 @@ function onClick() noctalia.togglePanel("hyprbro/topshelf:shelf") end
 function onMiddleClick() noctalia.togglePanel("hyprbro/topshelf:customize") end
 
 function onExit()
-  if gpu.published then noctalia.state.set("rack.gpu", -1) end
+  if gpuShown then noctalia.state.set("rack.gpu", -1) end
   setGpu(false)
 end
 
-discover()
-findGpu()
 setGpu(active())
 if active() then
-  readSources()
   sample()
   render(false)
 end

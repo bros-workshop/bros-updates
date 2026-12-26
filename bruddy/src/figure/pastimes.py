@@ -1,8 +1,9 @@
 """Little Bro's occasional business on a quiet strip of floor."""
 from math import cos, exp, pi, sin
+from . import dismount, stance
 from .motion import ease, mix, setlimb
 
-LENGTH = {"last_inch": 2.7, "shoe": 5.2, "kickturn": 10.4, "dim": 3.8}
+LENGTH = {"last_inch": 2.7, "shoe": 5.2, "kickturn": 10.6, "dim": 3.8}
 
 
 def ramp(t, a, b):
@@ -98,7 +99,8 @@ def progress(t):
     return f if leg % 2 == 0 else 1-f
 
 
-def kickturn(v, t):
+def kickturn(v, t, away=1):
+    """There and back on the one line. He and the board come round together, so half the time his back is to us."""
     leg = run(t)
     u = t-.45-leg*2.6
     side = 1 if leg%2 == 0 else -1
@@ -108,32 +110,54 @@ def kickturn(v, t):
     pitch = .43*(ramp(u, 1.68, 1.94)-ramp(u, 2.34, 2.54)) if pivot else 0
     load = pitch/.43
     push = ramp(u, .05, .32)-ramp(u, .56, .95)
-    launch = ramp(t, .15, .6)-ramp(t, 10.03, 10.4)
-    board = ramp(t, 0, .36)-ramp(t, 10.07, 10.4)
+    launch = ramp(t, .15, .6)-ramp(t, 10.1, 10.45)
+    hop = ramp(t, .08, .26)-ramp(t, .36, .6)+ramp(t, 9.95, 10.1)-ramp(t, 10.15, 10.4)
     axis, depth = side*cos(pi*yaw), sin(pi*yaw)
     torso = side*cos(pi*shoulder)
+    chest = torso, sin(pi*shoulder)
     tail = side*(1-2*ramp(u, 2.09, 2.56)) if pivot else side
-    hip = 35+6*load-5*push
+    square = 1-.8*push
+    hip = 38.5+6*load-5*push
     lean = (5+6*push-11*load)*torso
     v[1] = launch
-    v[4:6] = mix(v[4:6], (lean*1.4, hip+43-6*push), launch)
-    v[8] = mix(.17, .44*torso, launch)
+    v[4:6] = mix(v[4:6], (lean*1.4, hip+42-6*push), launch)
+    behind = max(0., -away*torso)       # his back is to us, so he looks further round
+    v[8] = mix(.17, (.44+.14*behind)*torso, launch)
     v[9] = -.15*push*side+.12*load*torso
-    v[12:14] = mix(v[12:14], (-5*axis*load, hip), launch)
+    v[12:14] = mix(v[12:14], (-11*axis*load, hip), launch)
     v[16:18] = mix(v[16:18], (lean, hip+18-5*push), launch)
     v[66:69] = [launch, 3, t*80]
     v[77] = launch
-    v[80] = (1-tail)/2*(1-ramp(t, 10.01, 10.39))
-    v[84:88] = [axis, depth, pitch, board]
+    v[80] = (1-tail)/2*(1-ramp(t, 10.12, 10.5))
+    v[84:88] = [axis, depth, pitch, 1]
+    gone = 1-(t-.08)/.42 if t < .5 else (t-10.02)/.42
+    if gone > 0:
+        dismount.show(v, *dismount.spine(v[16], min(1, gone), way=side), cut=dismount.UP, short=1.)
+        if gone >= 1:
+            v[67] = 0
+
+    def spot(along, across, way=chest):
+        return along*way[0]-away*across*way[1], along*way[1]+away*across*way[0]
     for j, sign in enumerate((-1, 1)):
         kick = push*(1-j)
-        along = sign*14-kick*26
-        x = along*cos(pitch)*axis
-        y = 15+(26+along)*sin(pitch)-kick*9.9
-        arm = sign*(11+15*load+9*push)
-        setlimb(v, j, (-5*axis*load+sign*4*axis, hip, -sign*5),
-                (x*.63+6*axis, (hip+y)*.5+4*sign*load, 7-sign*6),
-                (x, y, sign*depth*13-sign*5), pitch*axis,
-                (lean+sign*6, hip+16-5*push, -sign*5),
-                (lean+arm*.77, hip+4+load*7, -sign*7),
-                (lean+arm, hip-6+load*16+sign*4*push, -sign*9), launch)
+        # Back over the tail to lift the nose. The pushing foot steps down beside the board.
+        along = (stance.FRONT if j else stance.BACK)-6*load
+        (x, y, z), way = stance.planted(along, (1.26-.7*push if j else 1.42*(1-kick)), away, (axis, depth), pitch)
+        beside = 21 if away*axis > 0 else -28       # nearer to us, or on the far side of the board
+        gx, gz = spot(-20, abs(beside), (axis, depth))
+        x, z = mix(x, gx, kick), mix(z, gz, kick)
+        y = mix(y, 4.4 if gz > 0 else 5.4, kick)+36*kick*(1-kick)
+        stance.point(v, j, mix(stance.STANDING[2*j:2*j+2], way, launch))
+        arm = 11+15*load+9*push
+        hx, hz = spot(sign*4.4, mix(-5*sign, -1.5*sign, square)+(2 if beside > 0 else 11)*kick)
+        kx, kz = spot(sign*(9+5*load)-8*kick, mix(mix(3, 6, square), abs(beside)-1, kick))
+        sx, sz = spot(sign*7.6, -3.4*sign)
+        ex, ez = spot(sign*(7+arm*.62), -5*sign)
+        px, pz = spot(sign*(7+arm), -6*sign)
+        setlimb(v, j, (-11*axis*load+hx, hip, hz), (-5*axis*load+kx, (hip+y)*.5+(4 if j else 5)*load, kz), (x, y, z), pitch*axis,
+                (lean+sx, hip+16-5*push, sz), (lean+ex, hip+4+load*7, ez),
+                (lean+px, hip-6+load*16+sign*4*push, pz), launch)
+        for k, much in ((1, 9), (5, 14), (9, 17), (13, 9), (17, 9), (15, 9)):
+            v[24+20*j+k] += much*hop
+    for k in (5, 13, 17):
+        v[k] += 9*hop

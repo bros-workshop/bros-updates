@@ -26,8 +26,8 @@ from fixed_release import (ANCHOR, BOOT_SIGNER_FILES, FACTORY_STAMPS, HALFPIPE, 
                            HOUSE_DIRECTORY, LEXAR, PROFILE_FORMAT, PUBLIC_PREDECESSORS, REVISION,
                            ahead_inventory, authenticate, check_boot_signer_files, check_desktop_candidate, closure,
                            compatible_replacements, desktop_projection,
-                           digest, directory, generation_delta, house_rows, inspect_payload, make_generation,
-                           package_blob, profile_db_path, profile_differences,
+                           digest, directory, generation_delta, house_rows, included_names, inspect_payload,
+                           make_generation, package_blob, profile_db_path, profile_differences,
                            profile_name, read_manifest, require, restore_catalog, retirement_names,
                            select_manifest, validate_successor, write_blob)
 from fixed_release_adopter import expected, inventory, load_json, match, SHA, shape
@@ -556,7 +556,7 @@ def signed_app_routes(private, commit):
         return None
     scripts = private / "app-routes"
     scripts.mkdir(mode=0o700)
-    for name in ("release-app-routes", "app-queue", "craft.py", "bros-steam-setup.desktop"):
+    for name in ("release-app-routes", "app-queue", "craft.py", "steam", "steam.desktop", "bros-steam-setup.desktop"):
         write_blob(private, commit, f"{directory}/{name}", scripts / name, 512 * 1024)
     return runpy.run_path(str(scripts / "release-app-routes"))
 
@@ -595,7 +595,7 @@ def prepare_successor(stage, tag, commit, predecessor, uid, *, state=Path("/var/
             write_blob(work, commit, f"{data}/{source}", prepared / f"{origin}.db", 16 * 1024**2)
         routes = signed_app_routes(work, commit)
         from fixed_release_recovery import protect, recover
-        from promotion_recovery import arm, install_boot_runtime, validate_request
+        from promotion_recovery import arm, count_first_start, install_boot_runtime, validate_request
         with routes["legacy_guard"](Path("/")) if routes else nullcontext():
             marker = {"undo": False, "uid": uid, "snapshot": None, "predecessor": predecessor,
                       "commit": commit, "tag": tag, "system_before": base["commit"]}
@@ -619,6 +619,7 @@ def prepare_successor(stage, tag, commit, predecessor, uid, *, state=Path("/var/
                 except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
                     raise RuntimeError("BrOS could not restore the previous system generation.") from error
                 raise
+        count_first_start(state, number)
         print(message, flush=True)
         return number
 
@@ -645,6 +646,8 @@ def install_boot_signer(signed, root=Path("/")):
     directory = root / SIGNER_DIR
     refresh = directory / "refresh-secure-boot"
     if not refresh.is_file():
+        from fixed_release_recovery import publish_loader
+        publish_loader(root)
         return
     payload = signer_payload(signed)
     for name in ("machine.key", "machine.pem", "vendor/shimx64.efi.signed", "vendor/mmx64.efi.signed"):
@@ -738,7 +741,7 @@ def install_signed_runtime(signed):
         for name in ("fixed_release", "fixed_release_adopter", "fixed_release_alpm", "fixed_release_trust",
                      "fixed_release_apply", "fixed_release_recovery", "promotion_recovery", "roles", "boot_identity"):
             shutil.copy2(signed / "core/lib" / (name + ".py"), replacement / (name + ".py"), follow_symlinks=False)
-        for name in ("bro-fixed-release.py", "bro-fixed-release-bootstrap.py", "bro-fixed-release-recover.py"):
+        for name in ("bro-fixed-release.py", "bro-fixed-release-recover.py"):
             shutil.copy2(signed / "core/libexec" / name, replacement / name, follow_symlinks=False)
         for path in replacement.iterdir():
             owned(path, file=True)
@@ -858,7 +861,7 @@ def flatpak_boot_skip(root, runner=subprocess.run):
 
 
 def package_archives(work, private, pending, target, changes, qoopa, *, repairs=(), house_packages=None,
-                     bros_database=None):
+                     bros_database=None, included=()):
     batches = []
     for name in changes:
         artifact = target[name]
@@ -867,7 +870,9 @@ def package_archives(work, private, pending, target, changes, qoopa, *, repairs=
         else:
             filename = artifact["filename"]
             source = f"{HOUSE_DIRECTORY}/packages/{package_blob(artifact)}"
-            if name in repairs and artifact["origin"] != "bros" and not git(private, "ls-tree", pending["commit"], "--", source):
+            # A release carries Steam's parts that a PC with NVIDIA lacks. The rest comes from the package
+            # cache or the archive, each checked like a repair.
+            if (name in repairs or name in included) and artifact["origin"] != "bros" and not git(private, "ls-tree", pending["commit"], "--", source):
                 archive = locate_repair_archive(artifact, work / filename)
             else:
                 archive = write_blob(private, pending["commit"], source, work / filename, artifact["size"])
@@ -885,7 +890,7 @@ def package_archives(work, private, pending, target, changes, qoopa, *, repairs=
                 verify_arch_package(work, adjacent, archive, distro="cachyos")
             else:
                 verify_arch_package(work, adjacent, archive)
-        links = house or name in repairs or name in FLATPAK_PACKAGES
+        links = house or name in repairs or name in included or name in FLATPAK_PACKAGES
         batches.append((archive, artifact | {"compatibility_archive": True} if links else artifact))
     return batches
 
@@ -1079,6 +1084,7 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
             manifest = select_manifest(manifest, pending["selected"], pending.get("factory"))
             lock, payload = read_manifest(manifest, pending, inputs, work)
             retired = retirement_names(manifest)
+            included = included_names(lock, manifest)
             profile = profile_name(pending["selected"]).replace("+", "-")
             if "lexar_welcome" in manifest:
                 profile = f"lexar-{profile}"
@@ -1235,7 +1241,7 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                 requested = [name for name in changes if name in archives]
                 payloads = package_archives(work, work, pending, archives, requested, payload,
                                             repairs=repairs | missing_tools, house_packages=houses,
-                                            bros_database=bros_database) + fonts
+                                            bros_database=bros_database, included=included) + fonts
                 deferred = set(previous.get("set_aside_packages", ())) if successor is not None else set()
                 catalog = restore_catalog(manifest, repository_rows)
                 requests = sorted((deferred | carried.keys()) & catalog.keys())
@@ -1276,6 +1282,8 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                 if retired:
                     data["retirements"] = sorted(retired)
                     data["retirement_absent"] = sorted(retired - after.keys())
+                if included:
+                    data["included_groups"] = manifest["included_groups"]
                 pacsave_plan = transaction.retirement_pacsaves
                 if pacsave_plan:
                     from fixed_release_recovery import shell_evidence
@@ -1297,11 +1305,13 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                 if deferred:
                     data["set_aside_packages"] = sorted(deferred)
                 steam_wrapper = None
+                steam_here = bool(included) or ("steam" in pending["selected"] and "steam" in after)
                 if routes:
                     paths = list(routes["PATHS"])
-                    stock_steam_wrapper = routes.get("stock_steam_wrapper")
-                    if protect is not None and stock_steam_wrapper:
-                        steam_wrapper = stock_steam_wrapper(root)
+                    if protect is not None and steam_here and "steam_routes" in routes:
+                        paths.extend(routes["steam_routes"](root))
+                    elif protect is not None and routes.get("stock_steam_wrapper"):
+                        steam_wrapper = routes["stock_steam_wrapper"](root)
                         if steam_wrapper:
                             paths.append(steam_wrapper)
                     data["app_route_paths"] = sorted(str(path).lstrip("/") for path in paths)
@@ -1357,7 +1367,7 @@ def apply(stage, *, root=Path("/"), state=Path("/var/lib/bros-fixed-release"),
                 if root == Path("/") and HALFPIPE in changes:
                     check_halfpipe_install(house_rows(manifest)[houses[HALFPIPE]]["fork_commit"])
                 if routes:
-                    routes["activate"](root, "steam" in pending["selected"] and "steam" in after)
+                    routes["activate"](root, steam_here)
                     if steam_wrapper:
                         routes["migrate_steam_wrapper"](root)
                 if restored:

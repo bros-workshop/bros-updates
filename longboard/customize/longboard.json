@@ -107,6 +107,7 @@
         {
           "key": "wallpapers.rule",
           "label": "More desktops than pictures",
+          "short_label": "Extra desktops",
           "type": "choice",
           "default": "cycle",
           "choices": [
@@ -155,7 +156,7 @@
             },
             {
               "value": "builtin",
-              "label": "Noctalia built-in"
+              "label": "Built-in"
             },
             {
               "value": "keep",
@@ -439,6 +440,20 @@
               "preview": {
                 "image": "{root}/longboard/customize/previews/preferences/motif-blossom.webp"
               }
+            },
+            {
+              "value": "eclipse",
+              "label": "Eclipse",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/motif-eclipse.jpg"
+              }
+            },
+            {
+              "value": "moth",
+              "label": "Moth",
+              "preview": {
+                "image": "{root}/longboard/customize/previews/preferences/motif-moth.png"
+              }
             }
           ],
           "preview": {
@@ -485,7 +500,7 @@
             "value": "builtin"
           },
           "label": "Built-in colors",
-          "help": "Used when bar colors are set to Noctalia built-in.",
+          "help": "Used when bar colors are set to Built-in.",
           "preview": {
             "stage": "longboard/customize/DeckStage.qml"
           },
@@ -519,7 +534,7 @@
             },
             {
               "value": "Noctalia",
-              "label": "Noctalia"
+              "label": "Original"
             },
             {
               "value": "Nord",

@@ -380,6 +380,25 @@ if want hooks; then
     s1=$(sha256sum <"$h/.config/cursor-fluid/config.look")
     J "$h" "$fluid/hooks/deck" "$repo/longboard/decks/hackerman/deck.json" >/dev/null 2>&1
     check "deck hook: a look with its own colors is left alone" test "$(sha256sum <"$h/.config/cursor-fluid/config.look")" = "$s1"
+    # A Deck whose trail matches its pointer (plasma.palette = pointer)
+    look="$h/.config/cursor-fluid/config.look"
+    J "$h" python3 -I "$fluid/lib/plasma.py" set look classic >/dev/null 2>&1
+    echo '{"name": "pair", "palette": {"accent": "#112233", "accent2": "#445566"}, "cursor": {"colors": ["#FF5A14", "#3a5cff"]}, "plasma": {"palette": "pointer"}}' >"$W/pair.json"
+    J "$h" "$fluid/hooks/deck" "$W/pair.json" >/dev/null 2>&1
+    check "trail: the pointer's two colors, kept apart" grep -Pzq "palette = ff5a14 3a5cff\ntone = pair\n" "$look"
+    check "trail: two colors never pile up into a flat disc" grep -Pzq "color_intensity = 0.09\ncontrast = 1.4\ncore = 0.6\nsheen = 0.5\n" "$look"
+    J "$h" python3 -I "$fluid/lib/plasma.py" set look silk >/dev/null 2>&1
+    J "$h" "$fluid/hooks/deck" "$W/pair.json" >/dev/null 2>&1
+    check "trail: silk keeps its own strength in two colors" grep -Pzq "color_intensity = 0.13\n(.*\n)*tone = pair\n" "$look"
+    J "$h" python3 -I "$fluid/lib/plasma.py" set look classic >/dev/null 2>&1
+    sed 's/, "cursor": [^]]*]}//' "$W/pair.json" >"$W/accents.json"
+    J "$h" "$fluid/hooks/deck" "$W/accents.json" >/dev/null 2>&1
+    check "trail: the accents when the Deck names no colors" grep -q "^palette = 112233 445566" "$look"
+    J "$h" "$fluid/hooks/deck" "$repo/longboard/decks/hellfire/deck.json" >/dev/null 2>&1
+    check "trail: another Deck gets classic back" test ! -e "$look"
+    J "$h" python3 -I "$fluid/lib/plasma.py" set look storm >/dev/null 2>&1
+    J "$h" "$fluid/hooks/deck" "$W/pair.json" >/dev/null 2>&1
+    check "trail: storm keeps its electric blue" grep -q "^palette = 00e5ff" "$look"
     printf 'fps = 30\n' >"$h/.config/cursor-fluid/config.level"
     XENV="HYPRBRO_COMPONENT=fluid HYPRBRO_ADOPT=1" J "$h" "$fluid/hooks/install" --uninstall >"$W/uninst.txt" 2>&1
     check "uninstall removes config.look" test ! -e "$h/.config/cursor-fluid/config.look"
@@ -496,6 +515,8 @@ im=Image.open(sys.argv[1]).convert("RGBA"); print(sum(1 for p in im.getdata() if
         for g in hex binary bro; do
             check "glyph set $g renders" sh -c "'$FXB' hackerman '$W/fx' --path sweep --frames 41 --from 40 --every 1000 --set hackerman.glyphs=$g >/dev/null"
         done
+        if python3 -IB "$here/test_sparkles.py"; then ok; else no "Sparkles"; fi
+        if python3 -IB "$here/test_blackhole.py"; then ok; else no "Black hole"; fi
         check "the probe effect renders" sh -c "'$FXB' probe '$W/fx' --path sweep --frames 60 --every 1000 >/dev/null"
         check "fxbook refuses the plasma (lookbook draws it)" sh -c "! '$FXB' plasma '$W/fx' --frames 2 >/dev/null 2>&1"
         check "fxbook refuses an unknown setting" sh -c "! '$FXB' hackerman '$W/fx' --set hackerman.nope=1 >/dev/null 2>&1"

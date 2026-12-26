@@ -31,7 +31,7 @@ run status >/dev/null || true
 # A fresh install has no CachyOS skeleton to name the Qt theme, and no Konsole for terminal apps.
 grep -qx 'export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-qt6ct}"' "$T/home/.config/uwsm/env.d/50-hyprbro-fit"
 grep -q '"QT_QPA_PLATFORMTHEME", "qt6ct"' < <(run fragment)
-grep -Fq 'match = { class = "^com\\.interversehq\\.qView$" }, opacity = "1.0 override"' < <(run fragment)
+if grep -q hl.window_rule < <(run fragment); then echo "toolkit: window rule in cursor fragment"; exit 1; fi
 grep -qx 'TerminalApplication=kitty' "$T/home/.config/kdeglobals"
 grep -qx 'TerminalService=kitty.desktop' "$T/home/.config/kdeglobals"
 # Files opens archives like folders, until the person turns that off (Files then removes the key)

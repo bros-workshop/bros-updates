@@ -24,8 +24,27 @@ namespace bruddy {
 using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
 
+// The worker's private datagram socket. The token is random and only the worker and the compositor know it.
+inline int listener(const std::string& token) {
+    if (token.size() != 32 || !std::ranges::all_of(token, [](unsigned char ch) { return std::isxdigit(ch); }))
+        return -1;
+    const int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    const auto name = "bruddy-world-" + token;
+    sockaddr_un peer{};
+    peer.sun_family = AF_UNIX;
+    std::memcpy(peer.sun_path + 1, name.data(), name.size());
+    if (fd >= 0 && !connect(fd, reinterpret_cast<const sockaddr*>(&peer), offsetof(sockaddr_un, sun_path) + 1 + name.size()))
+        return fd;
+    if (fd >= 0) close(fd);
+    return -1;
+}
+
 class WorldView {
   public:
+    // He is in the air over a turning cube and needs a spot on the page that is arriving. What settles after a second
+    // on a page he already lives in is good enough to come down on.
+    bool landing = false;
+
     void start() {
         timer = makeShared<CEventLoopTimer>(std::nullopt, [this](auto, void*) {
             const auto mon = Desktop::focusState()->monitor();
@@ -115,20 +134,11 @@ class WorldView {
         int height = 0;
         if (!(in >> height >> token) || (in >> extra) ||
             (setting != "camp" && setting != "wander" && setting != "live") ||
-            (height < 48 || height > 96) ||
-            token.size() != 32 || !std::ranges::all_of(token, [](unsigned char ch) { return std::isxdigit(ch); }))
+            height < 48 || height > 96)
             return "invalid Little Bro world settings";
         disable();
-        fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
-        const auto name = "bruddy-world-" + token;
-        sockaddr_un peer{};
-        peer.sun_family = AF_UNIX;
-        std::memcpy(peer.sun_path + 1, name.data(), name.size());
-        if (fd < 0 || connect(fd, reinterpret_cast<const sockaddr*>(&peer),
-                             offsetof(sockaddr_un, sun_path) + 1 + name.size())) {
-            disable();
-            return "Little Bro world listener unavailable";
-        }
+        fd = listener(token);
+        if (fd < 0) return "Little Bro world listener unavailable";
         size = height;
         visitHeights = setting == "camp" ? 0 : setting == "wander" ? 1.6 : 2.8;
         campDelay = setting == "camp" ? 2s : setting == "wander" ? 1000ms : 500ms;
@@ -292,6 +302,7 @@ class WorldView {
                 if (now>=movingUntil) fallFrom.reset();
                 auto next=homes(interior,scene);
                 ground.observe(places,next,scene,seconds(now));
+                if (landing && places.empty()) for (auto& h : next) h.ready=seconds(now);
                 places=std::move(next);
                 if (fallFrom && home && now<movingUntil) {
                     // A full repaint during the jump need not end it. Check
@@ -561,6 +572,9 @@ class WorldView {
             return;
         const auto mon = Desktop::focusState()->monitor();
         if (!mon)
+            return;
+        // Losing the keyboard repaints a window, a frame before its page turns away. He is not in the way there.
+        if (const auto w = owner.lock(); w && w->m_workspace != mon->m_activeWorkspace && w->m_workspace != mon->m_activeSpecialWorkspace)
             return;
         auto damage = state.damage.copy();
         if (state.updated.bits.viewport || (!state.bufferDamage.empty() &&

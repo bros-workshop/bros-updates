@@ -40,6 +40,38 @@ ShellRoot {
     property bool speakReceipt: false
     property string firstFolder: ""
     property bool spokeStorage: false
+    // Woken by voice, and nobody has reached for a key since. The answer is read from across the room.
+    property bool couch: false
+    property string request: ""
+    readonly property bool couchCard: couch && !failed && !view.storage && !view.listing && !view.meter && !view.testing
+        && !view.picking && !view.checklist?.length && !view.shotImage && !view.jobId && !view.jobList
+    readonly property bool resting: couchCard && expanded && !closing && !waiting && !requestingMic && !listening
+        && !decoding && !speaking && !reviewing && !applying && !view.scan
+    // A controller answers the card on screen. The worker reads it only after this asks, and only for this card.
+    property var held: ({})
+    property bool padGone: false
+    readonly property var hands: padGone ? null : view.hands || null
+    property int picked: 0
+    readonly property var picks: view.review ? [] : (view.choices || []).filter(c => !c.inline && !c.footer && c.icon !== "undo").slice(0, 3)
+    function offerHands() {
+        held = {}
+        picked = 0
+        padGone = false
+        if (view.hands && expanded && !closing && !waiting && !dashboard.typing && (view.review || couchCard && picks.length > 1))
+            worker.write(JSON.stringify({type: "hands", card: view.review || "picks"}) + "\n")
+    }
+    function padAnswered(told) {
+        if (told.gone) { held = {}; padGone = true }
+        if (closing || waiting || !expanded || dashboard.typing) return
+        if (told.hold !== undefined) held = told
+        else if (told.move && picks.length) picked = Math.max(0, Math.min(picks.length - 1, picked + told.move))
+        else if (told.done && told.card === (view.review || "picks")) {
+            if (told.done === "no") send({type: "home"})
+            else if (view.review) send({type: "approve", review: view.review, pad: told.style})
+            else send({type: "choose", id: picks[picked].id})
+        }
+    }
+    onRestingChanged: resting ? rest.restart() : rest.stop()
     function tellAudio(event) {
         if (audio.running) audio.write(JSON.stringify(event) + "\n")
     }
@@ -60,6 +92,13 @@ ShellRoot {
         if (event.close) { dismiss(); return }
         if (event.interrupt) { resetAudio(); interrupt(); return }
         if (event.error) { resetAudio(); talkError = event.error; return }
+        if (event.kit) {        // he can't hear yet: the card with the speech kit, once the window can take it
+            resetAudio()
+            if (!expanded) expand()
+            if (waiting) pendingFinal = event
+            else send({type: "choose", id: "speech-kit"})
+            return
+        }
         if (event.idle) { speaking = requestingMic = listening = decoding = awaitingFrame = false; return }
         if (event.listening === talkTurn) {
             requestingMic = false
@@ -79,6 +118,8 @@ ShellRoot {
             interruptList()
             talkTurn = event.arm
             handsfree = !!event.handsfree
+            if (!!event.wake !== couch) request = ""
+            couch = !!event.wake
             requestingMic = true
             draftToken = !event.handsfree && view.t3Draft ? view.review : ""
             awaitingFrame = true
@@ -97,7 +138,9 @@ ShellRoot {
             }
             narrated = true
             spokeStorage = false
-            send({type: "dictate", text: event.final, review: draftToken, firstFolder: firstFolder})
+            request = event.final
+            send({type: "dictate", text: event.final, review: draftToken, firstFolder: firstFolder,
+                  clipped: !!event.clipped, follow: !!event.follow})
         }
     }
     Connections {
@@ -188,6 +231,7 @@ ShellRoot {
             advance.stop()
             if (event.type !== "fold") waiting = true
         }
+        if (event.type === "ask" || event.type === "command") couch = false
         if (event.type === "ask") voice({begin: event.text})
         else if (event.type === "choose" && event.id === "folders") voice({begin: ""})
         else if (event.type !== "sample" && event.type !== "scan") interrupt()
@@ -203,6 +247,7 @@ ShellRoot {
         }
         if (reply.thinking) { thinking = reply.thinking === "start"; return }
         if (reply.focusTransfer) { focusTransfer = true; return }
+        if (reply.pad) { reply.pad.forEach(padAnswered); return }
         if (reply.jobs) {
             checkingJobs = false
             if (!expanded) {
@@ -264,7 +309,7 @@ ShellRoot {
             } else if (narrated && readyToSpeak && reply.step === undefined) {
                 if (view.storage) spokeStorage = true
                 tellAudio({turn: talkTurn, answer: {title: view.title, spoken: view.spoken,
-                           purpose: view.purpose, t3Draft: view.t3Draft, t3Reply: view.t3Reply, t3Follow: view.t3Follow}})
+                           purpose: view.purpose, t3Draft: view.t3Draft, t3Reply: view.t3Reply, t3Follow: view.t3Follow, last: view.last}})
             }
             if (view.meter) {
                 if (dashboard.typing) send({type: "microphone-finished", token: view.meter.token, outcome: "stopped"})
@@ -276,6 +321,7 @@ ShellRoot {
             if (view.scan && !closing) advance.restart()
             if (view.review) expiry.restart()
             else expiry.stop()
+            Qt.callLater(app.offerHands)
             if (pendingFinal) {
                 const next = pendingFinal
                 pendingFinal = null
@@ -301,6 +347,7 @@ ShellRoot {
         view = {}
         points = []
         frame = {}
+        couch = false
         dashboard.clear()
         jobs = {items: jobs.items, poll: jobs.poll}
         handle.forceActiveFocus()
@@ -340,6 +387,8 @@ ShellRoot {
             app.send({type: "choose", id: app.view.deadlineAction || "sound"})
     }
     Timer { id: quitSoon; interval: 160; onTriggered: Qt.quit() }
+    // The conversation has gone quiet and no card waits. Nobody should have to get up to close it.
+    Timer { id: rest; interval: app.view.closes ? 900 : 12000; onTriggered: app.dismiss() }
     Timer { id: fresh; interval: 2600 }
     FileView {
         path: app.expanded && !app.closing ? Theme.setup.powerState || "" : ""

@@ -6,6 +6,7 @@ import tempfile
 
 MODEL = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
 BASE = Path.home() / ".local/share/bros-models/speech" / MODEL
+KIT = Path.home() / ".local/share/parakeet/venv/share/hey-bro"      # the speech kit brings the same files
 
 
 # Unmodified files in the k2-fsa kws-models archive. See README for provenance.
@@ -18,7 +19,8 @@ DIGESTS = {
 }
 
 
-def files(base=BASE):
+def files(base=None):
+    base = base or (KIT if KIT.is_dir() else BASE)
     paths = {"tokens": base / "tokens.txt", "bpe": base / "bpe.model"}
     for part in ("encoder", "decoder", "joiner"):
         paths[part] = base / (part + "-epoch-12-avg-2-chunk-16-left-64.int8.onnx")
@@ -36,7 +38,7 @@ def model():
     from jean import CACHE
     import voice_setting
     import wake_phrase
-    # Reuse SentencePiece from the verified offline kit. No text or audio on disk.
+    # The speech kit has SentencePiece. An older one borrows it from his voice. No text or audio on disk.
     sys.path.append(str(CACHE))
     import sentencepiece
     paths = files()

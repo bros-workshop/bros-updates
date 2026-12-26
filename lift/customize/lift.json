@@ -1,6 +1,11 @@
 {
   "contract": 1,
   "id": "lift",
+  "action_page": {
+    "sign": "gauge", "side": "#ffd166", "title": "What the effects cost",
+    "detail": "Lift measures the power they use on this computer.",
+    "state": ["bro", "lift", "last", "--json"], "cards": ["start", "deep", "resume", "report"]
+  },
   "window": "toggles",
   "title": "Lift",
   "icon": "activity",
@@ -12,6 +17,8 @@
       "options": [
         {
           "key": "start",
+          "mark": "stopwatch",
+          "button": "Start",
           "label": "Start Lift · 4 min",
           "help": "A short check of the border, glass, mouse and window effects.",
           "type": "action",
@@ -21,6 +28,8 @@
         },
         {
           "key": "deep",
+          "mark": "deep",
+          "button": "Start the long one",
           "label": "Deep Lift · about 1 hour",
           "help": "More time for individual effects, mouse variants and more precise readings.",
           "type": "action",
@@ -30,6 +39,8 @@
         },
         {
           "key": "resume",
+          "mark": "play",
+          "button": "Resume",
           "label": "Resume Lift",
           "help": "Pick up from your last saved measurement.",
           "type": "action",
@@ -39,8 +50,11 @@
         },
         {
           "key": "report",
+          "mark": "chart",
+          "button": "See results",
           "label": "View results",
-          "help": "See your latest measurements, including a paused run. Preview shows example readings.",
+          "help": "Your latest measurements, including a paused run.",
+          "aliases": ["See your latest readings", "Preview shows example readings"],
           "type": "action",
           "scope": "machine",
           "argv": ["bro", "lift", "open", "report"],

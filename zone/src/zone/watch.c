@@ -21,6 +21,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <glob.h>
+#include <json-c/json.h>
 #include <limits.h>
 #include <math.h>
 #include <poll.h>
@@ -47,6 +48,7 @@ struct watch {
     struct zprofile prof;
     bool on_ac;
     struct ext_idle_notification_v1 *n_saver, *n_screen, *n_suspend;
+    struct ext_idle_notification_v1 *n_again;   // a game held the saver and says nothing when it ends: look again
     bool saver_idle, screen_idle, suspend_idle;
     bool blocked_idle;          // went idle while a gate held: re-arm when the gate clears
     char blocked_why[96];
@@ -133,6 +135,7 @@ static void arm(struct watch *w, const char *why) {
     w->on_ac = w->power_known ? !w->lid_battery : bro_on_ac() != 0;
     w->prof = w->on_ac ? w->conf.ac : w->conf.battery;
     drop(&w->n_saver);
+    drop(&w->n_again);
     drop(&w->n_suspend);
     w->saver_idle = w->suspend_idle = false;
     w->blocked_idle = false;
@@ -202,6 +205,93 @@ static bool installing(void) {
 // false makes it hold back sleep only, and leaves the saver, the lock and the dark screens alone.
 static const bool caffeine_holds_the_screen = true;
 
+// One question to the compositor. NULL: no answer.
+static char *compositor(const char *ask) {
+    const char *run = getenv("XDG_RUNTIME_DIR"), *sig = getenv("HYPRLAND_INSTANCE_SIGNATURE");
+    struct sockaddr_un a = {.sun_family = AF_UNIX};
+    if (!run || !sig || snprintf(a.sun_path, sizeof a.sun_path, "%s/hypr/%s/.socket.sock", run, sig) >= (int)sizeof a.sun_path)
+        return NULL;
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return NULL;
+    struct timeval wait = {.tv_sec = 1};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &wait, sizeof wait);
+    char *reply = NULL, part[4096];
+    size_t n = 0;
+    FILE *all = open_memstream(&reply, &n);
+    ssize_t r = -1;
+    if (all && connect(fd, (struct sockaddr *)&a, sizeof a) == 0 && write(fd, ask, strlen(ask)) == (ssize_t)strlen(ask))
+        while ((r = read(fd, part, sizeof part)) > 0) fwrite(part, 1, (size_t)r, all);
+    if (all) fclose(all);
+    close(fd);
+    if (r == 0 && n) return reply;
+    free(reply);
+    return NULL;
+}
+
+static struct json_object *compositor_json(const char *ask) {
+    char *s = compositor(ask);
+    struct json_object *j = s ? json_tokener_parse(s) : NULL;
+    free(s);
+    return j;
+}
+static const char *text(struct json_object *o, const char *key) {
+    const char *s = json_object_get_string(json_object_object_get(o, key));
+    return s ? s : "";
+}
+static int64_t workspace(struct json_object *o, const char *key) {
+    return json_object_get_int64(json_object_object_get(json_object_object_get(o, key), "id"));
+}
+
+// A game counts while someone can be playing it: its window is focused, or full screen on a display that shows it. A
+// launcher does not count, nor a game left open on another workspace. Send knows which windows are games, and the
+// compositor knows where they are. 1 yes, 0 no, -1 the compositor did not answer.
+static int game_in_front(struct json_object *games) {
+    struct json_object *windows = compositor_json("j/clients"), *screens = compositor_json("j/monitors"),
+                       *active = compositor_json("j/activewindow");
+    int found = json_object_is_type(windows, json_type_array) && json_object_is_type(screens, json_type_array) ? 0 : -1;
+    for (size_t i = 0; found == 0 && i < json_object_array_length(windows); i++) {
+        struct json_object *win = json_object_array_get_idx(windows, i);
+        const char *address = text(win, "address");
+        if (strcasestr(text(win, "title"), "launcher") || strcasestr(text(win, "class"), "launcher")) continue;
+        bool full = false;
+        if (json_object_get_int(json_object_object_get(win, "fullscreen")) & 2)
+            for (size_t k = 0; k < json_object_array_length(screens); k++) {
+                struct json_object *scr = json_object_array_get_idx(screens, k);
+                int64_t at = workspace(win, "workspace");
+                full |= at == workspace(scr, "activeWorkspace") || at == workspace(scr, "specialWorkspace");
+            }
+        if (!full && (!*address || strcmp(address, text(active, "address")))) continue;
+        for (size_t k = 0; !found && k < json_object_array_length(games); k++) {
+            const char *game = text(json_object_array_get_idx(games, k), "address");
+            found = *game ? !strcmp(game, address) : full;   // GameMode names no window: the full screen one is it
+        }
+    }
+    json_object_put(windows);
+    json_object_put(screens);
+    json_object_put(active);
+    return found;
+}
+
+// Whatever level Send rides at: a level that a person pinned must not let the lock come down over their game.
+static const char *playing(struct watch *w) {
+    char p[PATH_MAX];
+    snprintf(p, sizeof p, "%s/send.json", bro_state_dir());
+    enum bro_level l = bro_send_level("zone");
+    struct json_object *send = json_object_from_file(p), *in = json_object_object_get(send, "inputs"),
+                       *games = json_object_object_get(in, "games");
+    const char *why = NULL;
+    if (!json_object_is_type(games, json_type_array) || !json_object_array_length(games) || !strcmp(text(send, "mode"), "pinned"))
+        why = l == BRO_LOCKEDIN ? "Send says locked-in" : NULL;
+    bool kept = l != BRO_LOCKEDIN && !strcmp(text(send, "level"), "locked-in");   // `bro send keep zone --in locked-in`
+    if (!why && !kept && !w->locked && json_object_is_type(games, json_type_array) && json_object_array_length(games)) {
+        int front = game_in_front(games);
+        if (front > 0 || (front < 0 && l == BRO_LOCKEDIN)) why = "a game is in front";
+    }
+    json_object_put(send);
+    return why;
+}
+
 // Who can hold back what (Mike, December 23, 2026). NULL: go ahead.
 //   a person's own hold, a film or a game (they ask the desktop)   everything, on any power
 //   an update, an undo, an install, Big Bro copying files, root    sleep, on any power
@@ -217,9 +307,8 @@ static const char *gate(struct watch *w, bool for_suspend) {
         snprintf(why, sizeof why, "%d ScreenSaver inhibit(s) (%s)", d, w->nsenders ? w->senders[0].name : "?");
         return why;
     }
-    enum bro_level l = bro_send_level("zone");
-    if (l == BRO_LOCKEDIN) return "Send says locked-in (a game is running)";
-    if (!for_suspend) return NULL;
+    const char *game = playing(w);
+    if (game || !for_suspend) return game;
     if (installing()) return "an update or an install";
     if (w->root_block) return "the system";
     if (w->copying) return "a copy or a backup";
@@ -231,7 +320,8 @@ static void start_saver(struct watch *w, bool manual) {
     if (w->saver_pid || w->lid_closed) return;
     enum bro_level l = bro_send_level("zone");
     double dur = w->prof.saver;
-    bool skip = dur <= 0 || bro_bailed() || (l == BRO_CHILL && !strcmp(w->conf.chill, "skip") && !manual);
+    // at locked-in the graphics belong to a game, even one that waits on another workspace
+    bool skip = dur <= 0 || bro_bailed() || l == BRO_LOCKEDIN || (l == BRO_CHILL && !strcmp(w->conf.chill, "skip") && !manual);
     if (manual && dur <= 0) dur = 60;
     if (skip && !manual) {
         LOGI("idle: straight to the lock (%s)", bro_bailed() ? "bailed: plain lock" : dur <= 0 ? "no saver in this profile" : "chill = skip");
@@ -339,6 +429,10 @@ static const char *power_tap(struct watch *w) {
 // ------------------------------------------------------------------------------------------ idle events
 static void n_idled(void *data, struct ext_idle_notification_v1 *n) {
     struct watch *w = data;
+    if (n == w->n_again) {
+        drop(&w->n_again);
+        n = w->n_saver;
+    }
     if (w->covered && (n != w->n_saver || w->locked || w->lid_battery)) return;
     if (n == w->n_saver) {
         w->saver_idle = true;
@@ -352,6 +446,8 @@ static void n_idled(void *data, struct ext_idle_notification_v1 *n) {
             snprintf(w->blocked_why, sizeof w->blocked_why, "%s", g);
             set_state(w, "idle-blocked");
             LOGI("idle, but held: %s", g);
+            drop(&w->n_again);
+            w->n_again = make_notification(w, w->prof.idle, false);
             return;
         }
         // Big Bro rechecks Zone, AC power and memory before doing any work.
@@ -392,6 +488,7 @@ static void n_resumed(void *data, struct ext_idle_notification_v1 *n) {
     if (n == w->n_saver) {
         w->saver_idle = false;
         w->blocked_idle = false;
+        drop(&w->n_again);
         if (w->saver_pid) stop_saver(w, "input");
         else if (!w->locked) set_state(w, "active");
     } else if (n == w->n_screen) {
@@ -673,24 +770,16 @@ static bool kernel_says_open(void) {
 static void tell_lid(struct watch *w) {
     int now = w->lid_closed && !kernel_says_open() ? 2 : 1;
     if (now == w->lid_told) return;
-    const char *run = getenv("XDG_RUNTIME_DIR"), *sig = getenv("HYPRLAND_INSTANCE_SIGNATURE");
-    if (!run || !sig || getenv("ZONE_TEST")) return;
-    struct sockaddr_un a = {.sun_family = AF_UNIX};
-    if (snprintf(a.sun_path, sizeof a.sun_path, "%s/hypr/%s/.socket.sock", run, sig) >= (int)sizeof a.sun_path) return;
-    char ask[96], reply[64] = "";
-    int n = snprintf(ask, sizeof ask, "eval if HyprBroLid then HyprBroLid(%s) end", now == 2 ? "true" : "false");
-    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (fd < 0) return;
-    struct timeval wait = {.tv_sec = 1};
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
-    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &wait, sizeof wait);
-    if (connect(fd, (struct sockaddr *)&a, sizeof a) || write(fd, ask, (size_t)n) != n || read(fd, reply, sizeof reply - 1) < 0)
-        LOGW("the compositor did not hear about the lid: %s", strerror(errno));
+    if (getenv("ZONE_TEST")) return;
+    char ask[96];
+    snprintf(ask, sizeof ask, "eval if HyprBroLid then HyprBroLid(%s) end", now == 2 ? "true" : "false");
+    char *reply = compositor(ask);
+    if (!reply) LOGW("the compositor did not hear about the lid");
     else {
         w->lid_told = now;
         LOGI("lid %s, told the compositor: %.40s", now == 2 ? "shut" : "open", reply);
     }
-    close(fd);
+    free(reply);
 }
 
 static void update_lid(struct watch *w, bool closed, bool battery) {

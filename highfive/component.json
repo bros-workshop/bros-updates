@@ -1,0 +1,8 @@
+{
+  "name": "highfive",
+  "title": "High Five",
+  "description": "Hands in front of the camera, read on this PC: a palm stops Big Bro, a swipe turns the cube.",
+  "order": 88,
+  "optional": true,
+  "pacman": ["gcc", "make", "systemd-libs"]
+}

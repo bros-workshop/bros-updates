@@ -1,6 +1,10 @@
 {
   "contract": 1,
   "id": "apps",
+  "action_page": {
+    "sign": "apps", "side": "#ff71b5", "title": "Everything you can run",
+    "detail": "Find it, install it, update it or take it out.", "cards": ["open", "arcade.arcade.cartridges"]
+  },
   "window": "toggles",
   "borrow": [
     {"title": "Games", "page": "arcade", "keys": ["arcade.cartridges"]}
@@ -15,6 +19,8 @@
       "options": [
         {
           "key": "open",
+          "mark": "apps",
+          "button": "Open",
           "type": "action",
           "label": "Open Apps",
           "help": "Find apps, see what you have, and install, remove, or update apps.",

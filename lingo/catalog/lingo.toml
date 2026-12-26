@@ -705,6 +705,13 @@ theme = "apps"
 summary = "close a stuck app (asks first)"
 risk = "changes" # It names the running app and asks once itself.
 
+[[phrase]] # an app whose name is more than one word: visual studio code
+say = ["close {rest}", "force quit|close {rest}", "{rest} is frozen|stuck|not_responding", "{rest} froze"]
+run = "kill {rest}"
+theme = "apps"
+summary = "close a stuck app (asks first)"
+risk = "changes"
+
 [[phrase]]
 say = ["undo that|it", "undo", "take that back", "go back", "revert that|it", "never mind", "put it back"]
 run = "undo"

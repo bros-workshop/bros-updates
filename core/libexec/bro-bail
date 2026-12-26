@@ -200,7 +200,7 @@ if [ "$mode" = bail ]; then
     run_hooks bail
     fails=$?
     logline "bail done (hook failures: $fails)"
-    notify "Bailed. Deep breaths, bro. Plain Hyprland until you unbail (SUPER+CTRL+ALT+SHIFT+B or: bro unbail)."
+    notify "Bailed. Deep breaths, bro. Everything plain until you unbail (SUPER+CTRL+ALT+SHIFT+B or: bro unbail)."
     say "Bailed. Deep breaths, bro. It stays this way across logins until: bro unbail"
     exit 0
 fi

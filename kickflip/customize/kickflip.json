@@ -25,8 +25,9 @@
   },
   "try_on": ["python3", "-I", "{root}/longboard/customize/try-on.py", "kickflip"],
   "plays": "turn",
-  "pinned": ["enabled", "backdrop", "settle"],
+  "pinned": ["enabled", "backdrop", "settle", "workspaces.count"],
   "others": "Everything else",
+  "borrow": [{"title": "Desktops", "page": "workspaces", "keys": ["count"]}],
   "sections": [
     {
       "title": "Turning",
@@ -128,6 +129,7 @@
         {
           "key": "edge_flip",
           "label": "Drag across workspaces",
+          "short_label": "Drag across",
           "help": "Hold a window at an outer screen edge until the glow fills.",
           "type": "choice",
           "default": true,
@@ -190,7 +192,10 @@
               "pick": true,
               "preview": {
                 "image": "{root}/kickflip/customize/previews/flick-one.jpg",
-                "loop": "{root}/kickflip/customize/previews/flick-one.webp"
+                "loop": "{root}/kickflip/customize/previews/flick-one.mp4",
+                "reel": "{root}/kickflip/customize/previews/flick-one-reel.jpg",
+                "fps": 20,
+                "rest": 11
               }
             },
             {
@@ -199,7 +204,10 @@
               "help": "A harder flick can carry across several workspaces.",
               "preview": {
                 "image": "{root}/kickflip/customize/previews/flick-momentum.jpg",
-                "loop": "{root}/kickflip/customize/previews/flick-momentum.webp"
+                "loop": "{root}/kickflip/customize/previews/flick-momentum.mp4",
+                "reel": "{root}/kickflip/customize/previews/flick-momentum-reel.jpg",
+                "fps": 20,
+                "rest": 12
               }
             }
           ]

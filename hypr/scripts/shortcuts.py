@@ -550,6 +550,10 @@ class Describer:
         m = self._describe(b, action, arg, key, above)
         if b.get("description"):
             m.title = b["description"]
+            if m.category == "other" and re.match(r"(Carry|Send) window ", m.title):
+                m.category, m.icon = "windows", "mail-send-symbolic"
+            elif m.category == "other" and m.title.startswith("Go to monitor "):
+                m.category, m.icon = "screens", "video-display-symbolic"
             if b.get("is_function") or m.subtitle == arg:
                 m.subtitle = ""  # guessed from a comment, or the bare command
         elif trailing and not m.subtitle:
@@ -671,6 +675,9 @@ class Describer:
             return Meaning(*NOCTALIA["session lock"], NOCTALIA_ICONS["session lock"])
         if c.startswith("noctalia msg "):
             rest = c[len("noctalia msg "):]
+            if rest.startswith("screen-text"):
+                return Meaning("Copy words off the screen", "Drag over a picture, a video or an error", "capture",
+                               "edit-copy-symbolic", keywords="text ocr read qr code barcode extract grab")
             if rest.startswith("screenshot-region"):
                 if "--save-to-file" in rest:
                     return Meaning("Screenshot an area and save it", "Saved in Pictures/Screenshots", "capture",
@@ -698,6 +705,9 @@ class Describer:
                                             keywords="pointer trail mouse")),
             ("missioncenter", Meaning("Open the task manager", "See what's using your CPU and memory", "system",
                                       "utilities-system-monitor-symbolic", keywords="processes")),
+            ("hyprbro-peace", Meaning("Peace Out", "", "system", "system-shutdown-symbolic", keywords="shut down restart sleep sign out")),
+            ("peace power-key", Meaning("Peace Out", "", "system", "system-shutdown-symbolic", keywords="shut down restart sleep sign out")),
+            ("hyprbro-zone now", Meaning("Zone out now", "", "system", "system-lock-screen-symbolic", keywords="screen saver")),
         ]
         for needle, meaning in known:
             if needle in c:

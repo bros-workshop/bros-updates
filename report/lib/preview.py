@@ -17,6 +17,7 @@ import subprocess
 import time
 from uuid import UUID
 
+import sound_chip
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPONENTS = frozenset("""
@@ -24,7 +25,7 @@ COMPONENTS = frozenset("""
     lingo longboard pacer peaceout rain report roam send showoff studio topshelf
     welcome zone
 """.split())
-DECKS = frozenset("hyperborea business golden-era hackerman hellfire vaporwave zalgo gamergirl".split()) | frozenset(
+DECKS = frozenset("hyperborea business golden-era hackerman hellfire vaporwave zalgo gamergirl totality abracadabro moonshine".split()) | frozenset(
     "brain-freeze root-access sunset-cruise".split())  # ids before the rename: older releases still report them
 LEVELS = frozenset(("full-send", "chill", "locked-in"))
 CHECKS = COMPONENTS | frozenset("""
@@ -175,7 +176,7 @@ def _activation():
 
 def _release(config, state):
     version = _value(ROOT / "VERSION").split(maxsplit=1)
-    version = _match(version[0], r"[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,4}") if version else None
+    version = _match(version[0], r"[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,6}") if version else None
     marker = _read(ROOT / ".hyprbro-release", 4096).decode("utf-8", "replace")
     commit = re.search(r"^commit=(?:tree-)?([0-9a-f]{12,64})$", marker, re.MULTILINE)
     revision = commit[1][:12] if commit else _match(
@@ -240,7 +241,7 @@ def _hardware(config):
     return {"cpu": {"model": model, "vendor": _enum(cpu.get("vendor"), {"GenuineIntel", "AuthenticAMD"}),
                     "threads": _integer(cpu.get("threads"), 1, 65536)},
             "ram_mib": _integer(_object(rig.get("memory")).get("total_mib"), 1, 2**31),
-            "gpus": gpus, "panels": panels, "disks": disks}
+            "gpus": gpus, "panels": panels, "disks": disks, "sound": sound_chip.read(_capture)}
 
 
 def _installed(state):
@@ -646,7 +647,7 @@ def render_report(report):
     hardware = report["hardware"]
     lines += ["", "Hardware", f"- CPU: {details(hardware['cpu'])}",
               f"- RAM (MiB): {display(hardware['ram_mib'])}"]
-    for label, key in (("GPU", "gpus"), ("Panel", "panels"), ("Disk", "disks")):
+    for label, key in (("GPU", "gpus"), ("Panel", "panels"), ("Disk", "disks"), ("Sound", "sound")):
         rows = hardware[key]
         lines.extend(f"- {label}: {details(row)}" for row in rows)
         if not rows:
@@ -672,7 +673,7 @@ def render_report(report):
         if event.get("signal"):
             line += f" · signal {event['signal']}"
         lines.append(f"{line} · ref {event['id']}")
-        for label, key in (("Hyprland", "hyprland"), ("Qoopa / Noctalia", "qoopa_noctalia")):
+        for label, key in (("Hyprland", "hyprland"), ("Qoopa", "qoopa_noctalia")):
             at_crash = display(event["versions_at_crash"][key])
             installed = display(event["versions_installed"][key])
             lines.append(f"  - {label}: crash-time version {at_crash}, installed version {installed}")

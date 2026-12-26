@@ -4,4 +4,4 @@
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_installed drip || exit 0   # self-guard (docs/COMPONENTS.md)
 bro_held drip && exit 0
 [ -n "${1:-}" ] && export HYPRBRO_DECK="$1"
-exec "$(dirname "$0")/install" --fragment
+exec bash "${0%/*}/install" --fragment

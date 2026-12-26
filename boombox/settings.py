@@ -1,6 +1,7 @@
 """Load, validate and edit Boombox settings and user packs."""
 
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -14,6 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import bruddy_foley
+import own_sound
 from events import CHIMES, EVENTS, PACKS, WELCOME_CHIMES
 
 ROOT = Path(__file__).absolute().parent
@@ -29,6 +31,8 @@ DATA = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share"))
 WELCOME_MARKER = DATA / "hyprbro/boombox/first-welcome"
 DECK_FILE = Path(os.environ.get("HYPRBRO_DECK", STATE / "deck.json"))
 USER_PACKS = CONFIG / "boombox-packs"
+OWN_SOUNDS = CONFIG / "boombox-sounds"  # what Boombox made of a person's own files
+DRAFT = Path(os.environ.get("XDG_CACHE_HOME", HOME / ".cache")) / "hyprbro/boombox/draft.wav"
 SOCKET = RUNTIME / "hyprbro-boombox/control"
 SHELL_SOCKET = SOCKET.with_name("shell")
 GOOD_CONFIG = SOCKET.parent / "last-good.toml"
@@ -124,6 +128,12 @@ def load(path=CONFIG_FILE, *, unknown=None):
     if data["pack"] != "off" and not (pack_directory(data["pack"]) / "pack.toml").is_file():
         extra.append(f"pack {data['pack']} (its folder is gone, so glass plays)")
         data["pack"] = "glass"
+    for table, instead in (("events", "on"), ("sounds", "pack")):  # one event's own sound, from a pack that is gone
+        for event, source in data[table].items() if isinstance(data[table], dict) else ():
+            pack = source.partition(":")[0] if isinstance(source, str) and (table == "sounds" or ":" in source) else "pack"
+            if pack not in ("pack", "custom", "off") and NAME.fullmatch(pack) and not (pack_directory(pack) / "pack.toml").is_file():
+                extra.append(f"{table}.{event} (the {pack} folder is gone, so your sound pack plays)")
+                data[table][event] = instead
     if type(data["volume"]) is not int or not 0 <= data["volume"] <= 100:
         raise ValueError("volume must be an integer from 0 to 100")
     if isinstance(data["bruddy-level"], str):
@@ -212,6 +222,12 @@ def validate_cue_setting(value):
         raise ValueError(f"expected on, off or an existing pack:sound, got {value!r}")
 
 
+def long_version(path):
+    """The same cue ringing on, for the factory sounds that have one."""
+    longer = path.with_name(f"{path.stem}-long.wav")
+    return longer if path.parent.parent == ROOT / "packs" and longer.is_file() else None
+
+
 def switched(data, event):
     return data["events"].get(event, "on" if EVENTS[event] else "off") != "off"
 
@@ -224,10 +240,46 @@ def source_name(data, event):
     return data["sounds"].get(event, legacy if legacy and legacy not in ("on", "off") else "pack")
 
 
+def kept_sound(event, value):
+    return OWN_SOUNDS / f"{event}-{hashlib.sha256(value.encode()).hexdigest()[:12]}.wav"
+
+
 def custom_path(data, event):
     value = data["custom"].get(event)
-    path = Path(value) if value else None
-    return path if path and path.is_file() else None
+    if not value:
+        return None
+    if (kept := kept_sound(event, value)).is_file():
+        return kept
+    try:  # a WAV chosen before Boombox kept its own copy
+        validate_wav(Path(value), event)
+    except (OSError, ValueError):
+        return None
+    return Path(value)
+
+
+def look_at_sound(value, event):
+    """What Studio draws of a person's file. Once the file is gone, the copy that still plays."""
+    path, _ = own_sound.split(value)
+    kept = kept_sound(event, value)
+    if path.exists() or not kept.is_file():
+        return own_sound.look(path, event)
+    return own_sound.look(kept, event) | {"file": str(path), "name": path.name}
+
+
+def keep_sound(value, event, previous):
+    """Convert a person's file and keep the result. Returns the value to save and a note when only part of it plays."""
+    path, start = own_sound.split(value)
+    value = own_sound.join(path.resolve(), start)
+    kept, note = kept_sound(event, value), None
+    _test_fence(kept)
+    if path.exists() or not kept.is_file():  # Undo can ask for a file that has gone since
+        OWN_SOUNDS.mkdir(parents=True, exist_ok=True)
+        note = own_sound.convert(value, event, kept)
+        validate_wav(kept, event)
+    for old in OWN_SOUNDS.glob(f"{event}-*.wav"):
+        if re.fullmatch(rf"{event}-[0-9a-f]{{12}}", old.stem) and old not in (kept, kept_sound(event, previous)):
+            old.unlink(missing_ok=True)
+    return value, note
 
 
 def sound_choice(data, event, source):
@@ -258,15 +310,11 @@ def volume_percent(value):
     return int(value)
 
 
-def draft_wav(value, event):
-    if not value:
-        raise ValueError("choose a WAV file")
-    try:
-        path = Path(value).expanduser().resolve(strict=True)
-    except RuntimeError as error:
-        raise ValueError(str(error)) from error
-    validate_wav(path, event)
-    return path
+def draft_sound(value, event):
+    _test_fence(DRAFT)
+    DRAFT.parent.mkdir(parents=True, exist_ok=True)
+    own_sound.convert(value, event, DRAFT)
+    return DRAFT
 
 
 def directory_preview(value):
@@ -298,7 +346,7 @@ def preview_choice(data, key, value=None):
     if key == "volume":
         return selected(data, "volume-tick", preview=True)
     if key in CUSTOM_KEYS:
-        return draft_wav(value, key[7:]) if value else None
+        return draft_sound(value, key[7:]) if value else None
     if key == "import-directory":
         return directory_preview(value)
     if key == "pack":
@@ -412,8 +460,12 @@ def refresh_ui():
             update_ui(data)
 
 
-def set_value(key, value):
+def set_value(key, value, *, tell=None):
     CONFIG.mkdir(parents=True, exist_ok=True)
+    if key in CUSTOM_KEYS and value not in ("default", ""):  # before the lock: a long song takes a moment
+        value, note = keep_sound(value, key[7:], load()["custom"].get(key[7:], ""))
+        if note and tell:
+            tell(note)
     with locked(CONFIG, wait=True):
         data = load()
         if key == "enabled":
@@ -457,7 +509,7 @@ def set_value(key, value):
                          value in {f"pack:{event}", f"custom:{event}"}))):
                     raise ValueError(f"invalid sound selector: {value}")
                 if sound_choice(data, event, value) is None:
-                    raise ValueError("choose a pack with this cue or supply a custom WAV")
+                    raise ValueError("choose a pack with this cue or a sound file of your own")
                 data["sounds"][event] = value
         elif key in CUSTOM_KEYS:
             event = key[7:]
@@ -466,8 +518,7 @@ def set_value(key, value):
                 if data["sounds"].get(event) == "custom":
                     data["sounds"].pop(event)
             else:
-                path = draft_wav(value, event)
-                data["custom"][event] = str(path)
+                data["custom"][event] = value
                 data["sounds"][event] = "custom"
         elif value == "default":
             if ":" in data["events"].get(key, ""):
@@ -494,17 +545,21 @@ def set_value(key, value):
 def validate_wav(path, event, *, imported=False):
     if not path.is_file() or path.stat().st_size > 1024 * 1024:
         raise ValueError(f"invalid cue file: {path.name}")
-    limit = {"welcome": 5, "login": 2.5, "logout": 2.5, "shutdown": 3, "reboot": 3,
-             "window-open": .149, "window-close": .149, "workspace": .149, "volume-tick": .149}.get(event, 1.25)
+    limit = own_sound.limit(event)
     if imported:
         limit = max(1.25, limit)
-    with wave.open(str(path), "rb") as clip:
-        frames, rate = clip.getnframes(), clip.getframerate()
-        if not (0 < frames <= rate * limit and 8000 <= rate <= 48000 and
-                clip.getnchannels() in (1, 2) and clip.getsampwidth() == 2):
-            raise ValueError(f"{path.name}: need PCM16 mono/stereo WAV, 8–48 kHz, at most {limit:g} seconds")
-        if len(clip.readframes(frames)) != frames * clip.getnchannels() * 2:
-            raise ValueError(f"{path.name}: truncated WAV")
+    refusal = (f"{path.name} won't play here. Choose a 16-bit WAV file, 48 kHz or lower, "
+               f"no longer than {limit:g} seconds.")
+    try:
+        with wave.open(str(path), "rb") as clip:
+            frames, rate = clip.getnframes(), clip.getframerate()
+            if not (0 < frames <= rate * limit and 8000 <= rate <= 48000 and
+                    clip.getnchannels() in (1, 2) and clip.getsampwidth() == 2):
+                raise ValueError(refusal)
+            if len(clip.readframes(frames)) != frames * clip.getnchannels() * 2:
+                raise ValueError(f"{path.name}: truncated WAV")
+    except (wave.Error, EOFError) as error:  # an MP3, or a WAV with floating-point sound
+        raise ValueError(refusal) from error
 
 
 def import_pack(source):

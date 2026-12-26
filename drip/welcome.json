@@ -33,6 +33,9 @@
             "portal",
             "spiral",
             "smoke",
+            "daybreak",
+            "silk",
+            "pour",
             "glitch"
           ],
           "label": {
@@ -52,6 +55,9 @@
             "portal": "../drip/customize/previews/fx-portal.jpg",
             "spiral": "../drip/customize/previews/fx-spiral.jpg",
             "smoke": "../drip/customize/previews/fx-smoke.jpg",
+            "daybreak": "../drip/customize/previews/fx-daybreak.jpg",
+            "silk": "../drip/customize/previews/fx-silk.jpg",
+            "pour": "../drip/customize/previews/fx-pour.jpg",
             "glitch": "../drip/customize/previews/fx-glitch.jpg",
             "shuffle": "../drip/customize/previews/weighted-open-0.jpg",
             "none": "../drip/customize/previews/enabled-0.jpg"
@@ -62,6 +68,9 @@
             "portal": "../drip/customize/previews/fx-portal.webp",
             "spiral": "../drip/customize/previews/fx-spiral.webp",
             "smoke": "../drip/customize/previews/fx-smoke.webp",
+            "daybreak": "../drip/customize/previews/fx-daybreak.mp4",
+            "silk": "../drip/customize/previews/fx-silk.mp4",
+            "pour": "../drip/customize/previews/fx-pour.mp4",
             "glitch": "../drip/customize/previews/fx-glitch.webp"
           }
         },
@@ -94,6 +103,10 @@
             "scatter",
             "shatter",
             "slime",
+            "unravel",
+            "eclipse",
+            "sleeve",
+            "nightcap",
             "glitch-out"
           ],
           "label": {
@@ -112,6 +125,10 @@
             "scatter": "../drip/customize/previews/fx-scatter.jpg",
             "shatter": "../drip/customize/previews/fx-shatter.jpg",
             "slime": "../drip/customize/previews/fx-slime.jpg",
+            "unravel": "../drip/customize/previews/fx-unravel.jpg",
+            "eclipse": "../drip/customize/previews/fx-eclipse.jpg",
+            "sleeve": "../drip/customize/previews/fx-sleeve.jpg",
+            "nightcap": "../drip/customize/previews/fx-nightcap.jpg",
             "glitch-out": "../drip/customize/previews/fx-glitch-out.jpg",
             "shuffle": "../drip/customize/previews/weighted-close-0.jpg",
             "none": "../drip/customize/previews/enabled-0.jpg"
@@ -121,6 +138,10 @@
             "scatter": "../drip/customize/previews/fx-scatter.webp",
             "shatter": "../drip/customize/previews/fx-shatter.webp",
             "slime": "../drip/customize/previews/fx-slime.webp",
+            "unravel": "../drip/customize/previews/fx-unravel.mp4",
+            "eclipse": "../drip/customize/previews/fx-eclipse.mp4",
+            "sleeve": "../drip/customize/previews/fx-sleeve.mp4",
+            "nightcap": "../drip/customize/previews/fx-nightcap.mp4",
             "glitch-out": "../drip/customize/previews/fx-glitch-out.webp"
           }
         },

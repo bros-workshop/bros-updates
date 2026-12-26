@@ -1,0 +1,48 @@
+format = 1
+component = "wordgrab"
+title = "@screen_text"
+group = "system"
+summary = "copy the words out of anything on the screen"
+headline = "If you can see it, you can copy it."
+body = """
+Press **Super+Shift+T** and drag over a picture, a video, an error window or a game. The words in it light up:
+
+- **Enter** copies all of them.
+- **Sweep** over the ones you want, or click one. Click part of a phone number or a link and you get the whole thing.
+- The tray under the box holds the links, numbers and QR codes. A link shows where it goes before you open it.
+
+Drag anywhere else to read something else. **Esc** puts it away. Your PC reads the picture by itself, and the picture is gone when you're done.
+"""
+names = ["ocr", "text", "words", "read", "scan", "qr", "barcode", "extract", "copy text"]
+status = "live"
+
+[[command]]
+path = "wordgrab"
+summary = "drag over anything and copy the words in it"
+safety = "changes"
+body = "The screen holds still while you drag. Then the words in the box light up: **Enter** takes all of them, a sweep takes the ones you want, and the tray holds links, numbers and QR codes. It doesn't work while the screen is locked."
+validate = { kind = "source", files = ["wordgrab/bin/bro-wordgrab"], subs = "case", ignore = [] }
+say = ["@screen_text", "open @screen_text", "copy words|text off|from|on the|my screen", "copy the words|text off|from|on the|my screen", "grab words|text off|from the|my screen", "copy text from a|this picture|image|video", "copy words from a|this picture|image|video", "read a|the|this qr code", "scan a|the|this qr code"]
+examples = [["bro copy words off the screen", "then drag over them"], ["bro copy the text in this window", "everything in the window you're in"]]
+
+[[command]]
+path = "wordgrab window"
+summary = "copy all the words in the window you're in"
+safety = "changes"
+say = ["copy the words|text in|from|of this|that|the window", "copy all the words|text in|from this|that|the window", "copy this|that window's text|words"]
+
+[[key]]
+chord = "SUPER + SHIFT + T"
+action = "capture.words"
+title = "Copy words"
+summary = "copy words off the screen"
+group = "system"
+names = ["ocr", "copy text", "qr code"]
+
+[[key]]
+chord = "CTRL + Print"
+action = "capture.words"
+slot = "print"
+title = "Copy words"
+summary = "copy words off the screen"
+group = "system"

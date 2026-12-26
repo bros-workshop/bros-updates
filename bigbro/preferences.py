@@ -23,6 +23,8 @@ PAGES = dict(OWNERS, password="password", boot="boot", updates="updates", privac
 SPOTS = {"buttons": ("fit", "buttons"), "session": ("topshelf", "peace"), "warmth": ("longboard", "noctalia.nightlight")}
 ERRORS = (OSError, ValueError, subprocess.TimeoutExpired)
 DIRECTIONS = ("longer", "shorter", "larger", "smaller")
+# These go back to a default of their own. The rest follow the Deck.
+OWN_DEFAULTS = {"notices", "copies", "bigbro", "privacy"}
 TEXT_STEP = r"make (?:my |the )?(?:interface )?text (?:bigger|larger|smaller)"
 
 
@@ -46,6 +48,14 @@ class Change:
     @property
     def target(self):
         return self.before.inherited if self.value is INHERIT else self.value
+
+    @property
+    def ability(self):
+        return "settings.restore" if self.undo else "settings.reset" if self.value is INHERIT else "settings.change"
+
+    @property
+    def guard(self):
+        return self.control.guard(self.target)
 
 
 def notice_times(value):
@@ -94,6 +104,8 @@ def natural(text):
     if phrase in {"turn on check every file", "turn check every file on", "check every file when copying",
                   "turn off check every file", "turn check every file off", "only check file sizes when copying"}:
         return "copies", "check-every-file", "set", "off" not in phrase and not phrase.startswith("only")
+    if re.fullmatch(r"(?:change|choose|pick|set) (?:my |your |the )?wake (?:phrase|word)", phrase):
+        return "bigbro", "wake-phrase", "set", None
     read = bool(re.match(r"(?:what|which|where|how long|how big|how often|is |are |do i )", text))
     if match_look := appearance(text, read):
         return match_look
@@ -187,9 +199,9 @@ def appearance(text, read):
         return "deck", "name", "list", None
     if re.fullmatch(r"(?:what|which) deck (?:am i (?:using|on|riding)|is (?:active|this)|do i have)", text):
         return "deck", "name", "get", None
-    if name := re.fullmatch(r"(?:switch (?:my )?deck to|use the deck|ride|(?:bro )?deck ride) (.+)", text):
+    if name := re.fullmatch(r"(?:switch to|switch (?:my )?deck to|use|ride) (?:the )?([\w -]+) deck", text):
         return "deck", "name", "set", name[1]
-    if name := re.fullmatch(r"(?:switch to|use|ride) (?:the )?([\w -]+) deck", text):
+    if name := re.fullmatch(r"(?:switch (?:my )?deck to|use the deck|ride|(?:bro )?deck ride) (.+)", text):
         return "deck", "name", "set", name[1]
 
 
@@ -384,15 +396,17 @@ class Preferences:
                 value = sizes[0]
             try:
                 chosen = control.coerce(value)
-            except Unavailable:
-                return self.offer(control, now, examples(control, now.value), invalid=True)
-            if (control.id, chosen) in (("style.color-scheme", "deck"), ("mouse.effect", "default")):
+            except Unavailable as error:
+                return self.offer(control, now, examples(control, now.value), invalid=str(error) or True)
+            if (control.id, chosen) in (("style.color-scheme", "deck"), ("mouse.effect", "default"),
+                                        ("bigbro.wake-phrase", now.inherited)):
                 chosen = INHERIT
             return self.preview(Change(control, now, chosen))
         if name == "settings.read":
-            return dict(title=w.SETTING_DONE.format(title=control.title, value=control.label(now.value)),
-                        body=w.SETTING_PROMPT, command=control.command(),
-                        choices=[self.item(w.SETTING_OTHER, ("pick", area, key))])
+            return dict(dict(title=w.SETTING_DONE.format(title=control.title, value=control.label(now.value)),
+                             body=w.SETTING_PROMPT, command=control.command(),
+                             choices=[self.item(w.SETTING_OTHER, ("pick", area, key))]),
+                        **control.say("read", now=control.label(now.value)))
         if name != "settings.choices" or direction not in ("", *DIRECTIONS):
             raise ValueError(name)
         return self.offer(control, now, examples(control, now.value, direction))
@@ -400,7 +414,7 @@ class Preferences:
     def offer(self, control, now, values, invalid=False):
         choices = []
         for value in values[:3]:
-            inherit = control.id == "style.color-scheme" and value == "deck"
+            inherit = (control.id, value) in (("style.color-scheme", "deck"), ("bigbro.wake-phrase", now.inherited))
             if inherit and now.stored is INHERIT:
                 continue
             change = Change(control, now, INHERIT if inherit else value)
@@ -412,11 +426,14 @@ class Preferences:
         if invalid or not choices:
             lo, hi = control.bounds()
             prompt = w.SETTING_GUESS if lo is None else w.SETTING_LIMIT.format(low=lo, high=hi)
+            if type(invalid) is str:
+                prompt = invalid  # The owner says why it refused these words.
             if not choices and not invalid:
                 prompt = w.SETTING_LIMIT_MET
                 choices = [self.item(w.SETTING_OTHER, ("pick", control.area, control.key))]
-        return dict(eyebrow=w.SETTING_NOW.format(value=control.label(now.value)), title=control.title,
-                    body=prompt, choices=choices, command=control.command("list"), category=control.id)
+        return dict(dict(eyebrow=w.SETTING_NOW.format(value=control.label(now.value)), title=control.title,
+                         body=prompt, choices=choices, command=control.command("list"), category=control.id),
+                    **(control.say("refused", reason=invalid) if type(invalid) is str else {}))
 
     def navigate(self, action, value=None):
         walk = self.walk
@@ -469,21 +486,21 @@ class Preferences:
         verb = "reset" if change.value is INHERIT else "set"
         if (change.value is INHERIT and before.stored is INHERIT
                 or change.value is not INHERIT and change.value == before.value and not change.undo):
-            return dict(title=w.SETTING_DONE.format(title=c.title, value=source), unchanged=True,
-                        body=w.SETTING_NOT_SET if change.value is INHERIT else w.SETTING_SAME,
-                        preview=c.preview(before.value),
-                        choices=[self.item(w.SETTING_OTHER, ("pick", c.area, c.key))],
-                        command=c.command(verb, change.value))
+            return dict(dict(title=w.SETTING_DONE.format(title=c.title, value=source), unchanged=True,
+                             body=w.SETTING_NOT_SET if change.value is INHERIT else w.SETTING_SAME,
+                             preview=c.preview(before.value),
+                             choices=[self.item(w.SETTING_OTHER, ("pick", c.area, c.key))],
+                             command=c.command(verb, change.value)), **c.say("same", now=source))
         scope = w.SETTING_SCOPE.format(old=source)
         if before.stored is INHERIT:
             scope = w.SETTING_INHERIT if c.area == "bar" else w.SETTING_DEFAULT
         if change.value is INHERIT:
-            scope = (w.SETTING_RESET_NOTICE if c.area in {"notices", "copies"} else w.SETTING_RESET).format(old=source)
+            scope = (w.SETTING_RESET_NOTICE if c.area in OWN_DEFAULTS else w.SETTING_RESET).format(old=source)
         if change.undo:
             scope = w.SETTING_RESTORE
             if change.value is INHERIT:
                 scope = w.SETTING_RESTORE_NOTICE if c.area == "notices" else w.SETTING_RESTORE_DEFAULT
-                if c.area == "copies":
+                if c.area in OWN_DEFAULTS - {"notices"}:
                     scope = w.SETTING_RESTORE
         effect = w.SETTING_EFFECT.get(c.id, "")
         if c.area in ("windows", "style", "cursor", "mouse"):
@@ -502,11 +519,13 @@ class Preferences:
         token = secrets.token_hex(16)
         self.review = token, change, clock() + 45
         label = c.title if c.title[:2].isupper() or c.id == "deck.name" else c.title[0].lower() + c.title[1:]
-        return dict(eyebrow=w.REVIEW, title=(w.SETTING_BACK if change.undo else w.SETTING_TITLE).format(title=label),
-                    spoken=w.SETTING_REVIEW_SPOKEN.format(title=label, source=source, target=target),
-                    source=source, target=target, body=" ".join(filter(None, (effect, scope))),
-                    preview=c.preview(change.target), confirm=w.PUT_BACK if change.undo else w.SETTING_APPLY,
-                    command=c.command(verb, change.value), review=token)
+        returning = change.undo or change.value is INHERIT
+        return dict(dict(eyebrow=w.REVIEW, title=(w.SETTING_BACK if change.undo else w.SETTING_TITLE).format(title=label),
+                         spoken=w.SETTING_REVIEW_SPOKEN.format(title=label, source=source, target=target),
+                         source=source, target=target, body=" ".join(filter(None, (effect, scope))),
+                         preview=c.preview(change.target), confirm=w.PUT_BACK if change.undo else w.SETTING_APPLY,
+                         command=c.command(verb, change.value), review=token),
+                    **c.say("back" if returning else "review", source=source, target=target))
 
     def stale(self, control):
         self.undo = None
@@ -599,10 +618,12 @@ class Preferences:
         body = w.SETTING_PUT_BACK if change.undo else w.SETTING_DONE_TEXT
         if c.area == "copies":
             body = w.COPY_EFFECT[observed.value]
-        return dict(kind="result", title=w.SETTING_DONE.format(title=c.title, value=value),
-                    browsing=change.origin is not None, changed=c.id, previous=c.label(change.before.value),
-                    spoken=w.SETTING_SPOKEN.format(title=c.title, value=value),
-                    eyebrow=w.VERIFIED, choices=choices,
-                    preview=c.preview(observed.value),
-                    body=body,
-                    command=c.command("reset" if change.value is INHERIT else "set", change.value))
+        returning = change.undo or change.value is INHERIT
+        return dict(dict(kind="result", title=w.SETTING_DONE.format(title=c.title, value=value),
+                         browsing=change.origin is not None, changed=c.id, previous=c.label(change.before.value),
+                         spoken=w.SETTING_SPOKEN.format(title=c.title, value=value),
+                         eyebrow=w.VERIFIED, choices=choices,
+                         preview=c.preview(observed.value),
+                         body=body,
+                         command=c.command("reset" if change.value is INHERIT else "set", change.value)),
+                    **c.say("undone" if returning else "done", target=value))

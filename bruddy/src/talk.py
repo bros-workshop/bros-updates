@@ -51,6 +51,14 @@ class Line:
     settled_page: int | None = None
 
 
+def deck_on(deck):
+    """The Deck a line may name: the one that is on, while its own pictures are up. Behind somebody's own picture
+    he can't see its sun or its rabbit, so he has nothing to say about them."""
+    if not isinstance(deck, dict) or (deck.get("_resolved") or {}).get("wallpaper_pick"):
+        return None
+    return deck.get("name")
+
+
 class Talk:
     def __init__(self, session, speaker, directory, *, wall=None):
         self.session = session
@@ -133,6 +141,13 @@ class Talk:
         if self.line and self.line.waiting == name and self.line.then_done is None:
             self.line.then_done = now
         if name == "camp_idle" and not self.desktop_guard:
+            self.offer("idle", {}, now)
+
+    def performed(self, moment, now):
+        """A stretch, a trick or a trip with his board is over. He only speaks of it when he has a line for that very
+        moment."""
+        self.speaker.completed(moment, now)
+        if any(moment in row.after for row in self.speaker.bank.rows):
             self.offer("idle", {}, now)
 
     def doze_woke(self, now, short=False):
@@ -392,6 +407,7 @@ class Talk:
             return
         self.pending = None
         self.cache = {}
+        ctx = {**ctx, "deck": deck_on(s.deck)}
         choice = self.speaker.choose(family, now, wall, ctx, playable=s.can_play, fits=self.fits)
         if choice is None:
             return

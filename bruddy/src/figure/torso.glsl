@@ -1,13 +1,13 @@
 // Sculpt in the moving shoulder frame. Neither the sternum nor the belly
 // has a subtracted furrow. The two raised planes meet over a convex base.
+#define chestSide vec3(frame[3].x,0,frame[3].y)
+#define chestFront vec3(-frame[3].y,0,frame[3].x)
 float skaterTorso(vec3 p,vec3 hip,vec3 shoulder,float base){
  vec3 spine=shoulder-hip;
  float h=sat(dot(p-hip,spine)/max(.01,dot(spine,spine)));
  vec3 local=p-mix(hip,shoulder,h);
- vec3 side=normalize(u[14].xyz-u[9].xyz);
- side=normalize(vec3(max(.72,side.x),0,clamp(side.z,-.58,.58)));
- float x=sqrt(sq(dot(local,side))+2.15);
- float z=dot(local,vec3(-side.z,0,side.x));
+ float x=sqrt(sq(dot(local,chestSide))+2.15);
+ float z=dot(local,chestFront);
  float y=h*20.;
  float waist=3.58*exp(-sq((y-7.1)/5.25))*smoothstep(-3.,4.,p.y-hip.y);
  float chest=2.24*exp(-sq((y-16.8)/4.1));

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# highfive hooks/doctor: one line. 0 ok, 1 degraded, 2 broken. It never looks at the camera.
+set -uo pipefail
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+lib=$HYPRBRO_LIB/highfive
+if [[ ! -f $lib/palm.net || ! -f $lib/marks.net ]]; then
+    echo "High Five: its hand files are not on this PC, so it stays out of the way"; exit 0
+fi
+[[ -x $lib/highfive ]] || { echo "High Five: its program is missing. Run: bro install --only highfive"; exit 2; }
+ldd "$lib/highfive" 2>/dev/null | grep -q 'not found' && { echo "High Five: its program needs a rebuild. Run: bro install --only highfive"; exit 2; }
+echo "High Five: ready, camera off until you switch it on"

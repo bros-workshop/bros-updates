@@ -9,19 +9,27 @@
 #@HEADER@
 
 # ------------------------------------------------------------------ geometry
-S = 100000;
-i = 0;
-while (Window.GetWidth(i)) {
-    if (Window.GetWidth(i) < S) S = Window.GetWidth(i);
-    if (Window.GetHeight(i) < S) S = Window.GetHeight(i);
-    i++;
+# The shortest side of the smallest display, and 0 while there is none: between two graphics drivers there isn't one.
+fun shortest() {
+    least = 100000;
+    n = 0;
+    while (Window.GetWidth(n)) {
+        least = Math.Min(least, Math.Min(Window.GetWidth(n), Window.GetHeight(n)));
+        n++;
+    }
+    if (least == 100000) return 0;
+    return least;
 }
-if (S == 100000) S = cfg.ref_S;
-K = S / cfg.ref_S;
-if (Math.Abs(K - 1) < 0.04) K = 1;
-CX = Math.Int(Window.GetWidth() / 2);
-CY = Math.Int(Window.GetHeight() / 2);
-R = cfg.ring_r * S;
+S = 0; K = 1; CX = 0; CY = 0; R = 0;
+fun measure(least) {
+    global.S = least;
+    global.K = least / cfg.ref_S;
+    if (Math.Abs(K - 1) < 0.04) global.K = 1;
+    global.CX = Math.Int(Window.GetWidth() / 2);
+    global.CY = Math.Int(Window.GetHeight() / 2);
+    global.R = cfg.ring_r * S;
+}
+if (shortest()) measure(shortest()); else measure(cfg.ref_S);
 PI2 = Math.Pi * 2;
 DT = 1 / 50;
 
@@ -70,16 +78,23 @@ fun put(sp, x, y) {
 }
 
 # ------------------------------------------------------------------ shared sprites
-img.ring = load("ring.png");
-img.ring_dim = load("ring_dim.png");
-img.bloom = Image("bloom.png");
-img.bloom = img.bloom.Scale(Math.Int(img.bloom.GetWidth() * 2 * K + 0.5), Math.Int(img.bloom.GetHeight() * 2 * K + 0.5));
-img.head = load("head.png");
-img.spark = load("spark.png");
-for (h = 0; h < cfg.n_hues; h++) {
-    img.dot_s[h] = load("dot_s_" + h + ".png");
-    img.dot_m[h] = load("dot_m_" + h + ".png");
+fun load_shared() {
+    global.img.ring = load("ring.png");
+    global.img.ring_dim = load("ring_dim.png");
+    im = Image("bloom.png");
+    global.img.bloom = im.Scale(Math.Int(im.GetWidth() * 2 * K + 0.5), Math.Int(im.GetHeight() * 2 * K + 0.5));
+    global.img.head = load("head.png");
+    global.img.spark = load("spark.png");
+    for (n = 0; n < cfg.n_hues; n++) {
+        global.img.dot_s[n] = load("dot_s_" + n + ".png");
+        global.img.dot_m[n] = load("dot_m_" + n + ".png");
+    }
+    # Limine's frame ring: the splash opens on it (same size, same place as the menu wallpaper) and collapses it
+    global.img.ring_big = load("ring_big.png");
+    global.img.brand = load("wordmark.png");
 }
+img.none = 0;
+load_shared();
 
 bloom = Sprite(img.bloom);
 put(bloom, CX, CY);
@@ -91,8 +106,6 @@ put(ring_dim, CX, CY);
 ring_dim.SetZ(2);
 ring_dim.SetOpacity(0);
 
-# Limine's frame ring: the splash opens on it (same size, same place as the menu wallpaper) and collapses it
-img.ring_big = load("ring_big.png");
 ring_big = Sprite(img.ring_big);
 put(ring_big, CX, CY);
 ring_big.SetZ(2);
@@ -107,7 +120,6 @@ ring_x0 = ring.GetX();
 ring_y0 = ring.GetY();
 
 # the BrOS wordmark inside the ring: part of the shared keyframe (greeter and entrance start on it too)
-img.brand = load("wordmark.png");
 brand = Sprite(img.brand);
 brand.SetZ(9);
 brand.SetOpacity(0);
@@ -119,22 +131,23 @@ fun brand_at(o, dy) {
 }
 ring_rotated = 0;
 
-pieces_made = 0;
+fun fit_piece(k, again) {
+    if (again) { piece[k].SetImage(load("piece_" + k + ".png")); pglow[k].SetImage(load("pglow_" + k + ".png")); }
+    piece[k].SetX(ring_x0 + Math.Int(piece_ox[k] * K + 0.5));
+    piece[k].SetY(ring_y0 + Math.Int(piece_oy[k] * K + 0.5));
+    pglow[k].SetX(ring_x0 + Math.Int(pglow_ox[k] * K + 0.5));
+    pglow[k].SetY(ring_y0 + Math.Int(pglow_oy[k] * K + 0.5));
+}
 fun make_pieces() {
-    if (pieces_made) return;
     for (k = 0; k < cfg.n_pieces; k++) {
-        global.piece[k] = Sprite(load("piece_" + k + ".png"));
-        piece[k].SetX(ring_x0 + Math.Int(piece_ox[k] * K + 0.5));
-        piece[k].SetY(ring_y0 + Math.Int(piece_oy[k] * K + 0.5));
+        global.piece[k] = Sprite();
         piece[k].SetZ(7);
         piece[k].SetOpacity(0);
-        global.pglow[k] = Sprite(load("pglow_" + k + ".png"));
-        pglow[k].SetX(ring_x0 + Math.Int(pglow_ox[k] * K + 0.5));
-        pglow[k].SetY(ring_y0 + Math.Int(pglow_oy[k] * K + 0.5));
+        global.pglow[k] = Sprite();
         pglow[k].SetZ(6);
         pglow[k].SetOpacity(0);
+        fit_piece(k, 1);
     }
-    global.pieces_made = 1;
 }
 
 fun piece_op(k, o) {
@@ -143,7 +156,6 @@ fun piece_op(k, o) {
 }
 
 fun pieces_opacity(o) {
-    if (!pieces_made) return;
     for (k = 0; k < cfg.n_pieces; k++) piece_op(k, o);
 }
 
@@ -392,34 +404,50 @@ fun warp_hide() {
     for (j = 0; j < st_n; j++) st_main[j].SetOpacity(0);
 }
 
-# ---------------------------------------------------------------- real boot status console
-# Status text comes from Plymouth clients. The splash keeps the latest screenful and
-# wraps long messages through consecutive rows. The VT and journal retain the full log.
-vb_received = 1;
-vb_read = 0;
-vb_queue[0] = "Early boot";
-vb_phase_row[0] = 1;
-vb_phase_rank = 0;
-vb_samples = 0;
-vb_gpu_count = 0;
-vb_uptime_anchor = -1;
+# ---------------------------------------------------------------- the boot log
+# Plymouth hears the name of each part of the start as it gets ready. boot-metrics adds what it reads: when a part began,
+# how long it took, what is still starting and what the computer is doing. Nothing here is made up, and nothing waits.
+# The words are pictures from console.py: drawing one here would start four programs. A name it doesn't know is spelled
+# from single letters.
+con_items = 0;          # what happened so far, kept apart from what is shown
+con_stat = 0;
+con_running = 0;
+con_slowest = -1;
+con_jobs = 0;
+con_uptime = -1;
+con_made = 0;
+c_n = 0;
+run_n = 0;
+con_nets = 0;
+con_reads = 0;
+con_fact = "";
+con_stage = "";
+con_gpu = "";
+# Reading a list that isn't there yet makes a function its own empty one, so all of them start here.
+act_bars[""] = 0; act_count[""] = 0; act_live[""] = 0; act_run[""] = 0; act_seen[""] = 0; axis_run[""] = 0;
+c_far[""] = 0; c_o[""] = 0; c_s[""] = 0; cen_im[""] = 0; clock_id[""] = 0; clock_im[""] = 0; clock_shows[""] = 0;
+con_part[""] = 0; con_read_was[""] = 0; con_said[""] = 0; cpu_at[""] = 0; cpu_id[""] = 0; cpu_im[""] = 0;
+cpu_to[""] = 0; cpu_was[""] = 0; g_net_a[""] = 0; g_net_b[""] = 0; g_wait_a[""] = 0; g_wait_b[""] = 0;
+item_act[""] = 0; item_at[""] = 0; item_bar[""] = 0; item_from[""] = 0; item_key[""] = 0; item_last[""] = 0;
+item_name[""] = 0; item_new[""] = 0; item_slot[""] = 0; item_tag[""] = 0; item_took[""] = 0; item_words[""] = 0;
+letter_at[""] = 0; letter_im[""] = 0; name_im[""] = 0; net_says[""] = 0; orb_id[""] = 0; pane_n[""] = 0;
+read_id[""] = 0; run_ch[""] = 0; run_id[""] = 0; run_long[""] = 0; run_most[""] = 0; run_o[""] = 0; run_on[""] = 0;
+run_right[""] = 0; run_was[""] = 0; run_x[""] = 0; run_y[""] = 0; sec_im[""] = 0; sheet[""] = 0; slot_bar[""] = 0;
+slot_born[""] = 0; slot_cen[""] = 0; slot_done[""] = 0; slot_from[""] = 0; slot_from2[""] = 0; slot_item[""] = 0;
+slot_made[""] = 0; slot_name[""] = 0; slot_rule[""] = 0; slot_run[""] = 0; slot_run2[""] = 0; slot_sec[""] = 0;
+slot_soft[""] = 0; slot_tag[""] = 0; slot_word[""] = 0; slot_y[""] = 0; soft_im[""] = 0; tag_im[""] = 0;
+wait_from[""] = 0; wait_name[""] = 0; word_im[""] = 0;
+act_id = 0; axis_made = 0; beam = 0; clock_was = 0; con_bands = 0; con_big = 0; con_drawn = 0; con_fact_n = 0;
+con_k = 0; con_marks = 0; con_newest = 0; con_reach = 0; con_read = 0; con_span = 0; con_stage_n = 0; core_id = 0;
+cpu_n = 0; cpu_wide = 0; cursor_id = 0; fact_run = 0; foot_run = 0; foot_run2 = 0; fig_was = -1; fig_im[""] = 0; fig_soft[""] = 0; fig_id[""] = 0; g_cpu = 0; g_gpu = 0; g_jobs = 0;
+g_mem = 0; g_net = 0; g_read = 0; g_screen = 0; g_slow_a = 0; g_slow_b = 0; g_wait = 0; hand_half = 0; hand_id = 0;
+mem_id = 0;
 
 fun verbose_active() {
     return act == "verbose" || act == "verbose-ledger" || act == "verbose-phosphor";
 }
-fun vb_enqueue(line, divider) {
-    slot = vb_received % 128;
-    global.vb_queue[slot] = line;
-    global.vb_phase_row[slot] = divider;
-    global.vb_time[slot] = Math.Max(t, boot_duration);
-    global.vb_received = vb_received + 1;
-    if (vb_received - vb_read > 128) global.vb_read = vb_received - 128;
-}
-fun vb_phase(rank, title) {
-    if (!verbose_active() || handover || quitting || rank <= vb_phase_rank) return;
-    global.vb_phase_rank = rank;
-    vb_enqueue(title, 1);
-}
+fun con_now() { return Math.Max(t, boot_duration); }
+
 # Time one unchanged status. Metrics and refresh ticks are not job changes.
 job_line = "";
 job_since = 0;
@@ -430,563 +458,837 @@ fun job_changed() {
     if (slow_visible) msg.SetOpacity(0);
     global.slow_visible = 0;
 }
-fun vb_root_mounted() {
-    job_changed();
-    vb_phase(1, "Root filesystem");
+fun vb_root_mounted() { job_changed(); }
+
+fun con_number(s) {
+    size = String(s).Length();
+    if (size < 1 || size > 9) return -1;
+    value = 0;
+    for (n = 0; n < size; n++) {
+        digit = con_digit[String(s).CharAt(n)];
+        if (!digit) return -1;
+        value = value * 10 + digit - 1;
+    }
+    return value;
 }
+for (top_n = 0; top_n < 10; top_n++) con_digit["" + top_n] = top_n + 1;
+# The pieces of s between marks, in con_part[1], con_part[2] and so on.
+fun con_split(s, from, mark) {
+    found = 0;
+    size = String(s).Length();
+    start = from;
+    for (n = from; n <= size; n++)
+        if (n == size || String(s).CharAt(n) == mark) {
+            found++;
+            global.con_part[found] = String(s).SubString(start, n);
+            start = n + 1;
+        }
+    return found;
+}
+# Its row in units.tsv. A name ending in @ there stands for all of its kind.
+fun con_key(name) {
+    if (con.unit[name]) return con.unit[name];
+    size = String(name).Length();
+    for (n = 1; n < size; n++)
+        if (String(name).CharAt(n) == "@") {
+            if (con.unit[String(name).SubString(0, n + 1)]) return con.unit[String(name).SubString(0, n + 1)];
+            return 0;
+        }
+    return 0;
+}
+fun con_ends(name, end) {
+    size = String(name).Length();
+    n = size - String(end).Length();
+    if (n < 1) return 0;
+    return String(name).SubString(n, size) == end;
+}
+# tag: 0 ready, 1 failed, 2 a warning, 3 something said, 9 an act's own line
+fun con_add(name, tag, words) {
+    key = con_key(name);
+    part = 2;
+    if (key) part = Math.Int(key / 100);
+    else if (con_ends(name, ".mount") || con_ends(name, ".swap")) part = 1;
+    else if (tag == 3) part = Math.Max(0, con_act);
+    if (con.n_panes == 1 && !act_seen[part]) {
+        global.act_seen[part] = 1;
+        con_keep("", 9, "", 0, part);
+    }
+    if (!words) {
+        words = name;
+        if (con_ends(name, ".service")) words = con_ours(String(name).SubString(0, String(name).Length() - 8));
+        if (con_ends(name, ".mount")) words = con_path(name);
+        if (con_ends(name, ".swap")) words = "Swap space on";
+    }
+    con_keep(name, tag, words, key, part);
+}
+# A mount is named for its folder: - stands for / there, and \x2d for -.
+fun con_path(name) {
+    said = "/";
+    end = Math.Min(String(name).Length() - 6, 48);
+    for (n = 0; n < end; n++) {
+        letter = String(name).CharAt(n);
+        if (letter == "-") letter = "/";
+        else if (String(name).SubString(n, n + 4) == "\\x2d") { letter = "-"; n += 3; }
+        said += letter;
+    }
+    return said;
+}
+con_act = -1;
+fun con_keep(name, tag, words, key, part) {
+    n = con_items;
+    global.item_name[n] = name;
+    global.item_tag[n] = tag;
+    global.item_words[n] = words;
+    global.item_key[n] = key;
+    global.item_act[n] = part;
+    global.item_at[n] = con_now();
+    global.item_from[n] = -1;
+    global.item_took[n] = -1;
+    if (tag != 9) {
+        global.item_last[name] = n + 1;
+        global.act_count[part] = act_count[part] + 1;
+    }
+    if (part > con_act) global.con_act = part;
+    global.con_items = n + 1;
+}
+for (top_n = 0; top_n < 5; top_n++) act_count[top_n] = 0;
+if (verbose_active()) con_places();
+
 fun vb_status(line) {
     if (line && line != job_line && String(line).SubString(0, 8) != "hyprbro:") {
         global.job_line = line;
         job_changed();
     }
     if (!verbose_active() || !line || handover || quitting) return;
-    if (String(line).SubString(0, 13) == "hyprbro:stat ") { vb_metrics(line); return; }
-    if (String(line).SubString(0, 12) == "hyprbro:gpu ") { vb_gpu(line); return; }
-    if (line == "sddm.service" || line == "gdm.service" || line == "greetd.service" || line == "lightdm.service")
-        vb_phase(3, "Sign-in");
-    vb_enqueue(line, 0);
+    if (String(line).SubString(0, 8) == "hyprbro:") { con_hear(line); return; }
+    tag = 0;
+    skip = 0;
+    lead = String(line).SubString(0, 8);
+    if (lead == "[  OK  ]") skip = 9;
+    if (lead == "[FAILED]" || lead == "[ FAIL ]") { tag = 1; skip = 9; }
+    if (lead == "[ WARN ]" || lead == "Warning:") { tag = 2; skip = 9; }
+    if (lead == "[ INFO ]" || lead == "[ WAIT ]") { tag = 3; skip = 9; }
+    if (skip) con_add("", tag, String(line).SubString(skip, String(line).Length()));
+    else if (con_ends(line, ".swap") && String(line).SubString(0, 9) == "dev-disk-") return;  # one more name for a swap that has its own line
+    else if (con_ends(line, ".service") || con_ends(line, ".mount") || con_ends(line, ".swap")) { con_add(line, 0, ""); con_still(); }
+    else con_add("", 3, line);
 }
-fun vb_decimal(s) {
-    size = String(s).Length();
-    if (size < 1 || size > 14) return -1;
-    value = 0;
-    for (n = 0; n < size; n++) {
-        digit = -1;
-        ch = String(s).CharAt(n);
-        for (j = 0; j < 10; j++) if (ch == "" + j) digit = j;
-        if (digit < 0) return -1;
-        value = value * 10 + digit;
+# What boot-metrics says.
+fun con_hear(line) {
+    what = String(line).SubString(8, 12);
+    if (what == "now ") {
+        if (con_split(line, 12, "|") < 13) return;
+        for (n = 1; n < 13; n++) if (con_part[n] != "-") global.con_said[n] = con_part[n];
+        up = con_number(con_part[1]);
+        if (up >= 0) global.con_uptime = up / 1000 - con_now();
+        rate = con_number(con_part[7]);
+        if (rate >= 0) { global.con_read_was[con_reads] = rate; global.con_reads = con_reads + 1; }
+        all = con_number(con_said[11]);
+        if (all > 0) global.con_jobs = Math.Max(con_jobs, clamp01(con_number(con_said[10]) / all));
+        global.con_stat = con_stat + 1;
     }
-    return value;
-}
-fun vb_gpu(s) {
-    index = vb_decimal(String(s).SubString(12, 14));
-    if (index < 0) return;
-    global.vb_gpu_names[index] = String(s).SubString(15, String(s).Length());
-    global.vb_gpu_count = Math.Max(vb_gpu_count, index + 1);
-    global.vb_gpu_page = -1;
-}
-fun vb_metrics(s) {
-    if (!verbose_active() || handover || quitting) return;
-    # Six percentage/text pairs, then host, kernel, and uptime. The standalone
-    # companion emits only what the system could report.
-    cursor = 13;
-    n = String(s).Length();
-    for (i = 0; i < 9; i++) {
-        end = cursor;
-        while (end < n && String(s).CharAt(end) != "|") end++;
-        if (end >= n) return;
-        if (i < 6) {
-            value = String(s).SubString(cursor + 4, end);
-            percent = Math.Min(100, vb_decimal(String(s).SubString(cursor, cursor + 3)));
-            if (value != vb_metric_value[i] || percent != vb_metric_percent[i]) {
-                global.vb_metric_value[i] = value;
-                global.vb_metric_percent[i] = percent;
-                global.vb_metric_dirty[i] = 1;
-            }
-            if (i == 0 || i == 3) global.vb_history[i][vb_samples % 10] = percent;
-        } else global.vb_metadata[i - 6] = String(s).SubString(cursor, end);
-        cursor = end + 1;
+    if (what == "part") {
+        # NAME,BEGAN,READY; in milliseconds since the kernel started. READY is 0 while it is still starting.
+        many = con_split(line, 13, ";");
+        for (n = 1; n <= many; n++) con_rows[n] = con_part[n];
+        for (m = 1; m <= many; m++) if (con_split(con_rows[m], 0, ",") == 3) con_timed(con_part[1], con_number(con_part[2]), con_number(con_part[3]));
     }
-    global.vb_samples = vb_samples + 1;
-    global.vb_preview_time = vb_metadata[2] == "preview";
-    global.vb_uptime_anchor = vb_decimal(vb_metadata[2]);
-    global.vb_uptime_clock = Math.Max(t, boot_duration);
-    global.vb_meta_dirty = 1;
-    vb_phase(2, "System services");
-}
-fun vb_text(s, tone, font) {
-    if (tone == "good") return Image.Text(s, cfg.good_r, cfg.good_g, cfg.good_b, 1, font);
-    if (tone == "warn") return Image.Text(s, cfg.warn_r, cfg.warn_g, cfg.warn_b, 1, font);
-    if (tone == "bad") return Image.Text(s, cfg.bad_r, cfg.bad_g, cfg.bad_b, 1, font);
-    if (tone == "accent") return Image.Text(s, cfg.accent_r, cfg.accent_g, cfg.accent_b, 1, font);
-    if (tone == "accent2") return Image.Text(s, cfg.accent2_r, cfg.accent2_g, cfg.accent2_b, 1, font);
-    if (tone == "muted") return Image.Text(s, cfg.muted_r, cfg.muted_g, cfg.muted_b, 1, font);
-    opacity = 0.93;
-    if (tone == "unit") opacity = 1;
-    if (cfg.console_crt || vb_phosphor) {
-        mix = 0.24;
-        if (tone == "unit") mix = 0.52;
-        return Image.Text(s, cfg.fg_r * mix + cfg.accent_r * (1 - mix),
-                          cfg.fg_g * mix + cfg.accent_g * (1 - mix),
-                          cfg.fg_b * mix + cfg.accent_b * (1 - mix), opacity, font);
+    if (what == "wait") {
+        many = con_split(line, 13, ";");
+        global.con_running = 0;
+        for (n = 1; n <= many; n++) con_rows[n] = con_part[n];
+        for (m = 1; m <= many; m++) if (con_split(con_rows[m], 0, ",") == 2) {
+            global.wait_name[con_running] = con_part[1];
+            global.wait_from[con_running] = con_number(con_part[2]) / 1000;
+            global.con_running = con_running + 1;
+        }
+        con_still();
     }
-    return Image.Text(s, cfg.fg_r, cfg.fg_g, cfg.fg_b, opacity, font);
-}
-fun vb_chrome(im, x, y) {
-    sp = Sprite(im);
-    sp.SetX(Math.Int(x)); sp.SetY(Math.Int(y)); sp.SetZ(10); sp.SetOpacity(0);
-    global.vb_chrome_s[vb_chrome_n] = sp;
-    global.vb_chrome_n = vb_chrome_n + 1;
-    return sp;
-}
-fun vb_box(x, y, w, h, caption, rule, edge, surface, font, grows) {
-    back = vb_chrome(surface.Scale(w, h), x, y);
-    label = vb_text(caption, "unit", font);
-    gap = Math.Int((w - label.GetWidth()) / 2 - label.GetHeight() / 2);
-    side = rule.Scale(1, h);
-    left = vb_chrome(side, x, y);
-    right = vb_chrome(side, x + w - 1, y);
-    bottom = vb_chrome(rule.Scale(w, 1), x, y + h - 1);
-    top = edge.Scale(gap, Math.Max(1, Math.Int(S * 0.003)));
-    vb_chrome(top, x, y);
-    vb_chrome(top, x + w - gap, y);
-    vb_chrome(label, x + (w - label.GetWidth()) / 2, y - label.GetHeight() / 2);
-    if (grows) {
-        global.vb_box_surface = surface;
-        global.vb_box_back = back;
-        global.vb_box_left = left;
-        global.vb_box_right = right;
-        global.vb_box_bottom = bottom;
-        global.vb_box_h = h;
+    if (what == "fail") {
+        con_split(line, 13, "|");
+        last = item_last[con_part[1]];
+        if (last) if (item_tag[last - 1] == 1) return;
+        con_add(con_part[1], 1, con_part[2]);
+    }
+    if (what == "fact") global.con_fact = String(line).SubString(13, String(line).Length());
+    if (what == "took") global.con_stage = String(line).SubString(13, String(line).Length());
+    if (what == "gpu ") {
+        if (con_gpu == "") global.con_gpu = String(line).SubString(15, String(line).Length());
+        else if (con_gpu != String(line).SubString(15, String(line).Length())) global.con_gpu = con_gpu + "  +  " + String(line).SubString(15, String(line).Length());
+    }
+    if (what == "net ") {
+        many = con_split(line, 12, ";");
+        for (n = 1; n <= many; n++) global.net_says[n - 1] = con_part[n];
+        global.con_nets = many;
     }
 }
-fun vb_gauges(x, y, w, h) {
-    names[0] = "CPU"; names[1] = "Memory"; names[2] = "Disks";
-    names[3] = "Network"; names[4] = "GPU"; names[5] = "Services";
-    gap = Math.Int(Math.Max(9, S * 0.024));
-    pitch = Math.Int((h - 2 * gap) / 6);
-    right = x + w - gap;
-    cell = Math.Int((w - 2 * gap) / 14);
-    width = 14 * cell;
-    height = Math.Int(Math.Max(4, 0.010 * S));
-    track_img = Image("console_meter_track.png").Scale(cell, height).Tile(width, height);
-    global.vb_bar_source = Image("console_meter_fill.png").Scale(cell, height);
-    global.vb_bar_width = width;
-    global.vb_bar_height = height;
-    global.vb_metric_right = right;
-    global.vb_metric_width = width;
-    global.vb_spark_dx = Math.Max(2, Math.Int(width * 0.036));
-    point = Image("console_edge.png").Scale(vb_spark_dx - 1, Math.Max(1, Math.Int(S * 0.003)));
-    for (i = 0; i < 6; i++) {
-        cy = y + gap + i * pitch;
-        label = vb_text(names[i], "muted", vb_small);
-        vb_chrome(label, x + gap, cy);
-        bar_y = cy + Math.Int(pitch * 0.66);
-        vb_chrome(track_img, x + gap, bar_y);
-        global.vb_metric_label[i] = Sprite();
-        vb_metric_label[i].SetZ(12); vb_metric_label[i].SetY(cy + label.GetHeight() + 2);
-        global.vb_metric_fill[i] = Sprite();
-        vb_metric_fill[i].SetZ(12); vb_metric_fill[i].SetX(x + gap); vb_metric_fill[i].SetY(bar_y);
-        if (i == 4) {
-            global.vb_gpu_page = -1;
-            global.vb_gpu_rows = Math.Clamp(Math.Int((bar_y - cy - label.GetHeight()) / label.GetHeight()), 1, 3);
-            for (k = 0; k < vb_gpu_rows; k++) {
-                global.vb_gpu_row[k] = Sprite();
-                vb_gpu_row[k].SetZ(12);
-                vb_gpu_row[k].SetY(cy + (k + 1) * label.GetHeight() + 1);
-                vb_gpu_row[k].SetOpacity(0);
-            }
-        }
-        if (!vb_metric_value[i]) {
-            global.vb_metric_value[i] = "unknown";
-            global.vb_metric_percent[i] = -1;
-        }
-        global.vb_metric_dirty[i] = 1;
-        global.vb_metric_fill_px[i] = -1;
-        global.vb_metric_anim[i] = 0;
-        if (i == 0 || i == 3) {
-            for (k = 0; k < 10; k++) {
-                sp = Sprite(point); sp.SetZ(12); sp.SetOpacity(0);
-                sp.SetX(right - (10 - k) * vb_spark_dx);
-                global.vb_spark[i][k] = sp;
-            }
-            global.vb_spark_y[i] = cy + Math.Int(label.GetHeight() * 0.9);
-            global.vb_spark_h = Math.Int(Math.Max(4, label.GetHeight() * 0.76));
-        }
+# Still starting, without what the system has called ready since. It says so at once; boot-metrics' next list comes later.
+fun con_still() {
+    many = con_running;
+    global.con_running = 0;
+    for (n = 0; n < many; n++) {
+        last = item_last[wait_name[n]];
+        if (last) if (item_at[last - 1] + con_uptime > wait_from[n]) continue;
+        global.wait_name[con_running] = wait_name[n];
+        global.wait_from[con_running] = wait_from[n];
+        global.con_running = con_running + 1;
     }
 }
-fun vb_draw_gauges(f) {
-    for (i = 0; i < 6; i++) {
-        if (vb_metric_dirty[i]) {
-            label = vb_text(vb_metric_value[i], "unit", vb_small);
-            vb_metric_label[i].SetImage(label);
-            vb_metric_label[i].SetX(vb_metric_right - label.GetWidth());
-            global.vb_metric_dirty[i] = 0;
-        }
-        level = vb_metric_percent[i];
-        if (level < 0) level = 0;
-        value = vb_metric_anim[i] + (level - vb_metric_anim[i]) * 0.28;
-        if (Math.Abs(level - value) < 0.35) value = level;
-        global.vb_metric_anim[i] = value;
-        fill = Math.Int(vb_bar_width * value / 100 + 0.5);
-        if (fill != vb_metric_fill_px[i]) {
-            if (fill > 0) vb_metric_fill[i].SetImage(vb_bar_source.Tile(fill, vb_bar_height));
-            global.vb_metric_fill_px[i] = fill;
-        }
-        vf = f;
-        if (i == 4 && vb_gpu_count > 0) vf = 0;
-        vb_metric_label[i].SetOpacity(vf);
-        if (fill > 0) vb_metric_fill[i].SetOpacity(f); else vb_metric_fill[i].SetOpacity(0);
-        if (i == 0 || i == 3) {
-            for (k = 0; k < 10; k++) {
-                back = vb_samples - 10 + k;
-                point = -1;
-                if (back >= 0) point = vb_history[i][back % 10];
-                sp = vb_spark[i][k];
-                if (point >= 0) {
-                    sp.SetY(vb_spark_y[i] - Math.Int(vb_spark_h * point / 100));
-                    sp.SetOpacity(f * (0.35 + 0.065 * k));
-                } else sp.SetOpacity(0);
-            }
-        }
+fun con_timed(name, began, ready) {
+    last = item_last[name];
+    if (!last || con_uptime < 0) return;
+    last = last - 1;
+    global.item_from[last] = began / 1000 - con_uptime;
+    if (ready < began) return;
+    global.item_took[last] = ready - began;
+    global.item_new[last] = 1;
+    if (con_slowest < 0) global.con_slowest = last;
+    else if (item_took[last] > item_took[con_slowest]) {
+        global.item_new[con_slowest] = 1;
+        global.con_slowest = last;
     }
 }
-fun vb_draw_gpu(f) {
-    if (vb_gpu_count == 0) return;
-    pages = Math.Int((vb_gpu_count + vb_gpu_rows - 1) / vb_gpu_rows);
-    page = Math.Int(Math.Max(t, boot_duration) / 1.5) % pages;
-    if (page != vb_gpu_page) {
-        for (k = 0; k < vb_gpu_rows; k++) {
-            name = vb_gpu_names[page * vb_gpu_rows + k];
-            if (name) {
-                image = vb_text(name, "unit", vb_small);
-                n = String(name).Length();
-                while (n > 4 && image.GetWidth() > vb_metric_width) {
-                    n = vb_text_end(name, n - 1);
-                    image = vb_text(String(name).SubString(0, n) + "…", "unit", vb_small);
+
+# ---- pictures: con_X and con_Y turn console.py's places into this screen's
+fun con_X(v) { return Math.Int(CX + (v - con.ref_w / 2) * con_k); }
+fun con_Y(v) { return Math.Int(CY + (v - con.ref_h / 2) * con_k); }
+fun con_picture(name) { return Image("con_" + con.file + "_" + name + ".png"); }
+fun con_fit(im) {
+    if (!im || con_k == 1) return im;
+    return im.Scale(Math.Max(1, Math.Int(im.GetWidth() * con_k + 0.5)), Math.Max(1, Math.Int(im.GetHeight() * con_k + 0.5)));
+}
+fun con_sheet(name) {
+    if (!sheet[name]) global.sheet[name] = con_picture(name);
+    return sheet[name];
+}
+fun con_cut(name, x, y, w, high) {
+    from = con_sheet(name);
+    return con_fit(from.Crop(x, y, w, high));
+}
+# One sprite of the log. It is seen once the log has opened as far as it.
+fun con_new(im, x, y, z) {
+    global.c_n = c_n + 1;
+    global.c_s[c_n] = Sprite();
+    if (im) c_s[c_n].SetImage(im);
+    c_s[c_n].SetX(x); c_s[c_n].SetY(y); c_s[c_n].SetZ(z); c_s[c_n].SetOpacity(0);
+    global.c_o[c_n] = 0;
+    global.c_far[c_n] = Math.Abs(y - CY);
+    return c_n;
+}
+fun con_lit(id, o) {
+    if (c_o[id] == o) return;
+    global.c_o[id] = o;
+    if (c_far[id] <= con_reach) c_s[id].SetOpacity(o);
+}
+fun con_opens(reach) {
+    if (reach == con_reach) return;
+    for (n = 1; n <= c_n; n++) {
+        if (c_far[n] <= reach) { if (c_far[n] > con_reach) c_s[n].SetOpacity(c_o[n]); }
+        else if (c_far[n] <= con_reach) c_s[n].SetOpacity(0);
+    }
+    global.con_reach = reach;
+}
+
+# ---- letters, for what can't be known beforehand
+fun con_letter(ch) {
+    if (letter_im[ch]) return letter_im[ch];
+    if (!letter_at["A"]) for (n = 0; n < 94; n++) global.letter_at[String(con.letters).CharAt(n)] = n + 1;
+    if (!letter_at[ch]) return 0;
+    global.letter_im[ch] = con_cut("glyph", (letter_at[ch] - 1) * con.glyph_w, 0, con.glyph_w, con.lh);
+    return letter_im[ch];
+}
+# A line of at most `most` letters. With right set, x is where it ends.
+fun run_make(x, y, most, right) {
+    global.run_n = run_n + 1;
+    global.run_x[run_n] = x; global.run_y[run_n] = y;
+    global.run_most[run_n] = most; global.run_right[run_n] = right;
+    global.run_was[run_n] = ""; global.run_long[run_n] = 0;
+    return run_n;
+}
+fun run_say(r, words, o) {
+    if (run_was[r] == words && run_o[r] == o) return;
+    global.run_was[r] = words;
+    global.run_o[r] = o;
+    long = Math.Min(run_most[r], String(words).Length());
+    for (n = 0; n < Math.Max(long, run_long[r]); n++) {
+        cell = r * 200 + n;
+        ch = " ";
+        if (n < long) { if (run_right[r]) ch = String(words).CharAt(long - 1 - n); else ch = String(words).CharAt(n); }
+        if (run_ch[cell] != ch) {
+            global.run_ch[cell] = ch;
+            im = 0;
+            if (ch != " ") im = con_letter(ch);
+            if (im) {
+                if (!run_id[cell]) {
+                    x = run_x[r] + Math.Int(n * con.gw * con_k + 0.5);
+                    if (run_right[r]) x = run_x[r] - Math.Int((n + 1) * con.gw * con_k + 0.5);
+                    global.run_id[cell] = con_new(im, x, run_y[r], 12);
+                } else c_s[run_id[cell]].SetImage(im);
+                global.run_on[cell] = 1;
+            } else global.run_on[cell] = 0;
+        }
+        if (run_id[cell]) { if (run_on[cell]) con_lit(run_id[cell], o); else con_lit(run_id[cell], 0); }
+    }
+    global.run_long[r] = long;
+}
+
+# ---- one line of the log
+fun con_word(key) {
+    if (!word_im[key]) {
+        part = Math.Int(key / 100);
+        global.word_im[key] = con_cut("words_" + part, 0, (key % 100 - 1) * con.lh, con.word_w[key], con.lh);
+        global.name_im[key] = con_cut("names_" + part, 0, (key % 100 - 1) * con.lh, con.id_w[key], con.lh);
+    }
+    return word_im[key];
+}
+# Light around the words: the same picture made smaller a few times, then large again. Plymouth only mixes neighbors that
+# a new size falls between, so each step is by two thirds: halving would drop every other line of dots.
+fun con_soft(key) {
+    if (!soft_im[key]) global.soft_im[key] = con_blur(con_word(key), 4);
+    return soft_im[key];
+}
+fun con_blur(im, steps) {
+    w = im.GetWidth(); high = im.GetHeight();
+    by = 1;
+    for (n = 0; n < steps; n++) {
+        by = by * 1.5;
+        im = im.Scale(Math.Max(2, Math.Int(w / by)), Math.Max(2, Math.Int(high / by)));
+    }
+    return im.Scale(w, high);
+}
+fun con_time(ms, sec, cen) {
+    hundredths = Math.Int(ms / 10 + 0.5);
+    if (hundredths < 1 || hundredths > 9999) { con_lit(sec, 0); con_lit(cen, 0); return; }
+    whole = Math.Int(hundredths / 100);
+    rest = hundredths % 100;
+    if (!sec_im[whole]) global.sec_im[whole] = con_cut("times", 0, whole * con.lh, con.sec_w, con.lh);
+    if (!cen_im[rest]) global.cen_im[rest] = con_cut("times", con.sec_w, rest * con.lh, con.cen_w, con.lh);
+    c_s[sec].SetImage(sec_im[whole]); c_s[cen].SetImage(cen_im[rest]);
+    con_lit(sec, 1); con_lit(cen, 1);
+}
+fun con_slot_make(s, p, row) {
+    x = con.pane_x[p]; y = con_Y(con.pane_y[p] + row * con.lh);
+    global.slot_y[s] = y;
+    global.slot_tag[s] = con_new(0, con_X(x + con.tag_dx - con.tag_pad), y, 13);
+    global.slot_soft[s] = con_new(0, con_X(x + con.word_dx), y, 10);
+    global.slot_word[s] = con_new(0, con_X(x + con.word_dx), y, 12);
+    global.slot_name[s] = con_new(0, con_X(x + con.id_dx), y, 12);
+    global.slot_sec[s] = con_new(0, con_X(x + con.took_dx - con.sec_w - con.cen_w), y, 12);
+    global.slot_cen[s] = con_new(0, con_X(x + con.took_dx - con.cen_w), y, 12);
+    global.slot_run[s] = run_make(con_X(x + con.word_dx), y, 30, 0);
+    global.slot_run2[s] = run_make(con_X(x + con.id_dx), y, con.fits, 0);
+    if (con.look == "ledger") {
+        global.slot_from[s] = con_new(0, con_X(x), y, 12);
+        global.slot_from2[s] = con_new(0, con_X(x + con.sec_w), y, 12);
+        global.slot_bar[s] = con_new(0, 0, y + Math.Int((con.lh - con.bar_h) * con_k / 2), 11);
+        c_s[slot_bar[s]].SetX(con_X(con.axis_x));
+    }
+    if (con.n_panes == 1) global.slot_rule[s] = con_new(0, con_X(con.x0), y, 12);
+    global.slot_made[s] = 1;
+}
+fun con_slot(s, item) {
+    global.slot_item[s] = item;
+    global.item_slot[item] = s;
+    global.item_new[item] = 0;
+    global.slot_done[s] = 1;
+    key = item_key[item];
+    tag = item_tag[item];
+    if (tag == 9) {
+        c_s[slot_rule[s]].SetImage(con_cut("rules", 0, item_act[item] * con.lh, con.rule_w, con.lh));
+        con_lit(slot_rule[s], 1);
+        con_lit(slot_tag[s], 0); con_lit(slot_soft[s], 0); con_lit(slot_word[s], 0); con_lit(slot_name[s], 0);
+        con_lit(slot_sec[s], 0); con_lit(slot_cen[s], 0);
+        run_say(slot_run[s], "", 0); run_say(slot_run2[s], "", 0);
+        if (con.look == "ledger") { con_lit(slot_bar[s], 0); con_lit(slot_from[s], 0); con_lit(slot_from2[s], 0); }
+        return;
+    }
+    if (slot_rule[s]) con_lit(slot_rule[s], 0);
+    if (!tag_im[tag]) global.tag_im[tag] = con_cut("tags", 0, tag * con.lh, con.tag_w, con.lh);
+    c_s[slot_tag[s]].SetImage(tag_im[tag]);
+    con_lit(slot_tag[s], 1);
+    if (key && tag != 1) {
+        c_s[slot_word[s]].SetImage(con_word(key)); con_lit(slot_word[s], 1);
+        c_s[slot_name[s]].SetImage(name_im[key]); con_lit(slot_name[s], 0.95);
+        run_say(slot_run[s], "", 0); run_say(slot_run2[s], "", 0);
+        if (con.crt) { c_s[slot_soft[s]].SetImage(con_soft(key)); con_lit(slot_soft[s], 0.75); }
+    } else {
+        con_lit(slot_word[s], 0); con_lit(slot_name[s], 0); con_lit(slot_soft[s], 0);
+        said = item_words[item];
+        if (String(said).Length() > 28) said = String(said).SubString(0, 26) + "..";
+        run_say(slot_run[s], said, 1);
+        run_say(slot_run2[s], "", 0);
+        if (tag == 1) { c_s[slot_name[s]].SetImage(con_fit(con_sheet("didnt"))); con_lit(slot_name[s], 1); }
+    }
+    con_slot_time(s, item);
+}
+fun con_slot_time(s, item) {
+    con_time(item_took[item], slot_sec[s], slot_cen[s]);
+    if (con.look != "ledger") return;
+    began = item_from[item];
+    if (began < 0 && item_took[item] < 0) began = item_at[item];
+    con_time(Math.Max(0, began) * 1000, slot_from[s], slot_from2[s]);
+    con_bar(slot_bar[s], item);
+}
+# Its stretch of the time axis. A part nobody timed gets a mark where it was ready.
+fun con_bar(id, item) {
+    a = item_from[item];
+    z = a + item_took[item] / 1000;
+    if (item_took[item] < 0) { a = item_at[item]; z = a; }
+    a = Math.Clamp(a, 0, con_span); z = Math.Clamp(z, 0, con_span);
+    w = Math.Max(Math.Int(3 * con_k + 0.5), Math.Int((z - a) * con.axis_w * con_k / con_span));
+    look = "bar";
+    if (item == con_slowest) look = "bar_slow";
+    if (item_tag[item] == 1) look = "bar_bad";
+    global.c_o[id] = c_o[id];
+    im = con_fit(con_sheet(look));
+    c_s[id].SetImage(im.Tile(w, im.GetHeight()));
+    c_s[id].SetX(con_X(con.axis_x + con.axis_w * a / con_span));
+    con_lit(id, 1);
+}
+fun con_show(item) {
+    p = 0;
+    if (con.n_panes > 1) p = item_act[item];
+    rows = con.pane_rows[p];
+    first = p * 100;
+    if (pane_n[p] < rows) {
+        s = first + pane_n[p];
+        con_slot_make(s, p, pane_n[p]);
+        global.pane_n[p] = pane_n[p] + 1;
+    } else {
+        # The oldest makes room. A part that failed stays.
+        gone = 0;
+        while (gone < rows - 1 && item_tag[slot_item[first + gone]] == 1) gone++;
+        global.item_slot[slot_item[first + gone]] = -1;
+        for (row = gone; row < rows - 1; row++) con_slot(first + row, slot_item[first + row + 1]);
+        s = first + rows - 1;
+    }
+    con_slot(s, item);
+    if (item_key[item] && item_tag[item] == 0 && con_now() - item_at[item] < 1) {
+        # It types itself out, without holding anything up.
+        global.slot_done[s] = 0;
+        global.slot_born[s] = con_now();
+        c_s[slot_word[s]].SetImage(con_word(item_key[item]).Crop(0, 0, 1, 1));
+        con_lit(slot_word[s], 0); con_lit(slot_name[s], 0); con_lit(slot_soft[s], 0);
+    }
+    if (con.look == "terminal") {
+        part = item_act[item];
+        global.item_bar[item] = con_new(0, 0, con_Y(con.lane_y + part * con.lane_h + 2 + (act_bars[part] % 3) * (con.bar_h + 1)), 11);
+        global.act_bars[part] = act_bars[part] + 1;
+        con_bar(item_bar[item], item);
+        run_say(act_run[part], "" + act_count[part], 1);
+        con_lit(act_live[part], 1);
+    }
+    global.con_newest = s;
+}
+fun con_type(s) {
+    age = (con_now() - slot_born[s]) / 0.16;
+    item = slot_item[s];
+    key = item_key[item];
+    im = con_word(key);
+    if (age >= 1) {
+        global.slot_done[s] = 1;
+        c_s[slot_word[s]].SetImage(im);
+        con_lit(slot_word[s], 1); con_lit(slot_name[s], 0.95);
+        if (con.crt) con_lit(slot_soft[s], 0.75);
+        return;
+    }
+    w = Math.Int(im.GetWidth() * age);
+    if (w < 2) return;
+    c_s[slot_word[s]].SetImage(im.Crop(0, 0, w, im.GetHeight()));
+    con_lit(slot_word[s], 1);
+}
+
+# ---- the instruments
+fun con_gauges_make() {
+    if (con.look != "terminal") {
+        global.foot_run = run_make(con_X(con.x0), con_Y(con.foot_y), 110, 0);
+        global.foot_run2 = run_make(con_X(con.x1), con_Y(con.foot_y), 44, 1);
+        if (con.huge) {
+            global.act_id = con_new(0, con_X(con.fig_x - con.act_w / 2), con_Y(con.act_y), 12);
+            for (n = 0; n < 6; n++) global.fig_id[n] = con_new(0, 0, con_Y(con.fig_y), 12 - (n > 2));
+            global.fig_was = -1;
+            global.mem_id = con_new(0, con_X(con.jobs_x), con_Y(con.jobs_top), 11);
+            global.g_jobs = run_make(con_X(con.fig_x + 6.5 * con.gw), con_Y(con.jobs_y), 18, 1);
+        }
+        return;
+    }
+    for (n = 0; n < 5; n++) {
+        global.act_run[n] = run_make(con_X(con.pane_x[n] + con.took_dx), con_Y(con.head_y[n] - con.lh / 2), 3, 1);
+        im = con_sheet("live");
+        global.act_live[n] = con_new(con_fit(im.Tile(con.took_dx * 0.034, im.GetHeight())), con_X(con.pane_x[n]), con_Y(con.head_y[n] - im.GetHeight() / 2), 9);
+    }
+    right = con_X(con.right_end); left = con_X(con.right_x); half = con.lh / 2;
+    global.g_cpu = run_make(right, con_Y(con.cpu_y - half), 22, 1);
+    global.g_mem = run_make(right, con_Y(con.memory_y - half), 22, 1);
+    global.g_read = run_make(right, con_Y(con.reads_y - half), 22, 1);
+    global.g_net = run_make(right, con_Y(con.network_y - half), 22, 1);
+    global.g_screen = run_make(right, con_Y(con.screen_y - half), 22, 1);
+    global.g_gpu = run_make(left, con_Y(con.screen_y + con.lh * 0.6), 60, 0);
+    global.g_wait = run_make(right, con_Y(con.now_y - half), 6, 1);
+    for (n = 0; n < 2; n++) {
+        global.g_net_a[n] = run_make(left, con_Y(con.network_y + con.lh * (0.6 + n)), 24, 0);
+        global.g_net_b[n] = run_make(right, con_Y(con.network_y + con.lh * (0.6 + n)), 24, 1);
+    }
+    for (n = 0; n < 5; n++) {
+        global.g_wait_a[n] = run_make(left, con_Y(con.now_y + con.lh * (0.6 + n)), 40, 0);
+        global.g_wait_b[n] = run_make(right, con_Y(con.now_y + con.lh * (0.6 + n)), 6, 1);
+    }
+    global.g_slow_a = run_make(left, con_Y(con.now_y + con.lh * 6.05), 44, 0);
+    global.g_slow_b = run_make(right, con_Y(con.now_y + con.lh * 6.05), 6, 1);
+    global.g_jobs = run_make(con_X(con.ref_w / 2 + 6.5 * con.gw), con_Y(con.jobs_y), 18, 1);
+    global.mem_id = con_new(0, left, con_Y(con.cells_y), 11);
+    global.cpu_n = 0;
+}
+fun con_processors(levels) {
+    if (!con_known(levels)) return;  # nothing read yet: how many there are isn't known either
+    many = Math.Min(48, String(levels).Length());
+    if (cpu_n != many) {
+        global.cpu_n = many;
+        w = con.cpu_w * con_k / many;
+        im = con_fit(con_sheet("led_off"));
+        im = im.Tile(Math.Max(1, Math.Int(w * 0.78)), im.GetHeight());
+        for (n = 0; n < many; n++) {
+            x = con_X(con.cpu_x) + Math.Int(n * w);
+            con_lit(con_new(im, x, con_Y(con.cpu_top), 10), 1);
+            global.cpu_id[n] = con_new(0, x, con_Y(con.cpu_top), 11);
+            global.cpu_was[n] = 0; global.cpu_at[n] = 0;
+        }
+        global.cpu_wide = Math.Max(1, Math.Int(w * 0.78));
+    }
+    for (n = 0; n < many; n++) global.cpu_to[n] = Math.Max(0, con_number(String(levels).CharAt(n)) * 10 / 9);
+}
+fun con_processors_step() {
+    for (n = 0; n < cpu_n; n++) {
+        global.cpu_at[n] = cpu_at[n] + (cpu_to[n] - cpu_at[n]) * 0.4;
+        level = Math.Int(cpu_at[n] + 0.5);
+        if (level != cpu_was[n]) {
+            global.cpu_was[n] = level;
+            if (level == 0) con_lit(cpu_id[n], 0);
+            else {
+                if (!cpu_im[level]) {
+                    high = Math.Int(con.cpu_h * level / 10);
+                    im = con_fit(con_sheet("led_on").Crop(0, con.cpu_h - high, 1, high));
+                    global.cpu_im[level] = im.Tile(cpu_wide, im.GetHeight());
                 }
-                vb_gpu_row[k].SetImage(image);
-                vb_gpu_row[k].SetX(vb_metric_right - image.GetWidth());
+                c_s[cpu_id[n]].SetImage(cpu_im[level]);
+                c_s[cpu_id[n]].SetY(con_Y(con.cpu_top + con.cpu_h) - cpu_im[level].GetHeight());
+                con_lit(cpu_id[n], 1);
             }
         }
-        global.vb_gpu_page = page;
     }
-    for (k = 0; k < vb_gpu_rows; k++) {
-        vf = 0;
-        if (vb_gpu_names[page * vb_gpu_rows + k]) vf = f;
-        vb_gpu_row[k].SetOpacity(vf);
+}
+fun con_known(s) { return s && s != ""; }
+fun con_readings() {
+    if (con.look != "terminal") {
+        words = "";
+        if (con_known(con_said[2])) words = words + "CPU " + con_said[2] + "%    ";
+        if (con_known(con_said[5])) words = words + "MEMORY " + con_said[5] + "    ";
+        if (con_known(con_said[6])) words = words + "READ " + con_said[6] + "    ";
+        if (con_known(con_said[9])) words = words + "CONNECTED " + con_said[8] + " of " + con_said[9] + "    ";
+        if (con_known(con_said[11]) && !con.huge) words = words + "JOBS " + con_said[10] + " of " + con_said[11];
+        run_say(foot_run, words, 1);
+        if (con.huge && con_known(con_said[11])) {
+            run_say(g_jobs, con_said[10] + " of " + con_said[11] + " jobs", 0.85);
+            w = Math.Int(con.jobs_n * con_jobs) * con.jobs_w / con.jobs_n;
+            if (w >= 1) { c_s[mem_id].SetImage(con_cut("jobs", 0, 0, w, con.jobs_h)); con_lit(mem_id, 1); }
+        }
+        return;
     }
+    if (con_known(con_said[2])) run_say(g_cpu, con_said[2] + "%", 1);
+    con_processors(con_said[3]);
+    if (con_known(con_said[5])) {
+        run_say(g_mem, con_said[5], 1);
+        w = Math.Int(con.cells_n * con_number(con_said[4]) / 100 + 0.5) * con.cells_w / con.cells_n;
+        if (w >= 1) { c_s[mem_id].SetImage(con_cut("cells", 0, 0, w, con.cells_h)); con_lit(mem_id, 1); }
+    }
+    if (con_known(con_said[6])) run_say(g_read, con_said[6], 1);
+    if (con_known(con_said[9])) run_say(g_net, con_said[8] + " of " + con_said[9], 1);
+    if (con_known(con_said[11]) && msg.GetOpacity() == 0) run_say(g_jobs, con_said[10] + " of " + con_said[11] + " jobs", 0.85);
+    for (n = 0; n < Math.Min(2, con_nets); n++) {
+        con_split(net_says[n], 0, ",");
+        run_say(g_net_a[n], con_part[1], 0.8);
+        run_say(g_net_b[n], con_part[2], 1);
+    }
+    # Reads: a column for each reading, as tall as its share of the fastest.
+    most = 1;
+    first = Math.Max(0, con_reads - con.reads_n);
+    for (n = first; n < con_reads; n++) if (con_read_was[n] > most) most = con_read_was[n];
+    w = con.cpu_w * con_k / con.reads_n;
+    for (n = first; n < con_reads; n++) {
+        level = Math.Int(con.reads_h * con_read_was[n] / most / con.scan + 0.5) * con.scan;
+        if (!read_id[n - first]) global.read_id[n - first] = con_new(0, con_X(con.right_x) + Math.Int((n - first) * w), con_Y(con.reads_top), 11);
+        if (level < 1) level = 1;
+        im = con_fit(con_sheet("read").Crop(0, con.reads_h - level, 1, level));
+        c_s[read_id[n - first]].SetImage(im.Tile(Math.Max(1, Math.Int(w * 0.72)), im.GetHeight()));
+        c_s[read_id[n - first]].SetY(con_Y(con.reads_top + con.reads_h) - im.GetHeight());
+        con_lit(read_id[n - first], 0.9);
+    }
+}
+fun con_two(seconds) {
+    hundredths = Math.Max(0, Math.Int(seconds * 100));
+    rest = hundredths % 100;
+    if (rest < 10) rest = "0" + rest;
+    return Math.Int(hundredths / 100) + "." + rest;
+}
+# Not who packed it: this is BrOS.
+fun con_ours(name) {
+    if (String(name).SubString(0, 8) == "cachyos-") return String(name).SubString(8, String(name).Length());
+    return name;
+}
+# Not which disk, either: that is a long number.
+fun con_short(name) {
+    name = con_ours(name);
+    size = String(name).Length();
+    for (n = 1; n < size; n++)
+        if (String(name).CharAt(n) == "@") return String(name).SubString(0, n);
+    if (con_ends(name, ".service")) return String(name).SubString(0, String(name).Length() - 8);
+    return name;
+}
+fun con_waiting(now) {
+    if (con.look != "terminal") {
+        words = "";
+        if (con_running > 0 && con_uptime >= 0) words = "STILL STARTING  " + con_short(wait_name[0]) + " " + con_two(now + con_uptime - wait_from[0]);
+        run_say(foot_run2, words, 1);
+        return;
+    }
+    for (n = 0; n < 5; n++) {
+        if (n < con_running && con_uptime >= 0) {
+            run_say(g_wait_a[n], con_short(wait_name[n]), 1);
+            run_say(g_wait_b[n], con_two(now + con_uptime - wait_from[n]), 1);
+        } else { run_say(g_wait_a[n], "", 0); run_say(g_wait_b[n], "", 0); }
+    }
+    if (con_running > 0) run_say(g_wait, "" + con_running, 1); else run_say(g_wait, "", 0);
+    if (con_slowest >= 0) {
+        run_say(g_slow_a, "slowest  " + con_short(item_name[con_slowest]), 0.75);
+        run_say(g_slow_b, con_two(item_took[con_slowest] / 1000), 1);
+    }
+}
+
+# ---- the clock: seconds since this screen came up
+fun con_clock(now) {
+    shown = Math.Int(now * 100);
+    if (shown == clock_was || shown > 9999) return;
+    global.clock_was = shown;
+    whole = Math.Int(shown / 100);
+    parts[0] = Math.Int(whole / 10); parts[1] = whole % 10; parts[2] = 10;
+    parts[3] = Math.Int((shown % 100) / 10); parts[4] = shown % 10;
+    if (parts[0] == 0) parts[0] = -1;
+    for (n = 0; n < 5; n++) if (parts[n] != clock_shows[n]) {
+        global.clock_shows[n] = parts[n];
+        if (parts[n] >= 0) {
+            if (!clock_im[parts[n]]) global.clock_im[parts[n]] = con_cut("clock", parts[n] * (con.digit + 2 * con.digit_pad), 0, con.digit + 2 * con.digit_pad, con.clock_h);
+            c_s[clock_id[n]].SetImage(clock_im[parts[n]]);
+            con_lit(clock_id[n], 1);
+        }
+    }
+}
+# The time axis: four seconds, then twice as long each time it fills.
+fun con_axis(now) {
+    if (now < con_span * 0.97 && axis_made) return;
+    while (now >= con_span * 0.97) global.con_span = con_span * 2;
+    for (n = 0; n < 5; n++) {
+        if (!axis_made) global.axis_run[n] = run_make(con_X(con.axis_x + con.axis_w * n / 4 + 1.5 * con.gw), con_Y(con.axis_y), 4, 1);
+        run_say(axis_run[n], "" + (con_span * n / 4), 0.6);
+    }
+    global.axis_made = 1;
+    if (con.look == "terminal") for (n = 0; n < con_read; n++) con_bar(item_bar[n], n);
+    else for (n = 0; n < pane_n[0]; n++) if (item_tag[slot_item[n]] != 9) con_bar(slot_bar[n], slot_item[n]);
+}
+
+# ---- making it, a piece each frame
+# Pictures cut for another size of screen.
+fun con_forget() {
+    for (n = 0; n < 600; n++) if (word_im[n]) { global.word_im[n] = 0; global.name_im[n] = 0; global.soft_im[n] = 0; }
+    for (n = 0; n < 100; n++) { global.sec_im[n] = 0; global.cen_im[n] = 0; }
+    for (n = 0; n < 12; n++) { global.clock_im[n] = 0; global.cpu_im[n] = 0; global.tag_im[n] = 0; global.fig_im["" + n] = 0; }
+    for (n = 0; n < String(con.letters).Length(); n++) global.letter_im[String(con.letters).CharAt(n)] = 0;
 }
 fun verbose_init() {
-    global.vb_compact = act == "verbose-ledger";
-    global.vb_phosphor = act == "verbose-phosphor";
-    for (j = 0; j < 64; j++) global.vb_utf8[String(cfg.utf8_pairs).CharAt(j * 2 + 1)] = 1;
+    was = con_k;
+    global.con_k = 1;
+    wide = Window.GetWidth(); tall = Window.GetHeight();
+    n = 0;
+    while (Window.GetWidth(n)) {
+        wide = Math.Min(wide, Window.GetWidth(n)); tall = Math.Min(tall, Window.GetHeight(n));
+        n++;
+    }
+    fit = Math.Min(wide / con.ref_w, tall / con.ref_h);
+    if (Math.Abs(fit - 1) > 0.004) global.con_k = fit;
+    if (was && was != con_k) con_forget();
+    for (n = 1; n <= c_n; n++) global.c_s[n] = 0;
+    for (n = 0; n < con_items; n++) global.item_slot[n] = -1;
+    for (n = 0; n < 30000; n = n + 200) if (n <= run_n * 200) for (m = 0; m < run_long[n / 200]; m++) { global.run_id[n + m] = 0; global.run_ch[n + m] = ""; }
+    global.c_n = 0; global.run_n = 0;
+    global.con_reach = -1;
+    global.con_read = 0; global.con_span = 4; global.con_drawn = 0; global.con_newest = -1;
+    global.axis_made = 0; global.clock_was = -1; global.con_marks = 0; global.con_big = -1;
+    global.con_fact_n = 0; global.con_stage_n = 0; global.con_bands = 0;
+    for (n = 0; n < 5; n++) { global.pane_n[n] = 0; global.act_bars[n] = 0; global.clock_shows[n] = -1; global.clock_id[n] = 0; }
+    for (n = 0; n < 48; n++) global.read_id[n] = 0;
     ring_big.SetOpacity(0); ring_dim.SetOpacity(0); head.SetOpacity(0);
-    pieces_opacity(0); ring.SetOpacity(1);
-    fac = 1;
-    if (vb_compact) fac = 0.93;
-    w = Math.Int(Math.Min(Window.GetWidth() * 0.92, S * 1.74));
-    x = Math.Int(CX - w / 2);
-    y = Math.Int(CY - S * 0.43);
-    header = Math.Int(S * 0.169);
-    foot = Math.Int(CY + S * 0.42);
-    panel_y = y + header;
-    pad = Math.Int(Math.Max(9, S * 0.023));
-    side_w = Math.Int(Math.Max(w * 0.23, 116));
-    log_w = w - side_w - pad;
-    sidebar = x + log_w + pad;
-    px = Math.Int(Math.Max(10, S * 0.021 * fac));
-    global.vb_font = cfg.mono + " " + px + "px";
-    global.vb_small = cfg.mono + " " + Math.Int(Math.Max(9, S * 0.0165)) + "px";
-    # its own name: `title` is the line over the passphrase, and a function writes to the script's own variables
-    brand_font = cfg.mono + " " + Math.Int(Math.Max(18, S * 0.052)) + "px";
-    sample = vb_text("Ag", "fg", vb_font);
-    global.vb_lh = Math.Max(Math.Int(S * 0.0345 * fac), sample.GetHeight() + 3);
-    global.vb_top = panel_y + Math.Max(14, Math.Int(S * 0.033));
-    global.vb_rows = Math.Int((foot - vb_top - pad / 2) / vb_lh);
-    global.vb_x = x + pad;
-    global.vb_rule_left = x + pad;
-    global.vb_rule_right = x + log_w - pad;
-    global.vb_tag_x = vb_x;
-    if (vb_compact) global.vb_tag_x = vb_x + Math.Max(45, Math.Int(S * 0.089));
-    global.vb_text_x = vb_tag_x + vb_text("[ WARN ]  ", "fg", vb_font).GetWidth();
-    global.vb_width = vb_rule_right - vb_text_x;
-    global.vb_chars = Math.Max(8, Math.Int(vb_width * 2 / Math.Max(1, sample.GetWidth())));
-    global.vb_count = 0;
-    global.vb_messages = 0;
-    global.vb_chrome_n = 0;
-    global.vb_rule = Image("console_rule.png");
-    edge = Image("console_edge.png");
-    surface = Image("console_surface.png");
-    if (vb_phosphor || cfg.console_crt)
-        vb_chrome(Image("console_vignette.png").Scale(Window.GetWidth(), Window.GetHeight()), 0, 0);
-    global.vb_box_y = panel_y;
-    global.vb_box_w = log_w;
-    global.vb_box_max = foot - panel_y;
-    global.vb_box_inset = vb_top - panel_y + Math.Int(pad / 2);
-    vb_box(x, panel_y, log_w, vb_box_max, "BOOT LOG", vb_rule, edge, surface, vb_small, 1);
-    vb_box(sidebar, panel_y, side_w, foot - panel_y, "SYSTEM", vb_rule, edge, surface, vb_small, 0);
-    if (vb_phosphor || cfg.console_crt) {
-        scan = Image("console_scan.png");
-        vb_chrome(scan.Tile(log_w - 2, foot - panel_y - 13), x + 1, panel_y + 12);
-        vb_chrome(scan.Tile(side_w - 2, foot - panel_y - 13), sidebar + 1, panel_y + 12);
+    pieces_opacity(0); ring.SetOpacity(1); brand_at(1, 0); bloom.SetOpacity(cfg.key_bloom);
+    global.con_made = 1;
+    for (n = 0; n < 5; n++)
+        global.clock_id[n] = con_new(0, con_X(con.clock_x + n * con.digit - con.digit_pad), con_Y(con.clock_y), 12);
+    if (con.core) {
+        global.core_id = con_new(con_fit(con_picture("core")), con_X(con.core_x), con_Y(con.core_y), 0);
+        global.c_far[core_id] = 0;
+        con_lit(core_id, 1);
+        global.act_id = con_new(0, con_X(con.ref_w / 2 - con.act_w / 2), con_Y(con.act_y), 12);
+        for (n = 0; n < 9; n++) { global.orb_id[n] = con_new(img.dot_s[0], 0, 0, 8); global.c_far[orb_id[n]] = 0; }
+        c_s[orb_id[0]].SetImage(img.spark);
     }
-    vb_gauges(sidebar, panel_y, side_w, foot - panel_y);
-    halo = load("console_aura.png");
-    vb_chrome(halo, x + S * 0.063 - halo.GetWidth() / 2, y + S * 0.028 - halo.GetHeight() / 2);
-    vb_chrome(vb_text("BrOS", "unit", brand_font), x, y);
-    vb_chrome(vb_text(cfg.deck_label + "  /  starting up", "muted", vb_small), x, y + S * 0.069);
-    global.vb_meta_text = Sprite();
-    vb_meta_text.SetX(x); vb_meta_text.SetY(Math.Int(y + S * 0.099)); vb_meta_text.SetZ(12);
-    global.vb_meta_dirty = 1;
-    global.vb_meta_max = log_w;
-    global.vb_cursor = Sprite(edge.Scale(Math.Max(2, Math.Int(sample.GetWidth() * 0.32)),
-                                         Math.Max(2, Math.Int(sample.GetHeight() * 0.64))));
-    vb_cursor.SetZ(13); vb_cursor.SetOpacity(0);
-    global.vb_wait = Sprite(vb_text("Waiting for boot status…", "muted", vb_font));
-    vb_wait.SetX(vb_x); vb_wait.SetY(vb_top + vb_lh); vb_wait.SetZ(12); vb_wait.SetOpacity(0);
-
-    global.vb_ring_x = x + w - S * 0.085;
-    global.vb_ring_y = y + header * 0.48;
-    scale = 0.35;
-    wsmall = Math.Max(1, Math.Int(img.ring.GetWidth() * scale));
-    global.vb_mini = Sprite(img.ring.Scale(wsmall, wsmall));
-    vb_mini.SetZ(11); vb_mini.SetOpacity(0);
-    put(vb_mini, vb_ring_x, vb_ring_y);
-    global.vb_aura = Sprite(load("console_aura.png"));
-    vb_aura.SetZ(10); vb_aura.SetOpacity(0);
-    put(vb_aura, vb_ring_x, vb_ring_y);
-    if (img.brand) {
-        wm = img.brand.Scale(Math.Max(1, Math.Int(img.brand.GetWidth() * scale)),
-                             Math.Max(1, Math.Int(img.brand.GetHeight() * scale)));
-        global.vb_brand = Sprite(wm); vb_brand.SetZ(11); vb_brand.SetOpacity(0);
-        put(vb_brand, vb_ring_x, vb_ring_y);
+    im = con_fit(con_sheet("cursor"));
+    global.cursor_id = con_new(im.Tile(Math.Max(3, Math.Int(con.gw * con_k)), Math.Max(4, Math.Int(con.lh * con_k * 0.62))), 0, 0, 13);
+    im = con_fit(con_sheet("beam"));
+    global.beam = Sprite(im.Tile(Math.Int((con.x1 - con.x0) * con_k), im.GetHeight()));
+    beam.SetX(con_X(con.x0)); beam.SetY(CY - Math.Int(im.GetHeight() / 2)); beam.SetZ(14); beam.SetOpacity(0);
+    if (con.axis_w) {
+        im = con_fit(con_sheet("hand"));
+        global.hand_half = Math.Int(im.GetWidth() / 2);
+        if (con.look == "terminal") { a = con.lane_y; z = con.axis_y; } else { a = con.pane_y[0]; z = a + con.pane_rows[0] * con.lh; }
+        global.hand_id = con_new(im.Tile(im.GetWidth(), Math.Int((z - a) * con_k)), 0, con_Y(a), 14);
     }
-    global.vb_arc_n = 32;
-    for (j = 0; j < vb_arc_n; j++) {
-        th = PI2 * j / vb_arc_n;
-        sp = Sprite(load("progress_" + Math.Int(j * cfg.n_hues / vb_arc_n) + ".png"));
-        sp.SetZ(11); sp.SetOpacity(0);
-        put(sp, vb_ring_x + 0.060 * S * Math.Sin(th), vb_ring_y - 0.060 * S * Math.Cos(th));
-        global.vb_arc[j] = sp;
-    }
-    global.vb_progress = 0;
-    for (r = 0; r < vb_rows; r++) {
-        global.vb_line[r] = Sprite(); vb_line[r].SetZ(12); vb_line[r].SetOpacity(0);
-        global.vb_tags[r] = Sprite(); vb_tags[r].SetZ(12); vb_tags[r].SetOpacity(0);
-        global.vb_row_glow[r] = Sprite(); vb_row_glow[r].SetZ(11); vb_row_glow[r].SetOpacity(0);
-        vb_row_glow[r].SetX(vb_text_x + 1);
-        global.vb_rule_l[r] = Sprite(); vb_rule_l[r].SetZ(12); vb_rule_l[r].SetOpacity(0);
-        global.vb_rule_r[r] = Sprite(); vb_rule_r[r].SetZ(12); vb_rule_r[r].SetOpacity(0);
-        if (vb_compact) {
-            global.vb_number[r] = Sprite(); vb_number[r].SetZ(12); vb_number[r].SetOpacity(0);
+}
+fun con_more() {
+    # Two bands of the panels a frame, from the middle outward.
+    if (con_bands < con.n_bands / 2) {
+        for (n = 0; n < 2; n++) {
+            b = con.n_bands / 2 + con_bands;
+            if (n) b = con.n_bands / 2 - 1 - con_bands;
+            im = con_picture("band_" + b);
+            # Exactly up to the next band: a row too few shows as a seam, a row too many as a dark line.
+            if (im && con_k != 1) im = im.Scale(con_X(con.ref_w) - con_X(0), con_Y(con.band_y[b + 1]) - con_Y(con.band_y[b]));
+            id = con_new(im, con_X(0), con_Y(con.band_y[b]), -1);
+            global.c_far[id] = con.ref_h / con.n_bands * con_bands * con_k;
+            con_lit(id, 1);
         }
+        global.con_bands = con_bands + 1;
+        if (con_bands == 2) con_gauges_make();
+        return 0;
     }
-}
-fun vb_push(im, part, body, tag, tone, first, ts) {
-    r = vb_count % vb_rows;
-    global.vb_is_divider[r] = 0;
-    vb_line[r].SetImage(im); vb_line[r].SetX(vb_text_x);
-    global.vb_row_full[r] = im;
-    global.vb_row_part[r] = part;
-    global.vb_row_tone[r] = body;
-    global.vb_row_revealed[r] = 0;
-    badge = " ";
-    if (first) badge = tag;
-    vb_tags[r].SetImage(vb_text(badge, tone, vb_font)); vb_tags[r].SetX(vb_tag_x);
-    if (vb_compact) {
-        number = "·";
-        if (first) {
-            ms = Math.Int(ts * 1000);
-            fraction = ms % 1000;
-            if (fraction < 100) fraction = "0" + fraction;
-            if (ms % 1000 < 10) fraction = "0" + fraction;
-            number = Math.Int(ms / 1000) + "." + fraction;
-        }
-        ni = vb_text(number, "muted", vb_font);
-        vb_number[r].SetImage(ni);
-        vb_number[r].SetX(vb_tag_x - Math.Max(12, Math.Int(S * 0.020)) - ni.GetWidth());
-    }
-    global.vb_birth[r] = t;
-    vb_row_glow[r].SetImage(im);
-    global.vb_count = vb_count + 1;
-}
-fun vb_divider(title) {
-    r = vb_count % vb_rows;
-    im = vb_text(title, "unit", vb_small);
-    x = Math.Int((vb_rule_left + vb_rule_right - im.GetWidth()) / 2);
-    gap = Math.Int(Math.Max(8, S * 0.015));
-    segment = vb_rule.Scale(Math.Max(1, x - vb_rule_left - gap), 1);
-    vb_line[r].SetImage(im); vb_line[r].SetX(x);
-    vb_rule_l[r].SetImage(segment); vb_rule_l[r].SetX(vb_rule_left);
-    vb_rule_r[r].SetImage(segment); vb_rule_r[r].SetX(x + im.GetWidth() + gap);
-    global.vb_is_divider[r] = 1;
-    global.vb_birth[r] = t;
-    global.vb_count = vb_count + 1;
-}
-fun vb_text_end(line, n) {
-    while (n > 0 && vb_utf8[String(line).CharAt(n)]) n--;
-    return n;
-}
-fun vb_service_id(line, length) {
-    if (length <= 8 || String(line).SubString(length - 8, length) != ".service") return 0;
-    for (j = 0; j < length; j++) if (String(line).CharAt(j) == " ") return 0;
     return 1;
 }
-fun vb_consume(line, ts) {
-    length = String(line).Length();
-    if (length == 0) return;
-    global.vb_messages = vb_messages + 1;
-    tag = String(line).SubString(0, 8);
-    tone = "fg";
-    body = "fg";
-    skip = 8;
-    if (tag == "[  OK  ]") tone = "good";
-    if (String(line).SubString(0, 6) == "[ OK ]") { tag = "[  OK  ]"; tone = "good"; skip = 6; }
-    if (tag == "[ WARN ]" || tag == "Warning:") { tag = "[ WARN ]"; tone = "warn"; }
-    if (tag == "[FAILED]" || tag == "[ FAIL ]") { tag = "[ FAIL ]"; tone = "bad"; }
-    if (String(line).SubString(0, 7) == "Failed:") { tag = "[ FAIL ]"; tone = "bad"; skip = 7; }
-    if (tag == "[ INFO ]" || tag == "[ WAIT ]") tone = "accent2";
-    if (tone == "fg") {
-        skip = 0;
-        tag = "[ INFO ]";
-        tone = "muted";
-        # PID 1 sends the unit ID only after activation; keep that ID intact.
-        if (vb_service_id(line, length)) {
-            tag = "[  OK  ]"; tone = "good"; body = "unit";
-        }
-    }
-    while (skip < length && String(line).CharAt(skip) == " ") skip++;
-    if (skip >= length) {
-        vb_push(vb_text(" ", body, vb_font), " ", body, tag, tone, 1, ts);
-        return;
-    }
-    line = String(line).SubString(skip, length);
-    first = 1;
-    while (String(line).Length() > 0) {
-        length = String(line).Length();
-        n = vb_text_end(line, Math.Min(vb_chars, length));
-        if (n < length) {
-            space = n;
-            while (space > n * 0.75 && String(line).CharAt(space) != " ") space--;
-            if (String(line).CharAt(space) == " ") n = space;
-        }
-        part = String(line).SubString(0, n);
-        im = vb_text(part, body, vb_font);
-        while (n > 4 && im.GetWidth() > vb_width) {
-            n = vb_text_end(line, n - 1);
-            part = String(line).SubString(0, n);
-            im = vb_text(part, body, vb_font);
-        }
-        vb_push(im, part, body, tag, tone, first, ts);
-        first = 0;
-        while (n < length && String(line).CharAt(n) == " ") n++;
-        if (n >= length) return;
-        line = String(line).SubString(n, length);
-    }
-}
-fun vb_draw_head(f) {
-    uptime = "unknown";
-    clock = Math.Max(t, boot_duration);
-    if (vb_uptime_anchor >= 0 || vb_preview_time) {
-        running = vb_uptime_anchor + Math.Max(0, clock - vb_uptime_clock) * 1000;
-        if (vb_preview_time) running = clock * 1000;
-        uptime = Math.Int(running / 100) * 100 + " ms";
-    }
-    if (f > 0 && (vb_meta_dirty || uptime != vb_last_uptime)) {
-        host = vb_metadata[0];
-        kernel = vb_metadata[1];
-        if (!host) host = "unknown";
-        if (!kernel) kernel = "unknown";
-        label = "HOST " + host + "   /   KERNEL " + kernel + "   /   UPTIME " + uptime;
-        im = vb_text(label, "muted", vb_small);
-        if (im.GetWidth() > vb_meta_max)
-            im = vb_text(host + " / " + kernel + " / " + uptime, "muted", vb_small);
-        vb_meta_text.SetImage(im);
-        global.vb_meta_dirty = 0;
-        global.vb_last_uptime = uptime;
-    }
-    vb_meta_text.SetOpacity(f);
-}
-fun vb_fit_log(seen) {
-    h = Math.Min(vb_box_max, vb_box_inset + Math.Max(6, seen) * vb_lh);
-    if (h == vb_box_h) return;
-    global.vb_box_h = h;
-    vb_box_back.SetImage(vb_box_surface.Scale(vb_box_w, h));
-    side = vb_rule.Scale(1, h);
-    vb_box_left.SetImage(side); vb_box_right.SetImage(side);
-    vb_box_bottom.SetY(vb_box_y + h - 1);
-}
-fun vb_reveal_row(r, progress, newest) {
-    if (vb_row_revealed[r]) return;
-    if (!newest || progress >= 1) {
-        vb_line[r].SetImage(vb_row_full[r]);
-        global.vb_row_revealed[r] = 1;
-        return;
-    }
-    part = vb_row_part[r];
-    n = vb_text_end(part, Math.Int(String(part).Length() * progress));
-    if (n > 0) vb_line[r].SetImage(vb_text(String(part).SubString(0, n), vb_row_tone[r], vb_font));
-}
-fun vb_opacity(f) {
-    for (i = 0; i < vb_chrome_n; i++) vb_chrome_s[i].SetOpacity(f);
-    seen = Math.Min(vb_count, vb_rows);
-    if (f > 0) vb_fit_log(seen);
-    vb_draw_head(f);
-    vb_cursor.SetOpacity(0);
-    for (row = 0; row < seen; row++) {
-        r = (vb_count - seen + row) % vb_rows;
-        age = (seen - 1 - row) / Math.Max(1, vb_rows - 1);
-        birth = t - vb_birth[r];
-        newest = row == seen - 1;
-        enter = smooth((birth - 0.022) / 0.105);
-        y = Math.Int(vb_top + row * vb_lh + 4 * (1 - enter));
-        distance = seen - 1 - row;
-        brightness = 0.69 + 0.31 * (1 - age);
-        if (distance < 3) brightness = 1;
-        opacity = f * brightness;
-        if (newest) opacity = opacity * (0.63 + 0.37 * enter);
-        vb_line[r].SetY(y); vb_line[r].SetOpacity(opacity);
-        if (vb_is_divider[r]) {
-            ry = y + Math.Int(vb_line[r].GetImage().GetHeight() / 2);
-            vb_row_glow[r].SetOpacity(0);
-            vb_rule_l[r].SetY(ry); vb_rule_l[r].SetOpacity(opacity);
-            vb_rule_r[r].SetY(ry); vb_rule_r[r].SetOpacity(opacity);
-            vb_tags[r].SetOpacity(0);
-            if (vb_compact) vb_number[r].SetOpacity(0);
-        } else {
-            vb_rule_l[r].SetOpacity(0); vb_rule_r[r].SetOpacity(0);
-            vb_reveal_row(r, enter, newest);
-            if (newest && enter == 0) vb_line[r].SetOpacity(0);
-            vb_tags[r].SetY(y);
-            vb_tags[r].SetOpacity(f * (0.68 + 0.32 * (1 - age)));
-            if (vb_compact) { vb_number[r].SetY(y); vb_number[r].SetOpacity(opacity); }
-            vf = 0;
-            current = vb_line[r].GetImage();
-            if (distance < 3 && (!newest || enter > 0)) {
-                vb_row_glow[r].SetImage(current);
-                vb_row_glow[r].SetY(y);
-                vf = f * (0.24 - 0.064 * distance);
-            }
-            vb_row_glow[r].SetOpacity(vf);
-            if (newest && enter > 0) {
-                cx = vb_text_x + current.GetWidth() + 3;
-                if (cx + vb_cursor.GetImage().GetWidth() < vb_rule_right &&
-                    (enter < 1 || Math.Int(Math.Max(t, boot_duration) * 2.4) % 2 == 0)) {
-                    vb_cursor.SetX(cx);
-                    vb_cursor.SetY(y + Math.Int(current.GetHeight() * 0.18));
-                    vb_cursor.SetOpacity(f * 0.88);
-                }
-            }
-        }
-    }
-    if (vb_messages == 0) vb_wait.SetOpacity(f); else vb_wait.SetOpacity(0);
-    vb_draw_gauges(f);
-    vb_draw_gpu(f);
-    if (img.brand) vb_brand.SetOpacity(f);
-    vb_mini.SetOpacity(f * (0.93 + 0.07 * Math.Sin(t * 1.8)));
-    vb_aura.SetOpacity(f * (0.45 + 0.24 * Math.Sin(t * 1.8)));
-    for (j = 0; j < vb_arc_n; j++) {
-        a = 0.16;
-        if (j + 1 <= vb_arc_n * vb_progress) a = 0.94;
-        vb_arc[j].SetOpacity(f * a);
-    }
-}
 fun verbose_step(ta, f) {
-    e = smooth(Math.Min(f * 1.15, 1));
-    # Crossfade both ring positions to keep the center clear while boot messages scroll.
-    ring.SetOpacity(1 - e);
-    bloom.SetOpacity(cfg.key_bloom * (1 - e));
-    brand_at(1 - e, 0);
-    for (batch = 0; !handover && vb_read < vb_received && batch < 5; batch++) {
-        slot = vb_read % 128;
-        if (vb_phase_row[slot]) vb_divider(vb_queue[slot]);
-        else vb_consume(vb_queue[slot], vb_time[slot]);
-        global.vb_read = vb_read + 1;
+    if (!con_made) return;
+    # The log opens from a bright line in the middle and closes back into the ring. A question closes it too.
+    open = clamp01((f - 0.32) / 0.58);
+    if (asking) open = 0;
+    if (asking && f < 0.5) con_opens(-1); else con_opens(Math.Int(open * con.ref_h * con_k * 0.5 + 0.5));
+    glare = 0;
+    if (open > 0 && open < 1) glare = 1 - open;
+    beam.SetOpacity(glare);
+    if (con.core) {
+        ring.SetOpacity(1); bloom.SetOpacity(cfg.key_bloom); brand_at(1, 0);
+    } else {
+        ring.SetOpacity(1 - open); bloom.SetOpacity(cfg.key_bloom * (1 - open)); brand_at(1 - open, 0);
     }
-    global.vb_progress = Math.Max(vb_progress, clamp01(boot_progress));
-    vb_opacity(f);
+    if (handover) { con_opens(-1 + Math.Int(open * con.ref_h * con_k * 0.5)); return; }
+    now = con_now();
+    con_clock(now);
+    if (con.core) con_core(ta, now);
+    if (!con_more()) return;
+    if (con.axis_w) {
+        con_axis(now);
+        c_s[hand_id].SetX(con_X(con.axis_x + con.axis_w * Math.Min(1, now / con_span)) - hand_half);
+        con_lit(hand_id, 0.9);
+    }
+    for (batch = 0; con_read < con_items && batch < Math.Max(3, (con_items - con_read) / 4); batch++) {
+        global.con_read = con_read + 1;
+        con_show(con_read - 1);
+    }
+    for (p = 0; p < con.n_panes; p++)
+        for (row = 0; row < pane_n[p]; row++) {
+            s = p * 100 + row;
+            if (!slot_done[s]) con_type(s);
+            if (item_new[slot_item[s]]) {
+                global.item_new[slot_item[s]] = 0;
+                con_slot_time(s, slot_item[s]);
+                if (con.look == "terminal") con_bar(item_bar[slot_item[s]], slot_item[s]);
+            }
+        }
+    if (con.look == "terminal") for (n = 0; n < con_read; n++) if (item_slot[n] < 0 && item_new[n]) { global.item_new[n] = 0; con_bar(item_bar[n], n); }
+    if (con_newest >= 0) {
+        im = c_s[slot_word[con_newest]].GetImage();
+        long = run_long[slot_run[con_newest]] * con.gw * con_k;
+        if (im && !long) long = im.GetWidth();
+        if (long) {
+            c_s[cursor_id].SetX(Math.Int(con_X(con.pane_x[Math.Int(con_newest / 100)] + con.word_dx) + long + con.gw * 0.4));
+            c_s[cursor_id].SetY(slot_y[con_newest] + Math.Int(con.lh * con_k * 0.19));
+            if (!slot_done[con_newest] || Math.Int(now * 2.4) % 2 == 0) con_lit(cursor_id, 0.9); else con_lit(cursor_id, 0);
+        }
+    }
+    if (con_stat != con_drawn) { global.con_drawn = con_stat; con_readings(); }
+    con_waiting(now);
+    if (con.huge) { con_act_name(); con_figures(); }
+    if (con.look == "terminal") {
+        if (msg.GetOpacity() > 0) run_say(g_jobs, "", 0);       # a message takes that line
+        con_processors_step();
+        if (con_gpu != "") run_say(g_gpu, con_gpu, 0.9);
+        run_say(g_screen, Window.GetWidth() + " x " + Window.GetHeight(), 1);
+    }
+    # What the kernel says about this computer, typed across the top.
+    if (con_fact != "") {
+        if (!fact_run || con_fact_n == 0) global.fact_run = run_make(con_X(con.fact_x), con_Y(con.fact_y), 120, 0);
+        size = String(con_fact).Length();
+        if (con_fact_n < size) { global.con_fact_n = Math.Min(size, con_fact_n + 6); run_say(fact_run, String(con_fact).SubString(0, con_fact_n), 1); }
+    }
+    if (con_stage != "" && !con_stage_n && con.stage_x) {
+        global.con_stage_n = 1;
+        run_say(run_make(con_X(con.stage_x), con_Y(con.stage_y), 70, 1), con_stage, 0.85);
+    }
+}
+fun con_core(ta, now) {
+    # A mark for every seventy-second part of the jobs that are done. Until PID 1 is asked, Plymouth's own estimate.
+    want = Math.Int(con.n_segs * Math.Max(con_jobs, clamp01(boot_progress) * 0.9 * !con_jobs) + 0.5);
+    for (n = 0; con_marks < want && n < 4; n++) {
+        im = con_cut("marks", (con_marks % 12) * con.seg, Math.Int(con_marks / 12) * con.seg, con.seg, con.seg);
+        id = con_new(im, con_X(con.seg_x[con_marks]), con_Y(con.seg_y[con_marks]), 4);
+        con_lit(id, 1);
+        global.con_marks = con_marks + 1;
+    }
+    # A light goes round for as long as something is happening.
+    for (n = 0; n < 9; n++) {
+        a = PI2 * (0.42 * ta - n * 0.011);
+        put(c_s[orb_id[n]], CX + con.orbit * con_k * Math.Sin(a), CY - con.orbit * con_k * Math.Cos(a));
+        if (n) c_s[orb_id[n]].SetImage(img.dot_s[hue_of(a)]);
+        con_lit(orb_id[n], (1 - n / 9) * (1 - n / 9));
+    }
+    con_act_name();
+}
+fun con_act_name() {
+    if (con_act == con_big || con_act < 0) return;
+    global.con_big = con_act;
+    c_s[act_id].SetImage(con_cut("acts", 0, con_act * con.act_h, con.act_w, con.act_h));
+    con_lit(act_id, 1);
+}
+# How many parts are ready, in huge figures: Phosphor.
+fun con_figures() {
+    many = 0;
+    for (n = 0; n < con_read; n++) if (item_tag[n] == 0) many++;
+    if (many == fig_was || many > 999) return;
+    global.fig_was = many;
+    words = "" + many;
+    long = String(words).Length();
+    wide = con.fig_w + 2 * con.digit_pad;
+    for (n = 0; n < 3; n++) {
+        if (n < long) {
+            digit = String(words).CharAt(n);
+            if (!fig_im[digit]) {
+                global.fig_im[digit] = con_cut("figures", con_number(digit) * wide, 0, wide, con.fig_h);
+                global.fig_soft[digit] = con_blur(fig_im[digit], 7);
+            }
+            x = con_X(con.fig_x + (n - long / 2) * con.fig_w - con.digit_pad);
+            c_s[fig_id[n]].SetImage(fig_im[digit]); c_s[fig_id[n]].SetX(x);
+            c_s[fig_id[n + 3]].SetImage(fig_soft[digit]); c_s[fig_id[n + 3]].SetX(x);
+            con_lit(fig_id[n], 1); con_lit(fig_id[n + 3], 0.6);
+        } else { con_lit(fig_id[n], 0); con_lit(fig_id[n + 3], 0); }
+    }
+}
+fun verbose_hide() {
+    if (!con_made) return;
+    con_opens(-1);
+    beam.SetOpacity(0);
 }
 
 fun act_call(what, ta, f) {
@@ -995,7 +1297,7 @@ fun act_call(what, ta, f) {
     if (act == "spectrum") { if (what == "init") spectrum_init(); if (what == "step") spectrum_step(ta, f); if (what == "hide") spectrum_hide(); }
     if (act == "torus") { if (what == "init") torus_init(); if (what == "step") torus_step(ta, f); if (what == "hide") torus_hide(); }
     if (act == "warp") { if (what == "init") warp_init(); if (what == "step") warp_step(ta, f); if (what == "hide") warp_hide(); }
-    if (verbose_active()) { if (what == "init") verbose_init(); if (what == "step") verbose_step(ta, f); if (what == "hide") vb_opacity(0); }
+    if (verbose_active()) { if (what == "init") verbose_init(); if (what == "step") verbose_step(ta, f); if (what == "hide") verbose_hide(); }
 }
 
 # ================================================================== text helpers
@@ -1017,7 +1319,9 @@ fun show_message(s) {
     global.slow_visible = 0;
     global.msg_img = text(s, Math.Max(15, 0.022 * S), cfg.muted_r, cfg.muted_g, cfg.muted_b, 1);
     msg.SetImage(msg_img);
-    put(msg, CX, Window.GetHeight() - 0.075 * S);
+    msg_y = Window.GetHeight() - 0.075 * S;
+    if (con_made) msg_y = con_Y(con.msg_y);
+    put(msg, CX, msg_y);
     msg.SetOpacity(1);
 }
 fun hide_message() {
@@ -1281,6 +1585,44 @@ if (mode == "shutdown" || mode == "reboot") {
     upd_last = -1;
 }
 
+# A display came, went or changed size: the graphics driver takes over from the firmware's screen in the middle of a start.
+# Everything moves to the new center, in the new size.
+fun move_by(sp, dx, dy) {
+    sp.SetX(sp.GetX() + dx);
+    sp.SetY(sp.GetY() + dy);
+}
+fun on_displays() {
+    least = shortest();
+    if (!least) return;
+    dx = Math.Int(Window.GetWidth() / 2) - CX;
+    dy = Math.Int(Window.GetHeight() / 2) - CY;
+    if (least == S && dx == 0 && dy == 0) return;
+    was = K;
+    low = FIELD_Y;
+    measure(least);
+    if (K != was) load_shared();
+    bloom.SetImage(img.bloom); put(bloom, CX, CY);
+    ring_dim.SetImage(img.ring_dim); put(ring_dim, CX, CY);
+    ring_big.SetImage(img.ring_big); put(ring_big, CX, CY);
+    global.big_scale = 1;
+    ring.SetImage(img.ring); put(ring, CX, CY);
+    global.ring_rotated = 0;
+    global.ring_x0 = ring.GetX(); global.ring_y0 = ring.GetY();
+    head.SetImage(img.head);
+    if (img.brand) { brand.SetImage(img.brand); put(brand, CX, CY); }
+    for (k = 0; k < cfg.n_pieces; k++) fit_piece(k, K != was);
+    global.FIELD_Y = CY + R + 0.135 * S;
+    if (K != was) field.SetImage(load("capsule.png"));
+    put(field, CX, FIELD_Y);
+    move_by(title, dx, FIELD_Y - low); move_by(prompt, dx, FIELD_Y - low); move_by(entry, dx, FIELD_Y - low);
+    for (j = 0; j < nb_shown; j++) move_by(bullet[j], dx, FIELD_Y - low);
+    move_by(msg, dx, 2 * dy); move_by(upd, dx, dy); move_by(upd_note, dx, dy);
+    if (act_t > 0 && !quitting && (mode == "boot" || mode == "unknown")) {
+        act_call("hide", 0, 0);
+        act_call("init", 0, 0);
+    }
+}
+
 fun on_progress(duration, progress) {
     global.boot_progress = progress;
     global.boot_duration = duration;
@@ -1298,3 +1640,4 @@ Plymouth.SetDisplayMessageFunction(show_message);
 Plymouth.SetHideMessageFunction(hide_message);
 Plymouth.SetSystemUpdateFunction(on_update);
 Plymouth.SetQuitFunction(on_quit);
+Plymouth.SetDisplayHotplugFunction(on_displays);

@@ -423,7 +423,7 @@ Rectangle {
         Loader {
             active: stage.toggles
             x: 622; y: 94; width: 938; height: 651
-            sourceComponent: PracticeToggles { plugged: !!stage.info.plugged }
+            sourceComponent: PracticeToggles { plugged: !!stage.info.plugged; missing: stage.info.missing || [] }
             opacity: active ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: stage.ms } }
         }

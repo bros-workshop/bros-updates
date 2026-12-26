@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# bro-help: see which keyboard layout is on, or use another one
+set -euo pipefail
+here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+export HYPRBRO_ROOT="${HYPRBRO_ROOT:-${here%/*/*}}"
+. "$HYPRBRO_ROOT/core/lib/hooks.sh"
+case ${1:-} in
+    use | back) bro_live_ok || bro_die "The keyboard can only be changed from your own desktop." ;;
+esac
+exec python3 -I "$here/../lib/run.py" "$here/../lib/bro_keyboard.py" "$@"

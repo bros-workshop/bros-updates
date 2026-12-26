@@ -146,28 +146,6 @@ case "$cmd" in
             compile_release "$rel/$id"
             switch_to "$id"
             if [ "$restart" = 1 ]; then
-                # The legacy updater saves its success record after this final
-                # refresh. Only then does the root monitor commit the handoff.
-                if [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
-                    [ -f "$rel/$id/core/update/fixed-release.json" ]; then
-                    python3 -IB "$rel/$id/core/lib/fixed_desktop_outputs.py" seal "$rel/$id" "$HOME" \
-                        "$HYPRBRO_STATE" "$HYPRBRO_LIB" "${XDG_DATA_HOME:-$HOME/.local/share}"
-                    # The installed helper must be reached through sudo. A user
-                    # search-permission failure must never skip package activation.
-                    printf '%s\n' 'Step 1 of 2. Applying the verified BrOS system release…'
-                    bro_legacy_sudo /usr/lib/bros/fixed-release/bro-fixed-release-bootstrap.py --activate-legacy || exit $?
-                    # The legacy controller must receive success and write its own
-                    # record even if this separately journaled desktop step fails.
-                    HYPRBRO_ROOT="$rel/$id" /usr/bin/setpriv --no-new-privs -- \
-                        /usr/bin/python3 -IB "$rel/$id/core/lib/update.py" activate-legacy-components ||
-                        printf '%s\n' 'BrOS updated. Setup for the new desktop components will retry during the next update.'
-                elif [ "${HYPRBRO_STAGED_UPDATE:-}" = 1 ] &&
-                    [ "${HYPRBRO_UPDATE_COMPONENT_CONTROLLER:-}" != 1 ] &&
-                    [ -d "$HYPRBRO_STATE/dormant-components" ]; then
-                    HYPRBRO_ROOT="$rel/$id" /usr/bin/setpriv --no-new-privs -- \
-                        /usr/bin/python3 -IB "$rel/$id/core/lib/update.py" activate-legacy-components --resume-only ||
-                        printf '%s\n' 'BrOS updated. Setup for the returning desktop components will retry during the next update.'
-                fi
                 refresh_voice
                 if [ "${HYPRBRO_UPDATE_COMPONENT_CONTROLLER:-}" != 1 ]; then
                     # A legacy controller still owns the transaction. Report runtime
@@ -179,6 +157,14 @@ case "$cmd" in
                     # Published 12.1 samples once after restart. Finish the
                     # target's service handoff before returning to that gate.
                     /usr/bin/python3 -IB "$HYPRBRO_ROOT/core/lib/service_readiness.py" prepare-update
+                fi
+                # An updater from before the restart advice cannot say how this ends. This release does it for them.
+                if [ "${BROS_UPDATE_FINISH:-}" != 1 ] && [ -s "$rel/previous" ]; then
+                    # Nobody at a terminal gets the same line as a notification.
+                    finish=(switched)
+                    [ -t 1 ] || finish+=(--notify)
+                    python3 -IB "$HYPRBRO_ROOT/core/lib/finish_update.py" "${finish[@]}" \
+                        "$repo" "$(cat "$rel/previous")" "$id" || true
                 fi
                 # Published predecessors run this final hook before their own
                 # completion record. The first switch used their older helper.

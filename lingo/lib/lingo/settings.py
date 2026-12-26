@@ -168,7 +168,8 @@ def _menu(verb, name=None, row=None):
     shape = {"integer": "a whole number", "number": "a number", "string": "text", "json": "a value"}.get(row["type"], "a choice")
     if "minimum" in row and "maximum" in row:
         shape += f" from {row['minimum']} to {row['maximum']}"
-    return title + " — " + shape + "  ·  " + value_text(currents.get(row["key"])) + " now", []
+    current = value_text(currents.get(row["key"]))
+    return title + " — " + shape + "  ·  " + row.get("value_labels", {}).get(current, current) + " now", []
 
 
 def describe(verb, name=None, row=None):

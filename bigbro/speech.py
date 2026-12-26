@@ -8,7 +8,8 @@ import voice_setting
 
 # Only the speech path uses these spellings. Never apply them to a message body,
 # confirmation or arbitrary typed text.
-LEAD = re.compile(r"^(?:(?:hey[, ]+bro|um+|uh+|okay|ok|well|please|so|er)\b[,.! ?]*)+", re.I)
+HEARD_BRO = r"h(?:ey|ay|a)[bp]ro|hay bro"  # how the speech models write "Hey Bro" when they miss it
+LEAD = re.compile(r"^(?:(?:hey[, ]+bro|" + HEARD_BRO + r"|um+|uh+|okay|ok|well|please|so|er)\b[,.! ?]*)+", re.I)
 SPELLINGS = (
     (r"discs?", "disk"), (r"fillin['’]?", "filling"), (r"whats", "what's"),
     (r"can[ ]?t", "can't"), (r"dont", "don't"), (r"wont", "won't"),
@@ -21,6 +22,7 @@ SPELLINGS = (
     (r"touch pad", "touchpad"), (r"work space", "workspace"), (r"wall paper", "wallpaper"),
     (r"player 1", "player one"), (r"these 2 apps", "these two apps"),
     (r"bross", "BrOS"), (r"120 hertz", "120 Hz"),
+    (HEARD_BRO, "Hey Bro"), (r"vapou?r[ -]wave", "Vaporwave"), (r"per[ -]cent", "percent"),
     (r"one hundred (?:and )?twenty hertz", "120 Hz"), (r"(?:two|2)[ -]hour", "two-hour"),
 )
 UNITS = re.compile(r"\b([a-z]+)(?:[ -]([a-z]+))? (?=minutes?\b|hours?\b|percent\b|pixels?\b|seconds?\b)", re.I)
@@ -112,7 +114,14 @@ def candidates(text, known=None):
 def lead(text):
     """Drop fillers and the wake phrase from the start of a transcript."""
     wake = r"[, ]+".join(re.escape(word) for word in voice_setting.phrase().split())
-    return re.sub(LEAD.pattern.replace("(?:hey", f"(?:{wake}|hey", 1), "", text.strip(), flags=re.I)
+    text = re.sub(LEAD.pattern.replace("(?:hey", f"(?:{wake}|hey", 1), "", text.strip(), flags=re.I)
+    # "Could you start a timer" sometimes arrives without its first word.
+    return re.sub(r"^you (?=(?:start|set|turn|open|play|pause|switch|show|close|put|make)\b)", "", text, flags=re.I)
+
+
+def only_wake(text):
+    """Nothing but the wake phrase, however the model spelled it."""
+    return key(normalize(text)) == key(normalize(voice_setting.phrase()))
 
 
 def request(text, draft=None, exact=None):

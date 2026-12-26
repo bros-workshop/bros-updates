@@ -37,7 +37,7 @@ check "Bluetooth panel and controller controls" '[ -f "$P/panel_bluetooth.luau" 
 check "plugin files" '[ -f "$P/plugin.toml" ] && [ -f "$P/lib/core.luau" ] && [ -f "$P/translations/en.json" ]'
 check "launcher entry for HyprBro Customize" '[ -f "$SB/.local/share/applications/hyprbro-customize.desktop" ]'
 check "skin images + customize page installed" '[ -f "$P/assets/skins/hearts/full.png" ] && [ -f "$P/assets/skins/potion/L8.png" ] && [ -f "$P/assets/customize/topshelf.json" ]'
-check "meter layout, poster and motion preview installed" '[ -f "$P/horizon.luau" ] && [ -f "$P/assets/customize/examples/meter-layout-horizon.png" ] && [ -f "$P/assets/customize/examples/meter-layout-horizon.gif" ]'
+check "meter layout, poster and motion preview installed" '[ -f "$P/pieces.luau" ] && [ -f "$P/assets/customize/examples/meter-layout-horizon.png" ] && [ -f "$P/assets/customize/examples/meter-layout-horizon.gif" ]'
 check "hollow slash mask installed" '[ -f "$P/assets/skins/slash-empty.svg" ]'
 check "topshelf.toml written" 'grep -q "hyprbro/topshelf:rack" "$T"'
 check "fragment written" '[ -f "$SB/.config/hypr/hyprbro/60-topshelf.lua" ]'
@@ -175,6 +175,30 @@ done
 echo "meter counters (synthetic RAPL sequences: startup race, wrap, suspend gap, reset, clock step, tick drift)"
 if out="$(lua "$ROOT/topshelf/test/counters-test.lua" 2>&1)"; then ok "counters: $(echo "$out" | tail -1 | sed 's/^counters-test: //')"
 else bad "counters: $(echo "$out" | grep FAIL | head -3 | tr '\n' ' ')"; fi
+
+echo "the bar's side of reminders"
+if out="$(cd "$ROOT" && lua topshelf/test/reminders.lua 2>&1)"; then ok "$out"; else bad "reminders: $(echo "$out" | head -1)"; fi
+
+echo "names are there before they are called"
+if out="$(python3 -I - "$ROOT/topshelf/plugin" <<'EOF'
+# A local declared further down is nil to the code above it, and only that one moment finds out.
+import re, sys
+from pathlib import Path
+late = []
+for path in sorted(Path(sys.argv[1]).rglob("*.luau")):
+    lines, first = path.read_text().split("\n"), {}
+    for n, line in enumerate(lines):
+        if m := re.match(r"local (?:function (\w+)|([\w, ]+?)(?:\s*[:=]|$))", line):
+            for name in (m[1] or m[2]).split(","):
+                first.setdefault(name.strip(), n)
+    for name, n in first.items():
+        for k in range(n):
+            code = re.sub(r'"(?:\\.|[^"\\])*"|--.*$', '""', lines[k])
+            if re.search(rf"(?<![\w.:]){name}\s*\(", code) and not re.search(rf"\blocal (?:function )?{name}\b|function[^)]*\b{name}\b", code):
+                late.append(f"{path.name}:{k + 1} calls {name}, declared at {n + 1}")
+sys.exit("; ".join(late) or 0)
+EOF
+)" 2>&1; then ok "every plugin file"; else bad "a call before its local"; fi
 
 echo "what the meter graphs remember"
 if out="$(cd "$ROOT" && lua topshelf/test/history.lua 2>&1)"; then ok "$out"; else bad "graphs: $(echo "$out" | head -1)"; fi

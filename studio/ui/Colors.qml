@@ -155,7 +155,7 @@ Item {
                 TextInput {
                     id: typed
                     anchors.fill: parent; anchors.leftMargin: 10; verticalAlignment: TextInput.AlignVCenter; clip: true
-                    font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; color: "#e2eef8"; selectByMouse: true; activeFocusOnTab: true
+                    font.family: "JetBrains Mono"; font.pixelSize: 14; color: "#e2eef8"; selectByMouse: true; activeFocusOnTab: true
                     enabled: !picker.editor.blocked; maximumLength: 9; Accessible.name: "Color code"
                     readonly property string is: picker.now
                     onIsChanged: if (!activeFocus) text = is

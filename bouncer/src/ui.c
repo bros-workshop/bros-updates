@@ -805,6 +805,35 @@ cairo_surface_t *ui_render_background(const struct config *cfg, const struct ima
                 }
                 cairo_close_path(cr);
                 break;
+            case MOTIF_ECLIPSE: // a black sun: the last pass is its edge, the ones before it the crown
+                if (i == 4) {
+                    cairo_arc(cr, 0, 0, 0.62, 0, 2 * M_PI);
+                    cairo_set_source_rgba(cr, 0, 0, 0, 0.88);
+                    cairo_fill_preserve(cr);
+                    cairo_set_source_rgba(cr, p->accent.r, p->accent.g, p->accent.b, 0.42);
+                    break;
+                }
+                for (int n = i; n < 96; n += 3) {
+                    double a = n * M_PI / 48, wing = fabs(sin(a)), d = 0.70 + (0.10 + 0.52 * wing * wing) * (0.55 + 0.45 * sin(n * 2.4));
+                    cairo_move_to(cr, sin(a) * 0.65, -cos(a) * 0.65);
+                    cairo_curve_to(cr, sin(a) * d, -cos(a) * d, sin(a) * d * 1.1, -cos(a) * d * 0.96, sin(a) * d * 1.3, -cos(a) * d * 1.05);
+                }
+                break;
+            case MOTIF_MOTH:
+                // each half: a fore wing, a hind wing with its tail, and next to nothing between the two halves
+                for (int n = 0; n < 360; n++) {
+                    double t = n * M_PI / 180, x = sin(t), y = cos(t), a = atan2(y, fabs(x)), k = (a + 1.12) / 0.13;
+                    double fore = 1.06 * pow(fmax(cos((a - 0.46) * 1.75), 0), 0.62), hind = 0.66 * pow(fmax(cos((a + 0.72) * 1.8), 0), 0.6) + 0.36 * exp(-k * k);
+                    double d = r * fmax(fmax(fore, hind), 0.13);
+                    if (n == 0) cairo_move_to(cr, x * d, -y * d);
+                    else cairo_line_to(cr, x * d, -y * d);
+                }
+                cairo_close_path(cr);
+                for (int side = -1; side <= 1; side += 2) {
+                    cairo_move_to(cr, side * 0.03 * r, -0.14 * r);
+                    cairo_curve_to(cr, side * 0.08 * r, -0.36 * r, side * 0.22 * r, -0.52 * r, side * 0.36 * r, -0.60 * r);
+                }
+                break;
             case MOTIF_STAR:
                 cairo_move_to(cr, 0, -r);
                 for (int n = 1; n < 10; n++) {
@@ -1862,11 +1891,14 @@ static void build_status(struct locker *L, struct output_sprites *sp) {
         cairo_destroy(cr);
         cairo_surface_destroy(t);
     }
-    if (cfg->notifications && ui->notif_count > 0 && cfg->notif_pos == WP_TOP_LEFT) {
+    bool waiting = cfg->notifications && (ui->notif_count > 0 || ui->reminder);
+    if (waiting && cfg->notif_pos == WP_TOP_LEFT) {
         // compact: a bell and the count (in the clock's family) in the status row
         char txt[16];
-        snprintf(txt, sizeof txt, "%d", ui->notif_count);
+        if (ui->reminder) snprintf(txt, sizeof txt, "%s", ui->reminder);
+        else snprintf(txt, sizeof txt, "%d", ui->notif_count);
         struct textstyle ts = numeral_style(cfg, 14 * u, white);
+        if (ui->reminder) ts.family = cfg->font;
         int bw, bh;
         cairo_surface_t *t = text_surface(&ts, txt, &bw, &bh);
         int tw = cairo_image_surface_get_width(t), th = cairo_image_surface_get_height(t);
@@ -1880,20 +1912,22 @@ static void build_status(struct locker *L, struct output_sprites *sp) {
         cairo_paint(cr);
         cairo_destroy(cr);
         cairo_surface_destroy(t);
-    } else if (cfg->notifications && ui->notif_count > 0 && ly->hud) {
+    } else if (waiting && ly->hud) {
         // a chamfered smoked-glass tag: bell, the count in the clock's family, the word in the date's treatment
         char num[16];
         snprintf(num, sizeof num, "%d", ui->notif_count);
+        if (ui->reminder) num[0] = 0;  // a reminder is its word alone
         struct textstyle ns = numeral_style(cfg, 15 * u, RGBA(1, 1, 1, 0.96f));
-        struct textstyle ws = label_style(cfg, ly, 11 * u, RGBA(1, 1, 1, 0.72f));
-        char *word = label_text(cfg, ly, ui->notif_count == 1 ? "notification" : "notifications");
+        struct textstyle ws = label_style(cfg, ly, 11 * u, RGBA(1, 1, 1, ui->reminder ? 0.96f : 0.72f));
+        char *word = label_text(cfg, ly, ui->reminder ? ui->reminder : ui->notif_count == 1 ? "notification" : "notifications");
         int b1, b2, bh;
         cairo_surface_t *tn = text_surface(&ns, num, &b1, &bh);
         cairo_surface_t *tw_ = text_surface(&ws, word, &b2, &bh);
         g_free(word);
-        int n1 = cairo_image_surface_get_width(tn), n2 = cairo_image_surface_get_width(tw_);
+        int n1 = ui->reminder ? 0 : cairo_image_surface_get_width(tn), n2 = cairo_image_surface_get_width(tw_);
         float ph = 28 * u, isz = ph * 0.56f, pad = 6 * u;
-        float pw_ = 12 * u + isz + 8 * u + n1 + 6 * u + n2 + 14 * u;
+        float nw = ui->reminder ? 0 : n1 + 6 * u;
+        float pw_ = 12 * u + isz + 8 * u + nw + n2 + 14 * u;
         int w = (int)ceilf(pw_ + 2 * pad), h = (int)ceilf(ph + 2 * pad);
         cairo_t *cr = sprite_canvas(&sp->s[SPR_NOTIF], w, h, roundf(ly->pw / 2.f - w / 2.f), roundf(ly->notif[1] + ly->notif[3] / 2 - h / 2.f));
         const double cut[4] = {8 * u, 0, 8 * u, 0};
@@ -1901,17 +1935,20 @@ static void build_status(struct locker *L, struct output_sprites *sp) {
         float x = pad + 12 * u, mid = pad + ph / 2;
         glyph_bell(cr, x + isz / 2, mid, isz, cfg->pal.warn);
         x += isz + 8 * u;
-        cairo_set_source_surface(cr, tn, x, mid - cairo_image_surface_get_height(tn) / 2.0);
-        cairo_paint(cr);
-        x += n1 + 6 * u;
+        if (!ui->reminder) {
+            cairo_set_source_surface(cr, tn, x, mid - cairo_image_surface_get_height(tn) / 2.0);
+            cairo_paint(cr);
+        }
+        x += nw;
         cairo_set_source_surface(cr, tw_, x, mid - cairo_image_surface_get_height(tw_) / 2.0);
         cairo_paint(cr);
         cairo_destroy(cr);
         cairo_surface_destroy(tn);
         cairo_surface_destroy(tw_);
-    } else if (cfg->notifications && ui->notif_count > 0) {
+    } else if (waiting) {
         char txt[48];
-        snprintf(txt, sizeof txt, ui->notif_count == 1 ? "1 notification" : "%d notifications", ui->notif_count);
+        if (ui->reminder) snprintf(txt, sizeof txt, "%s", ui->reminder);
+        else snprintf(txt, sizeof txt, ui->notif_count == 1 ? "1 notification" : "%d notifications", ui->notif_count);
         struct textstyle ts = {cfg->font, PANGO_WEIGHT_MEDIUM, 15 * u, RGBA(1, 1, 1, 0.95), 0, RGBA(0, 0, 0, 0), 0, 0.01, 0};
         int bw, bh;
         cairo_surface_t *t = text_surface(&ts, txt, &bw, &bh);

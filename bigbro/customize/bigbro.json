@@ -10,12 +10,12 @@
     "max_stage_height": 344,
     "poster": "bigbro/customize/crystal.png",
     "groups": [
-      {"title": "Saved voice settings", "controls": ["bigbro.t3_aloud", "bigbro.voice", "bigbro.hey_bro", "bigbro.wake_phrase"]},
+      {"title": "Saved voice settings", "controls": ["bigbro.t3_aloud", "bigbro.voice", "bigbro.hey_bro", "bigbro.do_it", "bigbro.wake_phrase"]},
       {"title": "Copy checks", "controls": ["copies.check_every_file"]},
       {"title": "Things Big Bro can do", "controls": ["backup", "movein", ["backlight", "desk"]]}
     ]
   },
-  "main_controls": ["bigbro.t3_aloud", "bigbro.voice", "bigbro.hey_bro", "bigbro.wake_phrase", "copies.check_every_file"],
+  "main_controls": ["bigbro.t3_aloud", "bigbro.voice", "bigbro.hey_bro", "bigbro.do_it", "bigbro.wake_phrase", "copies.check_every_file"],
   "main_actions": true,
   "store": {"get": ["bro", "bigbro", "get"], "local": "~/.config/hyprbro/bigbro.json", "local_overrides": true},
   "reset": ["bro", "bigbro", "unset"],
@@ -28,6 +28,7 @@
           "read_key": "t3_aloud",
           "type": "toggle",
           "label": "Read new T3 messages aloud",
+          "short_label": "Read T3 messages",
           "summary": {"on": "Big Bro reads T3 highlights", "off": "Only read replies when I ask"},
           "aliases": ["T3 voice", "T3 out loud", "T3 speech", "T3 notifications", "T3 Code"],
           "card_help": "Big Bro reads T3 highlights. Esc stops the announcement.",
@@ -64,6 +65,20 @@
           "preview": {"image": "{root}/bigbro/customize/crystal.png"},
           "set": ["bro", "bigbro", "set", "hey_bro", "{json}"],
           "unset": ["bro", "bigbro", "unset", "hey_bro"]
+        },
+        {
+          "key": "bigbro.do_it",
+          "read_key": "do_it",
+          "type": "toggle",
+          "label": "Do it when I say it",
+          "summary": {"on": "Clear requests start right away", "off": "Wait for Enter each time"},
+          "aliases": ["hands free", "from the couch", "spoken requests", "wait for Enter", "confirm", "voice control"],
+          "card_help": "Say it and it happens. “Put it back” undoes it.",
+          "help": "Timers, sound, brightness, Decks and other things he can put back start as soon as you say them. Say “put it back” to undo one. Deleting, sending, installing, restarting and turning a microphone on still wait for your hand. Off waits for Enter each time.",
+          "default": true,
+          "preview": {"image": "{root}/bigbro/customize/crystal.png"},
+          "set": ["bro", "bigbro", "set", "do_it", "{json}"],
+          "unset": ["bro", "bigbro", "unset", "do_it"]
         },
         {
           "key": "bigbro.wake_phrase",

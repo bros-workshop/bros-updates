@@ -100,7 +100,9 @@ for line in sys.stdin:
         pose = text.split()[0]
         label, ident = pose.rsplit("_", 1)
         header = os.pread(int(sys.argv[2][6:]), 8, int(ident) & 0xffffffff)
-        assert int.from_bytes(header, sys.byteorder) == int(ident)
+        # On a busy machine this reader can be late, and then a newer drawing has the slot. surface.c skips that frame.
+        kept = int.from_bytes(header, sys.byteorder)
+        assert kept >= int(ident) and (kept ^ int(ident)) & 0xffffffff == 0
         if label != "terrain":
             text = label
     print(text, file=out)
@@ -138,7 +140,7 @@ stop()
                         snapshot([])
                     elif method == b"bruddywatch off":
                         feed.unlink(missing_ok=True)
-                    if method.startswith((b"bruddywatch ", b"bruddyworld ")):
+                    if method.startswith((b"bruddywatch ", b"bruddyworld ", b"bruddyturn ")):
                         client.sendall(b"ok")
                     else:
                         client.sendall(json.dumps(state_by_method[method]).encode())
@@ -205,6 +207,8 @@ stop()
         cli("set", "interactivity", "edges")
         cli("set", "enabled", "on")
         until(lambda: count("standing") == 1)
+        # The desktop cube has to know that he takes a turn calmly now.
+        assert [c for c in calls if c.startswith(b"bruddyturn ")] == [b"bruddyturn on "+token+b" 72 "+calm for calm in (b"0", b"1")]
         cli("pick")
         until(lambda: count("held") == 1)
         assert count("start") == 1
@@ -236,7 +240,7 @@ stop()
         cli("set", "enabled", "off")
         until(lambda: count("stop") == 6 and not feed.exists())
         assert stamp.read_text() != first
-        assert all(c.startswith(b"bruddyworld camp 72 ") or c in {
+        assert all(c.startswith((b"bruddyworld camp 72 ", b"bruddyturn on ")) or c in {
             b"bruddywatch on", b"bruddywatch off", b"j/monitors", b"j/layers", b"j/cursorpos", b"bruddyspeech 1 0"
         } for c in calls)
     finally:

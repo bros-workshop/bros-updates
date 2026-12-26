@@ -7,6 +7,7 @@ from collections import namedtuple
 import fcntl
 import json
 import os
+from pathlib import Path
 import signal
 import time
 
@@ -24,7 +25,7 @@ class Unconfirmed(Exception):
         self.restored = restored
 
 
-class Choice(namedtuple("Choice", "pin revision held until", defaults=(None, 0))):
+class Choice(namedtuple("Choice", "pin revision held until by", defaults=(None, 0, None))):
     # A dataclass would keep inspect and its parsers in the daemon's memory all day.
     __slots__ = ()
 
@@ -57,6 +58,27 @@ def _stamp():
         return "auto"
 
 
+def _born(pid):
+    """When a process started, or None once it has ended, reaped or not."""
+    field = Path(f"/proc/{int(pid)}/stat").read_text().rpartition(")")[2].split()
+    return None if field[0] in "ZX" else int(field[19])
+
+
+def alive(by):
+    """A hold may belong to a running program ([pid, when it started]). It ends with that program, however it ends."""
+    if by is None:
+        return True
+    try:
+        pid, born = by
+        return born is not None and _born(pid) == born
+    except (OSError, ValueError, TypeError, IndexError):
+        return False
+
+
+def myself():
+    return [os.getpid(), _born(os.getpid())]
+
+
 def current():
     raw = _read(_file(".choice"))
     stamp = _stamp()
@@ -65,12 +87,12 @@ def current():
     level, until = raw.get("level"), raw.get("until")
     now = time.time()
     if (raw.get("base") == stamp and level in env.LEVELS and type(until) is int
-            and now < until <= now + MAX_MINUTES * 60 + 1):
-        return Choice(pin, revision, level, until)
+            and now < until <= now + MAX_MINUTES * 60 + 1 and alive(raw.get("by"))):
+        return Choice(pin, revision, level, until, raw.get("by"))
     return Choice(pin, revision)
 
 
-def save(pin, *, held=None, until=0, expected=None):
+def save(pin, *, held=None, until=0, by=None, expected=None):
     """Ordinary pin commands and checked changes invalidate the same ticket."""
     now = time.time()
     if type(until) is not int or pin is not None and pin not in env.LEVELS:
@@ -89,7 +111,7 @@ def save(pin, *, held=None, until=0, expected=None):
         # Save the session ticket first. A full runtime directory must never
         # leave a new permanent pin behind without a receipt.
         ticket = os.urandom(12).hex()
-        data = dict(ticket=ticket, base=_stamp(), level=held, until=until)
+        data = dict(ticket=ticket, base=_stamp(), level=held, until=until, by=by)
         previous = _read(path)
         env.atomic_write(path, json.dumps(data) + "\n", mode=0o600)
         if expected is None or pin != expected.pin:
@@ -98,7 +120,7 @@ def save(pin, *, held=None, until=0, expected=None):
             except OSError:
                 env.atomic_write(path, json.dumps(previous) + "\n", mode=0o600)
                 raise
-        return Choice(pin, _stamp() + ":" + ticket, held, until)
+        return Choice(pin, _stamp() + ":" + ticket, held, until, by)
 
 
 def acknowledge(choice, applied):
@@ -120,10 +142,20 @@ def ready(choice):
             and applied.get("until", 0) == choice.until and choice == current() and not env.bailed())
 
 
-def _apply(before, pin, held, until):
+def settled(seconds=4):
+    """The choice once Send has finished the change it is making. Just after the charger goes in, that takes a moment."""
+    from .daemon import running_pid
+    end = time.monotonic() + seconds
+    while (not ready(now := current()) and running_pid() and not env.bailed()
+           and not state.read_json().get("hook_failures") and time.monotonic() < end):
+        time.sleep(0.05)
+    return now
+
+
+def _apply(before, pin, held, until, by):
     from .daemon import running_pid
     pid = running_pid()
-    written = save(pin, held=held, until=until, expected=before)
+    written = save(pin, held=held, until=until, by=by, expected=before)
     if not pid:
         return written, False
     try:
@@ -141,15 +173,15 @@ def _apply(before, pin, held, until):
         return written, False
 
 
-def change(before, pin, *, held=None, until=0):
+def change(before, pin, *, held=None, until=0, by=None):
     """Apply once and check the owner's receipt. Roll back only our own write."""
     if env.env_problems() or not ready(before):
         raise Changed
-    written, ok = _apply(before, pin, held, until)
+    written, ok = _apply(before, pin, held, until, by)
     if ok:
         return written
     try:
-        _, restored = _apply(written, before.pin, before.held, before.until)
+        _, restored = _apply(written, before.pin, before.held, before.until, before.by)
     except (Changed, OSError, ValueError):
         restored = False
     raise Unconfirmed(restored)

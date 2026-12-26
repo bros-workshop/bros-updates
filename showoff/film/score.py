@@ -324,7 +324,7 @@ CUES = {"main": plan_main, "proof": plan_proof, "riff": plan_riff, "hook": plan_
 
 
 # ------------------------------------------------------------------------------------------------ rendering
-def render_piece(p: dict, roles=None, thin: bool = True) -> tuple[np.ndarray, list[Bar], list[dict], list[dict]]:
+def render_piece(p: dict, roles=None, thin: bool = True, arrange=play_bar) -> tuple[np.ndarray, list[Bar], list[dict], list[dict]]:
     """One section (or one roulette bar) in its mix, on its own buses: stereo, its bars plus TAIL seconds. Returns
     the audio, the bars, the note events and the effect events (both in seconds from the piece's start, as heard)."""
     mix = p["mix"]
@@ -348,7 +348,7 @@ def render_piece(p: dict, roles=None, thin: bool = True) -> tuple[np.ndarray, li
         if thin and q.get("thin"):
             end = b.t + (b.stop * b.beat if q["part"] == "stop" else b.bar)
             m.thin.append((b.t, end, q["thin"][0], q["thin"][1]))
-        play_bar(mix, m, b)
+        arrange(mix, m, b)
         bars.append(b)
     x = m.finish(key=(p["section"], p["bar"] - gs), **fin)
     fx = [e for b in bars for e in b.events]

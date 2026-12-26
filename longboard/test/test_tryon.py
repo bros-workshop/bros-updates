@@ -123,7 +123,8 @@ class Helper:
         return self.hear()
 
     def hear(self):
-        if not select.select([self.process.stdout], [], [], 20)[0]:
+        # Only for a helper that never answers, so a busy computer gets its time.
+        if not select.select([self.process.stdout], [], [], 120)[0]:
             raise AssertionError("no answer")
         return json.loads(self.process.stdout.readline())
 

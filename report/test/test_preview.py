@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from preview import _elf_tools, build_report, render_report
+import sound_chip
 
 
 MACHINE = "12345678-1234-4321-8765-123456789abc"
@@ -75,6 +76,43 @@ class PreviewTest(unittest.TestCase):
             {"name": "loader", "status": "degraded", "text": PRIVATE},
             {"name": PRIVATE, "status": "ok"}, {"name": "rig", "status": []},
         ]}).encode()
+
+    def test_the_sound_chip_names_a_model_and_nobody(self):
+        sysfs = self.root / "sys"
+        device = sysfs / "devices/0000:00:1f.3"
+        self.write(device / "subsystem_vendor", "0x1025\n")
+        self.write(device / "subsystem_device", "0x1539\n")
+        (sysfs / "card0").mkdir()
+        (sysfs / "card0/device").symlink_to(device)
+        for name, value in (("chip_name", "ALC295"), ("vendor_id", "0x10ec0295"), ("subsystem_id", "0x10251539"),
+                            ("init_pin_configs", "0x12 0x90a60130\n0x18 0x411111f0\n0x19 0x411111f0\n0x21 0x04211020"),
+                            ("driver_pin_configs", "0x19 0x03a1103c")):
+            self.write(sysfs / "hwC0D0" / name, value + "\n")
+        self.write(sysfs / "hwC0D2/chip_name", "Tigerlake HDMI\n")
+
+        def port(name, there, bus="pci"):
+            return {"info": {"props": {"device.bus": bus, "device.serial": PRIVATE, "device.description": PRIVATE},
+                             "params": {"EnumRoute": [{"name": name, "available": there, "description": PRIVATE}]}}}
+
+        def capture(argv, **limits):
+            if argv[0] == "journalctl":
+                return (f"{PRIVATE} ALC295: picked fixup alc2xx-fixup-headset-mic for PCI SSID 1025:1539\n").encode()
+            return json.dumps([port("analog-output-headphones", "yes"), port("analog-input-headset-mic", "no"),
+                               port(PRIVATE, "yes"), port("analog-input-mic", "yes", "usb"),
+                               {"metadata": [{"key": "bros.mics", "value": {"jacks": [{"answer": "headset", "card": PRIVATE}]}}]}]).encode()
+        with patch.dict(os.environ, HYPRBRO_NO_LIVE="0"):
+            rows = sound_chip.read(capture, sysfs)
+        self.assertEqual(rows, [{
+            "chip": "ALC295", "codec_id": "0x10ec0295", "codec_model": "0x10251539", "computer_model": "1025:1539",
+            "pins": "12=90a60130 21=04211020", "corrected_pins": "19=03a1103c",
+            "kernel_fix": "alc2xx-fixup-headset-mic (1025:1539)",
+            "sockets": "analog-output-headphones yes, analog-input-headset-mic no", "headset_answer": "headset"}])
+        self.assertNotIn(PRIVATE, json.dumps(rows))
+        self.assertEqual(sound_chip.read(capture, self.root / "nothing"), [])
+        report = {"machine_id": MACHINE, "hardware": {"cpu": {}, "ram_mib": None, "gpus": [], "panels": [], "disks": [], "sound": rows},
+                  "release": {}, "components": [], "doctor": {"status": None, "checks": []}, "left_on_read": [],
+                  "crashes": {"guard": None, "recent": []}, "errors": []}
+        self.assertIn("- Sound: chip ALC295, codec id 0x10ec0295", render_report(report))
 
     @patch("preview.time.time", return_value=NOW)
     @patch("preview._capture", side_effect=probe)
@@ -146,7 +184,7 @@ class PreviewTest(unittest.TestCase):
         self.assertIn("module offset 0x124", body)
         self.assertNotIn("module offset 0x333", body)
         self.assertIn("Hyprland: crash-time version v0.57.2, installed version 0.57.3-1", body)
-        self.assertIn("Qoopa / Noctalia: crash-time version bros-qoopa 5.6.0-1.1, "
+        self.assertIn("Qoopa: crash-time version bros-qoopa 5.6.0-1.1, "
                       "installed version bros-qoopa 5.6.0-1.5", body)
         self.assertIn("Hyprland: crash-time version unavailable, installed version 0.57.3-1", body)
         self.assertIn("signal 11 · ref ", body)
@@ -189,13 +227,13 @@ class PreviewTest(unittest.TestCase):
     def test_release_marker_and_mobile_intel_model(self, capture):
         runtime = self.root / "lib/release/0123456789ab"
         self.write(runtime / ".hyprbro-release", f"commit=0123456789ab\nfrom=/home/{PRIVATE}\n")
-        self.write(runtime / "VERSION", "2026.11.3 Full Send\n")
+        self.write(runtime / "VERSION", "2027.1.80085 Full Send\n")
         (runtime.parent / "current").symlink_to(runtime)
         model = "11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz"
         self.put(self.config / "rig.json", {"cpu": {"model": model, "vendor": "GenuineIntel", "threads": 8}})
         with patch("preview.ROOT", runtime), patch.dict(os.environ, {"HYPRBRO_LIB": str(runtime.parent.parent)}):
             report = build_report(MACHINE)
-        self.assertEqual(report["release"]["version"], "2026.11.3")
+        self.assertEqual(report["release"]["version"], "2027.1.80085")
         self.assertEqual(report["release"]["revision"], "0123456789ab")
         self.assertRegex(report["release"]["activated_utc"], r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
         self.assertEqual(report["hardware"]["cpu"]["model"], model)

@@ -3,7 +3,10 @@
 #include "config.hpp"
 #include "fx.hpp"
 #include "gl_state.hpp"
+#include "pour.hpp"
 #include "select.hpp"
+#include "../effect/Silk.hpp"
+#include "../effect/Pour.hpp"
 
 #include <hyprland/src/debug/log/Logger.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
@@ -13,6 +16,7 @@
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 #include <hyprland/src/output/Monitor.hpp>
+#include <hyprland/src/pointer/PointerManager.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/pass/ClearPassElement.hpp>
@@ -62,12 +66,22 @@ DRIP_NS_BEGIN
         return active();
     }
 
-    CBox CDripTransformer::transformedExtents(const CBox& currentBox) const {
-        if (!m_live)
-            return currentBox;
+    // The box and everything the effect may draw around it, logical px. `box` is the window with its decorations.
+    CBox CDripTransformer::withMargins(const CBox& box) const {
         float m[4];
-        drip::effectMargins(m_kind, currentBox.w, currentBox.h, 1.F, m); // logical px (scale 1)
-        return CBox{currentBox.x - m[0], currentBox.y - m[1], currentBox.w + m[0] + m[2], currentBox.h + m[1] + m[3]};
+        drip::effectMargins(m_kind, box.w, box.h, 1.F, m); // logical px (scale 1)
+        if (m_point) { // and the point the silk comes from
+            const float ROOM = 110.F;
+            m[0] = std::max(m[0], ROOM - (float)m_point->x);
+            m[1] = std::max(m[1], ROOM - (float)m_point->y);
+            m[2] = std::max(m[2], ROOM + (float)(m_point->x - box.w));
+            m[3] = std::max(m[3], ROOM + (float)(m_point->y - box.h));
+        }
+        return CBox{box.x - m[0], box.y - m[1], box.w + m[0] + m[2], box.h + m[1] + m[3]};
+    }
+
+    CBox CDripTransformer::transformedExtents(const CBox& currentBox) const {
+        return m_live ? withMargins(currentBox) : currentBox;
     }
 
     CBox CDripTransformer::sourceBoxForOutput(const CBox& outputBox, const CBox& inputBox) const {
@@ -83,9 +97,7 @@ DRIP_NS_BEGIN
         if (WS && WS->m_renderOffset && WS->m_renderOffset->isBeingAnimated() && !(W->m_state & Desktop::View::WINDOW_STATE_PINNED))
             box.translate(WS->m_renderOffset->value());
         box.translate(W->presentation().floatingOffset());
-        float m[4];
-        drip::effectMargins(m_kind, box.w, box.h, 1.F, m);
-        return CBox{box.x - m[0] - 2, box.y - m[1] - 2, box.w + m[0] + m[2] + 4, box.h + m[1] + m[3] + 4};
+        return withMargins(box).expand(2);
     }
 
     void CDripTransformer::preWindowRender(Render::CRenderContext& ctx, CSurfacePassElement::SRenderData* pRenderData) {
@@ -163,8 +175,20 @@ DRIP_NS_BEGIN
 
             drip::FrameInput fi;
             fx::fillCommon(fi);
-            if (m_kind == drip::Kind::SMOKE)
+            if (m_kind == drip::Kind::SMOKE || m_kind == drip::Kind::POUR)
                 fi.smokeTheme = config::smokeTheme();
+            fi.quietSilk = m_quiet;
+            if (m_point) {
+                fi.pointed  = true;
+                fi.point[0] = (float)m_point->x;
+                fi.point[1] = (float)m_point->y;
+            }
+            if (m_kind == drip::Kind::POUR) {
+                const auto from = pour::spot(false, MON, W->m_workspace, CBox{POS.x + MON->m_position.x, POS.y + MON->m_position.y, SIZE.x, SIZE.y}, m_seed);
+                fi.impact[0] = float(from.x);
+                fi.impact[1] = float(from.y);
+                fi.plainKnit = m_neat;
+            }
             fi.windowTex = INTEX->m_texID;
             // window uv (0..1, top-left) -> canvas texture coords (Hyprland FB textures: row 0 = top)
             const float TEXUV[9] = {(float)(WIN.w / TS.x), 0.F, 0.F, 0.F, (float)(WIN.h / TS.y), 0.F, (float)((WIN.x - in.box.x) / TS.x),
@@ -309,10 +333,33 @@ DRIP_NS_BEGIN
 
         static std::mt19937 rng{std::random_device{}()};
         const float         DSEED = config::debugSeed();
-        const float         SEED  = DSEED >= 0.F ? DSEED : std::min(std::uniform_real_distribution<float>(0.F, 1.F)(rng), 0.99999F);
-        auto*               T    = TL->emplace<CDripTransformer>(PHLWINDOWREF{w}, choice.kind, choice.duration, SEED);
+        float               SEED  = DSEED >= 0.F ? DSEED : std::min(std::uniform_real_distribution<float>(0.F, 1.F)(rng), 0.99999F);
+        std::optional<Vector2D> pointer; // across the window, 0..1
+        if (const auto AT = Pointer::mgr() ? Pointer::mgr()->position() : Vector2D{-1e6, -1e6}; w->getFullWindowBoundingBox().containsPoint(AT))
+            pointer = (AT - w->position(Desktop::View::IGeometric::GEOMETRIC_GOAL)) / w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL);
+        const bool          SILK = choice.kind == drip::Kind::SILK, QUIET = SILK && config::quietSilk();
+        if (SILK) { // never the same trick twice in a row
+            for (int i = 0; i < 24 && !QUIET && DSEED < 0.F && int(drip::trickOf(SEED, true, false)) == m_lastTrick; ++i)
+                SEED = std::uniform_real_distribution<float>(0.F, .99999F)(rng);
+            m_lastTrick = int(drip::trickOf(SEED, true, QUIET));
+            choice.duration *= drip::silkLength(SEED, true, QUIET);
+        }
+        auto*               T    = TL->emplace<CDripTransformer>(PHLWINDOWREF{w}, choice.kind, choice.duration, choice.kind == drip::Kind::DAYBREAK ? pickEclipse(true, pointer) : SEED);
         if (!T)
             return;
+        if (SILK) {
+            T->m_quiet = QUIET;
+            const auto     MON = w->m_monitor.lock();
+            const Vector2D POS = w->position(Desktop::View::IGeometric::GEOMETRIC_GOAL);
+            if (MON) {
+                if (const auto POINT = config::silkPoint(MON->m_size))
+                    T->m_point = *POINT + MON->m_position - POS;
+            }
+        }
+        if (choice.kind == drip::Kind::POUR) {
+            T->m_neat = config::neat();
+            T->m_seed = T->m_neat ? drip::neatSeed : pour::fresh(false, SEED, rng);
+        }
         g_pHyprRenderer->damageWindow(w);
         g_pHyprRenderer->damageBox(T->extentsGlobal());
         rememberEffect(true, choice.kind);
@@ -405,6 +452,8 @@ DRIP_NS_BEGIN
             if (W->effects().transformers())
                 W->effects().transformers()->removeInactive(); // destroys our retired transformers (unregisters them)
         }
+        if (!cleanup.empty())
+            fx::rest();
     }
 
     void COpenManager::dropAll(const char* why) {

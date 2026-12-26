@@ -44,7 +44,9 @@
       "options": [
         {
           "key": "fit.font_ui",
+          "more": "browse_ui",
           "label": "Interface font · BrOS picks",
+          "short_label": "Interface font",
           "help": "The typeface for words in apps.",
           "default": "Inter 11",
           "type": "choice",
@@ -59,7 +61,6 @@
               "choices",
               "font_ui"
             ],
-            "image_field": "image",
             "current": "current",
             "badge": "pick"
           },
@@ -98,9 +99,12 @@
         },
         {
           "key": "browse_ui",
-          "label": "All installed",
-          "help": "Browse other typefaces on this machine.",
-          "button": "All installed",
+          "label": "All installed interface fonts",
+          "short_label": "More interface fonts",
+          "listed": false,
+          "opens": "fit.font_ui",
+          "help": "Every other interface font on this machine, in a list.",
+          "button": "All installed…",
           "type": "action",
           "argv": [
             "bro",
@@ -116,7 +120,9 @@
       "options": [
         {
           "key": "fit.font_mono",
+          "more": "browse_mono",
           "label": "Monospace font · BrOS picks",
+          "short_label": "Monospace font",
           "help": "The typeface for the terminal and code. Every letter is as wide as the next.",
           "default": "JetBrainsMono Nerd Font 11",
           "type": "choice",
@@ -131,7 +137,6 @@
               "choices",
               "font_mono"
             ],
-            "image_field": "image",
             "current": "current",
             "badge": "pick"
           },
@@ -170,9 +175,12 @@
         },
         {
           "key": "browse_mono",
-          "label": "All installed",
-          "help": "Browse other typefaces on this machine.",
-          "button": "All installed",
+          "label": "All installed monospace fonts",
+          "short_label": "More monospace fonts",
+          "listed": false,
+          "opens": "fit.font_mono",
+          "help": "Every other monospace font on this machine, in a list.",
+          "button": "All installed…",
           "type": "action",
           "argv": [
             "bro",
@@ -371,7 +379,7 @@
         {
           "key": "fit.colors",
           "label": "App colors",
-          "help": "Use the deck palette or leave app colors to Noctalia.",
+          "help": "Use the deck palette, or give apps the bar’s colors.",
           "default": "deck",
           "type": "choice",
           "layout": "tiles",
@@ -386,7 +394,7 @@
             },
             {
               "value": "noctalia",
-              "label": "Noctalia colors",
+              "label": "Bar colors",
               "preview": {
                 "image": "{root}/fit/customize/previews/gtk-noctalia.jpg"
               }
@@ -442,6 +450,8 @@
         {
           "key": "cursor.theme",
           "guest": false,
+          "see": "fit.appearance.cursor.theme",
+          "try_on": false,
           "label": "Cursor theme",
           "help": "Choose one of the cursor themes on this machine.",
           "default": "HyprBro-Rainbow",
@@ -468,6 +478,8 @@
         {
           "key": "cursor.style",
           "guest": false,
+          "see": "fit.appearance.cursor.style",
+          "try_on": false,
           "label": "Cursor style",
           "help": "Rounded uses the Rainbow cursor.",
           "default": "sharp",

@@ -4,7 +4,7 @@
 bro_installed welcome || { echo "welcome: not installed"; exit 0; }
 s="$HYPRBRO_STATE/welcome/state.json"
 if ! command -v qs >/dev/null 2>&1 && ! command -v quickshell >/dev/null 2>&1; then
-    echo "welcome: Quickshell is missing — the tour can't open its window (pacman -S quickshell; bro welcome --text works)"; exit 1
+    echo "welcome: qs is missing — the tour can't open its window (pacman -S quickshell; bro welcome --text works)"; exit 1
 fi
 if [ ! -e "$s" ]; then
     echo "welcome: ready — opens at the next login (\"don't show this again\" starts checked)"

@@ -1,48 +1,49 @@
 #!/usr/bin/env bash
-# Opt-in boot snapshots for the Plymouth script theme. All inputs are read-only.
+# What the boot log can't hear from Plymouth: when each part began, how long it took, what is still starting, what failed,
+# and what the computer is doing. It only reads, but for one old picture (wipe). It runs when nothing else wants the processor, and ends with the splash.
+#
+#   boot-metrics            tell Plymouth until the splash is gone
+#   boot-metrics --sample   print one reading, and the lines about this computer
+#   boot-metrics --preview  the same with four readings, for Studio's picture. Nothing about this start.
+#
+# hyprbro.script.in reads the lines (con_hear). A line stays under 250 letters: Plymouth's messages are that short.
 set -uo pipefail
 export LC_ALL=C
 
-read_cpu() {
-    local name user nice system idle wait irq softirq steal _
-    read -r name user nice system idle wait irq softirq steal _ < /proc/stat || return 1
-    [[ "$name" == cpu && "$steal" =~ ^[0-9]+$ ]] || return 1
-    cpu_idle=$((idle + wait))
-    cpu_total=$((user + nice + system + idle + wait + irq + softirq + steal))
+uptime_ms() {
+    local up
+    read -r up _ < /proc/uptime || up=0.00
+    now_ms=$((10#${up%.*} * 1000 + 10#${up#*.} * 10))
 }
 
-cpu_topology() {
-    local name rest siblings
-    local -A cores=()
-    cpu_cores=0
-    cpu_threads=0
-    while read -r name rest; do
-        [[ "$name" =~ ^cpu[0-9]+$ ]] || continue
-        ((cpu_threads += 1))
-        if [[ -r "/sys/devices/system/cpu/$name/topology/core_cpus_list" ]] &&
-            read -r siblings < "/sys/devices/system/cpu/$name/topology/core_cpus_list" && [[ -n "$siblings" ]]; then
-            cores["$siblings"]=1
-        fi
-    done < /proc/stat
-    if (("${#cores[@]}" > 0)); then cpu_cores=${#cores[@]}; fi
+# ---- this computer
+facts() {
+    local kernel key name rest version="" cpu="" memory=0
+    read -r kernel < /proc/sys/kernel/osrelease || kernel=
+    # The BrOS that is starting: a kept copy has its own number here.
+    while IFS='=' read -r key rest; do
+        if [[ "$key" == BROS_VERSION ]]; then rest=${rest//\"/}; version="BrOS ${rest:0:24}    "; break; fi
+    done 2>/dev/null < "$release"
+    while IFS=: read -r key rest; do
+        if [[ "$key" == "model name"* ]]; then cpu=${rest# }; break; fi
+    done < /proc/cpuinfo
+    cpu=${cpu//(R)/}; cpu=${cpu//(TM)/}; cpu=${cpu%% @*}; cpu=${cpu%% with *}; cpu=${cpu/ CPU/}
+    threads=0
+    while read -r name rest; do [[ "$name" == cpu[0-9]* ]] && ((threads += 1)); done < /proc/stat
+    while read -r key rest _; do if [[ "$key" == MemTotal: ]]; then memory=$rest; break; fi; done < /proc/meminfo
+    gib "$memory"
+    # Its number alone. What follows names who packed it, and this screen is BrOS's.
+    printf 'hyprbro:fact %sLinux %s    %s    %s threads    %s GiB of memory\n' "$version" "${kernel%%-*}" "${cpu:0:60}" "$threads" "$said"
 }
+gib() { said="$(($1 / 1048576)).$(($1 % 1048576 * 10 / 1048576))"; }
 
-gib() {
-    local tenths=$(( $1 * 10 / 1048576 ))
-    printf '%d.%d' "$((tenths / 10))" "$((tenths % 10))"
-}
-
-gpu_topology() {
-    local card device driver vendor model props key id
-    local -A seen=()
-    gpu_count=0
-    gpu_names=()
-    gpu_paths=()
+graphics() {
+    local card device driver vendor model props key id count=0 seen=" "
     for card in /sys/class/drm/card*; do
         [[ "${card##*/}" =~ ^card[0-9]+$ && -e "$card/device" ]] || continue
         device=$(readlink -f "$card/device") || continue
-        [[ -z "${seen[$device]:-}" ]] || continue
-        seen[$device]=1
+        [[ "$seen" != *" $device "* ]] || continue
+        seen+="$device "
         driver=$(readlink "$device/driver" 2>/dev/null) || driver=
         driver=${driver##*/}
         case "$driver" in evdi|simpledrm|simple-framebuffer|vkms|udl|vga16fb) continue ;; esac
@@ -62,156 +63,274 @@ gpu_topology() {
         if [[ "$model" == *'['*']'* ]]; then model=${model#*[}; model=${model%%]*}; fi
         if [[ -n "$vendor" && -n "$model" && "$model" != "$vendor"* ]]; then model="$vendor $model"; fi
         if [[ -z "$model" ]]; then model=${vendor:-${driver:-${card##*/}}}; fi
-        gpu_names+=("${model:0:110}")
-        gpu_paths+=("$device/gpu_busy_percent")
-        ((gpu_count += 1))
+        printf 'hyprbro:gpu %02d %s\n' "$count" "${model:0:60}"
+        ((count += 1))
     done
 }
-gpu_packets() {
-    local i
-    for i in "${!gpu_names[@]}"; do
-        printf 'hyprbro:gpu %02d %s\n' "$i" "${gpu_names[i]}"
-    done
-}
-snapshot() {
-    local previous_total=$cpu_total previous_idle=$cpu_idle elapsed busy cpu cpu_text
-    local key amount mem_total=0 mem_avail=-1 mem_used mem=--- mem_text=unknown
-    local line src device disk_count=0 mount_count=0 usage disk=--- disk_text=unknown disk_label mount_label
-    local link state up=0 links=0 net=--- net_text=unknown
-    local path value gpu=--- gpu_text=unknown uptime ms seconds fraction service_name active
-    local units service_total=0 service_up=0 service=--- service_text=unknown
 
-    cpu=---
-    cpu_text=unknown
-    if read_cpu && ((previous_total > 0 && cpu_total > previous_total)); then
-        elapsed=$((cpu_total - previous_total))
-        busy=$((elapsed - cpu_idle + previous_idle))
-        if ((busy >= 0 && busy <= elapsed)); then
-            printf -v cpu '%03d' "$((busy * 100 / elapsed))"
-            cpu_text="$((busy * 100 / elapsed))%"
+# The disks, not their partitions and not what is built on top of them, so nothing is counted twice.
+disks_find() {
+    local path
+    disks=" "
+    for path in /sys/block/*; do
+        case "${path##*/}" in loop*|ram*|zram*|dm-*|md*|sr*|fd*) ;; *) disks+="${path##*/} " ;; esac
+    done
+}
+
+# ---- a reading
+processor_was=()
+reading() {
+    local name user nice system idle wait irq soft steal rest total busy one key amount all=0 free=-1
+    local levels="" cpu="-" i=0 memory="-" memory_text="-" sectors=0 disk done_ rate="-" read_text="-"
+    local link state up=0 links=0 words="" kind says ms
+    uptime_ms
+    ms=$now_ms
+    while read -r name user nice system idle wait irq soft steal rest; do
+        [[ "$name" == cpu* ]] || break
+        total=$((user + nice + system + idle + wait + irq + soft + ${steal:-0}))
+        busy=$((total - idle - wait))
+        if [[ -n "${processor_was[i]:-}" ]]; then
+            one=${processor_was[i]}
+            one=$((total > ${one#* } ? (busy - ${one% *}) * 100 / (total - ${one#* }) : 0))
+            ((one = one < 0 ? 0 : one > 100 ? 100 : one))
+            if ((i == 0)); then cpu=$one; elif ((i <= 48)); then levels+=$(((one * 9 + 50) / 100)); fi
         fi
-    fi
-    if ((cpu_cores > 0)); then cpu_text+=" / $cpu_cores cores"
-    elif ((cpu_threads > 0)); then cpu_text+=" / $cpu_threads threads"; fi
+        processor_was[i]="$busy $total"
+        ((i += 1))
+    done < /proc/stat
 
     while read -r key amount _; do
-        case "$key" in MemTotal:) mem_total=$amount ;; MemAvailable:) mem_avail=$amount ;; esac
+        case "$key" in MemTotal:) all=$amount ;; MemAvailable:) free=$amount; break ;; esac
     done < /proc/meminfo
-    if ((mem_total > 0 && mem_avail >= 0 && mem_avail <= mem_total)); then
-        mem_used=$((mem_total - mem_avail))
-        printf -v mem '%03d' "$((mem_used * 100 / mem_total))"
-        mem_text="$(gib "$mem_used") / $(gib "$mem_total") GiB"
+    if ((all > 0 && free >= 0 && free <= all)); then
+        memory=$(((all - free) * 100 / all))
+        gib "$((all - free))"; memory_text=$said
+        gib "$all"; memory_text+=" of $said GiB"
     fi
 
-    if [[ -r /proc/1/mountinfo && -d /sys/block ]]; then
-        for device in /sys/block/*; do
-            [[ -e "$device/device" ]] && ((disk_count += 1))
-        done
-        while IFS= read -r line; do
-            [[ "$line" == *' - '* ]] || continue
-            read -r _ src _ <<< "${line#* - }"
-            [[ "$src" == /dev/* && -b "$src" ]] && ((mount_count += 1))
-        done < /proc/1/mountinfo
-        disk_label=disks
-        mount_label=mounts
-        if ((disk_count == 1)); then disk_label=disk; fi
-        if ((mount_count == 1)); then mount_label=mount; fi
-        disk_text="$disk_count $disk_label / $mount_count $mount_label"
-    fi
-    if line="$(timeout --kill-after=.10s .19s df -P / 2>/dev/null)"; then
-        read -r _ _ _ _ usage _ <<< "${line##*$'\n'}"
-        if [[ "$usage" =~ ^[0-9]{1,3}%$ && "${usage%?}" -le 100 ]]; then
-            printf -v disk '%03d' "${usage%?}"
-        fi
+    while read -r _ _ disk _ _ done_ _; do
+        [[ "$disks" == *" $disk "* ]] && ((sectors += done_))
+    done < /proc/diskstats
+    if ((sectors > 0)); then
+        if ((read_ms > 0 && ms > read_ms && sectors >= read_was)); then rate=$(((sectors - read_was) * 512 / 1000 / (ms - read_ms))); fi
+        read_was=$sectors; read_ms=$ms
+        if ((sectors >= 209715200)); then read_text="$((sectors / 2097152)) GiB"
+        elif ((sectors >= 2097152)); then
+            amount=$((sectors * 100 / 2097152)); printf -v read_text '%d.%02d GiB' "$((amount / 100))" "$((amount % 100))"
+        else read_text="$((sectors / 2048)) MiB"; fi
     fi
 
-    if [[ -d /sys/class/net ]]; then
-        for link in /sys/class/net/*; do
-            [[ -e "$link" && "${link##*/}" != lo ]] || continue
-            ((links += 1))
-            if read -r state < "$link/operstate" && [[ "$state" == up ]]; then ((up += 1)); fi
-        done
-        net_text="$up / $links links up"
-        if ((links > 0)); then printf -v net '%03d' "$((up * 100 / links))"; fi
-    fi
-
-    if [[ -d /sys/class/drm ]]; then
-        if ((gpu_count == 0)); then gpu_topology; fi
-        busy=-1
-        for path in "${gpu_paths[@]}"; do
-            if [[ -r "$path" ]] && read -r value < "$path" &&
-                [[ "$value" =~ ^[0-9]{1,3}$ ]] && ((value <= 100 && value > busy)); then busy=$value; fi
-        done
-        gpu_text="$gpu_count detected"
-        if ((busy >= 0)); then
-            printf -v gpu '%03d' "$busy"
-            gpu_text="$busy% busy"
-        fi
-    fi
-
-    if units="$(timeout --kill-after=.10s .19s systemctl list-units --type=service --all --no-legend --plain --no-pager 2>/dev/null)"; then
-        while read -r service_name _ active _; do
-            [[ "$service_name" == *.service ]] || continue
-            ((service_total += 1))
-            if [[ "$active" == active ]]; then ((service_up += 1)); fi
-        done <<< "$units"
-        service_text="$service_up / $service_total active"
-        if ((service_total > 0)); then printf -v service '%03d' "$((service_up * 100 / service_total))"; fi
-    fi
-    gpu_text=${gpu_text//|/ }
-    ms=unknown
-    if read -r uptime _ < /proc/uptime && [[ "$uptime" =~ ^([0-9]+)\.([0-9][0-9])$ ]]; then
-        seconds=${BASH_REMATCH[1]}
-        fraction=${BASH_REMATCH[2]}
-        ms="$((10#$seconds * 1000 + 10#$fraction * 10))"
-    fi
-    if [[ "${1:-}" == preview ]]; then ms=preview; fi
-    stats="hyprbro:stat $cpu $cpu_text|$mem $mem_text|$disk $disk_text|$net $net_text|$gpu $gpu_text|$service $service_text|$meta_host|$meta_kernel|$ms|"
+    for link in /sys/class/net/*; do
+        [[ -e "$link/device" ]] || continue         # the real ones, not bridges and tunnels
+        if [[ -d "$link/wireless" || -d "$link/phy80211" ]]; then kind=Wi-Fi; else kind=Wired; fi
+        ((links += 1))
+        read -r state < "$link/operstate" || state=
+        case "$state" in
+            up) says=connected; ((up += 1)) ;;
+            dormant) says=joining ;;
+            *) if [[ "$kind" == Wi-Fi ]]; then says=looking; else says="no cable"; fi ;;
+        esac
+        # Before anyone has switched it on, it can't be looking.
+        { read -r state < "$link/carrier"; } 2>/dev/null || says=off
+        words+="${words:+;}$kind,$says"
+    done
+    network=${words:0:200}
+    if ((links == 0)); then up="-"; links="-"; fi
+    now="hyprbro:now ${1:-$ms}|$cpu|${levels:--}|$memory|$memory_text|$read_text|$rate|$up|$links|"
 }
 
-cpu_total=0
-cpu_idle=0
-meta_host=unknown
-meta_kernel=unknown
-read -r meta_host < /proc/sys/kernel/hostname || true
-read -r meta_kernel < /proc/sys/kernel/osrelease || true
-# Plymouth status packets must fit the wire protocol's short payload.
-meta_host=${meta_host:0:24}
-meta_kernel=${meta_kernel:0:36}
-meta_host=${meta_host//|/ }
-meta_kernel=${meta_kernel//|/ }
-samples=0
-preview=""
-case "${1:-}" in
-    --sample) samples=1 ;;
-    --preview) samples=4; preview=preview ;;
-esac
-cpu_topology
-gpu_topology
-read_cpu || true
-sleep 0.22
-if ((samples > 0)); then
-    for ((sample=0; sample<samples; sample++)); do
-        snapshot "$preview"
-        printf '%s\n' "$stats"
-        if ((sample == 0)); then gpu_packets; fi
-        if ((sample + 1 < samples)); then sleep 0.24; fi
-    done
-    exit 0
-fi
-deadline=$((SECONDS + 12))
-published_gpu=""
-while ((SECONDS < deadline)) && timeout --kill-after=.10s .19s plymouth --ping; do
-    snapshot
-    timeout --kill-after=.10s .19s plymouth update --status="$stats" || break
-    packet=$(gpu_packets)
-    if [[ "$packet" != "$published_gpu" ]]; then
-        while IFS= read -r gpu_line; do
-            [[ -n "$gpu_line" ]] || continue
-            ((SECONDS < deadline)) || break
-            timeout --kill-after=.10s .19s plymouth update --status="$gpu_line" || break
-        done <<< "$packet"
-        published_gpu=$packet
+# ---- what PID 1 says
+jobs="-|-|-|"
+manager() {
+    local key value installed="" waiting="" failed=0 firmware=0 loader=0 initrd=0 userspace=0 text=""
+    while IFS='=' read -r key value; do
+        [[ "$value" =~ ^[0-9]+$ ]] || continue
+        case "$key" in
+            NInstalledJobs) installed=$value ;; NJobs) waiting=$value ;; NFailedUnits) failed=$value ;;
+            FirmwareTimestampMonotonic) firmware=$value ;; LoaderTimestampMonotonic) loader=$value ;;
+            InitRDTimestampMonotonic) initrd=$value ;; UserspaceTimestampMonotonic) userspace=$value ;;
+        esac
+    done < <(timeout --kill-after=.10s 1s systemctl show -p NInstalledJobs -p NJobs -p NFailedUnits \
+        -p FirmwareTimestampMonotonic -p LoaderTimestampMonotonic -p InitRDTimestampMonotonic -p UserspaceTimestampMonotonic 2>/dev/null)
+    if [[ -n "$installed" && -n "$waiting" ]] && ((installed >= waiting && installed > 0)); then
+        jobs="$((installed - waiting))|$installed|$failed|"
     fi
-    sleep 0.65
+    if [[ -z "$took" ]] && ((userspace > 0)); then
+        ((firmware > loader)) && stage FIRMWARE "$((firmware - loader))"
+        ((loader > 0)) && stage MENU "$loader"
+        if ((initrd > 0)); then stage KERNEL "$initrd"; stage "EARLY START" "$((userspace - initrd))"; else stage KERNEL "$userspace"; fi
+        took="hyprbro:took $text"
+        say "$took"
+    fi
+}
+stage() {
+    local hundredths=$((($2 + 5000) / 10000)) line
+    printf -v line '%s %d.%02d' "$1" "$((hundredths / 100))" "$((hundredths % 100))"
+    text+="${text:+   }$line"
+}
+
+# PID 1 writes down each part it starts, finishes or can't start. One journal reader follows along.
+STARTING=7d4958e842da4a758f6c1cdc7b36dcc5
+STARTED=39f53479d3a045ac8e11786248231fbf
+FAILED=be02cf6855d2428ba40df7e9d022f03d
+declare -A began=()   # empty once it is over: unset would lose the \ in a name like dev-disk-by\x2duuid
+order=()
+parts=""
+wait_was=""
+entry_unit=""; entry_id=""; entry_ms=0; entry_result=""; entry_words=""; entry_cursor=""; heard_to=""
+journal_line() {
+    local IFS=$' \t\n'
+    case "$1" in
+        __CURSOR=*) entry_cursor=${1#*=} ;;
+        UNIT=*) entry_unit=${1#*=} ;;
+        MESSAGE_ID=*) entry_id=${1#*=} ;;
+        JOB_RESULT=*) entry_result=${1#*=} ;;
+        MESSAGE=*) entry_words=${1#*=} ;;
+        __MONOTONIC_TIMESTAMP=*) entry_ms=${1#*=}; entry_ms=$((10#${entry_ms:-0} / 1000)) ;;
+        "")
+            case "$entry_unit" in
+                # The first system hands over to the one on the disk and never says that this is done.
+                ""|*[\;,\|]*|initrd-switch-root.service) ;;
+                *) case "$entry_id" in
+                    "$STARTING") began[$entry_unit]=$entry_ms; order+=("$entry_unit") ;;
+                    "$STARTED")
+                        if [[ -n "${began[$entry_unit]:-}" && "$entry_result" == done ]]; then
+                            part "$entry_unit,${began[$entry_unit]},$entry_ms"
+                        fi
+                        began[$entry_unit]="" ;;
+                    "$FAILED")
+                        began[$entry_unit]=""
+                        case "$entry_result" in failed|timeout)
+                            entry_words=${entry_words%.}
+                            entry_words=${entry_words#"Failed to start "}; entry_words=${entry_words#"Failed to mount "}
+                            entry_words=${entry_words#"Timed out starting "}; entry_words=${entry_words#"Timed out waiting for device "}
+                            entry_words=${entry_words#"Failed to activate swap "}
+                            say "hyprbro:fail $entry_unit|${entry_words:0:60}" ;;
+                        esac ;;
+                esac ;;
+            esac
+            heard_to=$entry_cursor
+            entry_unit=""; entry_id=""; entry_result=""; entry_words="" ;;
+    esac
+}
+follow() {
+    exec {journal}< <(exec journalctl -b -f -n all ${heard_to:+"--after-cursor=$heard_to"} -q \
+        _PID=1 MESSAGE_ID=$STARTING MESSAGE_ID=$STARTED MESSAGE_ID=$FAILED \
+        -o export --output-fields=UNIT,MESSAGE_ID,JOB_RESULT,MESSAGE 2>/dev/null)
+    follower=$!
+    heard=1
+}
+# The log moves to the disk half way through a start. A reader from before /var/log was there never hears from it again,
+# so a new one goes on from the last entry.
+flushed=/run/systemd/journal/flushed
+release=/etc/os-release
+moved=0
+follow_on() {
+    ((!moved)) && [[ -e "$flushed" ]] || return 0
+    moved=1
+    kill "$follower" 2>/dev/null
+    exec {journal}<&-
+    entry_unit=""; entry_id=""; entry_result=""; entry_words=""
+    follow
+}
+part() {
+    if ((${#parts} + ${#1} > 225)); then part_send; fi
+    parts+="${parts:+;}$1"
+}
+part_send() {
+    [[ -n "$parts" ]] || return 0
+    say "hyprbro:part $parts"
+    parts=""
+}
+still_starting() {
+    local unit name line="" kept=()
+    for unit in "${order[@]}"; do
+        [[ -n "${began[$unit]:-}" ]] || continue
+        kept+=("$unit")
+        name=${unit%%@*}   # not which disk: that is a long number
+        if ((${#line} + ${#name} < 210)); then line+="${line:+;}$name,${began[$unit]}"; fi
+    done
+    order=("${kept[@]}")
+    [[ "$line" == "$wait_was" ]] && return
+    wait_was=$line
+    say "hyprbro:wait $line"
+}
+
+# Intel's drivers keep the picture the firmware's screen had when they took over: a frame of this log. Plymouth shows
+# that memory again as it ends, so the log would jump back until sign-in draws. Only while no text was ever printed:
+# the console then has no screen yet. The sign-in check does the same later, for every splash (recovery.py).
+screens=/sys/class/graphics
+consoles=/sys/class/vtconsole
+devices=/dev
+wiped=0
+wipe() {
+    local name stride size
+    { read -r name < "$screens/fb0/name"; } 2>/dev/null || return 0
+    [[ "$name" == i915drmfb || "$name" == xedrmfb ]] || return 0
+    wiped=1
+    if grep -qs 'frame buffer' "$consoles"/*/name; then return 0; fi
+    read -r stride < "$screens/fb0/stride" && read -r size < "$screens/fb0/virtual_size" || return 0
+    head -c "$((stride * ${size#*,}))" /dev/zero > "$devices/fb0"
+}
+
+# ---- saying it
+alive=1
+say() {
+    if ((printing)); then printf '%s\n' "$1"; return; fi
+    ((alive)) || return 0
+    # A busy start may keep it waiting: one line lost is fine, three in a row means nobody listens.
+    if timeout --kill-after=.10s 1s plymouth update --status="$1"; then missed=0; elif ((++missed == 3)); then alive=0; fi
+}
+
+printing=0; missed=0; threads=0; took=""; network=""; now=""; now_ms=0; read_was=0; read_ms=0; said=""
+disks_find
+case "${1:-}" in
+    --sample|--preview)
+        printing=1
+        facts
+        graphics
+        reading -
+        for ((n = 0; n < (${#1} > 8 ? 4 : 1); n++)); do
+            sleep 0.24
+            reading -
+            printf '%s\n' "$now$jobs"
+            ((n)) || printf 'hyprbro:net %s\n' "$network"
+        done
+        exit 0 ;;
+esac
+
+plymouth --ping || exit 0
+reading
+[[ ! -e "$flushed" ]] || moved=1
+follow
+trap 'kill "$follower" 2>/dev/null' EXIT
+network_was=""
+say "$(facts)"
+turn=0
+while ((alive)); do
+    follow_on
+    manager
+    reading
+    say "$now$jobs"
+    if [[ "$network" != "$network_was" ]]; then network_was=$network; say "hyprbro:net $network"; fi
+    if ((turn == 1)); then while IFS= read -r line; do say "$line"; done < <(graphics); fi
+    # Listen until the next turn: often while a start is quick, once a second when it is stuck.
+    uptime_ms
+    until_ms=$((now_ms + (turn < 40 ? 300 : 1000)))
+    while uptime_ms; ((left = until_ms - now_ms, left > 0)); do
+        if ((!heard)); then sleep "$((left / 1000)).$(printf %03d $((left % 1000)))"; break; fi
+        printf -v pause '%d.%03d' "$((left / 1000))" "$((left % 1000))"
+        # One entry at a time: the clock is only read between them.
+        while IFS= read -r -t "$pause" -u "$journal" line || { (($? > 128)) || heard=0; false; }; do
+            journal_line "$line"
+            [[ -n "$line" ]] || break
+        done
+    done
+    part_send
+    # When the journal has just moved, its old reader hears nothing more. The next turn knows what has finished.
+    ((!moved)) && [[ -e "$flushed" ]] || still_starting
+    ((wiped)) || wipe 2>/dev/null
+    timeout --kill-after=.10s 1s plymouth --ping
+    (($? == 1)) && alive=0
+    ((turn += 1))
 done

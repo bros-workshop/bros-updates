@@ -7,7 +7,6 @@ import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.pat
 
 import fcntl
 import hashlib
-import io
 import itertools
 import json
 import os
@@ -15,7 +14,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -144,11 +142,12 @@ class Reel(unittest.TestCase):
         self.assertIn("scatter", {c.get("close") for c in p["cues"] if c["do"] == "close"})
         self.assertEqual([c["ws"] for c in p["cues"] if c["do"] == "workspace"], [2, 3, 4, 1])
         spawned = [c for c in p["cues"] if c["do"] == "spawn"]
-        self.assertEqual([c["id"] for c in spawned], ["saver", "lock", "zalgo-lock"])
-        self.assertEqual(spawned[1]["argv"], ["/x/bouncer", "preview", "--size", "1920x1080"])   # a preview never locks
+        self.assertEqual([c["id"] for c in spawned], ["saver", "lock"])
+        self.assertEqual(spawned[1]["argv"], ["/x/bouncer", "preview", "--size", "1920x1080",
+            "--background", "nightmarket", "--nightmarket-walk", "true", "--nightmarket-props", "true"])   # a preview never locks
         self.assertIn("--size", spawned[0]["argv"])
         killed = [c["id"] for c in p["cues"] if c["do"] == "kill"]
-        self.assertEqual(killed, ["saver", "lock", "zalgo-lock"])
+        self.assertEqual(killed, ["saver", "lock"])
         self.assertEqual(len([c for c in p["cues"] if c["do"] == "deck"]), 6)
 
     def test_missing_runtime_drops_to_stills(self):
@@ -239,6 +238,9 @@ class Refusals(unittest.TestCase):
     def test_already_on(self):
         p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "showoff"])
         try:
+            # Popen can return a moment before the new command line is readable.
+            while b"showoff" not in Path(f"/proc/{p.pid}/cmdline").read_bytes():
+                self.assertIsNone(p.poll())
             env.run_file().write_text(json.dumps({"pid": p.pid}))
             with self.assertRaises(director.Refused):
                 director.Show(quiet=True).preflight()
@@ -284,17 +286,6 @@ class Refusals(unittest.TestCase):
             (w / "preferences.json").unlink()
 
 
-def tree(top):
-    """Everything under `top`, symlinks not followed: {relative name: bytes | "-> target" | "dir"}."""
-    seen = {}
-    for folder, dirs, files in os.walk(top):
-        for name in dirs + files:
-            p = Path(folder) / name
-            key = str(p.relative_to(top))
-            seen[key] = "-> " + os.readlink(p) if p.is_symlink() else "dir" if p.is_dir() else p.read_bytes()
-    return seen
-
-
 class Assets(unittest.TestCase):
     FILES = {"clips/boot-terminal.mp4": bytes(range(256)) * 400, "score.opus": b"OggS" + b"\x01" * 5000,
              "spectrum.json": b'{"bars": [1, 2, 3]}\n'}
@@ -309,12 +300,6 @@ class Assets(unittest.TestCase):
             (self.src / name).write_bytes(data)
         self.listing = self.tmp / "assets.manifest"
         assets.write_manifest(self.src, self.listing)
-
-    def pack(self, name="a.tar"):
-        return assets.pack(self.src, self.tmp / name, manifest_path=self.listing)
-
-    def unpack(self, archive, dest):
-        assets.unpack(archive, dest, manifest_path=self.listing)
 
     def check(self, base, *a, **kw):
         return assets.check(*a, base=base, manifest_path=self.listing, **kw)
@@ -356,9 +341,9 @@ class Assets(unittest.TestCase):
 
     def test_root_and_path(self):
         with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(self.tmp / "data")}):
-            self.assertEqual(assets.root(), self.tmp / "data" / "hyprbro" / "showoff")
+            self.assertEqual(assets.root(), COMP / "media")
             os.environ["HYPRBRO_SHOWOFF_ASSETS"] = "relative/ignored"
-            self.assertEqual(assets.root(), self.tmp / "data" / "hyprbro" / "showoff")
+            self.assertEqual(assets.root(), COMP / "media")
             os.environ["HYPRBRO_SHOWOFF_ASSETS"] = str(self.src)
             self.assertEqual(assets.root(), self.src)
             self.assertEqual(assets.path("score.opus", manifest_path=self.listing), self.src / "score.opus")
@@ -366,7 +351,7 @@ class Assets(unittest.TestCase):
             for name in ("other.opus", "../src/score.opus", "/etc/passwd"):
                 with self.assertRaisesRegex(assets.Bad, "not in the asset manifest"):
                     assets.path(name, manifest_path=self.listing)
-        self.assertEqual(assets.root(), Path(SANDBOX) / ".local/share/hyprbro/showoff")
+        self.assertEqual(assets.root(), COMP / "media")
 
     def test_check_says_what_is_wrong(self):
         self.assertEqual(self.check(self.src), [])
@@ -398,154 +383,6 @@ class Assets(unittest.TestCase):
         os.symlink(self.src, self.tmp / "moved")                           # the whole folder may live elsewhere
         self.assertEqual(self.check(self.tmp / "moved", ["score.opus"]), [])
 
-    def test_pack_is_reproducible_and_unpacks_byte_identical(self):
-        first = self.pack("one.tar")
-        for name in self.FILES:                                              # nothing about the files but their bytes
-            os.utime(self.src / name, (1, 1))
-            (self.src / name).chmod(0o600)
-        (self.src / "an-empty-folder").mkdir()
-        second = self.pack("two.tar")
-        one, two = (self.tmp / "one.tar").read_bytes(), (self.tmp / "two.tar").read_bytes()
-        self.assertEqual(one, two)
-        self.assertEqual(first, second)
-        self.assertEqual(first, hashlib.sha256(one).hexdigest())
-        with tarfile.open(self.tmp / "one.tar", "r:") as tar:
-            members = tar.getmembers()
-        self.assertEqual([m.name for m in members], sorted(self.FILES))
-        for m in members:
-            self.assertEqual((m.isreg(), m.mtime, m.uid, m.gid, m.uname, m.gname, m.mode), (True, 0, 0, 0, "", "", 0o644))
-        dest = self.tmp / "deep" / "installed"
-        for _ in range(2):                                                    # a fresh install, then over itself
-            self.unpack(self.tmp / "one.tar", dest)
-            self.assertEqual(self.check(dest), [])
-            self.assertEqual({k: v for k, v in tree(dest).items() if v != "dir"}, self.FILES)
-        (dest / "score.opus").write_bytes(b"damaged")
-        self.unpack(self.tmp / "one.tar", dest)
-        self.assertEqual(self.check(dest), [])
-        self.assertEqual(self.pack("three.tar"), first)
-        again = assets.pack(dest, self.tmp / "four.tar", manifest_path=self.listing)
-        self.assertEqual(again, first)
-
-    def test_pack_wants_exactly_the_manifest(self):
-        out = self.tmp / "a.tar"
-        (self.src / "extra.bin").write_bytes(b"x")
-        with self.assertRaisesRegex(assets.Bad, "extra.bin is in .* but not in the asset manifest"):
-            self.pack()
-        (self.src / "extra.bin").unlink()
-        (self.src / "spectrum.json").unlink()
-        with self.assertRaisesRegex(assets.Bad, "spectrum.json is missing"):
-            self.pack()
-        os.symlink("score.opus", self.src / "spectrum.json")
-        with self.assertRaisesRegex(assets.Bad, "spectrum.json is a symlink"):
-            self.pack()
-        (self.src / "spectrum.json").unlink()
-        (self.src / "spectrum.json").write_bytes(b"other")
-        with self.assertRaisesRegex(assets.Bad, "spectrum.json is 5 bytes"):
-            self.pack()
-        (self.src / "spectrum.json").write_bytes(self.FILES["spectrum.json"])
-        self.assertFalse(out.exists())
-        with self.assertRaisesRegex(assets.Bad, "inside the folder"):
-            assets.pack(self.src, self.src / "a.tar", manifest_path=self.listing)
-        self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), ["assets.manifest", "src"])
-
-    def archive(self, members):
-        """A hand-made archive: [(name, bytes) | TarInfo]."""
-        path = self.tmp / "hostile.tar"
-        with tarfile.open(path, "w:", format=tarfile.PAX_FORMAT) as tar:
-            for m in members:
-                if isinstance(m, tarfile.TarInfo):
-                    tar.addfile(m)
-                    continue
-                info = tarfile.TarInfo(m[0])
-                info.size = len(m[1])
-                tar.addfile(info, io.BytesIO(m[1]))
-        return path
-
-    def special(self, name, kind, target=""):
-        info = tarfile.TarInfo(name)
-        info.type, info.linkname = kind, target
-        return info
-
-    def hostile(self):
-        """(label, make the archive, what the refusal says)."""
-        good = sorted(self.FILES.items())
-        clip, score, spec = good
-        self.pack("good.tar")
-        packed = (self.tmp / "good.tar").read_bytes()
-        with tarfile.open(self.tmp / "good.tar", "r:") as tar:
-            last = tar.getmembers()[-1]
-            middle = tar.getmember("score.opus")
-
-        def raw(data):
-            (self.tmp / "hostile.tar").write_bytes(data)
-            return self.tmp / "hostile.tar"
-
-        def flipped():
-            data = bytearray(packed)
-            data[last.offset_data + 3] ^= 1
-            return raw(bytes(data))
-
-        yield "tampered byte", flipped, "does not match the manifest"
-        yield "archive cut inside a file", lambda: raw(packed[:middle.offset_data + 100]), "cannot unpack"
-        yield "archive cut between files", lambda: raw(packed[:middle.offset]), "lacks score.opus"
-        yield "truncated file", lambda: self.archive([clip, (score[0], score[1][:-7]), spec]), "the manifest says"
-        yield "missing member", lambda: self.archive([clip, score]), "lacks spectrum.json"
-        yield "extra member", lambda: self.archive([*good, ("extra.bin", b"x")]), "not in the asset manifest"
-        yield "dot-dot member", lambda: self.archive([clip, ("../x", b"x"), score, spec]), r"\.\. part"
-        yield "dot-dot inside", lambda: self.archive([("clips/../../x", b"x"), *good]), r"\.\. part"
-        yield "absolute member", lambda: self.archive([clip, (str(self.tmp / "x"), b"x")]), "absolute path"
-        yield "duplicate member", lambda: self.archive([*good, spec]), "twice"
-        yield ("symlink member", lambda: self.archive([clip, self.special("score.opus", tarfile.SYMTYPE, "../x"), spec]),
-               "not a plain file")
-        yield ("hard link member", lambda: self.archive([*good[:2], self.special("spectrum.json", tarfile.LNKTYPE, "score.opus")]),
-               "not a plain file")
-        yield "device member", lambda: self.archive([clip, self.special("score.opus", tarfile.CHRTYPE)]), "not a plain file"
-        yield "fifo member", lambda: self.archive([clip, self.special("score.opus", tarfile.FIFOTYPE)]), "not a plain file"
-        yield "folder member", lambda: self.archive([self.special("clips", tarfile.DIRTYPE), *good]), "not a plain file"
-        yield "not a tar", lambda: raw(b"hello, this is not a tar file" * 100), "cannot unpack"
-        yield "no archive", lambda: self.tmp / "nowhere.tar", "cannot unpack"
-
-    def test_hostile_archives_install_nothing(self):
-        cases = list(self.hostile())
-        dest = self.tmp / "dest"
-        for installed in (False, True):
-            if installed:                       # a good install, one file of it stale: all of it must stay as it was
-                self.unpack(self.tmp / "good.tar", dest)
-                (dest / "spectrum.json").write_bytes(b"an older, previously installed file")
-            for label, make, why in cases:
-                with self.subTest(label, installed=installed):
-                    archive = make()
-                    before = tree(self.tmp)
-                    with self.assertRaisesRegex(assets.Bad, why) as caught:
-                        self.unpack(archive, dest)
-                    self.assertTrue(str(caught.exception).isprintable())
-                    self.assertEqual(tree(self.tmp), before)       # inside the destination and outside: nothing moved
-                    self.assertEqual(dest.exists(), installed)
-
-    def test_unpack_never_writes_through_a_link_in_the_destination(self):
-        self.pack("good.tar")
-        dest, outside = self.tmp / "dest", self.tmp / "outside"
-        dest.mkdir()
-        outside.mkdir()
-        os.symlink(outside, dest / "clips")
-        before = tree(self.tmp)
-        with self.assertRaisesRegex(assets.Bad, "clips in the destination is a symlink"):
-            self.unpack(self.tmp / "good.tar", dest)
-        self.assertEqual(tree(self.tmp), before)
-        (dest / "clips").unlink()
-        (outside / "score").write_bytes(b"mine")
-        os.symlink(outside / "score", dest / "score.opus")          # a link where a file goes is replaced, not followed
-        self.unpack(self.tmp / "good.tar", dest)
-        self.assertEqual((outside / "score").read_bytes(), b"mine")
-        self.assertFalse((dest / "score.opus").is_symlink())
-        self.assertEqual(self.check(dest), [])
-        (dest / "spectrum.json").unlink()
-        (dest / "spectrum.json").mkdir()
-        before = tree(self.tmp)
-        with self.assertRaisesRegex(assets.Bad, "spectrum.json in the destination is a folder"):
-            self.unpack(self.tmp / "good.tar", dest)
-        self.assertEqual(tree(self.tmp), before)
-
     def test_command(self):
         comp = self.tmp / "component"                       # a copy, so `manifest` rewrites the copy's manifest
         shutil.copytree(COMP / "lib", comp / "lib", ignore=shutil.ignore_patterns("__pycache__"))
@@ -558,27 +395,13 @@ class Assets(unittest.TestCase):
         r = run("manifest", str(self.src))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual((comp / "assets.manifest").read_text(), self.listing.read_text())
-        r = run("pack", str(self.src), str(self.tmp / "release.tar"))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        data = (self.tmp / "release.tar").read_bytes()
-        self.assertEqual(r.stdout.split()[:2], [hashlib.sha256(data).hexdigest(), str(len(data))])
-        r = run("check")
-        self.assertEqual((r.returncode, r.stdout.splitlines()[-1]), (1, "spectrum.json is missing"))
-        r = run("unpack", str(self.tmp / "release.tar"))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertTrue((self.tmp / "home/.local/share/hyprbro/showoff/score.opus").is_file())
-        self.assertEqual(run("check").returncode, 1)  # a legacy install cannot override the checkout
+        self.assertEqual(run("check").returncode, 1)
         shutil.copytree(self.src, comp / "media")
-        self.assertNotEqual(run("release", "RELEASE_TAG", str(self.tmp)).returncode, 0)
-        result = run("release", "v2026.12.0", str(self.tmp))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(Path(result.stdout.strip()).read_bytes(), data)
-        self.assertIn("/download/v2026.12.0/", (comp / "assets.release").read_text())
+        for command in ("pack", "unpack", "release"):
+            self.assertEqual(run(command, "a", "b").returncode, 64)
         for argv in (("check",), ("check", str(self.src))):
             r = run(*argv)
             self.assertEqual((r.returncode, r.stdout), (0, "ok\n"), r.stderr)
-        r = run("unpack", str(self.tmp / "nowhere.tar"), str(self.tmp / "d"))
-        self.assertEqual((r.returncode, len(r.stderr.splitlines())), (1, 1), r.stderr)
         for argv in ((), ("pack", "x"), ("check", "a", "b"), ("burn",)):
             self.assertEqual(run(*argv).returncode, 64, argv)
 
@@ -666,11 +489,9 @@ class NewShowFiles(unittest.TestCase):
         self.assertIn("Golden Era", r.stdout)
         j = json.loads(self._cli("off", "--plan", "--json").stdout)
         sys.path.insert(0, str(COMP / "film"))
-        import sheet
-        now = sheet.load()                                   # the sheet as Bruddy's switches stand today
-        self.assertEqual((j["show"], j["bars"]), ("new", now["bars"]))
-        pet = json.loads((ROOT / "core/product-names.json").read_text())["desktop_pet"]
-        self.assertEqual(f"{pet}: Pass" in self._cli("off", "--plan").stdout, bool(now["bruddy"]["pass"]))
+        import timeline
+        self.assertEqual((j["show"], j["bars"]), ("new", 62))
+        self.assertNotIn("zalgo", json.dumps(j).lower())
         self.assertIn("would play the new show", self._cli("status").stdout)
         r = self._cli("off", "--plan", HYPRBRO_MOTION="less")    # less motion: the classic reel, and it says so
         self.assertIn("the classic reel", r.stdout.splitlines()[0])
@@ -733,12 +554,12 @@ class Cli(unittest.TestCase):
         for flags in (("--motion", "less"), ("--short",)):
             r = self.run_cli("off", "--plan", *flags)
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("LongBoard: Zalgo", r.stdout)
+            self.assertNotIn("LongBoard: Zalgo", r.stdout)
         r = self.run_cli("off", "--plan", "--json", "--motion", "less", "--short")
         plan = json.loads(r.stdout)
         self.assertEqual(plan["motion"], "less")
         self.assertEqual(plan["length"], "short")
-        self.assertEqual(plan["acts"][-2]["id"], "zalgo")
+        self.assertNotEqual(plan["acts"][-2]["id"], "zalgo")
         self.assertNotIn("zalgo", plan["decks"])
 
     def test_bad_act(self):
@@ -772,59 +593,161 @@ class Cli(unittest.TestCase):
 
 
 class OfflineMedia(unittest.TestCase):
+    def test_little_bro_plays_on_every_deck_of_the_roulette(self):
+        sys.path[:0] = [str(COMP / "film"), str(COMP / "film/bar")]
+        import show
+        import timeline
+        for glitch in (False, True):
+            bars = timeline.plan(glitch)
+            decks = [mock.Mock(spec=["action"]) for _ in range(2)]
+            tricks = {}
+            for b in bars:
+                if b.music in ("business", "roulette"):
+                    for offset, label, ask, args in show.beats(mock.Mock(bars=bars, decks=decks), decks[b.stage], b, 0):
+                        if label == "sack away":
+                            self.assertEqual((b.index, args), (2, ("nod",)))
+                            continue
+                        self.assertEqual(label, "trick")
+                        tricks.setdefault(b.number + (offset > 1), set()).add((decks.index(next(d for d in decks if d.action is ask)), args[0]))
+            wanted = {b.number: {(b.stage, "hacky sack" if b.index < 3 else "longboard")}
+                      for b in bars if b.music == "roulette"}
+            self.assertEqual(tricks, wanted)
+
+    def test_the_cube_comes_home(self):
+        """The swipe ends within reach of the first workspace, at a speed that can't carry it past."""
+        sys.path[:0] = [str(COMP / "film"), str(COMP / "film/bar")]
+        from desktops import Deck
+        deck = Deck.__new__(Deck)
+        deck.cube, deck.show, deck.st = True, mock.Mock(), mock.Mock(**{"ctl.return_value": "ok"})
+        deck.spin()
+        parts = [tuple(map(float, p[1:].split(":"))) for p in deck.st.ctl.call_args.args[-1].split(",")]
+        faces = sum(dx for dx, _ in parts)/300
+        dx, ms = parts[-1]
+        self.assertEqual((round(faces), round(faces+.12*2*dx/300/ms*1000)), (4, 4))
+
     def test_live_timeline(self):
-        from types import SimpleNamespace
-        with mock.patch.object(sys, "path", [str(COMP / "film"), *sys.path]):
-            import show
-            import previews
-        with tempfile.TemporaryDirectory() as work:
-            film = show.Show(SimpleNamespace(out=Path(work)/"run", lazy=True, shoot_clips=False,
-                                             both_live=True, score=COMP/"media"))
-            self.addCleanup(film._log.close)
-            film.deck_size = (2560, 1600)
-            clips = previews.playlist(film, 0, 172)
-            for cue in clips:
-                if "command" not in cue:
-                    continue
-                cmd = cue["command"]
-                width, height = map(int, cmd[cmd.index("--size") + 1].split("x"))
-                self.assertEqual(width * 5, height * 8)
-                self.assertLessEqual(width, 800)
-            self.assertEqual([(c["name"], c["at"], c["seconds"]) for c in clips
-                              if c["name"].startswith("arcade-")][-2:],
-                             [("arcade-night", 82, 1.5), ("arcade-survivors", 83.5, .5)])
-            self.assertEqual([c["name"] for c in clips if "file" in c], ["boot"])
-            self.assertEqual([c["at"] for c in clips if "nightmarket-decks" in c["name"]],
-                             [104, 105, 106, 107])
-            self.assertTrue(all(":film:" in c["command"] for c in clips if "command" in c))
-            events = film.events(0, 172)
-            self.assertFalse({"lock", "drag", "password"} & {kind for _, kind, _ in events})
-            self.assertEqual(sum(kind == "toast" for _, kind, _ in events), 2)
-            # The renderer intervals and real desks must cover each beat exactly once.
-            spans = [(c["at"], c["at"]+c["seconds"]) for c in clips]
-            for shot in film.shots["shots"]:
-                if film.is_live(shot) or shot["kind"] == "ui":
-                    start = show.bar_t(shot["bar"])
-                    spans.append((start, start + shot["bars"]*2))
-            end = 0
-            for start, stop in sorted(spans):
-                self.assertEqual(start, end)
-                end = stop
-            self.assertEqual(end, 172)
+        sys.path.insert(0, str(COMP / "film"))
+        import timeline
+        for glitch, roulette, length in [(False, True, 62), (True, True, 67), (False, False, 56), (True, False, 60)]:
+            bars = timeline.plan(glitch, roulette)
+            self.assertEqual(len(bars), length)
+            self.assertEqual(sum(b.deck == "zalgo" for b in bars), (4+roulette)*glitch)
+            self.assertEqual(bars[-1].deck, "golden-era")
+            self.assertEqual([b.stage for b in bars if b.cut], [i%2 for i in range(sum(bool(b.cut) for b in bars))])
+            self.assertEqual([b.number for b in bars if b.gate], [7,21,27,33,39,45,49]+([53] if glitch else []))
+        for glitch, length in [(False, 66), (True, 71)]:
+            bars = timeline.plan(glitch, market=True)
+            self.assertEqual(len(bars), length)
+            self.assertEqual(bars[48].gate, "E6n")
+            self.assertEqual(bars[52].music, "zalgo" if glitch else "business")
+            timeline.insert(bars, 52, 1, True, True)
+            self.assertEqual((bars[52].fill, bars[52].music), ("V5", "H-nightmarket"))
+        self.assertFalse(timeline.prefer_short([]))
+        self.assertFalse(timeline.prefer_short([1.41, .44, .53, .47, .31]))     # one hiccup
+        self.assertTrue(timeline.prefer_short([.97, .58, .92, .96, .44]))       # four late Decks in this finale
+        bars = timeline.plan(False)
+        for n, expected in enumerate(["V1", "V2", "V3", "V1"], 1):
+            timeline.insert(bars, 25+n, n, True, True)
+            self.assertEqual(bars[25+n].fill, expected)
+            self.assertEqual(bars[25+n].music, "H-gamergirl")
+        self.assertEqual(bars[30].gate, "E3")
 
+    def test_the_film_still_fits_this_studio(self):
+        # The film makes a few edits to its own copy of Studio. This says so when Studio's side of one has moved.
+        sys.path[:0] = [str(COMP / "film"), str(COMP / "film/bar")]
+        import desktops
+        with tempfile.TemporaryDirectory(dir=SANDBOX) as home:
+            shell = desktops.private_studio(Path(home) / "studio", Path(home) / "spots.json")
+            self.assertIn("FILM Studio painted", shell.read_text())
+            self.assertNotIn("stage.py", (shell.parent / "stages/LittleBro.qml").read_text())
 
-    def test_workbench_and_compatibility_pin(self):
+    def test_the_close_up_changes_size_and_scale_together(self):
+        sys.path[:0] = [str(COMP / "film"), str(COMP / "film/bar")]
+        import desktops
+        done = []
+        deck = desktops.Deck.__new__(desktops.Deck)
+        deck.addr = "0x1"
+        deck.st = mock.Mock(eval=lambda lua: done.append(("desktop", lua)) or "ok")
+        outer = mock.Mock(dispatch=lambda lua: done.append(("window", lua)) or "ok")
+        deck.show = mock.Mock(outer=outer, deck_pixels=(1920, 1200), sharp=1.5)
+        with mock.patch.object(desktops, "wait_for", lambda *a, **k: (1, 3840, 2400)):
+            deck.closeup(True)
+        # The window first would shrink the desktop into a corner until its scale caught up.
+        self.assertEqual([who for who, _ in done], ["desktop", "window"])
+        self.assertIn('mode="3840x2400", scale=3.0', done[0][1])
+
+    def test_simultaneous_stage_actions_keep_separate_temp_files(self):
+        sys.path[:0] = [str(COMP / "film"), str(COMP / "film/bar")]
+        from desktops import publish
+        a, b = (Path(SANDBOX) / ("bruddy-action." + sig) for sig in "AB")
+        replace = Path.replace
+
+        def interleave(tmp, target):
+            if target == a:
+                publish(b, "B")
+            return replace(tmp, target)
+
+        with mock.patch.object(Path, "replace", interleave):
+            publish(a, "A")
+        self.assertEqual([json.loads(p.read_text()) for p in (a, b)], ["A", "B"])
+
+    def test_stage_start_only_extends_the_startup_timeout(self):
+        sys.path[:0] = [str(COMP / "film"), str(COMP / "film/bar")]
+        from desktops import Deck
+        deck = object.__new__(Deck)
+        deck.id, deck.show, deck.st = "B", mock.Mock(), mock.Mock(control_timeout=4.)
+        def slow_load():
+            self.assertGreater(deck.st.control_timeout, 4.)
+            raise TimeoutError("cold plugin")
+        deck._start = slow_load
+        deck.start()
+        self.assertTrue(deck.start_finished)
+        self.assertEqual(deck.st.control_timeout, 4.)
+        deck.show.say.assert_called_once_with("stage B startup: cold plugin")
+
+    def test_slow_outro_ride_only_starts_once(self):
+        sys.path.insert(0, str(COMP / "film"))
+        sys.path.insert(0, str(COMP / "film/bar"))
+        from desktops import Deck
+        import timeline
+        deck = object.__new__(Deck)
+        deck.show, deck.ride, deck.park = mock.Mock(), mock.Mock(), mock.Mock()
+        deck.pending = None
+        for market in (True, False):
+            deck.request(timeline.plan(False, False, market)[-6])
+        deck.show.worker.assert_called_once()
+        deck.show.worker.call_args.args[0]()
+        deck.ride.assert_called_once()
+        self.assertIsNone(deck.pending)
+
+    def test_score_routes(self):
+        sys.path.insert(0, str(COMP / "film"))
+        import soundtrack
+        import timeline
+        media = COMP / "media"
+        cues = json.loads((media / "score/cues.json").read_text())
+        for route, keys in cues["paths"].items():
+            bars = timeline.plan("zalgo" in keys, any(k.startswith("roulette") for k in keys), "nightmarket" in keys)
+            actual = [soundtrack.Score.key(b) for b in bars if b.index == 0]
+            self.assertEqual(actual, keys)
+            self.assertEqual([cues["segments"][k]["bars"] for k in keys], [b.count for b in bars if b.index == 0])
+        bars = timeline.plan(True, market=timeline.has_market(media))
+        score = soundtrack.Score(media, bars, {}, bool(shutil.which("ffmpeg")), self.fail)
+        for i in reversed([i for i, b in enumerate(bars) if b.gate]):
+            timeline.insert(bars, i, 1, True, True)
+        for b in bars:
+            if score.enabled:
+                self.assertEqual(len(score.render(b)), soundtrack.FRAMES * 4)
+            levels, peaks = score.spectrum(b, 0)
+            self.assertEqual(len(levels), 24)
+            self.assertEqual(len(peaks), 24)
+            self.assertEqual(levels, score.spec[score.key(b)]["frames"][120*b.index])
+
+    def test_workbench_media(self):
         from showoff import live
         self.assertEqual(live.assets_root(), COMP / "media")
         self.assertEqual(live.problems(), [])
-        lines = (COMP / "assets.release").read_text().splitlines()
-        pin, size, url = next(x.split() for x in lines if x and not x.startswith("#"))
-        with tempfile.TemporaryDirectory() as work:
-            archive = Path(work) / "showoff.tar"
-            self.assertEqual(assets.pack(COMP / "media", archive), pin)
-            self.assertEqual(archive.stat().st_size, int(size))
-            self.assertLess(int(size), 9_000_000)
-        self.assertTrue(url.endswith(f"/showoff-assets-{pin[:12]}.tar"))
+        self.assertFalse((COMP / "assets.release").exists())
         self.assertNotIn("fetch", (COMP / "hooks/install").read_text())
         self.assertNotIn("fetch", (COMP / "lib/showoff/cli.py").read_text())
 

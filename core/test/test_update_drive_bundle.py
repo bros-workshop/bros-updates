@@ -25,14 +25,12 @@ import update_routes
 import release_names
 import update_packages
 import fixed_desktop_outputs
+import fixed_release
 import fixed_release_trust
 
 DOCS = ROOT / "docs/UPDATES.md"
 PACK, DRIVE = limits.TABLE[0].artifact, limits.TABLE[1].artifact
 TAG = "v2026.12.99"  # a stand-in: the real tag is made at the cut
-DRIVE_GUIDANCE = ("On 12.0 or 12.1, eject the update drive and run `bro update` online.",
-                  "12.0 has no drive reader.", "The 12.1 reader cannot load the new bundle.",
-                  "Once you have 12.2 or later, you can use a drive for future updates.")
 
 
 def documented_command():
@@ -129,10 +127,9 @@ def report(measured, minimum, *, pack=None, allowance=0):
         if allowance:
             print(f"Release payload allowance: {allowance / 1e6:.2f} MB, from {limits.RELEASE_PAYLOAD_SOURCE} "
                   f"(core/update/fixed-release-data, added at release time); the pack below includes it.")
-        limit = limits.TABLE[0].enforcing(minimum)[0]
-        room, releases = limits.pack_room(pack, limit)
-        print(f"One-commit pack: {pack:,} bytes ({pack / 1e6:.2f} MB). Room under 256 MiB: {room / 1e6:.1f} MB "
-              f"(budget {limits.PACK_BUDGET:,} bytes).")
+        room, releases = limits.pack_room(pack, limits.PACK_BUDGET)
+        print(f"One-commit pack: {pack:,} bytes ({pack / 1e6:.2f} MB). Room in the budget: {room / 1e6:.1f} MB "
+              f"(of {limits.PACK_BUDGET:,} bytes).")
         print(f"Room in releases at {limits.GROWTH_NOTE}: {releases:.1f}")
     return rows
 
@@ -145,47 +142,30 @@ class ReleaseGate(unittest.TestCase):
 
     def test_table_matches_the_limits_the_code_enforces(self):
         row = {item.artifact: item for item in limits.TABLE}
-        self.assertEqual(row["route.json"].limits["v2026.12.0"], update_routes.LIMIT)
-        self.assertEqual(row["display-names.json"].limits["v2026.12.0"], release_names.DISPLAY_NAMES_LIMIT)
-        self.assertEqual(row["system-packages.json"].limits["v2026.12.0"], update_packages.MAX_MANIFEST)
-        self.assertEqual(row["per-release notes (skipped silently when over)"].limits["v2026.12.0"], update.MAX_NOTE_BYTES)
-        self.assertEqual(row["Studio pages kept in the undo checkpoint (largest)"].limits["v2026.12.0"],
+        self.assertEqual(row["route.json"].limits[self.minimum], update_routes.LIMIT)
+        self.assertEqual(row["display-names.json"].limits[self.minimum], release_names.DISPLAY_NAMES_LIMIT)
+        self.assertEqual(row["system-packages.json"].limits[self.minimum], update_packages.MAX_MANIFEST)
+        self.assertEqual(row["per-release notes (skipped silently when over)"].limits[self.minimum], update.MAX_NOTE_BYTES)
+        self.assertEqual(row["Studio pages kept in the undo checkpoint (largest)"].limits[self.minimum],
                          fixed_desktop_outputs.SETTINGS_LIMIT)
-        self.assertEqual(row["update record, 8 MiB bound"].limits["v2026.12.0"], fixed_desktop_outputs.RECORD_LIMIT)
+        self.assertEqual(row["update record, 8 MiB bound"].limits[self.minimum], fixed_desktop_outputs.RECORD_LIMIT)
         self.assertEqual(row[DRIVE].limits[limits.NEXT], media.DRIVE_BUNDLE_CEILING)
-        self.assertEqual(row[PACK].limits["v2026.12.0"], 256 * 1024**2)
-        self.assertEqual(row[PACK].limits["v2026.12.2"], fixed_release_trust.STAGED_PACK_CEILING)
-        self.assertEqual(row[DRIVE].limits["v2026.12.2"], media.DRIVE_BUNDLE_CEILING)
+        self.assertEqual(row[PACK].limits[self.minimum], fixed_release_trust.STAGED_PACK_CEILING)
+        self.assertEqual(row[DRIVE].limits[self.minimum], media.DRIVE_BUNDLE_CEILING)
 
-    def test_supported_releases_are_the_ones_the_table_knows(self):
+    def test_desktop_and_root_agree_on_the_oldest_release(self):
         # A lower floor than the table covers would leave an unlisted frozen reader unchecked.
-        self.assertIn(self.minimum, limits.RELEASES)
+        self.assertEqual(self.minimum, limits.RELEASES[0])
+        self.assertEqual(self.minimum, fixed_release.OLDEST_BASE)
         for tag in limits.RELEASES:
             with self.subTest(tag=tag):
                 rows = limits.evaluate({}, tag)
-                self.assertEqual(len(rows), len(limits.TABLE))
-                self.assertEqual(rows[0][2], (4 * 1024**3 - 1 if tag in limits.MODERN else 256 * 1024**2))
+                self.assertEqual(rows[0][2], limits.PACK_BUDGET)
                 self.assertEqual(rows[1][2], media.DRIVE_BUNDLE_CEILING)
-
-    def test_documented_per_base_claims_match_the_code(self):
-        section = DOCS.read_text().split("### Update from a drive", 1)[1].split("\n### ", 1)[0]
-        for claim in DRIVE_GUIDANCE:
-            self.assertIn(claim, " ".join(section.split()))
-        self.assertNotIn("256 MiB", documented_command() + DOCS.read_text().split("### Prepare an update drive")[1].split("\n### ")[0])
-        # The drive reader has no fixed 256 MiB cap; the online pack keeps its own ceiling.
-        self.assertGreater(media.DRIVE_BUNDLE_CEILING, 256 * 1024**2)
-        for tag in ("v2026.12.0", "v2026.12.1"):
-            if subprocess.run(["git", "-C", ROOT, "rev-parse", "-q", "--verify", f"{tag}^{{commit}}"],
-                              capture_output=True).returncode:
-                continue  # the tag is in the publisher repository; a mirror may not carry it
-            present = subprocess.run(["git", "-C", ROOT, "cat-file", "-e", f"{tag}:core/lib/update_media.py"],
-                                     capture_output=True).returncode == 0
-            self.assertEqual(present, tag != "v2026.12.0", f"{tag}: drive reader presence differs from the docs")
 
     def test_gate_with_synthetic_sizes(self):
         measured = dict(self.measured)
         threshold = limits.PACK_BUDGET
-        self.assertLess(threshold + 1_000_000, 256 * limits.MIB)  # what the updaters of 12.0 and 12.1 take
         measured[PACK] = threshold
         measured[DRIVE] = 10
         statuses = {row[0]: row[5] for row in limits.evaluate(measured, self.minimum)}

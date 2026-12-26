@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
-# "Keep this copy" in a saved copy of BrOS started from the startup menu.
-# In copies made up to 12.4 the startup partition check refuses, because "/" is an overlay there and names no drive.
-# Today's check goes in first. The overlay forgets it at the next restart; the copy itself is not changed.
+# "Keep this copy" in a saved copy of BrOS started from the startup menu. keep_copy.py runs it and answers it.
+# Everything run with your password is the system's own, never from the home folder. The update that made this copy
+# left its newer files in it: a startup partition check that knows a saved copy, and the start record's own check.
 {
 set -euo pipefail
-core=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd -P)
-sudo /usr/bin/install -m644 -- "$core/lib/boot_identity.py" /usr/local/lib/hyprbro/boot_identity.py
+core=/var/lib/bros-fixed-release/promotion-runtime/core/lib checks=/var/lib/bros-fixed-release/promotion-runtime/dropin/lib
+sudo -v
+echo "Keeping this copy…"
+if sudo /usr/bin/test -f "$core/boot_identity.py"; then
+    # The overlay forgets it at the next restart; the copy itself is not changed.
+    sudo /usr/bin/install -m644 -- "$core/boot_identity.py" /usr/local/lib/hyprbro/boot_identity.py || :
+fi
 sudo /usr/bin/limine-snapper-sync --restore --no-mutex
+# Whatever stopped the last start is over with. The next one is an ordinary start.
+if ! sudo /usr/bin/test -f "$checks/signin_check.py"; then checks=/usr/lib/hyprbro/sign-in; fi
+sudo /usr/bin/python3 -IB "$checks/signin_check.py" kept || :
 exit
 }

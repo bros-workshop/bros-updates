@@ -123,7 +123,7 @@ Item {
             case 17:
                 if (!page.problem(wake)) return
                 if (saved(page,wake)!=="Off" || page.trail.length!==2) return fail("Rejected wake")
-                if (!page.problem(wake).endsWith("Press Super+B and type.")) return fail("No typed fallback")
+                if (!page.problem(wake).endsWith("needs the full speech kit.") || !find(page.stage,item=>item.text==="Get the full speech kit" && !!item.clicked)) return fail("No kit offer")
                 const wakeRow=page.cell(wake)
                 if (wakeRow.mapToItem(page,0,wakeRow.height).y>page.height) return fail("Clipped wake error")
                 return shot("missing-narrow")

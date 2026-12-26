@@ -22,14 +22,18 @@ import time
 FIT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(FIT / "cursors"), str(FIT / "lib"), str(FIT.parent / "longboard/lib")]
 import fitdeck  # noqa: E402
+import floppy  # noqa: E402
 import looks  # noqa: E402
 import make  # noqa: E402
 import naming  # noqa: E402
 import theme_cache  # noqa: E402
-from longboard import cli, deck as deckmod, env, hypr  # noqa: E402
+from longboard import cli, deck as deckmod, env, hypr, optin  # noqa: E402
 
 NOT_LIVE = "Changes here are saved without trying them on."
 CHANGED = "Something else changed the pointer meanwhile."
+LATER = "The floppy pointer starts at your next sign-in."
+CALM = "Less motion is on, so this pointer stays stiff."
+STUCK = "This pointer theme shows no place to bend, so it stays stiff."
 LINK = "HyprBro-Trying-"
 STAMP = ".hyprbro-fit-stamp"
 PAUSE = .1    # a slider on the move is not drawn at every step
@@ -53,7 +57,8 @@ class Fitting:
         page = json.loads((FIT / "customize/fit.json").read_text())
         self.defaults = {o["key"]: o.get("default") for s in page["sections"] for o in s["options"] if o.get("try_on") is not False}
         self.tell = lambda worn: None
-        self.on = self.job = self.due = None
+        self.on = self.want = self.job = self.due = None
+        self.hangs = None    # what the desktop was last told of the floppy pointer
         self.fresh()
 
     # ---- the saved settings, and the outfit on top of them
@@ -87,6 +92,9 @@ class Fitting:
 
     def deck(self):
         return deckmod.resolve(self.name, overrides=self.layers())
+
+    def deck_saved(self):
+        return deckmod.resolve(self.name, overrides=self.overrides)
 
     def view(self, deck):
         return {key: default if field(deck, key) is None else field(deck, key) for key, default in self.defaults.items()}
@@ -126,20 +134,37 @@ class Fitting:
         except OSError:
             return False
 
-    def show(self, theme, size):
+    def ask(self, words):
         with socket.socket(socket.AF_UNIX) as sock:
             sock.settimeout(3)
             sock.connect(str(Path(os.environ.get("XDG_RUNTIME_DIR") or "/nonexistent") / "hypr" / hypr.target_sig() / ".socket.sock"))
-            sock.sendall(f"/setcursor {theme} {size}".encode())
+            sock.sendall(words.encode())
             with sock.makefile("rb") as reply:
-                answer = reply.read().decode(errors="replace").strip()
+                return reply.read().decode(errors="replace").strip()
+
+    def show(self, theme, size):
+        answer = self.ask(f"/setcursor {theme} {size}")
         if answer != "ok":
             raise OSError(answer)
 
+    def hang(self, deck):
+        """The motion is a number the compositor holds. -> why a floppy pointer stays stiff, if it does."""
+        code = floppy.code(deck, optin.less_motion())
+        if code != (self.hangs or ""):
+            if self.ask("/eval " + floppy.lua(code, 'error("not here")')) != "ok":
+                return LATER
+            self.hangs = code
+        if not floppy.on(deck):
+            return ""
+        return CALM if not code else "" if self.ask("/eval " + floppy.STUCK) == "ok" else STUCK
+
     def put_on(self, deck):
-        self.stop()
-        want = self.want = self.pointer(deck)
         self.tell(True)
+        want = self.pointer(deck)
+        if want == self.want:    # it is on, or on its way
+            return
+        self.stop()
+        self.want = want
         link = self.icons / (LINK + want["stamp"])
         if self.installed(want):
             self.wear_theme(want["theme"], want)
@@ -206,11 +231,14 @@ class Fitting:
     def home(self):
         """Nothing is worn: the saved pointer, and nothing of ours left behind."""
         self.stop()
+        if self.hangs is not None:
+            self.hang(self.deck())
+            self.hangs = None
         if self.on or self.room.exists():
             saved = self.pointer(self.deck())
             still = saved["theme"] if make.complete(self.icons, saved["theme"]) or not saved["stamp"] else looks.target(self.deck(), "still")["theme"]
             self.show(still, saved["size"])
-        self.on = None
+        self.on = self.want = None
         for link in self.links():
             link.unlink(missing_ok=True)
         if self.room.exists():
@@ -238,14 +266,17 @@ class Fitting:
         now = self.view(deck)
         self.picked = [k for k in self.picked if k in self.changes]
         if self.changes and not self.on:      # what is on until the first change is drawn
-            saved = self.pointer(deckmod.resolve(self.name, overrides=self.overrides))
-            self.on = saved | {"shown": saved["theme"]}
+            saved = self.pointer(self.deck_saved())
+            self.on, self.want = saved | {"shown": saved["theme"]}, saved
+            self.hangs = floppy.code(self.deck_saved(), optin.less_motion())
         try:
             self.put_on(deck) if self.changes else self.home()
+            stiff = self.hang(deck) if self.changes else ""
         except OSError:
             self.do_off(None)
             return {"live": False, "why": NOT_LIVE}
         worn = {k: {"saved": self.before[k], "now": now[k]} for k in now if now[k] != self.before[k] or k in self.changes}
+        wrong += [stiff] if stiff and self.changes.keys() & {"floppy", "floppiness"} else []
         return {"live": True, "worn": worn, "picked": self.picked} | ({"ok": False, "error": wrong[0]} if wrong else {})
 
     def do_off(self, _):
@@ -301,7 +332,7 @@ def guard(fit):
     while heard := os.read(hear, 64):
         last = heard[-1:]
     if last == b"1":
-        fit.on = True
+        fit.on, fit.hangs = True, "anything"
         try:
             fit.do_off(None)
         except (OSError, ValueError):

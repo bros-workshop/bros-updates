@@ -285,6 +285,7 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "render-test")) return rendertest_main(argc, argv);
     if (!strcmp(cmd, "doctor")) return doctor_main(argc, argv);
     if (!strcmp(cmd, "config")) return config_main(argc, argv);
+    if (!strcmp(cmd, "home-base")) return home_base_main(argc, argv);  // Wi-Fi networks where a swipe unlocks
     if (!strcmp(cmd, "preview")) return preview_main(argc, argv);  // a window; never locks, never checks a password
     if (!strcmp(cmd, "customize")) return customize_main(argc, argv);  // the HyprBro Customize page + thumbnails
     if (!strcmp(cmd, "greeter-kit")) return greeter_kit_main(argc, argv);  // Drop In's greeter reuses the lock screen

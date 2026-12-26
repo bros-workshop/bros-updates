@@ -22,6 +22,7 @@ import json
 import os
 import pwd
 import re
+import runpy
 import shutil
 import signal
 import socket
@@ -131,11 +132,14 @@ def _run(argv: list, env: dict, what: str, timeout: float = 60) -> str:
     return r.stdout
 
 
-def prepare(stage, deck_name: str, run_dir: Path, *, profile: str = "cockpit", send: str = "full-send",
+def prepare(stage, deck_name: str, run_dir: Path, *, profile: str | None = None, send: str = "full-send",
             notify_style: str | None = "prism_deck", wallpaper: bool = True, clock: str | None = "SAT 9:00 PM",
             font: str = "Inter", topshelf: dict | None = None, hide_recording: bool = True, viz: bool = False,
-            plugin_overlay: dict | None = None) -> dict:
+            plugin_overlay: dict | None = None, studio=False, rides: tuple = ()) -> dict:
     """Write the whole shell config for `deck_name` into the stage's sandbox home. Returns the resolved deck.
+
+    profile       None: the layout the Deck ships (cockpit, hud, island, neon or arcade)
+    rides         every Deck this stage rides later. Their files are drawn up here, so ride() only puts them in place.
 
     notify_style  prism | prism_deck | island | classic; None = whatever the deck says (default: prism, "angelic")
     wallpaper     True: Noctalia draws the deck's wallpaper. False: it draws none (the rig's scene does).
@@ -165,13 +169,12 @@ def prepare(stage, deck_name: str, run_dir: Path, *, profile: str = "cockpit", s
     if viz:
         ts["viz"] = True
         plugin_overlay = {"viz.luau": HERE / "viz.luau"} | (plugin_overlay or {})
+    if studio:
+        # Leave room in the native crop for the wake phrase and both dials.
+        ts.update(pill_finish="crystal", show_battery=False)
     ts.update(topshelf or {})
-    deck_json = home / "state" / "hyprbro" / "deck.json"
     env = stage.base_env()
     env["HYPRBRO_ROOT"] = str(ROOT)
-    ride = json.loads(_run([sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--ride", deck_name,
-                            str(deck_json), json.dumps(ts)], env, "LongBoard deck apply"))
-    deck = json.loads(deck_json.read_text())
 
     # 3. the bar layer: Top Shelf's own generator, told the stage's one monitor
     w, h = stage.size
@@ -180,10 +183,15 @@ def prepare(stage, deck_name: str, run_dir: Path, *, profile: str = "cockpit", s
            "rapl": {"present": True, "readable": True},
            "monitors": [{"connector": _output(stage), "internal": True, "preferred_mode": f"{w}x{h}", "scale": stage.scale}]}
     (run_dir / "rig.json").write_text(json.dumps(rig))
-    toml = _run([sys.executable, "-I", "-B", str(ROOT / "topshelf" / "tools" / "gen-noctalia.py"),
-                 "--profile", profile, "--deck", str(deck_json), "--send", send, "--rig", str(run_dir / "rig.json"),
-                 "--base", str(cfg), "--state-dir", str(home / "state" / "hyprbro")], env, "gen-noctalia")
-    (cfg / "topshelf.toml").write_text(toml)
+    later = dict(notify_style="prism_deck", peace=False, viz=viz, island_events=list(ISLAND_EVENTS))
+    spec = dict(rig=str(run_dir / "rig.json"), base=str(cfg), state=str(home / "state" / "hyprbro"), send=send,
+                profile=profile, clock=clock, looks=[[name, later] for name in dict.fromkeys(rides)] + [[deck_name, ts]])
+    looks = json.loads(_run([sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--looks", json.dumps(spec)],
+                            env, "the Decks' looks"))
+    look = looks.pop()          # the opening Deck went last, so its files are the ones in place
+    deck, ride = look["deck"], look["film"]
+    deck["_looks"] = {item["deck"]["name"]: item for item in looks}
+    (cfg / "topshelf.toml").write_text(look["shelf"])
     (home / "state" / "hyprbro" / "send").write_text(send + "\n")
 
     # 4. the film's safety and look layer (sorts last): no network, agents, sounds or writes into other apps
@@ -228,8 +236,41 @@ def prepare(stage, deck_name: str, run_dir: Path, *, profile: str = "cockpit", s
         if not dest.is_relative_to(plug.resolve()):
             raise BarError(f"overlay outside the plugin copy: {rel}")
         shutil.copyfile(src, dest)
+    if studio:
+        studio_controls(plug)
     deck["_film"] = ride
     return deck
+
+
+def ride(bar, name):
+    """Put a prepared Deck's files in place and have the running shell read them. Its buses and meters live on."""
+    stage = bar.stage
+    _guard(stage)
+    looks = bar.deck["_looks"]
+    look = looks[name]
+    cfg = stage.home / "config/noctalia"
+    bar.deck = dict(look["deck"], _film=look["film"], _looks=looks)
+    for path, text in ((stage.home / "state/hyprbro/deck.json", json.dumps(look["deck"])),
+                       (cfg / "hyprbro.toml", look["dropin"]), (cfg / "topshelf.toml", look["shelf"]),
+                       (cfg / "zz-testbed-film.toml", palette_layer(cfg, look["film"]))):
+        tmp = path.with_suffix(".new")
+        tmp.write_text(text)
+        tmp.replace(path)
+    bar.ipc("config-reload")
+
+
+def spots(path):
+    """Where the bar's parts are, for the pictures of it on Studio's Top Shelf page."""
+    import tomllib
+    return runpy.run_path(str(ROOT / "topshelf/lib/tryon.py"))["spots"](tomllib.loads(Path(path).read_text()))
+
+
+def palette_layer(cfg, data):
+    layer = (cfg / "zz-testbed-film.toml").read_text()
+    layer = re.sub(r'^source = "custom"\ncustom_palette = .*\n', "", layer, flags=re.M)
+    if data.get("frozen"):
+        layer = layer.replace("[theme]\n", '[theme]\nsource = "custom"\ncustom_palette = ' + _toml(data["frozen"]) + "\n")
+    return layer
 
 
 def _patch(path: Path, old: str, new: str) -> None:
@@ -237,6 +278,54 @@ def _patch(path: Path, old: str, new: str) -> None:
     if text.count(old) != 1:
         raise BarError(f"{path.name} changed: expected exactly one {old!r} (found {text.count(old)})")
     path.write_text(text.replace(old, new))
+
+
+def studio_controls(plug):
+    """Drive the sandbox widgets with one state change per click.
+
+    The real Crystal preset is loaded at startup. Preview the faceted
+    finish until Studio's click, without restarting the shell, losing
+    its meter history or remapping its volume and power controls.
+    """
+    # Select the real alternate renderer once. Swapping the rack's draw
+    # function preserves its samples, the shell surface and all neighbors.
+    _patch(plug / "rack.luau", "function onIpc(event, payload)", '''local original, historyStyle = layout, HISTORY
+local dials = layouts.selected(false, { "load:studio" })
+function onIpc(event, payload)
+  if event == "studio" then
+    layout = if payload == "dials" then dials else original
+    HISTORY = if layout then "layout" else historyStyle
+    sample()
+    render(false, true)
+    return
+  end''')
+    # Reuse the two arcs and the rack's live samples in a piece only this film has.
+    _patch(plug / "pieces.luau", "-- The pieces of a meter layout, or nil", '''look("load:studio", 14, "cpu ram", function(m, s)
+  local function reading(id, color)
+    local v = s[id].v
+    return m.row(5, { m.name(s[id].label, 21),
+      dial(v, v, color, color, m.text(s[id].txt, 24, "center", 8, nil, true), s.tip(id)) })
+  end
+  return m.row(14, { reading("cpu", m.down), reading("ram", m.violet) })
+end)
+-- The pieces of a meter layout, or nil''')
+    for name in ("lib/house", "power"):
+        _patch(plug / (name + ".luau"), 'noctalia.getConfig("glass_pills")',
+               '(noctalia.getConfig("glass_pills") and noctalia.state.get("film.finish") ~= "matte")')
+    for name in ("volcap", "power"):
+        _patch(plug / (name + ".luau"), '\nrender()\n',
+               '\nnoctalia.state.watch("film.finish", function() render() end)\nrender()\n')
+    hey = plug / "heybro.luau"
+    _patch(hey, '    fixture = payload', '''    fixture = payload
+    noctalia.state.set("film.finish", if payload == "off" then "matte" else payload)''')
+    _patch(hey, '  barWidget.render(ui.row({ width = 16, height = 16, align = "center", gap = 0 }, kids))',
+           '''  if fixture == "phrase" then
+    table.insert(kids, ui.label({ text = phrase(), fontSize = 10, fontWeight = "bold" }))
+    barWidget.render(ui.glassRow({ height = 24, radius = 12, gap = 1, paddingH = 5,
+      fill = "#111329dc", border = "primary", borderWidth = 1, align = "center" }, kids))
+  else
+    barWidget.render(ui.row({ width = 16, height = 16, align = "center", gap = 0 }, kids))
+  end''')
 
 
 class Bar:
@@ -611,34 +700,63 @@ def start_bar(stage, deck_name: str, run_dir: Path, *, settle: float = 4.0, test
 
 
 # ---------------------------------------------------------------------- subprocess side: runs in the stage's env
-def _ride(deck_name: str, out: str, ts_json: str) -> int:
+def _looks(spec: dict) -> int:
+    """Every file each Deck changes, as text. LongBoard rides them one after another in the stage's empty home."""
     home = Path(os.environ["HOME"]).resolve()
     if home == Path(pwd.getpwuid(os.getuid()).pw_dir).resolve() or os.environ.get("HYPRBRO_NO_LIVE") != "1":
         sys.exit("refusing: not a sandbox home")
     sys.path.insert(0, str(ROOT / "longboard" / "lib"))
-    from longboard import deck as deckmod, env as lbenv, noctalia     # LongBoard owns decks; read-only use
-    d = deckmod.resolve(deck_name, use_overrides=False)
-    ts = dict(d.get("topshelf") or {})
-    ts.update(json.loads(ts_json))
-    d["topshelf"] = ts
-    Path(out).write_text(json.dumps(d))
-    notes = noctalia.apply(d)           # palette + hyprbro.toml; HYPRBRO_NO_LIVE: nothing is sent anywhere
-    want = noctalia.wanted(d)
-    theme = want.get("theme", {})
-    wall = (want.get("wallpaper.default") or {}).get("path") or d.get("wallpaper") or ""
-    frozen = ""
-    if theme.get("source") == "wallpaper":
-        # colors from the picture: freeze them once, so they hold even when the rig's scene draws the wallpaper
-        pal = noctalia.frozen_palette(wall, theme.get("wallpaper_scheme", "m3-tonal-spot"))
-        if pal is None:
-            sys.exit("could not generate the wallpaper palette")
-        frozen = noctalia.frozen_name(d)
-        lbenv.write_if_changed(lbenv.noctalia_config_dir() / "palettes" / (frozen + ".json"), json.dumps(pal, indent=2) + "\n")
-    print(json.dumps({"notes": notes, "wallpaper": wall, "frozen": frozen, "theme": theme}))
+    from longboard import env as lbenv, noctalia     # LongBoard owns decks; read-only use
+    # LongBoard owns the ride and its state. Run only the stage's consumers
+    # below, never the session hooks (hardware, services or sounds).
+    from longboard.cli import do_ride
+    import contextlib
+    import importlib.util
+    import io
+    made = importlib.util.spec_from_file_location("gen_noctalia", ROOT / "topshelf/tools/gen-noctalia.py")
+    shelf = importlib.util.module_from_spec(made)
+    sys.path.insert(0, str(ROOT / "topshelf/tools"))
+    made.loader.exec_module(shelf)
+    looks = []
+    for name, own in spec["looks"]:
+        said, bar = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(said):
+            if do_ride(name, hooks=False, quiet=False, yes=True, explicit=True):
+                return 1
+        path = lbenv.state_dir() / "deck.json"
+        d = json.loads(path.read_text())
+        d["topshelf"] = dict(d.get("topshelf") or {}, **own)
+        path.write_text(json.dumps(d))
+        notes = noctalia.apply(d)       # palette + hyprbro.toml; HYPRBRO_NO_LIVE: nothing is sent anywhere
+        want = noctalia.wanted(d)
+        theme = want.get("theme", {})
+        wall = (want.get("wallpaper.default") or {}).get("path") or d.get("wallpaper") or ""
+        frozen = ""
+        if theme.get("source") == "wallpaper":
+            # colors from the picture: freeze them once, so they hold even when the rig's scene draws the wallpaper
+            pal = noctalia.frozen_palette(wall, theme.get("wallpaper_scheme", "m3-tonal-spot"))
+            if pal is None:
+                sys.exit("could not generate the wallpaper palette")
+            frozen = noctalia.frozen_name(d)
+            lbenv.write_if_changed(lbenv.noctalia_config_dir() / "palettes" / (frozen + ".json"), json.dumps(pal, indent=2) + "\n")
+        with contextlib.redirect_stdout(bar):
+            shelf.main([*(["--profile", spec["profile"]] if spec["profile"] else []), "--deck", str(path),
+                        "--send", spec["send"], "--rig", spec["rig"], "--base", spec["base"], "--state-dir", spec["state"]])
+        text, table = [], ""
+        for line in bar.getvalue().splitlines(True):
+            table = line if line.startswith("[") else table
+            # Some layouts bring a clock of their own. It reads the same fixed time as the shell's.
+            if spec["clock"] and "widget.ts_clock" in table.replace('"', "") and line.startswith("format = "):
+                line = f"format = {json.dumps(spec['clock'])}\n"
+            text.append(line)
+        looks.append(dict(deck=dict(d, name=name), shelf="".join(text),
+                          dropin=(lbenv.noctalia_config_dir() / "hyprbro.toml").read_text(),
+                          film=dict(output=said.getvalue(), notes=notes, wallpaper=wall, frozen=frozen, theme=theme)))
+    json.dump(looks, sys.stdout)
     return 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 5 and sys.argv[1] == "--ride":
-        sys.exit(_ride(*sys.argv[2:]))
+    if len(sys.argv) == 3 and sys.argv[1] == "--looks":
+        sys.exit(_looks(json.loads(sys.argv[2])))
     sys.exit(__doc__)

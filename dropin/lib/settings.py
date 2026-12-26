@@ -136,7 +136,7 @@ def edit(changes, *, apply_boot, migrate=False):
                 return False
             config["handover"] = "plain"
         if not migrate and "limine" in config and not isinstance(config["limine"], dict):
-            raise ValueError("dropin.json needs a boot menu object. Your settings were left alone.")
+            raise ValueError("dropin.json needs a startup menu object. Your settings were left alone.")
         # Check for a no-op under the same lock as the edit, before requesting authorization.
         if len(changes) == 1:
             key, value = next(iter(changes.items()))

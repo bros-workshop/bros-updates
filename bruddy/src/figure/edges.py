@@ -4,10 +4,10 @@ The caller supplies the reveal, look and occluder. No local timer, wall or
 menu imitation. Reversing reveal keeps the leading mitten on the same edge.
 """
 from math import pi, sin
-from .motion import ease, mix, setlimb
+from .motion import ease, evaluate, mix, setlimb
 
 PEEKS = {"peek_over", "peek_under", "peek_around"}
-NAMES = PEEKS | {"edge_hands", "edge_pull_up", "edge_climb_down", "edge_drop", "edge_look"}
+NAMES = PEEKS | {"edge_hands", "edge_pull_up", "edge_climb_down", "edge_drop", "edge_look", "hole_seat"}
 
 
 def phase(u, a, b):
@@ -99,14 +99,51 @@ def mantle(v, u):
                 (10.4*sign, foot, -sign*4), .25*sin(pi*lift), sh, elbow, hand)
 
 
+def seat(v, t, opt):
+    """On the edge of an empty place, legs in it. The palms stay planted and the feet can come up out of the way."""
+    v[4:67] = evaluate(t, "sit", v[2], v[3])[4:67]
+    x, y = opt.get("look", (0, 0))
+    down = max(0, -y)*phase(t, 1.5, 1.8)
+    v[8] = mix(v[8], .16+.3*x, .8)
+    v[10] = mix(v[10], .3*y, .8)
+    v[9] -= .2*down
+    v[4] += 6*down
+    v[5] -= 3*down
+    v[16] += 2.6*down
+    up = opt.get("feet", 0)
+    if up:
+        for j, i in enumerate((24, 44)):
+            v[i+4:i+6] = mix(v[i+4:i+6], (6+5*j, 17.5-2*j), up)
+            v[i+8:i+10] = mix(v[i+8:i+10], (13+9*j, 5), up)
+            v[i+3] = mix(v[i+3], 0, up)
+
+
+def acting(v, opt):
+    """What the head and shoulders say, wherever his hands are."""
+    nod, shrug = opt.get("nod", 0), opt.get("shrug", 0)
+    v[5] += -3.4*nod-1.6*shrug
+    v[10] -= .3*nod
+    v[9] += opt.get("tilt", 0)
+    v[11] *= 1-opt.get("blink", 0)
+    v[17] += 1.6*shrug
+    for i in (24, 44):
+        v[i+13] += 4.2*shrug
+        v[i+17] += 2.6*shrug
+
+
 def apply(v, name, opt):
     u = max(0, min(1, opt.get("reveal", 1)))
     if name == "duck":
         name = opt.get("edge", "peek_over")
     if name == "peek_around" and "inset" in opt:
         screen_lean(v, u, opt["look"], opt["inset"])
+        acting(v, opt)
     elif name in PEEKS:
         peek(v, name, u, opt.get("look", (0, 0)))
+        acting(v, opt)
+    elif name == "hole_seat":
+        seat(v, opt["time"], opt)
+        acting(v, opt)
     elif name == "edge_look":
         if opt.get("held"):
             v[:] = opt["held"]

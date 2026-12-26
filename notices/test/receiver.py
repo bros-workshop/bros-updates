@@ -3,14 +3,16 @@
 import os as _tg_o, sys as _tg_s; _tg_s.path.insert(0, _tg_o.path.join(_tg_o.path.dirname(_tg_o.path.abspath(__file__)), "../..", "tools")); import testguard_check; testguard_check.guard(); del _tg_s.path[0]  # test guard: docs/TEST-GUARD.md
 import asyncio
 from pathlib import Path
+import socket
 import sys
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "core/lib/notices"))
 import main
+import send
 import settings
 
 
@@ -109,6 +111,57 @@ class Receiver(unittest.IsolatedAsyncioTestCase):
             result = await self.session.accept(main.Event("bro", "info", "quiet check"))
         self.assertIsNone(result)
         self.assertFalse(self.session.changed.is_set())
+
+    async def test_quiet_mode_holds_while_the_shell_is_too_busy_to_answer(self):
+        for answer, quiet in (("on\n", True), (None, True), ("off\n", False), (None, False)):
+            with patch.object(main, "command", AsyncMock(return_value=answer)):
+                self.session.dnd_checked = float("-inf")
+                self.assertEqual(await self.session.quiet(1), quiet)
+
+
+    async def test_a_fixed_setting_takes_its_card_away(self):
+        self.fill(1)
+        wrong = main.Event(main.CONFIG_SOURCE, "error", "monitors.lua:4: '}' expected")
+        with patch.object(main, "FRAME_TIMEOUT", 0), patch.object(self.session.log, "append"), \
+                patch.object(asyncio, "wait_for", AsyncMock()):
+            for raw in (wrong.raw, "monitors.lua:5: another"):
+                self.assertEqual(await self.session.accept(main.Event(main.CONFIG_SOURCE, "error", raw)), b"ok")
+        self.assertEqual([notice.settings for notice in self.session.active], [False, True])
+        self.session.settings_settled()
+        self.assertEqual([notice.settings for notice in self.session.active], [False])
+
+    async def test_only_restored_settings_get_a_card_of_the_shell(self):
+        for restored, cards, dismissed in ((False, 0, []), (True, 1, ["dismissnotify"])):
+            asked = AsyncMock(return_value='["hyprland.lua:1: no colors here"]')
+            with self.subTest(restored=restored), patch.object(main, "command", asked), \
+                    patch.object(main, "FRAME_TIMEOUT", 0), patch.object(self.session.log, "append"), \
+                    patch.object(asyncio, "wait_for", AsyncMock()), \
+                    patch.object(self.session, "desktop", update=AsyncMock(return_value=restored)):
+                await self.session.refresh_config()
+                self.assertEqual(len(self.session.active), cards)
+                self.assertEqual([call.args[1] for call in asked.await_args_list if call.args[1] == "dismissnotify"], dismissed)
+
+    def test_a_sender_that_stopped_waiting_is_noticed(self):
+        ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        with ours:
+            theirs.send(b"x")
+            ours.recv(8)
+            self.assertFalse(main.gave_up(ours))
+            theirs.send(b"y")
+            self.assertFalse(main.gave_up(ours))
+            ours.recv(8)
+            theirs.close()
+            self.assertTrue(main.gave_up(ours))
+
+
+class Sender(unittest.TestCase):
+    def test_a_refused_notice_is_offered_once_more(self):
+        event = main.Event("bro", "info", "busy")
+        for answers, taken in (([b"ok"], True), ([b"retry", b"ok"], True), ([b"retry", b"retry"], False),
+                               ([b""], False), ([TimeoutError()], False)):
+            with self.subTest(answers=answers), patch.object(send, "offer", side_effect=answers) as offer:
+                self.assertEqual(send.deliver(event), taken)
+                self.assertEqual(offer.call_count, len(answers))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 """Resume a boot-recovered BrOS update in the affected graphical session."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -84,16 +85,21 @@ def pending_attempt(home, marker):
             and pending.get("old", {}).get("commit") == marker["predecessor"])
 
 
-def notify(message, *, persistent=False):
-    print(message, file=sys.stderr, flush=True)
+def named(tag):
+    """BrOS 12.4"""
+    return "BrOS" + re.sub(r"^v(20\d\d\.(?=\d+\.))?", " ", tag or "")
+
+
+def notify(message, *, title="BrOS update recovery", persistent=False):
+    print(title, message, file=sys.stderr, flush=True)
     options = ["--urgency=critical", "--expire-time=0"] if persistent else []
-    # The notification server can still be starting at graphical login.
-    for attempt in range(3 if persistent else 1):
+    # The notification server can still be starting at graphical login, or again after the desktop's files changed.
+    for attempt in range(3):
         if attempt:
             time.sleep(2)
         try:
             result = subprocess.run(["/usr/bin/notify-send", "--app-name=BrOS", *options,
-                                     "BrOS update recovery", message], timeout=4, check=False)
+                                     title, message], timeout=4, check=False)
             if result.returncode == 0:
                 return
         except (OSError, subprocess.TimeoutExpired):
@@ -108,7 +114,7 @@ def confirm_halfpipe(directory, home):
     trusted(directory, stat.S_ISDIR)
     trusted(challenge, stat.S_ISREG)
     request = challenge.read_bytes()
-    match = re.fullmatch(rb"([a-f0-9]{40}) [a-f0-9-]{36}", request)
+    match = re.fullmatch(rb"([a-f0-9]{40}) [a-f0-9-]{36}(?:/[0-9]{1,6})?", request)
     if not match:
         raise ValueError("Invalid Halfpipe session trial.")
     # The service starts with graphical-session.target. Require a responding
@@ -129,6 +135,37 @@ def confirm_halfpipe(directory, home):
             pass
         time.sleep(2)
     notify("BrOS could not confirm the new desktop. Restart to restore the previous release.", persistent=True)
+
+
+@contextmanager
+def card(root, tag):
+    """Say what goes on while the other release's files go in. Without a card the work goes on the same."""
+    shown = None
+    try:
+        sys.path.insert(0, str(root / "pipeup/lib"))
+        import pipeup
+        wait = pipeup.Wait("BrOS", f"Getting {named(tag)} ready",
+                           "This can take a few minutes. Leave your PC on.", cancel="Hide")
+        shown = wait.__enter__()
+    except Exception as error:
+        print(f"No card: {error}", file=sys.stderr, flush=True)
+    try:
+        yield
+    finally:
+        if shown:
+            shown.__exit__(None, None, None)
+
+
+def draw_pointers(later, env):
+    """The drawing 12.4's installer was spared (undo-build/saved-programs.sh)."""
+    try:
+        command = later.read_text().split("\0")[:-1]
+        later.unlink()
+        subprocess.run(["/usr/bin/nice", *command], env=env, stdout=subprocess.DEVNULL, check=True, timeout=300)
+    except FileNotFoundError:
+        pass
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"The pointers stay as they are: {error}", file=sys.stderr, flush=True)
 
 
 def recover_login():
@@ -163,6 +200,7 @@ def recover_login():
         return 1
     if not pending_attempt(home, marker):
         return 0
+    pending = read_pending(home)
     trusted(directory / "lib", stat.S_ISDIR)
     entry = directory / "lib/update.py"
     trusted(entry, stat.S_ISREG)
@@ -170,17 +208,23 @@ def recover_login():
     for key in ("HYPRBRO_CONFIG", "HYPRBRO_STATE", "HYPRBRO_LIB", "HYPRBRO_NO_LIVE",
                 "HYPRBRO_NO_SYSTEMCTL", "HYPRBRO_DRY_RUN"):
         env.pop(key, None)
-    env.update(HOME=str(home), PATH="/usr/bin",
-               HYPRBRO_ROOT=str(home / ".local/lib/hyprbro/release" / marker["commit"]),
+    release = home / ".local/lib/hyprbro/release"
+    # The release a PC was installed with has a shorter folder name.
+    root = release / marker["commit"] if (release / marker["commit"]).is_dir() else release / "current"
+    env.update(HOME=str(home), PATH="/usr/bin", HYPRBRO_ROOT=str(root),
                HYPRBRO_REPO=str(home / ".local/src/hyprbro"))
     runtime = Path(env.get("XDG_RUNTIME_DIR", f"/run/user/{uid}"))
     if (runtime / "bus").is_socket():
         env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime}/bus")
     env["XDG_RUNTIME_DIR"] = str(runtime)
+    later = runtime / "bros-pointers-later"
+    later.unlink(missing_ok=True)
+    env["BROS_POINTERS_LATER"] = str(later)
     try:
-        subprocess.run(["/usr/bin/python3", "-IB", entry, "recover-promotion-desktop", marker["snapshot"],
-                        "undo" if marker["undo"] else "apply", marker["predecessor"], marker["commit"],
-                        marker["tag"]], env=env, check=True, timeout=450)
+        with card(root, pending["old"].get("tag")):
+            subprocess.run(["/usr/bin/python3", "-IB", entry, "recover-promotion-desktop", marker["snapshot"],
+                            "undo" if marker["undo"] else "apply", marker["predecessor"], marker["commit"],
+                            marker["tag"]], env=env, check=True, timeout=450)
     except (OSError, subprocess.SubprocessError) as error:
         print(error, file=sys.stderr, flush=True)
         if pending_attempt(home, marker):
@@ -191,8 +235,12 @@ def recover_login():
     if pending_attempt(home, marker):
         notify(DESKTOP_FAILURE)
         return 1
-    notify("BrOS finished going back to the previous release." if marker["undo"] else
-           "BrOS restored the previous release. Run bro update to try the update again.")
+    # Somebody who undid the update or kept a saved copy has what they asked for, and a saved copy that runs has a notice
+    # of its own (startup.py). An update that BrOS took back by itself is news.
+    chosen = marker["undo"] or pending.get("follow") or pending.get("system_started")
+    notify("" if chosen else f"The update to {named(marker['tag'])} didn’t finish. You can try it again from Updates.",
+           title=f"{named(pending['old'].get('tag'))} is ready")
+    draw_pointers(later, env)
     return 0
 
 

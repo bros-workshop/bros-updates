@@ -8,8 +8,8 @@ Item {
     property int selection:0
     readonly property var entries:host.entries
     readonly property var current:entries[selection]||entries[0]
-    readonly property bool external:!!current&&(!!current.link||host.away(current))
-    readonly property string destination:current?.link?.args[0]==="hardware"?"Hardware":current?.link?current.link.title:host.toggles?"Studio":"Toggles"
+    readonly property bool external:!!current&&(current.link?!!current.link.args:host.away(current))
+    readonly property string destination:current?.link?.args?.[0]==="hardware"?"Hardware":current?.link?current.link.title:host.toggles?"Studio":"Toggles"
     readonly property int count:Math.max(1,Math.floor((height-58)/61))
     readonly property int first:Math.floor(selection/count)*count
     readonly property var active:current?.link?[null,current.link.title,current.link.subtitle]:Nav.info(current?.page||{})
@@ -42,7 +42,7 @@ Item {
                 required property int index
                 required property var modelData
                 readonly property var info:modelData.link?[null,modelData.link.title,modelData.link.subtitle]:Nav.info(modelData.page)
-                readonly property string subject:modelData.link||modelData.whole?info[2]||info[1]:modelData.setting.short_label||modelData.setting.label
+                readonly property string subject:modelData.link||modelData.whole?info[2]||info[1]:modelData.subject||modelData.setting.short_label||modelData.setting.label
                 readonly property int at:b.first+index
                 width:stack.width;height:Math.floor((stack.height+4)/b.count)-4
                 Accessible.name:info[1]+", "+subject
@@ -69,8 +69,8 @@ Item {
     Item {
         id:detail;x:stack.width+12;width:parent.width-x;y:stack.y;height:stack.height;visible:!!b.current
         Prism {anchors.fill:parent;beam:true}
-        Label {x:15;y:10;width:parent.width-30;height:33;text:b.active[1]||"";font.pixelSize:24;font.weight:Font.DemiBold}
-        Label {x:15;y:43;width:parent.width-30;height:22;color:"#9de8e1";text:b.active[2]||""}
+        Label {x:28;y:14;width:parent.width-56;height:33;text:b.active[1]||"";font.pixelSize:24;font.weight:Font.DemiBold}
+        Label {x:28;y:47;width:parent.width-56;height:22;color:"#9de8e1";text:b.active[2]||""}
         Loader {
             id:cartridge
             anchors.fill:sample
@@ -90,7 +90,7 @@ Item {
             }
         }
         Image {
-            id:sample;x:12;y:74;width:parent.width-24;height:Math.min(parent.height*.48,width*.73)
+            id:sample;x:14;y:76;width:parent.width-28;height:Math.min(parent.height*.48,width*.73)
             visible:!cartridge.active
             fillMode:Image.PreserveAspectFit
             asynchronous:true;mipmap:true;sourceSize.width:880
@@ -104,23 +104,23 @@ Item {
             width:Math.min(132,sample.height);height:width
         }
         Label {
-            id:name;x:15;y:sample.y+sample.height+5;width:parent.width-30;height:45
-            text:b.current?.whole?"All of its settings":b.current?.activeLayout?"On the bar · "+b.current.activeLayout.label:b.current?.choice?.label||b.current?.setting?.short_label||b.current?.setting?.label||b.current?.link?.subtitle||""
+            id:name;x:28;y:sample.y+sample.height+5;width:parent.width-56;height:45
+            text:b.current?.whole?"All of its settings":b.current?.subject|| (b.current?.activeLayout?"On the bar · "+b.current.activeLayout.label:b.current?.choice?.label||b.current?.setting?.short_label||b.current?.setting?.label||(b.current?.link?.args?b.current.link.subtitle:b.current?.link?.words)||"")
             font.weight:Font.DemiBold;font.pixelSize:19;wrapMode:Text.Wrap;maximumLineCount:2
         }
         Label {
-            x:name.x;y:name.y+name.height;width:name.width;height:Math.max(0,parent.height-y-(away.visible?44:10))
+            x:name.x;y:name.y+name.height;width:name.width;height:Math.max(0,parent.height-y-(away.visible?52:16))
             text:cartridge.active&&cartridge.item?.group?"Set all games together. Then change Survivors or Cartridges separately.":
                 cartridge.active&&cartridge.item?.muted?(cartridge.item.level?"Level "+cartridge.item.candidate+" · ":"")+
                     (!cartridge.item.audio.cartridges?"Cartridge sound is off. ":"")+
                     (cartridge.item.audio.volume.current===0?"Raise Cartridge volume above 0.":""):
-                b.current?.whole?"":b.current?.choice?.help||b.current?.activeLayout?.help||b.current?.setting?.help||""
+                b.current?.whole?"":b.current?.piece?b.current.group:b.current?.choice?.help||b.current?.activeLayout?.help||b.current?.setting?.help||""
             verticalAlignment:Text.AlignTop;font.pixelSize:14;color:"#bdd7e8";wrapMode:Text.Wrap
         }
         // The picture opens the result too. There is no second button to find.
-        MouseArea {anchors.fill:parent;cursorShape:Qt.PointingHandCursor;onClicked:b.host.open(b.current)}
+        MouseArea {anchors.fill:parent;enabled:!b.current?.link||!!b.current.link.args;cursorShape:Qt.PointingHandCursor;onClicked:b.host.open(b.current)}
         Label {
-            id:away;visible:b.external;x:15;y:parent.height-40;height:30;width:parent.width-30
+            id:away;visible:b.external;x:28;y:parent.height-48;height:30;width:parent.width-56
             text:"Opens in "+b.destination+" ↗";color:"#9de8e1";font.pixelSize:14
         }
     }

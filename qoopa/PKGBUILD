@@ -6,7 +6,7 @@
 _pkgname=noctalia
 pkgname=bros-qoopa
 pkgver=5.6.0
-pkgrel=1.21
+pkgrel=1.24
 pkgdesc='BrOS Qoopa, the BrOS Wayland desktop shell'
 arch=('x86_64')
 url='https://github.com/noctalia-dev/noctalia'
@@ -62,7 +62,7 @@ provides=("noctalia=${pkgver}-${pkgrel}")
 conflicts=('noctalia')
 replaces=('noctalia')
 source=("${pkgname}-${pkgver}.tar.gz")
-sha256sums=('c5fe44767a8c341ee46bfe7a45814ab0592f8f2dbd70dcbce880dd1fddd2e38f')
+sha256sums=('58b7e09c5d0d1c5e1335d2a786c3626eb45277263a80c10ccbafc5039f98ffe3')
 
 build() {
   CFLAGS+=" -march=x86-64 -mtune=generic"
@@ -111,8 +111,8 @@ package() {
     "$pkgdir/usr/share/fish/vendor_completions.d/noctalia.fish"
   install -vDm644 zsh-completion \
     "$pkgdir/usr/share/zsh/site-functions/_noctalia"
-  # BrOS capability marker: Top Shelf writes bros_* notification keys only when this lists them
+  # BrOS capability marker: Top Shelf writes bros_* notification keys and gives_way only when this lists them
   # (stock Noctalia warns on unknown keys).
-  printf 'prism_toast 1\nprism_controls 1\nstudio_settings 1\n' | install -Dm644 /dev/stdin "${pkgdir}/usr/share/noctalia/bros-capabilities"
+  printf 'prism_toast 1\nprism_controls 1\nstudio_settings 1\nbar_room 1\n' | install -Dm644 /dev/stdin "${pkgdir}/usr/share/noctalia/bros-capabilities"
 
 }

@@ -1,8 +1,12 @@
-import argparse
+from pathlib import Path
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[1] / "core/lib"))
+from quick_args import Parser  # noqa: E402
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="bro roam")
+    parser = Parser(prog="bro roam")
     subs = parser.add_subparsers(dest="action")
     subs.add_parser("status", help="show current and candidate radios").add_argument("--show-names", action="store_true")
     for cmd in ("why", "now", "on", "off"):

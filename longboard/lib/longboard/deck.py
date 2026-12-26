@@ -17,6 +17,8 @@ SYSTEM_APPEARANCE = {"fit.icons", "fit.gtk", "fit.icon_style", "fit.gtk_glass", 
 # the tag, plus its pre-round-2 British spelling, still read as a deprecated alias (built, not written out, so
 # the repo-wide American spelling check stays clean)
 NEUTRAL_TAGS = {"color-neutral", "color-neutral".replace("color", "colo" + "ur")}
+# What a wallpaper pick is made of, in either layer.
+PICTURE = ("wallpaper", "wallpapers.mode", "wallpapers.continuation", "wallpapers.variants")
 ANIMATED_BLUR = {"ripple", "drops", "water", "fluid_jar", "heat_shimmer"}
 
 
@@ -209,6 +211,9 @@ def _abs_paths(raw: dict, base_dir: Path) -> dict:
         for key in ("continuation", "variants"):
             if isinstance(ws.get(key), list):
                 ws[key] = [str(abspath(x, base_dir)) if isinstance(x, str) and x else x for x in ws[key]]
+    lock = raw.get("bouncer")
+    if isinstance(lock, dict) and isinstance(lock.get("wallpaper"), str) and lock["wallpaper"]:
+        lock["wallpaper"] = str(abspath(lock["wallpaper"], base_dir))
     return raw
 
 
@@ -285,6 +290,29 @@ def publishing(kind):
         if expected is not None and expected != review_id():
             raise ReviewChanged("The saved Deck or its settings changed. Review the current choice again.")
         yield
+
+
+ONE_FOR_EVERY = ("your wallpaper goes with you to every Deck now, so one for a single Deck would not show. "
+                 "To change that: bro each deck its own wallpaper")
+
+
+def passed_over(ov: dict) -> set[str]:
+    """What a Deck's own layer gives up to your pick for every Deck (bro wallpaper follow-deck off). The Deck's
+    older pick stays saved, and shows again when each Deck brings its own art."""
+    from . import library
+    every = ov.get("all") or {}
+    if not isinstance(every, dict) or library.follow_deck():
+        return set()
+    found = set()
+    for key in (*PICTURE, "noctalia.palette"):
+        try:
+            if get_path(every, key) is not None:
+                found.add(key)
+        except KeyError:
+            pass
+    if found - {"wallpapers.mode", "noctalia.palette"}:   # a whole picture, not only how it is laid out
+        found |= {"wallpaper", "wallpapers.mode"}
+    return found
 
 
 @publishing("OVERRIDES")
@@ -420,6 +448,7 @@ def resolve(name: str, use_overrides: bool = True, *, overrides: dict | None = N
         decks_ov = ov.get("decks") if isinstance(ov.get("decks"), dict) else {}
         title = acc.get("title") if isinstance(acc.get("title"), str) and acc.get("title") else name
         held = set(SYSTEM_FONTS)
+        waiting = passed_over(ov)
         for label, who, layer in (("all", "every deck", ov.get("all") or {}), (name, title, decks_ov.get(name) or {})):
             if not strict_overrides:
                 layer, notes = sanitize_layer(layer, who)
@@ -430,6 +459,10 @@ def resolve(name: str, use_overrides: bool = True, *, overrides: dict | None = N
             elif "fit" in layer:
                 layer = copy.deepcopy(layer)
                 for key in held:
+                    unset_path(layer, key)
+            if label != "all" and waiting and layer:
+                layer = copy.deepcopy(layer)
+                for key in waiting:
                     unset_path(layer, key)
             if layer:
                 acc = merge(acc, _abs_paths(layer, base))
@@ -449,6 +482,8 @@ def resolve(name: str, use_overrides: bool = True, *, overrides: dict | None = N
         parts = spec.strip().rsplit(" ", 1) if isinstance(spec, str) else []
         size = float(parts[1]) if len(parts) == 2 and parts[1].replace(".", "", 1).isdigit() else 11.0
         out["fit"].setdefault(family + "_size", int(size) if size.is_integer() else size)
+    if picked:
+        out["bouncer"].pop("wallpaper", None)   # your own picture is on the lock too
     out["opt_in"] = (direct[0] if len(direct) == 1 else direct) if direct else None
     out["name"] = name
     out["schema_version"] = 1
@@ -538,6 +573,9 @@ def lint_resolved(deck: dict, raw_errors: list[str] | None = None) -> tuple[list
     wp = deck.get("wallpaper")
     if wp and not Path(wp).is_file():
         warnings.append(f"wallpaper {wp} does not exist (the deck rides without changing the wallpaper)")
+    lock = (deck.get("bouncer") or {}).get("wallpaper")
+    if lock and not Path(lock).is_file():
+        warnings.append(f"bouncer.wallpaper: {lock} does not exist (the lock shows the desktop's picture)")
     if NEUTRAL_TAGS & set(deck.get("tags") or []):
         # The Deck's own files keep the promise of the tag. A person's saved colors and glass are theirs to choose.
         saved = (deck.get("_resolved") or {}).get("overrides")

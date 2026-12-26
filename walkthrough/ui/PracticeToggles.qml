@@ -6,6 +6,7 @@ import qs
 Rectangle {
     id: panel
     required property bool plugged
+    property var missing: []    // parts this PC doesn't have
     color: "#fa0d1626"
     radius: 15
     border.color: "#648db3da"
@@ -15,17 +16,18 @@ Rectangle {
             ["hardware","Hardware","Devices"], ["afterglow","Afterglow","Night light"]],
         "Sound and alerts": [["boombox","Boombox","Sounds"], ["notifications","Notifications","History"],
             ["notices","Notices","Quiet time"], ["osd","Popups","Which ones"], ["bigbro","Big Bro","Assistant"],
-            ["arcade","Arcade","Game sound"]],
+            ["speakeasy","Speak Easy","Talk to type"],
+            ["highfive","High Five","Hand gestures"], ["arcade","Arcade","Game sound"]],
         "Desktop": [["shortcuts","Shortcuts","Key bindings"], ["caps","Caps Lock","Key behavior"],
             ["launcher","Launcher","Frequent apps"], ["fit","Fit","Mouse buttons"], ["drip","Drip","Which windows"],
-            ["motion","Less motion","Calmer screen"], ["studio","Studio","Live changes"]],
-        "This computer": [["saving","Send","Energy"], ["clock","Clock","Date and time"], ["updates","BrOS","Updates"],
+            ["motion","Less motion","Calmer screen"], ["reader","Read Aloud","Spoken screen"], ["studio","Studio","Live changes"]],
+        "This computer": [["saving","Send","Energy"], ["clock","Clock","Date and time"], ["keyboard","Keyboard","Layout"], ["updates","BrOS","Updates"],
             ["boot","Drop In","Startup timing"], ["roam","Roam","Wi-Fi roaming"], ["apps","Apps","App manager"],
-            ["backpack","Backpack","Your files"]],
-        "Privacy and help": [["privacy","Privacy","Your data"], ["password","Bouncer","Passwords"],
+            ["peek","Quick Peek","Look at files"], ["backpack","Backpack","Your files"]],
+        "Privacy and help": [["privacy","Privacy","Your data"], ["password","Bouncer","Passwords"], ["home-base","Home Base","Swipe at home"],
             ["walkthrough","Walk Through","Tutorial"], ["report","Bro Signal","Support"]]
     })
-    function cards(rows) { return rows.map(row => ({id:row[0],title:row[1],detail:row[2]})) }
+    function cards(rows) { return rows.filter(row => missing.indexOf(row[0]) < 0).map(row => ({id:row[0],title:row[1],detail:row[2]})) }
     readonly property var catalog: ({
         first: cards(names[""]),
         groups: Object.keys(names).filter(title => title).map(title => ({title: title, cards: cards(names[title])}))

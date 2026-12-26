@@ -32,6 +32,9 @@ import tempfile
 import time
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parent))
+from quick_args import Parser  # noqa: E402
+
 # ----------------------------------------------------------------------------------------------- wording (draft)
 TEXT = {
     "notice": "The default shortcuts changed. {kept}Say 'bro keys' to see them, or 'bro use my old shortcuts' to go back.",
@@ -1310,7 +1313,7 @@ def cmd_notice(a):
 
 # ----------------------------------------------------------------------------------------------- command line
 def build_parser():
-    p = argparse.ArgumentParser(prog="shortcut_migrate.py", description=__doc__.splitlines()[0])
+    p = Parser(prog="shortcut_migrate.py", description=__doc__.splitlines()[0])
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def common(sp):

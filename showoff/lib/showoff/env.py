@@ -38,7 +38,8 @@ def runtime_dir() -> Path:
 
 
 def run_file() -> Path:
-    """`bro show off` while a show runs: {pid, stage_pid, started}. Removed when the show ends."""
+    """`bro show off` while a show runs: {pid, stage_pid, player_pid, started}. player_pid is the process that
+    plays the music, or null in a show without sound. Removed when the show ends."""
     return runtime_dir() / "hyprbro-showoff.json"
 
 

@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -190,7 +191,10 @@ class Resolve(Sandbox):
         for old, new in deckmod.aliases().items():
             d = deckmod.resolve(old, use_overrides=False)
             self.assertEqual(d["name"], new)
-            self.assertEqual(d, deckmod.resolve(new, use_overrides=False))
+            now = deckmod.resolve(new, use_overrides=False)
+            for one in (d, now):
+                del one["_resolved"]["at"]  # the second it was asked for
+            self.assertEqual(d, now)
             self.assertNotIn(old, [x["name"] for x in deckmod.all_decks()])
         self.assertEqual(deckmod.canonical("sunset-cruise"), "vaporwave")
         self.assertEqual(deckmod.canonical("golden-era"), "golden-era")
@@ -232,6 +236,13 @@ class Resolve(Sandbox):
         self.assertEqual(len(neon["files"]), 2)
         self.assertTrue(all(Path(name).is_file() for name in pastel + neon["files"]))
         self.assertTrue(set(pastel).isdisjoint(neon["files"]))
+
+    def test_moonshine_says_where_its_light_is(self):
+        look = deckmod.resolve("moonshine", use_overrides=False)
+        pictures, spots = look["wallpapers"]["variants"], look["drip"]["pour_spots"]
+        self.assertEqual(len(pictures), len(spots))
+        self.assertTrue(all(Path(name).is_file() for name in pictures))
+        self.assertTrue(all(len(s) == 4 and all(0 <= x <= 1 for x in s) for s in spots))
 
     def test_overrides_precedence(self):
         ov = {"version": 1, "all": {"window": {"rounding": 5, "border": 4}},
@@ -612,7 +623,7 @@ class IpcGuard(unittest.TestCase):
 
     def test_no_socket_no_message(self):
         with tempfile.TemporaryDirectory() as ours:
-            self.assertTrue(self.run_guard(None, ours).startswith("False no Noctalia"))
+            self.assertTrue(self.run_guard(None, ours).startswith("False no bar"))
 
     def test_jail_and_no_live_refuse_even_their_own(self):
         with tempfile.TemporaryDirectory() as ours:
@@ -716,6 +727,58 @@ class Picks(Sandbox):
         w = ov["decks"]["golden-era"]["wallpapers"]
         self.assertEqual((w["mode"], len(w["variants"])), ("variants", 3))
 
+    def test_one_wallpaper_for_every_deck_beats_an_older_pick(self):
+        old, new = str(self.pic), "/every/deck.png"
+        ov = {"version": 1, "all": {}, "decks": {"hellfire": {"wallpaper": old, "wallpapers": {"mode": "variants"}, "glow": 3},
+              "golden-era": {"wallpapers": {"mode": "continuation", "continuation": [old, old]}}}}
+        deckmod.write_overrides(ov)
+        see = lambda n: (lambda d: (d["wallpaper"], d["wallpapers"]["mode"]))(deckmod.resolve(n))
+        self.assertEqual(see("hellfire"), (old, "variants"))
+        self.lib.save_cfg({"version": 1, "follow_deck": False})
+        self.assertEqual(see("hellfire"), (old, "variants"))                 # nothing picked for every Deck yet
+        ov["all"] = {"wallpaper": new, "wallpapers": {"mode": "single"}}
+        deckmod.write_overrides(ov)
+        self.assertEqual((see("hellfire"), see("golden-era")), ((new, "single"),) * 2)
+        self.assertEqual(deckmod.resolve("hellfire")["wallpapers"]["active"], [new])
+        self.assertEqual(deckmod.read_overrides(), ov)                       # the older picks stay saved
+        # laid out as one scene everywhere: each Deck shows its own, in the order the person gave it
+        deckmod.write_overrides(dict(ov, all={"wallpapers": {"mode": "continuation"}}))
+        self.assertEqual(deckmod.resolve("golden-era")["wallpapers"]["active"], [old, old])
+        self.assertEqual(see("hellfire")[1], "continuation")
+        deckmod.write_overrides(ov)
+        self.lib.save_cfg({"version": 1, "follow_deck": True})
+        self.assertEqual(see("hellfire"), (old, "variants"))                 # and come back
+
+    def test_a_value_for_every_deck_says_when_the_riding_deck_hides_it(self):
+        from longboard import cli
+        env.write_if_changed(env.state_dir() / "longboard" / "current", "hellfire\n")
+        deckmod.write_overrides({"version": 1, "all": {}, "decks": {n: {"window": {"rounding": 25}} for n in ("hellfire", "golden-era")}})
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(cli.main(["set", "window.rounding", "12", "--all", "--no-apply"]), 0)
+        self.assertEqual(said.getvalue().count("note:"), 1)      # only the Deck on screen
+        self.assertIn("Hellfire keeps its own window rounding (25), which wins while you ride it. "
+                      "Drop it: bro deck unset window.rounding --deck hellfire", said.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(cli.main(["unset", "window.rounding", "--deck", "hellfire", "--no-apply"]), 0)
+            self.assertEqual(cli.main(["set", "window.rounding", "14", "--all", "--no-apply"]), 0)
+        self.assertNotIn("note:", said.getvalue())
+        self.assertEqual(deckmod.resolve("hellfire")["window"]["rounding"], 14)
+
+    def test_a_picture_set_while_one_goes_everywhere_is_for_every_deck(self):
+        from longboard import cli
+        env.write_if_changed(env.state_dir() / "longboard" / "current", "hellfire\n")
+        deckmod.write_overrides({"version": 1, "all": {"wallpaper": "/a.png"}, "decks": {"hellfire": {"wallpaper": "/b.png"}}})
+        self.lib.save_cfg({"version": 1, "follow_deck": False})
+        run = lambda *w: cli.main([*w, "--no-apply"])
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(run("set", "wallpapers.mode", "variants"), 0)
+            self.assertNotEqual(run("set", "wallpaper", "/c.png", "--deck", "hellfire"), 0)
+            self.assertIn("each deck its own wallpaper", said.getvalue())
+            self.assertEqual(run("unset", "wallpaper", "--deck", "hellfire"), 0)
+        now = deckmod.read_overrides()
+        self.assertEqual(now["all"], {"wallpaper": "/a.png", "wallpapers": {"mode": "variants"}})
+        self.assertNotIn("hellfire", now["decks"])
+
     def test_resolve_marks_your_picture(self):
         deckmod.write_overrides({"version": 1, "all": {}, "decks": {"golden-era": {"wallpaper": str(self.pic)}}})
         d = deckmod.resolve("golden-era")
@@ -794,6 +857,16 @@ class StudioStage(Sandbox):
                 self.assertEqual([p["file"] for p in said["panels"]], [str(p) for p in deckmod.wallpaper_set(d)[:2]])
             self.assertEqual((said["fill"], said["screens"]), ("crop", []))
 
+    def test_a_living_picture_brings_its_film_only_while_it_is_on_the_wall(self):
+        from unittest.mock import patch
+        from longboard import wallcli
+        own = deckmod.resolve("totality")
+        with patch.object(wallcli.env, "ROOT", Path(__file__).resolve().parents[2]):     # run.sh's root has no rain in it
+            self.assertTrue(Path(wallcli.stage(own)["living"]).is_file())
+            self.assertTrue(all(wallcli.stage(deckmod.resolve(name))["living"].endswith(f"/{name}/moving.mp4") for name in ("abracadabro", "moonshine")))
+            self.assertEqual(wallcli.stage(dict(own, wallpaper=deckmod.resolve("hellfire")["wallpaper"]))["living"], "")
+            self.assertEqual(wallcli.stage(deckmod.resolve("golden-era"))["living"], "")
+
     @with_shell_source
     def test_a_deck_that_names_no_transition_shows_the_ones_the_shell_uses(self):
         root = Path(__file__).resolve().parents[2]
@@ -828,7 +901,8 @@ class Shades(Sandbox):
 
 class Archive(Sandbox):
     def test_roundtrip(self):
-        out = archive.export("hellfire", Path(self.tmp))
+        out, left = archive.export("hellfire", Path(self.tmp))
+        self.assertEqual(left, [])
         self.assertTrue(out.name.endswith(".deck"))
         name, dest, _w = archive.import_(out, as_name="hellfire-copy")
         self.assertEqual(name, "hellfire-copy")
@@ -846,17 +920,252 @@ class Archive(Sandbox):
         archive.import_(out, as_name="hellfire-copy", force=True)
 
     def test_import_never_takes_the_place_of_our_deck(self):
-        out = archive.export("hellfire", Path(self.tmp))
-        with self.assertRaisesRegex(archive.ImportError_, "Hellfire is a BrOS Deck"):
-            archive.import_(out)
+        out, _left = archive.export("hellfire", Path(self.tmp))
+        for _again in range(2):                       # the same file twice is one deck
+            self.assertEqual(archive.import_(out)[0], "hellfire-2")
+        self.assertEqual(deckmod.resolve("hellfire-2")["title"], "Hellfire 2")
+        self.assertEqual(deckmod.canonical("hellfire 2"), "hellfire-2")
         self.assertEqual(deckmod.find("hellfire")[2], "builtin")
+        with self.assertRaisesRegex(archive.ImportError_, "Vaporwave is a BrOS Deck"):
+            archive.import_(out, as_name="vaporwave")
+        self.assertEqual(len(deckmod.all_decks()), len(deckmod.all_decks(include_user=False)) + 1)
+
+    def test_export_carries_what_you_changed(self):
+        from PIL import Image
+        photo = Path(self.tmp) / "beach.bmp"          # a kind of picture an importer does not take
+        Image.new("RGB", (64, 36), (10, 120, 200)).save(photo)
+        self.user_deck("hawk", {"name": "hawk", "title": "Hawk", "extends": "hellfire"})
+        deckmod.write_overrides({"version": 1, "all": {"window": {"border": 7}}, "decks": {
+            "hawk": {"window": {"rounding": 25}, "wallpaper": str(photo), "wallpapers": {"mode": "single"},
+                     "cursor": {"look": "ice", "size": 96, "stance": "goofy"}, "fit": {"font_ui": "Inter 20"},
+                     "drip": {"sound_file": "~/boom.wav", "exclude_class": "^(steam)$", "close": "glitch-out"},
+                     "bouncer": {"outputs": {"DP-1.2": {"background": "/home/someone/x.png"}}}},
+            "hellfire": {"window": {"rounding": 9}}}})
+        out, left = archive.export("hawk", Path(self.tmp))
+        self.assertEqual(sorted(left), ["bouncer.outputs.DP-1.2.background", "drip.exclude_class", "drip.sound_file"])
+        there = Path(self.tmp) / "friend"
+        os.environ["XDG_CONFIG_HOME"] = str(there)
+        name, dest, _w = archive.import_(out)
+        d = deckmod.resolve(name)
+        self.assertEqual((name, d["window"]["rounding"], d["cursor"]["look"]), ("hawk", 25, "ice"))
+        self.assertEqual((d["cursor"]["size"], d["cursor"]["stance"], d["fit"]["font_ui_size"]), (48, "regular", 11))
+        self.assertNotEqual(d["window"]["border"], 7)                      # a choice for every deck is the person's
+        self.assertNotIn("glitch-out", (dest / "deck.json").read_text())   # Hawk never said it glitches
+        self.assertEqual(Path(d["wallpaper"]), dest / "wallpaper.jpg")
+        self.assertEqual(Image.open(d["wallpaper"]).size, (64, 36))
+
+    def test_a_deck_brings_its_own_lock_picture(self):
+        from PIL import Image
+        home = self.user_deck("hat", {"name": "hat", "title": "Hat", "wallpaper": "wallpaper.jpg",
+                                      "bouncer": {"background": "wallpaper", "wallpaper": "lock.jpg"}})
+        for name, color in (("wallpaper", (10, 120, 200)), ("lock", (200, 90, 10))):
+            Image.new("RGB", (64, 36), color).save(home / f"{name}.jpg")
+        self.assertEqual(deckmod.resolve("hat")["bouncer"]["wallpaper"], str(home / "lock.jpg"))
+        out, left = archive.export("hat", Path(self.tmp))
+        self.assertEqual(left, [])
+        # A picture you picked yourself is on the lock too.
+        Image.new("RGB", (64, 36), (0, 0, 0)).save(Path(self.tmp) / "beach.jpg")
+        deckmod.write_overrides({"version": 1, "all": {}, "decks": {"hat": {"wallpaper": str(Path(self.tmp) / "beach.jpg")}}})
+        self.assertNotIn("wallpaper", deckmod.resolve("hat")["bouncer"])
+        os.environ["XDG_CONFIG_HOME"] = str(Path(self.tmp) / "friend")
+        name, dest, _w = archive.import_(out)
+        self.assertEqual(deckmod.resolve(name)["bouncer"]["wallpaper"], str(dest / "wallpaper-lock.jpg"))
+
+    def test_our_deck_travels_with_your_changes(self):
+        deckmod.write_overrides({"version": 1, "all": {}, "decks": {"hellfire": {"window": {"rounding": 25}}}})
+        out, _left = archive.export("hellfire", Path(self.tmp))
+        os.environ["XDG_CONFIG_HOME"] = str(Path(self.tmp) / "friend")
+        self.assertEqual(deckmod.resolve(archive.import_(out)[0])["window"]["rounding"], 25)
+
+    def photos(self):
+        """One picture of each kind as a phone held sideways saves it: the place, the time and the camera in every spot
+        that kind has for them, and a color profile."""
+        import zlib
+        from PIL import Image, ImageCms, PngImagePlugin
+        im = Image.effect_noise((48, 32), 90).convert("RGB")
+        im.paste((200, 30, 40), (0, 0, 24, 8))                              # one corner says which way up it is
+        tags = im.getexif()
+        tags.update({0x112: 6, 0x10f: "SecretCam", 0x132: "2001:02:03 04:05:06"})
+        tags.get_ifd(0x8825).update({1: "N", 2: (12.0, 34.0, 56.0), 3: "W", 4: (65.0, 43.0, 21.0), 29: "2001:02:03"})
+        xmp = b"<x:xmpmeta xmlns:x='adobe:ns:meta/'>SecretTown</x:xmpmeta>"
+        extra = {"exif": tags, "icc_profile": ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()}
+        home = Path(self.tmp) / "Pictures"
+        home.mkdir()
+        made = {kind: home / f"beach.{kind}" for kind in ("jpg", "png", "webp")}
+        im.save(made["jpg"], quality=90, comment=b"SecretTown", xmp=xmp, **extra)
+        jpg = made["jpg"].read_bytes()
+        caption = b"Photoshop 3.0\0SecretTown"
+        made["jpg"].write_bytes(jpg[:2] + b"\xff\xed" + struct.pack(">H", len(caption) + 2) + caption + jpg[2:] + jpg)
+        words = PngImagePlugin.PngInfo()
+        words.add_text("Location", "SecretTown")
+        words.add_text("Comment", "SecretTown " * 9, zip=True)
+        words.add_itxt("XML:com.adobe.xmp", xmp.decode())
+        when = b"tIME" + struct.pack(">HBBBBB", 2001, 2, 3, 4, 5, 6)
+        words.add(b"tIME", when[4:])
+        im.save(made["png"], pnginfo=words, **extra)
+        self.assertIn(when + struct.pack(">I", zlib.crc32(when)), made["png"].read_bytes())
+        im.save(made["webp"], lossless=True, xmp=xmp, **extra)
+        if shutil.which("cjxl") and shutil.which("djxl"):
+            made["jxl"] = home / "beach.jxl"
+            subprocess.run(["cjxl", "--quiet", "--lossless_jpeg=1", made["jpg"], made["jxl"]], check=True)
+            self.assertTrue({b"brob", b"jbrd"} <= {kind for kind, _b in self.boxes(made["jxl"].read_bytes())})
+        return made
+
+    def boxes(self, data):
+        at = 0
+        while at < len(data):
+            size, kind = struct.unpack_from(">I4s", data, at)
+            yield kind, data[at + 8:at + size if size else None]
+            at += size or len(data)
+
+    def assertBare(self, before, after):
+        """No place, time or camera is left, and it is the same picture, the same way up, in the same colors."""
+        from PIL import Image, ImageOps
+        data = after.read_bytes()
+        for secret in (b"Secret", b"2001", b"Photoshop", b"xmp"):
+            self.assertNotIn(secret, data, after)
+        if after.suffix == ".jxl":
+            self.assertLessEqual({kind for kind, _b in self.boxes(data)}, {b"JXL ", b"ftyp", b"jxll", b"jxlc", b"jxlp"})
+            drawn = []
+            for i, picture in enumerate((before, after)):
+                png = Path(self.tmp) / f"drawn-{i}.png"
+                subprocess.run(["djxl", "--quiet", picture, png], check=True)
+                drawn.append(png)
+            before, after = drawn
+        with Image.open(before) as old, Image.open(after) as new:
+            self.assertEqual((new.size, new.tobytes()), (old.size, old.tobytes()), after)
+            self.assertEqual(new.info.get("icc_profile"), old.info.get("icc_profile"))
+            self.assertTrue(new.info.get("icc_profile"))
+            up = [ImageOps.exif_transpose(im) for im in (old, new)]
+            self.assertEqual((up[1].size, up[1].tobytes()), ((32, 48), up[0].tobytes()))
+            if after.parent != Path(self.tmp):                              # not what djxl drew
+                self.assertEqual(dict(new.getexif()), {0x112: 6})
+                self.assertFalse(getattr(new, "text", None))
+
+    def test_a_shared_picture_never_says_where_it_was_taken(self):
+        from unittest import mock
+        mine = Path(os.environ["XDG_CONFIG_HOME"])
+        for kind, photo in self.photos().items():
+            with self.subTest(kind):
+                was = photo.read_bytes()
+                os.environ["XDG_CONFIG_HOME"] = str(mine)
+                self.user_deck(f"hawk-{kind}", {"name": f"hawk-{kind}", "title": "Hawk", "extends": "hellfire"})
+                deckmod.write_overrides({"version": 1, "all": {}, "decks": {f"hawk-{kind}": {
+                    "wallpaper": str(photo), "wallpapers": {"mode": "single"}}}})
+                out, _left = archive.export(f"hawk-{kind}", Path(self.tmp))
+                sent = Path(self.tmp) / "sent" / f"wallpaper.{kind}"
+                sent.parent.mkdir(exist_ok=True)
+                sent.write_bytes(archive.read(out)[1][sent.name])
+                self.assertBare(photo, sent)
+                with mock.patch.object(archive.photos, "bare", lambda data: data):   # as an earlier BrOS packed it
+                    older, _left = archive.export(f"hawk-{kind}", Path(self.tmp) / "older.deck")
+                self.assertEqual(archive.read(older)[1][sent.name], was)
+                os.environ["XDG_CONFIG_HOME"] = str(Path(self.tmp) / "friend")
+                name, dest, _w = archive.import_(older)
+                self.assertBare(photo, dest / sent.name)
+                self.assertEqual((dest / sent.name).read_bytes(), sent.read_bytes())
+                (dest / sent.name).write_bytes(was)                         # one an earlier BrOS brought in
+                self.assertEqual(archive.import_(older)[0], name)           # is still the same deck
+                self.assertEqual(photo.read_bytes(), was)
+
+    def test_a_picture_in_another_format_keeps_its_turn_and_colors(self):
+        from PIL import Image, ImageOps
+        with Image.open(self.photos()["png"]) as im:
+            tiff = Path(self.tmp) / "beach.tiff"
+            im.save(tiff, exif=im.getexif(), icc_profile=im.info["icc_profile"])
+            up = ImageOps.exif_transpose(im).convert("L").resize((4, 6)).tobytes()
+            profile = im.info["icc_profile"]
+        data = archive._packed(tiff)
+        self.assertNotIn(b"Secret", data)
+        with Image.open(io.BytesIO(data)) as new:
+            self.assertEqual((new.size, dict(new.getexif()), new.info["icc_profile"]), ((32, 48), {}, profile))
+            self.assertLess(max(abs(a - b) for a, b in zip(new.convert("L").resize((4, 6)).tobytes(), up)), 6)
+
+    def test_half_a_picture_is_refused(self):
+        for kind, photo in self.photos().items():
+            data = archive.photos.bare(photo.read_bytes())
+            self.assertEqual(archive.photos.bare(data), data, kind)
+            with self.assertRaises(ValueError, msg=kind):
+                archive.photos.bare(data[:60])
 
     def test_new_deck_never_takes_the_name_of_ours(self):
         from longboard import cli
         with contextlib.redirect_stderr(io.StringIO()) as err:
-            self.assertEqual(cli.main(["new", "hellfire"]), 1)
+            self.assertEqual(cli.main(["new", "hellfire"]), 2)
         self.assertIn("Hellfire is a BrOS Deck. Give yours another name.", err.getvalue())
         self.assertEqual(deckmod.find("hellfire")[2], "builtin")
+
+    def own(self, *argv, yes=True):
+        from longboard import cli
+        os.environ["BRO_YES"] = "1" if yes else ""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = cli.main(list(argv))
+        return rc, out.getvalue() + err.getvalue()
+
+    def ride(self, name):
+        from longboard import cli
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(cli.do_ride(name, hooks=False), 0)
+
+    def test_delete_asks_and_can_be_put_back(self):
+        from unittest import mock
+        from longboard import cli, optin, owndecks
+        self.own("new", "night owl", "--from", "hellfire")
+        (env.user_decks_dir() / "night-owl" / "wallpaper.jpg").write_bytes(b"mine")
+        self.own("set", "--deck", "night owl", "window.rounding", "25", "--no-apply")
+        self.ride("night-owl")
+        before = {p: p.read_bytes() for p in (env.user_decks_dir() / "night-owl").iterdir()}
+        with mock.patch.object(owndecks.optin, "gui_possible", return_value=False), \
+                mock.patch.object(sys, "stdin", io.StringIO()):
+            self.assertEqual(self.own("delete", "night owl", yes=False)[0], 2)          # nobody there to say yes
+        with mock.patch.object(owndecks, "_sure", return_value=False) as sure:
+            self.assertEqual(self.own("delete", "current", yes=False), (1, "Night Owl stays.\n"))
+        self.assertEqual(sure.call_args[0], ("Delete Night Owl?", "You're riding it, so Hellfire takes over. You can bring it back later."))
+        self.assertEqual(before, {p: p.read_bytes() for p in before})
+        with mock.patch.object(cli, "run_hooks", return_value=0):
+            rc, said = self.own("delete", "night owl")
+        self.assertEqual((rc, cli.current_name()), (0, "hellfire"), said)
+        self.assertIn("To have it back: bro bring back my deck night owl", said)
+        self.assertNotIn("night-owl", [e["name"] for e in deckmod.all_decks()])
+        self.assertNotIn("night-owl", deckmod.read_overrides()["decks"])
+        self.assertIn("Night Owl is back. Ride it: bro ride night owl", self.own("restore")[1])
+        self.assertEqual(before, {p: p.read_bytes() for p in before})
+        self.assertEqual(deckmod.resolve("night-owl")["window"]["rounding"], 25)
+        self.assertEqual(self.own("restore")[0], 2)
+        # brought back after another took its name
+        self.own("delete", "night-owl")
+        self.own("new", "night owl")
+        self.assertIn("Night Owl 2 is back. Ride it: bro ride night owl 2", self.own("restore", "night", "owl")[1])
+        self.assertEqual(deckmod.resolve("night-owl-2")["window"]["rounding"], 25)
+
+    def test_ours_and_a_deck_others_are_made_from_stay(self):
+        self.assertIn("Hellfire is a BrOS Deck, so it stays as it is.", self.own("delete", "hellfire")[1])
+        self.assertIn("Hellfire is a BrOS Deck, so it stays as it is.", self.own("rename", "hellfire", "mine")[1])
+        self.assertIn("You have no Deck called nope.", self.own("delete", "nope")[1])
+        self.own("new", "hawk")
+        self.own("new", "kite", "--from", "hawk")
+        self.assertIn("Kite is made from Hawk, so Hawk has to stay while you have it.", self.own("delete", "hawk")[1])
+        self.assertEqual(self.own("delete", "kite")[0], 0)
+        self.assertEqual(self.own("delete", "hawk")[0], 0)
+
+    def test_rename_takes_everything_along(self):
+        from unittest import mock
+        from longboard import cli
+        self.own("new", "hawk", "--from", "hellfire")
+        self.own("new", "kite", "--from", "hawk")
+        self.own("set", "--deck", "hawk", "window.rounding", "25", "--no-apply")
+        self.ride("hawk")
+        with mock.patch.object(cli, "run_hooks", return_value=0):
+            self.assertIn("Hawk is now Night Owl.", self.own("rename", "current", "night owl")[1])
+        self.assertEqual(cli.current_name(), "night-owl")
+        self.assertEqual([e["name"] for e in deckmod.all_decks() if e["origin"] == "user"], ["kite", "night-owl"])
+        self.assertEqual(deckmod.resolve("night-owl")["window"]["rounding"], 25)
+        self.assertEqual(deckmod.resolve("night-owl")["title"], "Night Owl")
+        self.assertEqual(deckmod.lint("kite")[0], [])
+        self.assertIn("Kite is now Red Kite.", self.own("rename", "kite", "red", "kite")[1])
+        self.assertIn("You already have a Deck called Night Owl.", self.own("rename", "red kite", "night owl")[1])
+        self.assertIn("Vaporwave is a BrOS Deck. Give yours another name.", self.own("rename", "red kite", "vaporwave")[1])
 
     def evil(self, members):
         p = Path(self.tmp) / "evil.deck"
@@ -883,6 +1192,18 @@ class Archive(Sandbox):
             [("x/deck.json", json.dumps({"name": "x", "palette": {"accent": "pink"}}).encode(), "f")],
             [("x/deck.json", ok, "f"), ("x/MANIFEST.json", json.dumps({"format": "hyprbro-deck", "files": {"deck.json": "0" * 64}}).encode(), "f")],
         ]
+        for body in ({"wallpapers": {"variants": ["/etc/hostname"]}}, {"wallpapers": {"continuation": ["../../x.png"]}},
+                     {"less_motion": {"wallpaper": "~/.ssh/id_ed25519"}}, {"drip": {"sound_file": "/home/you/x.wav"}},
+                     {"drip": {"open": "x\nos.execute('touch ~/pwned')"}}, {"live": {"wallpaper": "$(touch ~/pwned)"}},
+                     {"bouncer": {"wallpaper": "/etc/hostname"}}, {"made": {"up": {"by": "../someone"}}},
+                     {"drip": {"per_app": {"a\"] = os.exit() --": "burn"}}}, {"cursor": {"theme": "../../x"}},
+                     {"title": "<img src='http://somewhere/x.png'>"}, {"blurb": "two\nlines"},
+                     {"window": {"blur_tuning": {"aurora": {"speed": float("inf")}}}}):
+            cases.append([("x/deck.json", json.dumps({"name": "x", **body}).encode(), "f")])
+        cases += [[("x/deck.json", ok, "f"), ("x/" + name, data, "f")] for name, data in (
+            ("wallpaper.jpg", b"push graphic-context"), ("preview.webp", b"<svg/>"),
+            ("wallpaper$(id).jpg", b"\xff\xd8\xff"), ("wallpaper\n.jpg", b"\xff\xd8\xff"))]
+        cases += [[("x/deck.json", b"[" * 200000, "f")], [("x/deck.json", ok, "f"), ("x/MANIFEST.json", b"[]", "f")]]
         for i, c in enumerate(cases):
             with self.assertRaises(archive.ImportError_, msg=str(i)):
                 archive.import_(self.evil(c))

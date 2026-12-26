@@ -17,4 +17,4 @@ fi
 # shellcheck source=../../core/lib/hooks.sh
 [ -f "$HYPRBRO_ROOT/core/lib/hooks.sh" ] && . "$HYPRBRO_ROOT/core/lib/hooks.sh"
 exec python3 -I -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from longboard.wallcli import main; sys.exit(main(sys.argv[1:]))' \
-    "$(dirname "$self")/../lib" "$@"
+    "${self%/*/*}/lib" "$@"

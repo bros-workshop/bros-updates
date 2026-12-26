@@ -5,13 +5,13 @@
   "subtitle": "a small companion for your desktop",
   "icon": "sparkles",
   "order": 49,
-  "main_controls": ["enabled", "head", "height", "build", "wandering", "talk", "bubble_style", "speaker_name"],
+  "main_controls": ["enabled", "head", "costume", "hat", "height", "build", "wandering", "talk", "bubble_style", "speaker_name"],
   "one_page": {
     "stage": "LittleBro",
     "poster": "bruddy/customize/previews/stage/showroom.png",
     "groups": [
       {"title": "Little Bro", "controls": ["enabled", ["pick", "return", "hide"]]},
-      {"title": "Looks", "controls": ["head", "body", "more_skater", "build", "height"]},
+      {"title": "Looks", "controls": ["head", "costume", "hat", "body", "more_skater", "build", "height"]},
       {"title": "Out and about", "controls": ["interactivity", "wandering", "getting_around"]},
       {"title": "Habits", "controls": ["idle_moments", "motion", "games"]},
       {"title": "Speech", "controls": ["talk", "bubble_style", "speaker_name"]}
@@ -221,6 +221,42 @@
               }
             },
             {
+              "value": "ring",
+              "label": "Neon ring",
+              "aliases": ["neon ring"],
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/ring.png",
+                "loop": "{root}/bruddy/customize/previews/ring.gif"
+              }
+            },
+            {
+              "value": "cats",
+              "label": "Cat headset",
+              "aliases": ["cat headset", "cat ears"],
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/cats.png",
+                "loop": "{root}/bruddy/customize/previews/cats.gif"
+              }
+            },
+            {
+              "value": "abracadabro",
+              "label": "Abracadabro",
+              "aliases": ["silk", "magician's silk"],
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/abracadabro.png",
+                "loop": "{root}/bruddy/customize/previews/abracadabro.gif"
+              }
+            },
+            {
+              "value": "moonshine",
+              "label": "Moonshine",
+              "aliases": ["moth wings", "bottle"],
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/moonshine.png",
+                "loop": "{root}/bruddy/customize/previews/moonshine.gif"
+              }
+            },
+            {
               "value": "match",
               "label": "Match my Deck",
               "aliases": ["match my deck"],
@@ -230,6 +266,77 @@
               }
             }
           ]
+        },
+        {
+          "key": "costume",
+          "label": "Costume",
+          "help": "Little Bro dresses for your Deck, or wears what you pick on every Deck.",
+          "type": "choice",
+          "layout": "tiles",
+          "default": "match",
+          "choices": [
+            {
+              "value": "match",
+              "label": "Match my Deck",
+              "aliases": ["match my deck", "my deck"],
+              "help": "A scarf on Hyperborea, a hoodie on Zalgo and a tie on Business.",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/costume-match.png",
+                "loop": "{root}/bruddy/customize/previews/costume-match.gif"
+              }
+            },
+            {
+              "value": "scarf",
+              "label": "Scarf",
+              "help": "A knitted scarf with two loose ends.",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/costume-scarf.png",
+                "loop": "{root}/bruddy/customize/previews/costume-scarf.gif"
+              }
+            },
+            {
+              "value": "hoodie",
+              "label": "Hoodie",
+              "help": "The hood stays down.",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/costume-hoodie.png",
+                "loop": "{root}/bruddy/customize/previews/costume-hoodie.gif"
+              }
+            },
+            {
+              "value": "tie",
+              "label": "Tie",
+              "aliases": ["necktie"],
+              "help": "A necktie, worn in front.",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/costume-tie.png",
+                "loop": "{root}/bruddy/customize/previews/costume-tie.gif"
+              }
+            },
+            {
+              "value": "none",
+              "label": "None",
+              "aliases": ["no costume", "nothing"],
+              "help": "Just him.",
+              "preview": {
+                "image": "{root}/bruddy/customize/previews/costume-none.png",
+                "loop": "{root}/bruddy/customize/previews/costume-none.gif"
+              }
+            }
+          ]
+        },
+        {
+          "key": "hat",
+          "sources": [["json", "~/.config/hyprbro/bruddy.json", "{key}"], ["deck", "", "bruddy.{key}"]],
+          "label": "Top hat",
+          "aliases": ["magic hat", "magician's hat", "wand"],
+          "help": "Goes with any costume. He does a magic trick now and then while he wears it. Abracadabro brings one along.",
+          "type": "toggle",
+          "default": false,
+          "preview": {
+            "image": "{root}/bruddy/customize/previews/hat.png",
+            "loop": "{root}/bruddy/customize/previews/hat.gif"
+          }
         },
         {
           "key": "height",
@@ -475,6 +582,7 @@
       "options": [
         {
           "key": "pick",
+          "look": [0.655, 0.63, 2.5],
           "label": "Pick him up",
           "button": "Pick him up",
           "help": "He relaxes briefly into a held pose and settles back in place.",
@@ -491,6 +599,7 @@
         },
         {
           "key": "hide",
+          "look": [0.84, 0.78, 2.4],
           "label": "Hide for now",
           "button": "Hide for now",
           "help": "Give him the rest of this session off.",
@@ -506,6 +615,7 @@
         },
         {
           "key": "return",
+          "look": [0.84, 0.78, 2.4],
           "label": "Bring back",
           "button": "Bring back",
           "help": "Let him return when there is a clear edge.",

@@ -2,17 +2,16 @@
 
 from collections import defaultdict
 from functools import lru_cache
-import ast
 import json
+import marshal
 from math import isfinite
 import os
 from pathlib import Path
 import re
-import runpy
 import shlex
 import stat
 import subprocess
-import tomllib
+import sys
 
 from . import env
 
@@ -27,6 +26,7 @@ def words(value):
 
 
 def _literals(path):
+    import ast
     result = {}
     for ast_node in ast.parse((env.ROOT / path).read_text()).body:
         if isinstance(ast_node, ast.Assign) and isinstance(ast_node.targets[0], ast.Name):
@@ -50,6 +50,8 @@ def _literals(path):
 
 def _lock_defaults(source):
     """Extract repository-owned defaults from Bouncer's annotated config template."""
+    import ast
+    import tomllib
     template = source.split("const char *config_template(void)", 1)[1].split("\n}", 1)[0]
     text = "".join(ast.literal_eval(line) for line in re.findall(r'"(?:[^"\\]|\\.)*"', template))
     defaults = {}
@@ -129,6 +131,8 @@ def _readers(key, actions):
 
 def compile_index(cat):
     """Join catalog settings, schema leaves and documented backend capabilities."""
+    import runpy
+    import tomllib
     from . import values
 
     manifest = tomllib.loads((env.LINGO / "catalog" / "_setting-areas.toml").read_text())["areas"]
@@ -399,7 +403,7 @@ def compile_index(cat):
             if tail == "open":
                 value_aliases = fx_info.get("OPEN_ALIASES", {})
             else:
-                value_aliases = {"glitch": "glitch-out", "glitchout": "glitch-out", "glitch_out": "glitch-out"}
+                value_aliases = {"glitch": "glitch-out", **fx_info.get("CLOSE_ALIASES", {})}
             legacy = {"set": [["fx", "set", tail + "_pool", PLACEHOLDER], ["fx", "set", tail, "only", PLACEHOLDER]],
                       "reset": [["fx", "unset", tail + "_pool"]]}
         if name == env.products.PET_COMMAND and tail in pet_defaults:
@@ -551,6 +555,8 @@ def compile_index(cat):
                 actions["get"] = ["boot", "get", "rotation"]
                 actions["try"] = ["boot", "preview", PLACEHOLDER]
                 try_values = dropin_info["ALL_ACTS"]
+        if full_key == "keyboard.layout":
+            actions.update(set=[*cmd, PLACEHOLDER], get=["keyboard", "status"])
         if name == "roam" and len(cmd) == 2:
             actions["set"] = [*cmd, tail, PLACEHOLDER]
             actions["reset"] = [*cmd, tail, str(roam_defaults[tail])]
@@ -615,6 +621,8 @@ def compile_index(cat):
             provider, value_aliases, current, try_values, legacy)
         if name == env.products.PET_COMMAND and tail == "screen_awareness":
             labels = {"true": "on", "false": "off"}
+        if full_key == "noctalia.builtin":
+            labels = {"Noctalia": "Original"}   # the name Studio shows for it
         if labels:
             areas[name]["keys"][words(short)]["value_labels"] = labels
         # Display the owner's fallback in the picker without changing an explicit deck row.
@@ -691,10 +699,47 @@ def _populate_canonical(area_name, keys):
         row["canonical"] = canonical
 
 
-@lru_cache(maxsize=1)
 def load():
-    with (env.LINGO / "catalog" / INDEX).open() as stream:
-        return json.load(stream)
+    return _tables()[0]
+
+
+@lru_cache(maxsize=1)
+def _tables():
+    """(the index, its settings by the shape of their command), kept compiled: most sentences read both."""
+    index = env.LINGO / "catalog" / INDEX
+    kept = env.lingo_cache() / "settings.marshal"
+    stamp = []
+    for path in (index, Path(__file__)):
+        info = path.stat()
+        stamp += [str(path), info.st_mtime_ns, info.st_size, info.st_ino]
+    use_cache = os.environ.get("LINGO_NO_CACHE") != "1"
+    if use_cache:
+        try:
+            found, tables = marshal.loads(kept.read_bytes())
+            if found == stamp:
+                return tables
+        except (OSError, ValueError, EOFError, TypeError):
+            pass
+    data = json.loads(index.read_text(), object_pairs_hook=_shared)
+    tables = data, _by_shape(data)
+    if use_cache and env.env_sane()[0]:
+        try:
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            new = kept.with_name(f"{kept.name}.{os.getpid()}")
+            new.write_bytes(marshal.dumps((stamp, tables)))
+            os.replace(new, kept)
+        except (OSError, ValueError):
+            pass
+    return tables
+
+
+def _shared(pairs):
+    """Equal words become one string, which the compiled copy then holds once."""
+    def one(value):
+        if isinstance(value, list):
+            return [one(v) for v in value]
+        return sys.intern(value) if isinstance(value, str) else value
+    return {sys.intern(k): one(v) for k, v in pairs}
 
 
 def area(index, word):
@@ -770,6 +815,9 @@ def current_values(area_name, area_data):
     """Batch local read-only setting observations with a bounded lookup."""
     from . import values
     keys = area_data["keys"]
+    # Someone asked what is set, so wait for the real answer. It is shown as soon as it is there.
+    # A cold start on a busy PC takes over two seconds.
+    wait = 5
 
     def read():
         return _read_current_values(area_data)
@@ -778,9 +826,9 @@ def current_values(area_name, area_data):
         return {}
     if area_name == "mouse":
         # Fluid loads its renderer settings and matches every preset on first use.
-        # Allow for a cold start. On timeout never mark a default as the current pick.
-        return dict(values.local_values("settings mouse", read, timeout=0.15))
-    observed = dict(values.local_values("settings " + area_name, read))
+        # On timeout never mark a default as the current pick.
+        return dict(values.local_values("settings mouse", read, timeout=wait))
+    observed = dict(values.local_values("settings " + area_name, read, timeout=wait))
     if area_name == env.products.PET_COMMAND:
         # The file reader already supplies the owner's defaults. A timed-out
         # observation cannot tell us which choice is in use.
@@ -788,7 +836,7 @@ def current_values(area_name, area_data):
     if area_name == "lock":
         # Keep the cheap file observations even if starting Bouncer or loading
         # fonts takes longer than the separate native lookup budget.
-        native = dict(values.local_values("settings lock effective", _lock_current))
+        native = dict(values.local_values("settings lock effective", _lock_current, timeout=wait))
         for key, row in keys.items():
             if native_key := row.get("current", {}).get("native_key"):
                 effective = _lookup(native, native_key)
@@ -797,6 +845,7 @@ def current_values(area_name, area_data):
     return observed or {key: row["default"] for key, row in keys.items() if "default" in row}
 
 def _lock_current():
+    import tomllib
     binary = next((path for path in (env.lib_dir() / "bouncer/bouncer", env.ROOT / "bouncer/build/bouncer")
                    if os.access(path, os.X_OK)), None)
     if binary is None:
@@ -804,7 +853,7 @@ def _lock_current():
     config_env = {**os.environ, "HYPRBRO_CONFIG": str(env.config_dir()), "HYPRBRO_DECK": str(env.deck_file()),
                   "HYPRBRO_STATE": str(env.state_dir())}
     try:
-        dump = subprocess.run([binary, "config"], env=config_env, capture_output=True, text=True, timeout=0.023)
+        dump = subprocess.run([binary, "config"], env=config_env, capture_output=True, text=True, timeout=2)
         return tomllib.loads(dump.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return {}
@@ -825,6 +874,7 @@ def _lookup(document, key):
 def _mouse_reader():
     # The effect owner matches presets against the entire group. It also resolves
     # inherited Deck choices and old effect names. Read the manifests once per process.
+    import runpy
     owner = runpy.run_path(str(env.ROOT / "fluid/lib/mouse.py"))
     return owner["snapshot"], owner["catalog"](), owner["normalize_state"]
 
@@ -854,6 +904,7 @@ def _read_current_values(area_data, *, deck=None, documents=None):
                             if kind == "text":
                                 documents[source] = blob.decode("utf-8").strip()
                             elif kind == "toml":
+                                import tomllib
                                 documents[source] = tomllib.loads(blob.decode("utf-8"))
                             elif kind == "assignments":
                                 documents[source] = dict(re.findall(
@@ -926,17 +977,16 @@ BACKEND_ALIASES = {"longboard": "deck", "boombox": "sound", "shelf": "bar", "dri
                    "dropin": "boot", "fluid": "plasma"}
 
 
-@lru_cache(maxsize=1)
-def _inverse():
-    shapes = defaultdict(list)
-    for name, area_data in load()["areas"].items():
+def _by_shape(index):
+    shapes = {}
+    for name, area_data in index["areas"].items():
         for row in area_data["keys"].values():
             for verb, template in row["actions"].items():
                 for form in [template, *row.get("legacy", {}).get(verb, [])]:
                     target = (BACKEND_ALIASES.get(form[0], form[0]), *form[1:])
                     if target[:2] in (("deck", "ride"), ("deck", "preview")):
                         continue  # Existing launch actions remain natural canonical commands.
-                    shapes[(target[0], len(target))].append((target, verb, name, row))
+                    shapes.setdefault((target[0], len(target)), []).append((target, verb, name, row))
     return shapes
 
 
@@ -944,14 +994,16 @@ def shortest(argv):
     """Translate real backend argv to the shortest unambiguous verb-first form."""
     if not argv:
         return None
-    index = load()
+    index, shapes = _tables()
     base = BACKEND_ALIASES.get(argv[0], argv[0])
     argv = (base, *argv[1:])
     if base == "deck" and "--all" in argv[2:]:
         # The scope flag may come before or after the key; the catalog's templates put it last.
         argv = (*(word for word in argv if word != "--all"), "--all")
     result = []
-    for target, verb, name, row in _inverse().get((base, len(argv)), ()):
+    for target, verb, name, row in shapes.get((base, len(argv)), ()):
+        if len(argv) > 1 and target[1] != argv[1] and target[1] != PLACEHOLDER:
+            continue  # most differ here
         if any(a != b and b != PLACEHOLDER for a, b in zip(argv, target)):
             continue
         value = argv[target.index(PLACEHOLDER)] if PLACEHOLDER in target else None

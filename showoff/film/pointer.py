@@ -12,6 +12,7 @@ A script is a list of steps on the deck shot's own clock (seconds from the shot'
 import math
 
 W, H = 1280, 720
+PLASMA_START = (640, 625)  # bottom of the opening circle
 HOME = (760.0, 618.0)            # the open strip under the windows: where the pointer waits
 
 

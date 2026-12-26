@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# bro-help: be reminded at a time, or when you get back
+set -eu
+exec python3 -IB "$(dirname "$(readlink -f "$0")")/../remind.py" "$@"

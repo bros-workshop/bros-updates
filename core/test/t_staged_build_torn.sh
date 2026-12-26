@@ -72,49 +72,4 @@ while IFS= read -r hook; do
     [ "$rc" -eq 0 ] || echo "note [$T_NAME]: $comp install hook exited $rc ($(tail -n 1 "$W/out.$comp" | cut -c1-120)); tree still compared" >&2
 done < <(git ls-files '*/hooks/install')
 
-# ---- C. the documented way out is harmless to the previous release
-# docs/UPDATES.md tells a machine stuck on 12.1 to delete every staged Bouncer build folder and run bro update again.
-# Two staged releases in the sandbox home: PREVIOUS (Bouncer as published before the fix: its hook builds in-tree) and
-# TARGET (torn header). Run the documented line as written, then reinstall both: each must rebuild from no build folder.
-line=$(grep -m1 '^rm -rf ~/.local/lib/hyprbro/release/\*/bouncer/build$' "$REPO/docs/UPDATES.md")
-check "C: docs/UPDATES.md carries the way-out line" test -n "$line"
-# The stable publisher and the workbench have separate histories. Prefer the
-# actual 12.1 tree, otherwise use the last workbench tree with an in-place build.
-PREV=f4f7f78f84c1035393c577761840dbab5fc71f47
-if ! git cat-file -e "$PREV^{commit}" 2>/dev/null; then
-    PREV=376c98aa13fe15810d3e42fa11eb58c5cafeecf5
-fi
-if [ "$PREV" = "$ID" ] || ! git cat-file -e "$PREV:bouncer/hooks/install" 2>/dev/null; then
-    no "C: need the previous Bouncer hook in history (fetch v2026.12.1)"
-    t_done
-    exit
-fi
-rel="$HOME/.local/lib/hyprbro/release"
-case "$(realpath -m "$HOME")" in "$(realpath -m "${HYPRBRO_TEST_SANDBOX:-/nonexistent}")"/*) ;; *) no "C: HOME is not inside the sandbox; not running the way-out line"; t_done; exit ;; esac
-mkdir -p "$rel/$PREV" "$rel/$ID"
-# Public 12.1 predates the tools directory.
-for r in "$PREV" "$ID"; do
-    paths=(bouncer core)
-    ! git cat-file -e "$r:showoff/tools/film_frame.h" 2>/dev/null || paths+=(showoff/tools/film_frame.h)
-    (set -o pipefail; git archive "$r" "${paths[@]}" | tar -x -C "$rel/$r") ||
-        { no "C: cannot stage Bouncer and Core from $r"; t_done; exit; }
-done
-for r in "$PREV" "$ID"; do printf 'commit=%s\ntime=now\nfrom=%s\n' "$r" "$REPO" >"$rel/$r/.hyprbro-release"; done
-listing "$rel" >"$W/c.base"
-for r in "$PREV" "$ID"; do make -s -C "$rel/$r/bouncer" -j3 build/bouncer >/dev/null 2>&1; done
-check "C: previous release has a built bouncer/build" test -x "$rel/$PREV/bouncer/build/bouncer"
-check "C: target release has a built bouncer/build" test -x "$rel/$ID/bouncer/build/bouncer"
-th=$rel/$ID/bouncer/build/proto/xdg-shell-client-protocol.h
-head -c 200 "$th" >"$th.cut" && mv -f "$th.cut" "$th"; touch -d '+1 min' "$th"
-if [ "$(find "$rel" -mindepth 1 -maxdepth 1 | wc -l)" -eq 2 ]; then bash -c "$line"; else no "C: unexpected releases in the sandbox home; not running the way-out line"; fi
-check "C: the line removed both build folders" test ! -e "$rel/$PREV/bouncer/build" -a ! -e "$rel/$ID/bouncer/build"
-listing "$rel" >"$W/c.now"
-check "C: it removed nothing else (sources identical to the archives)" cmp -s "$W/c.base" "$W/c.now"
-for r in "$PREV" "$ID"; do
-    rm -f "$HOME/.local/lib/hyprbro/bouncer/bouncer"
-    run_hook "$rel/$r" bouncer; rc=$?
-    check "C: reinstalling ${r:0:8} Bouncer from an absent build folder exits 0 (rc $rc)" test "$rc" -eq 0
-    [ "$rc" -eq 0 ] || tail -n 6 "$W/out.bouncer" >&2
-    check "C: ${r:0:8}'s installed bouncer runs" "$HOME/.local/lib/hyprbro/bouncer/bouncer" --version
-done
 t_done

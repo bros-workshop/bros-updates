@@ -124,12 +124,17 @@ class Change:
     before: Timer
     minutes: int  # Zero ends this exact hold.
 
+    @property
+    def ability(self):
+        return "awake.hold" if self.minutes else "awake.resume"
+
     def command(self):
         return w.AWAKE_COMMAND.format(length=duration(self.minutes * 60)) if self.minutes else w.AWAKE_STOP
 
 
 @dataclass(frozen=True)
 class Lock:
+    ability = "awake.lock"
     before: Timer
 
 

@@ -1,15 +1,19 @@
 """Corresponding source for the printing packages, from the local source store.
 
-plan ROOT                     list the recipe and upstream files each package still needs
+plan ROOT [--pack PACK]       list the recipe and upstream files each package still needs,
+                               and with the output of pack.py, each driver in it
 assemble ROOT PACKAGES OUTPUT  write one source archive per package that has every input,
                                plus a house build receipt for each BrOS package
 
 ROOT uses the source store layout (recipe-NAME/recipe-NAME-TAG.tar.gz and
 source-NAME/FILE). PACKAGES is the build.py output with packages.json.
 Every upstream file is checked against the checksums in the Arch recipe.
+A package with printer drivers inside carries their source too, named by the
+list in that package.
 Nothing is fetched, extracted to disk or run.
 """
 import argparse
+from fnmatch import fnmatchcase
 import gzip
 import hashlib
 import io
@@ -24,6 +28,10 @@ import tarfile
 HERE = Path(__file__).resolve().parent
 PINS = HERE / "stock.json"
 TOOLS = ("build.py", "stock.json", "sources.py", "README.md")
+PACK_TOOLS = ("hardware/print/pack.py", "hardware/print/epson.py", "hardware/print/laser.py", "hardware/print/rastertopclxl.py",
+              "hardware/print/drivers.json", "hardware/print/LICENSES.md", "hardware/lib/print_pack.py",
+              "hardware/print/drivers/build.py", "hardware/print/drivers/SHA256SUMS")
+READY_BUILT = b"\x7fELF", b"!<arch>\n", b"MZ\x90"
 
 
 def digest(data, algorithm="sha256"):
@@ -119,6 +127,70 @@ def plan(root, pins):
     return missing
 
 
+def drivers(package):
+    """What pack.py put into this package, by its own list."""
+    with tarfile.open(package, "r:zst") as archive:
+        try:
+            return json.loads(archive.extractfile("usr/share/bros-print/pack/sources.json").read())
+        except KeyError:
+            return {}
+
+
+def plan_drivers(root, pins):
+    missing = plan(root, {name: pin for name, pin in pins.items() if "version" in pin})
+    for name, pin in pins.items():
+        path = root / f"source-{name}" / pin["filename"]
+        if pin.get("is_source") and not (path.is_file() and digest(path.read_bytes()) == pin["sha256"]):
+            missing[name] = [str(path.relative_to(root))]
+    return missing
+
+
+def without(data, patterns):
+    """The same archive without the ready-built programs that came with no source. Also says which they were."""
+    raw, gone = io.BytesIO(), {}
+    with tarfile.open(fileobj=io.BytesIO(data)) as old, tarfile.open(fileobj=raw, mode="w", format=tarfile.GNU_FORMAT) as new:
+        for member in old:
+            body = old.extractfile(member).read() if member.isfile() else b""
+            path = member.name.partition("/")[2]
+            if any(fnmatchcase(path, pattern) for pattern in patterns):
+                gone[path] = digest(body)
+            elif body.startswith(READY_BUILT):
+                raise ValueError(f"{member.name} is ready-built. Find its source or leave it out in drivers.json.")
+            else:
+                new.addfile(member, io.BytesIO(body) if member.isfile() else None)
+    return gzip.compress(raw.getvalue(), 9, mtime=0), gone
+
+
+def driver_entries(root, pins):
+    """The source of every packed driver, with a paragraph on each for SOURCE.md."""
+    entries, lines = {}, ["", "## The printer drivers inside it", "",
+                          "`python3 bros/hardware/print/pack.py` built them from the archives named in `bros/hardware/print/drivers.json`. Arch built",
+                          "each one, except the drivers whose recipe is BrOS's own. `bros/hardware/print/drivers/build.py` builds those.",
+                          "`bros/hardware/print/LICENSES.md` has the license of each group. A printer description from Foomatic is its own",
+                          "source. The package holds each one unchanged, with its notice."]
+    for name, pin in pins.items():
+        place = f"drivers/{name}"
+        if pin.get("is_source"):
+            entries[f"{place}/{pin['filename']}"] = (root / f"source-{name}" / pin["filename"]).read_bytes()
+            lines += ["", f"- `{place}/{pin['filename']}`: the database that the index of printer IDs is made from"]
+        if "version" not in pin:
+            continue
+        files, info = read_recipe(recipe_path(root, name, pin["version"]))
+        entries |= {f"{place}/recipe/{file}": data for file, data in files.items()}
+        lines += ["", f"- `{place}/recipe/`: {'Arch' if '://' in pin['recipe'] else 'BrOS'}'s recipe for {name} {pin['version']}, {pin['recipe']}"]
+        for filename, url, algorithm, checksum in upstream(info):
+            data, gone = (root / f"source-{name}" / filename).read_bytes(), {}
+            if pin.get("leave_out"):
+                data, gone = without(data, pin["leave_out"])
+                filename = filename.removesuffix(".tar.gz") + "-trimmed.tar.gz"
+            entries[f"{place}/upstream/{filename}"] = data
+            lines.append(f"- `{place}/upstream/{filename}`: {url}, {algorithm} `{checksum}`" + (" before trimming" if gone else ""))
+            if gone:
+                lines.append("  That archive also held these ready-built programs. The packed driver uses none of them, so they were left out:")
+                lines += [f"  - `{path}` sha256 `{value}`" for path, value in sorted(gone.items())]
+    return entries, lines
+
+
 def tar_bytes(entries, epoch):
     raw = io.BytesIO()
     with tarfile.open(fileobj=raw, mode="w", format=tarfile.GNU_FORMAT) as archive:
@@ -135,7 +207,7 @@ def tar_bytes(entries, epoch):
     return out.getvalue()
 
 
-def notice(stock, pin, row, recipe, sources):
+def notice(stock, pin, row, recipe, sources, more=()):
     house = row["origin"] == "bros"
     lines = [f"# Source for {row['name']} {row['version']}", "",
              f"This archive is the corresponding source for the {row['name']} binary that BrOS ships.",
@@ -148,6 +220,7 @@ def notice(stock, pin, row, recipe, sources):
     lines += ["", f"- Arch binary: `{pin['filename']}` sha256 `{pin['sha256']}`",
               f"- Arch recipe: {pin['source']}", f"- Recipe archive sha256: `{recipe}`"]
     lines += [f"- `upstream/{name}`: {url}" for name, url in sources]
+    lines += more
     return ("\n".join(lines) + "\n").encode()
 
 
@@ -163,6 +236,10 @@ def assemble(root, packages, output, commit, reproduced, pins):
         package = packages / row["filename"]
         if digest(package.read_bytes()) != row["sha256"]:
             raise ValueError(f"{row['filename']} differs from packages.json")
+        held, more = drivers(package), []
+        if need := [item for needed in plan_drivers(root, held).values() for item in needed]:
+            missing[stock] = need
+            continue
         recipe = recipe_path(root, base, pin["version"])
         files, info = read_recipe(recipe)
         entries = {f"recipe/{name}": data for name, data in files.items()}
@@ -175,7 +252,11 @@ def assemble(root, packages, output, commit, reproduced, pins):
             listed.append((filename, "see stock.json"))
         if row["origin"] == "bros":
             entries |= {f"bros/{name}": (HERE / name).read_bytes() for name in TOOLS}
-        entries["SOURCE.md"] = notice(stock, pin, row, digest(recipe.read_bytes()), listed)
+        if held:
+            entries |= {f"bros/{name}": (HERE.parents[1] / name).read_bytes() for name in PACK_TOOLS}
+            carried, more = driver_entries(root, held)
+            entries |= carried
+        entries["SOURCE.md"] = notice(stock, pin, row, digest(recipe.read_bytes()), listed, more)
         entries["SHA256SUMS"] = "".join(f"{digest(data)}  {name}\n"
                                         for name, data in sorted(entries.items())).encode()
         epoch = builddate(package)
@@ -215,6 +296,7 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("plan")
     check.add_argument("root", type=Path)
+    check.add_argument("--pack", type=Path)
     build = commands.add_parser("assemble")
     build.add_argument("root", type=Path)
     build.add_argument("packages", type=Path)
@@ -224,8 +306,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     pins = json.loads(PINS.read_text())
     if args.command == "plan":
-        missing = plan(args.root, pins)
-        for stock in pins:
+        held = json.loads((args.pack / "sources.json").read_text()) if args.pack else {}
+        missing = plan(args.root, pins) | plan_drivers(args.root, held)
+        for stock in [*pins, *held]:
             print(f"{stock}: " + ("complete" if stock not in missing else "needs " + "; ".join(missing[stock])))
         return 1 if missing else 0
     commit = args.commit or subprocess.run(["git", "-C", str(HERE), "rev-parse", "HEAD"], check=True,

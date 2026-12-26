@@ -57,7 +57,7 @@ path = "fx preview"
 summary = "render an effect offscreen to an image (or video)"
 safety = "read"
 body = "Uses drip's offscreen harness (GPU, no window, nothing on your desktop) and prints the path of the contact sheet."
-args = [{ name = "EFFECT", values = ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "burn", "scatter", "glitch-out", "shatter", "slime"], summary = "stardust liquid portal glitch spiral smoke burn scatter glitch-out shatter slime" }]
+args = [{ name = "EFFECT", values = ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "pour", "burn", "scatter", "glitch-out", "shatter", "slime", "unravel", "eclipse", "sleeve", "nightcap"], summary = "stardust liquid portal glitch spiral smoke daybreak silk pour burn scatter glitch-out shatter slime unravel eclipse sleeve nightcap" }]
 flags = [
     { name = "--fire", arg = "COLOR", values = "@drip-fire", summary = "fire color for burn" },
     { name = "--window", arg = "KIND", values = ["terminal", "contract"], summary = "what the test window shows" },
@@ -70,7 +70,7 @@ path = "fx get"
 summary = "show the saved pools and window effect settings"
 safety = "read"
 usage = "bro fx get [KEY]"
-args = [{ name = "KEY", optional = true, values = [["open_pool", "the opening effects (a list)"], ["close_pool", "the closing effects (a list)"], ["open", "one opening effect, shuffle or none"], ["close", "one closing effect, shuffle or none"], ["fire", "the burn color"], ["fire_colors", "two to four colors from core to edge"], ["fire_style", "the active fire style"], ["combo", "Slime cut count, 1–3"], ["shatter_force", "Shatter force: calm, punchy, violent, or a number from 0 to 1"], ["app_rules", "per-app rules with editable fields"], ["less_motion", "whether Welcome’s reduced-motion preference is active"], ["weighted_open", "use opening weights"], ["weighted_close", "use closing weights"], ["random_open", "opening effect weights"], ["random_close", "closing effect weights"], ["glitch_opt_in", "allow weighted Glitch draws"], ["sound_file", "Burn sound file"], ["sound_volume", "Burn sound level"], ["open_duration", "Default opening duration"], ["close_duration", "Default closing duration"], ["exclude_class", "Excluded window classes"], ["exclude_title", "Excluded window titles"], ["min_size", "Minimum window side"], ["max_concurrent", "Simultaneous effects per direction"], ["blur", "Frost behind closing windows"], ["refraction", "Refract the background"], ["keep_popin", "Keep Hyprland’s opening animation"], ["open_fullscreen", "Include fullscreen openings"], ["per_app", "per-app rules (JSON)"], ["neighbor_delay", "seconds for tiled neighbors to slide into freed space, 0-3"], ["max_fps", "frame cap for effects, 0 = display rate"], ["blur_xray", "blur behind effects: 0 off, 1 cheap, 2 full"], ["scanlines", "the house scanlines on effects"], ["sound", "the burn crackle (opt-in)"], ["quality", "effect resolution, 0.25-1"], ["enabled", "every Drip effect on or off"]], summary = "one setting (none: all of them)" }]
+args = [{ name = "KEY", optional = true, values = [["open_pool", "the opening effects (a list)"], ["close_pool", "the closing effects (a list)"], ["open", "one opening effect, shuffle or none"], ["close", "one closing effect, shuffle or none"], ["fire", "the burn color"], ["fire_colors", "two to four colors from core to edge"], ["fire_style", "the active fire style"], ["combo", "Slime cut count, 1–3"], ["unravel", "how Unravel comes undone: freestyle or plain"], ["eclipse", "how Eclipse and Daybreak cross a window"], ["silk", "how Silk and Sleeve move: showtime or sleight"], ["pour", "how Pour and Nightcap fold the light"], ["shatter_force", "Shatter force: calm, punchy, violent, or a number from 0 to 1"], ["app_rules", "per-app rules with editable fields"], ["less_motion", "whether Welcome’s reduced-motion preference is active"], ["weighted_open", "use opening weights"], ["weighted_close", "use closing weights"], ["random_open", "opening effect weights"], ["random_close", "closing effect weights"], ["glitch_opt_in", "allow weighted Glitch draws"], ["sound_file", "Burn sound file"], ["sound_volume", "Burn sound level"], ["open_duration", "Default opening duration"], ["close_duration", "Default closing duration"], ["exclude_class", "Excluded window classes"], ["exclude_title", "Excluded window titles"], ["min_size", "Minimum window side"], ["max_concurrent", "Simultaneous effects per direction"], ["blur", "Frost behind closing windows"], ["refraction", "Refract the background"], ["keep_popin", "Keep Hyprland’s opening animation"], ["open_fullscreen", "Include fullscreen openings"], ["per_app", "per-app rules (JSON)"], ["neighbor_delay", "seconds for tiled neighbors to slide into freed space, 0-3"], ["max_fps", "frame cap for effects, 0 = display rate"], ["blur_xray", "blur behind effects: 0 off, 1 cheap, 2 full"], ["scanlines", "the house scanlines on effects"], ["sound", "the burn crackle (opt-in)"], ["quality", "effect resolution, 0.25-1"], ["enabled", "every Drip effect on or off"]], summary = "one setting (none: all of them)" }]
 examples = [["bro fx get", "every Drip setting"], ["bro fx get open_pool", "what windows open with"]]
 
 [[command]]
@@ -85,7 +85,7 @@ the stock pool, `none` leaves it to Hyprland.
 For a weighted draw, set weighted_open or weighted_close to true and edit random_open or random_close.
 Glitch effects are opt-in.
 """
-args = [{ name = "KEY", values = [["open_pool", "the opening effects (a list)"], ["close_pool", "the closing effects (a list)"], ["open", "one opening effect, shuffle or none"], ["close", "one closing effect, shuffle or none"], ["fire", "the burn color"], ["fire_colors", "two to four colors from core to edge"], ["combo", "Slime cut count, 1–3"], ["shatter_force", "Shatter force: calm, punchy, violent, or a number from 0 to 1"], ["weighted_open", "use opening weights"], ["weighted_close", "use closing weights"], ["random_open", "opening effect weights"], ["random_close", "closing effect weights"], ["glitch_opt_in", "allow weighted Glitch draws"], ["sound_file", "Burn sound file"], ["sound_volume", "Burn sound level"], ["open_duration", "Default opening duration"], ["close_duration", "Default closing duration"], ["exclude_class", "Excluded window classes"], ["exclude_title", "Excluded window titles"], ["min_size", "Minimum window side"], ["max_concurrent", "Simultaneous effects per direction"], ["blur", "Frost behind closing windows"], ["refraction", "Refract the background"], ["keep_popin", "Keep Hyprland’s opening animation"], ["open_fullscreen", "Include fullscreen openings"], ["per_app", "per-app rules (JSON)"], ["neighbor_delay", "seconds for tiled neighbors to slide into freed space, 0-3"], ["max_fps", "frame cap for effects, 0 = display rate"], ["blur_xray", "blur behind effects: 0 off, 1 cheap, 2 full"], ["scanlines", "the house scanlines on effects"], ["sound", "the burn crackle (opt-in)"], ["quality", "effect resolution, 0.25-1"], ["enabled", "every Drip effect on or off"]], summary = "the setting" }, { name = "VALUE", summary = "the value (JSON for lists and rules)" }]
+args = [{ name = "KEY", values = [["open_pool", "the opening effects (a list)"], ["close_pool", "the closing effects (a list)"], ["open", "one opening effect, shuffle or none"], ["close", "one closing effect, shuffle or none"], ["fire", "the burn color"], ["fire_colors", "two to four colors from core to edge"], ["combo", "Slime cut count, 1–3"], ["unravel", "how Unravel comes undone: freestyle or plain"], ["eclipse", "how Eclipse and Daybreak cross a window"], ["silk", "how Silk and Sleeve move: showtime or sleight"], ["pour", "how Pour and Nightcap fold the light"], ["shatter_force", "Shatter force: calm, punchy, violent, or a number from 0 to 1"], ["weighted_open", "use opening weights"], ["weighted_close", "use closing weights"], ["random_open", "opening effect weights"], ["random_close", "closing effect weights"], ["glitch_opt_in", "allow weighted Glitch draws"], ["sound_file", "Burn sound file"], ["sound_volume", "Burn sound level"], ["open_duration", "Default opening duration"], ["close_duration", "Default closing duration"], ["exclude_class", "Excluded window classes"], ["exclude_title", "Excluded window titles"], ["min_size", "Minimum window side"], ["max_concurrent", "Simultaneous effects per direction"], ["blur", "Frost behind closing windows"], ["refraction", "Refract the background"], ["keep_popin", "Keep Hyprland’s opening animation"], ["open_fullscreen", "Include fullscreen openings"], ["per_app", "per-app rules (JSON)"], ["neighbor_delay", "seconds for tiled neighbors to slide into freed space, 0-3"], ["max_fps", "frame cap for effects, 0 = display rate"], ["blur_xray", "blur behind effects: 0 off, 1 cheap, 2 full"], ["scanlines", "the house scanlines on effects"], ["sound", "the burn crackle (opt-in)"], ["quality", "effect resolution, 0.25-1"], ["enabled", "every Drip effect on or off"]], summary = "the setting" }, { name = "VALUE", summary = "the value (JSON for lists and rules)" }]
 examples = [["bro fx set open only portal", "every window opens through a portal"], ["bro fx set max_fps 30", "cap effects at 30 fps"], ["bro fx set sound true", "the burn crackles"], ["bro fx set shatter_force 0.37", "use a custom Shatter force"]]
 
 [[command]]
@@ -93,14 +93,14 @@ path = "fx unset"
 summary = "return a setting to the deck’s choice"
 safety = "changes"
 usage = "bro fx unset KEY"
-args = [{ name = "KEY", values = [["open_pool", "the opening effects (a list)"], ["close_pool", "the closing effects (a list)"], ["open", "one opening effect, shuffle or none"], ["close", "one closing effect, shuffle or none"], ["fire", "the burn color"], ["fire_colors", "two to four colors from core to edge"], ["combo", "Slime cut count, 1–3"], ["shatter_force", "Shatter force: calm, punchy, violent, or a number from 0 to 1"], ["weighted_open", "use opening weights"], ["weighted_close", "use closing weights"], ["random_open", "opening effect weights"], ["random_close", "closing effect weights"], ["glitch_opt_in", "allow weighted Glitch draws"], ["sound_file", "Burn sound file"], ["sound_volume", "Burn sound level"], ["open_duration", "Default opening duration"], ["close_duration", "Default closing duration"], ["exclude_class", "Excluded window classes"], ["exclude_title", "Excluded window titles"], ["min_size", "Minimum window side"], ["max_concurrent", "Simultaneous effects per direction"], ["blur", "Frost behind closing windows"], ["refraction", "Refract the background"], ["keep_popin", "Keep Hyprland’s opening animation"], ["open_fullscreen", "Include fullscreen openings"], ["per_app", "per-app rules (JSON)"], ["neighbor_delay", "seconds for tiled neighbors to slide into freed space, 0-3"], ["max_fps", "frame cap for effects, 0 = display rate"], ["blur_xray", "blur behind effects: 0 off, 1 cheap, 2 full"], ["scanlines", "the house scanlines on effects"], ["sound", "the burn crackle (opt-in)"], ["quality", "effect resolution, 0.25-1"], ["enabled", "every Drip effect on or off"]], summary = "the setting" }]
+args = [{ name = "KEY", values = [["open_pool", "the opening effects (a list)"], ["close_pool", "the closing effects (a list)"], ["open", "one opening effect, shuffle or none"], ["close", "one closing effect, shuffle or none"], ["fire", "the burn color"], ["fire_colors", "two to four colors from core to edge"], ["combo", "Slime cut count, 1–3"], ["unravel", "how Unravel comes undone: freestyle or plain"], ["eclipse", "how Eclipse and Daybreak cross a window"], ["silk", "how Silk and Sleeve move: showtime or sleight"], ["pour", "how Pour and Nightcap fold the light"], ["shatter_force", "Shatter force: calm, punchy, violent, or a number from 0 to 1"], ["weighted_open", "use opening weights"], ["weighted_close", "use closing weights"], ["random_open", "opening effect weights"], ["random_close", "closing effect weights"], ["glitch_opt_in", "allow weighted Glitch draws"], ["sound_file", "Burn sound file"], ["sound_volume", "Burn sound level"], ["open_duration", "Default opening duration"], ["close_duration", "Default closing duration"], ["exclude_class", "Excluded window classes"], ["exclude_title", "Excluded window titles"], ["min_size", "Minimum window side"], ["max_concurrent", "Simultaneous effects per direction"], ["blur", "Frost behind closing windows"], ["refraction", "Refract the background"], ["keep_popin", "Keep Hyprland’s opening animation"], ["open_fullscreen", "Include fullscreen openings"], ["per_app", "per-app rules (JSON)"], ["neighbor_delay", "seconds for tiled neighbors to slide into freed space, 0-3"], ["max_fps", "frame cap for effects, 0 = display rate"], ["blur_xray", "blur behind effects: 0 off, 1 cheap, 2 full"], ["scanlines", "the house scanlines on effects"], ["sound", "the burn crackle (opt-in)"], ["quality", "effect resolution, 0.25-1"], ["enabled", "every Drip effect on or off"]], summary = "the setting" }]
 
 [[command]]
 path = "fx add"
 summary = "add one effect to an opening or closing rotation"
 safety = "changes"
 usage = "bro fx add open|close EFFECT"
-args = [{ name = "WHEN", values = [["open", "the opening pool"], ["close", "the closing pool"]] }, { name = "EFFECT", values = ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "burn", "scatter", "glitch-out", "shatter", "slime"], summary = "stardust liquid portal glitch spiral smoke (opening), burn scatter glitch-out shatter slime (closing)" }]
+args = [{ name = "WHEN", values = [["open", "the opening pool"], ["close", "the closing pool"]] }, { name = "EFFECT", values = ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "pour", "burn", "scatter", "glitch-out", "shatter", "slime", "unravel", "eclipse", "sleeve", "nightcap"], summary = "stardust liquid portal glitch spiral smoke daybreak silk pour (opening), burn scatter glitch-out shatter slime unravel eclipse sleeve nightcap (closing)" }]
 examples = [["bro fx add open portal", "portal joins the shuffle"], ["bro fx add close glitch-out", "opt in to the glitch exit"]]
 
 [[command]]
@@ -108,7 +108,7 @@ path = "fx remove"
 summary = "take one effect out of a rotation"
 safety = "changes"
 usage = "bro fx remove open|close EFFECT"
-args = [{ name = "WHEN", values = [["open", "the opening pool"], ["close", "the closing pool"]] }, { name = "EFFECT", values = ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "burn", "scatter", "glitch-out", "shatter", "slime"], summary = "the effect to take out" }]
+args = [{ name = "WHEN", values = [["open", "the opening pool"], ["close", "the closing pool"]] }, { name = "EFFECT", values = ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "pour", "burn", "scatter", "glitch-out", "shatter", "slime", "unravel", "eclipse", "sleeve", "nightcap"], summary = "the effect to take out" }]
 
 [[concept]]
 id = "drop-ins"
@@ -772,6 +772,190 @@ theme = "window effects"
 say = ["close {app} with slime", "make {app} close with slime"]
 run = "deck set drip.per_app.{app}.close slime"
 theme = "window effects"
+
+[[phrase]]
+say = ["make windows unravel", "close windows with unravel", "make windows close with unravel", "unravel windows when they close", "make windows come undone like knitting"]
+run = "fx set close unravel"
+theme = "window effects"
+summary = "a closing window turns out to be knitted, and one pulled thread undoes it"
+
+[[phrase]]
+say = ["preview unravel", "show me the unravel effect"]
+run = "fx preview unravel"
+theme = "window effects"
+
+[[phrase]]
+say = ["close {app} with unravel", "make {app} close with unravel", "make {app} unravel"]
+run = "deck set drip.per_app.{app}.close unravel"
+theme = "window effects"
+
+[[phrase]]
+say = ["make unravel plain", "use the plain knit", "make unravel the same every time", "keep unravel simple", "make unravel calm", "set unravel to plain knit"]
+run = "fx set unravel plain"
+theme = "window effects"
+summary = "one corner thread undoes the window row by row, the same every time"
+
+[[phrase]]
+say = ["let unravel freestyle", "make unravel freestyle", "make unravel different every time", "mix up unravel", "set unravel to freestyle"]
+run = "fx set unravel freestyle"
+theme = "window effects"
+summary = "every window comes undone its own way"
+
+[[phrase]]
+say = ["open windows with silk", "make windows open with silk", "make windows open like silk", "make windows whip out of thin air", "windows out of a hat"]
+run = "fx set open silk"
+theme = "window effects"
+summary = "a window whips out of the air as a silk scarf and shakes itself flat"
+
+[[phrase]]
+say = ["close windows with sleeve", "make windows close with sleeve", "make windows go up a sleeve", "make windows vanish like a scarf", "make windows disappear up a sleeve", "close windows with silk"]
+run = "fx set close sleeve"
+theme = "window effects"
+summary = "a closing window turns to silk and goes like a scarf up a sleeve"
+
+[[phrase]]
+say = ["preview silk", "show me the silk effect"]
+run = "fx preview silk"
+theme = "window effects"
+
+[[phrase]]
+say = ["preview sleeve", "show me the sleeve effect", "show me the scarf effect"]
+run = "fx preview sleeve"
+theme = "window effects"
+
+[[phrase]]
+say = ["open {app} with silk", "make {app} open with silk"]
+run = "deck set drip.per_app.{app}.open silk"
+theme = "window effects"
+
+[[phrase]]
+say = ["close {app} with sleeve", "make {app} close with sleeve", "make {app} go up a sleeve"]
+run = "deck set drip.per_app.{app}.close sleeve"
+theme = "window effects"
+
+[[phrase]]
+say = ["make silk quiet", "use sleight of hand", "make silk the same every time", "make silk calm", "set silk to sleight of hand"]
+run = "fx set silk sleight"
+theme = "window effects"
+summary = "one quiet pull of silk, the same every time"
+
+[[phrase]]
+say = ["let silk show off", "make silk different every time", "it's showtime for silk", "set silk to showtime"]
+run = "fx set silk showtime"
+theme = "window effects"
+summary = "another silk trick every time"
+
+[[setting]]
+key = "drip.silk"
+command = "fx set silk"
+summary = "How Silk and Sleeve move, showtime by default"
+values = ["showtime", "sleight"]
+
+[[phrase]]
+say = ["make windows pour in", "open windows with pour", "make windows open with pour", "pour windows in", "make windows open like light through water"]
+run = "fx set open pour"
+theme = "window effects"
+summary = "folds of light pour out and slide into focus as your window"
+
+[[phrase]]
+say = ["close windows with nightcap", "make windows close with nightcap", "make windows give their light back", "make windows close as moths"]
+run = "fx set close nightcap"
+theme = "window effects"
+summary = "a closing window folds up into light and goes back where it came from"
+
+[[phrase]]
+say = ["preview pour", "show me the pour effect"]
+run = "fx preview pour"
+theme = "window effects"
+
+[[phrase]]
+say = ["preview nightcap", "show me the nightcap effect"]
+run = "fx preview nightcap"
+theme = "window effects"
+
+[[phrase]]
+say = ["open {app} with pour", "make {app} open with pour", "make {app} pour in"]
+run = "deck set drip.per_app.{app}.open pour"
+theme = "window effects"
+
+[[phrase]]
+say = ["close {app} with nightcap", "make {app} close with nightcap"]
+run = "deck set drip.per_app.{app}.close nightcap"
+theme = "window effects"
+
+[[phrase]]
+say = ["pour it neat", "make pour neat", "make pour the same every time", "keep pour simple", "make pour calm", "make nightcap neat", "make nightcap the same every time", "make nightcap calm"]
+run = "fx set pour neat"
+theme = "window effects"
+summary = "one calm pour with nothing added, the same every time"
+
+[[phrase]]
+say = ["let pour freestyle", "make pour freestyle", "make pour different every time", "mix up pour", "let nightcap freestyle", "make nightcap different every time"]
+run = "fx set pour freestyle"
+theme = "window effects"
+summary = "every window pours its own way, with a surprise now and then"
+
+[[setting]]
+key = "drip.pour"
+command = "fx set pour"
+summary = "How Pour and Nightcap fold the light, freestyle by default"
+values = ["freestyle", "neat"]
+
+[[setting]]
+key = "drip.unravel"
+command = "fx set unravel"
+summary = "How Unravel comes undone, freestyle by default"
+values = ["freestyle", "plain"]
+
+[[phrase]]
+say = ["make windows eclipse", "make windows close with an eclipse", "close windows with an eclipse", "close windows with eclipse", "eclipse windows when they close", "put the moon over closing windows"]
+run = "fx set close eclipse"
+theme = "window effects"
+summary = "the moon crosses a closing window, and its last light runs along the edge as beads"
+
+[[phrase]]
+say = ["open windows at daybreak", "open windows with daybreak", "make windows open with daybreak", "make windows open like a sunrise", "open windows like the end of an eclipse"]
+run = "fx set open daybreak"
+theme = "window effects"
+summary = "one bead of sun, then the shadow slides off the new window"
+
+[[phrase]]
+say = ["preview the eclipse", "show me the eclipse effect", "preview eclipse"]
+run = "fx preview eclipse"
+theme = "window effects"
+
+[[phrase]]
+say = ["preview daybreak", "show me the daybreak effect"]
+run = "fx preview daybreak"
+theme = "window effects"
+
+[[phrase]]
+say = ["close {app} with an eclipse", "make {app} close with an eclipse", "close {app} with eclipse"]
+run = "deck set drip.per_app.{app}.close eclipse"
+theme = "window effects"
+
+[[phrase]]
+say = ["open {app} with daybreak", "make {app} open with daybreak"]
+run = "deck set drip.per_app.{app}.open daybreak"
+theme = "window effects"
+
+[[phrase]]
+say = ["make the eclipse steady", "make every eclipse the same", "keep the eclipse steady", "keep the eclipse calm", "keep the eclipse simple", "set the eclipse to steady"]
+run = "fx set eclipse steady"
+theme = "window effects"
+summary = "the same quiet eclipse for every window"
+
+[[phrase]]
+say = ["make every eclipse different", "let the eclipse change", "mix up the eclipse", "set the eclipse to changing"]
+run = "fx set eclipse changing"
+theme = "window effects"
+summary = "every window goes behind the moon its own way"
+
+[[setting]]
+key = "drip.eclipse"
+command = "fx set eclipse"
+summary = "How Eclipse and Daybreak cross a window, changing by default"
+values = ["changing", "steady"]
 
 [[setting]]
 key = "drip.combo"

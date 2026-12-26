@@ -22,6 +22,7 @@ AbstractButton {
     readonly property bool shortNote: !!caption && !panel.beside && panel.height < 550
     height: stacked ? 112 : shortBar ? (help ? 64 : 54) : shortNote ? 46 : caption ? Math.max(74,note.implicitHeight+44) : 74
     hoverEnabled:true;activeFocusOnTab:true
+    HoverHandler {cursorShape:Qt.PointingHandCursor}
     Accessible.role:Accessible.CheckBox;Accessible.name:text;Accessible.description:help;Accessible.checked:on
     onHoveredChanged:{panel.point(ref,demo,hovered);if(!hovered&&!activeFocus)acted=false}
     onDemoChanged:if(hovered)panel.point(ref,demo,true);else if(panel.tabbed?.ref===ref)panel.tab(ref,demo,true)

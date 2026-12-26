@@ -18,11 +18,11 @@ sub="${1:-status}"
 case "$sub" in
     status | --json)
         [ "$sub" = --json ] && set -- --json "$@"
-        exec python3 -I "$mod" status "$@" ;;
-    old) exec python3 -I "$mod" switch --to old "$@" ;;
-    new) exec python3 -I "$mod" switch --to new "$@" ;;
-    notice) exec python3 -I "$mod" notice "$@" ;;
-    upgrade) exec python3 -I "$mod" upgrade "$@" ;;
+        exec python3 -I "$HYPRBRO_ROOT/core/lib/run.py" "$mod" status "$@" ;;
+    old) exec python3 -I "$HYPRBRO_ROOT/core/lib/run.py" "$mod" switch --to old "$@" ;;
+    new) exec python3 -I "$HYPRBRO_ROOT/core/lib/run.py" "$mod" switch --to new "$@" ;;
+    notice) exec python3 -I "$HYPRBRO_ROOT/core/lib/run.py" "$mod" notice "$@" ;;
+    upgrade) exec python3 -I "$HYPRBRO_ROOT/core/lib/run.py" "$mod" upgrade "$@" ;;
     -h | --help)
         cat <<'HELP'
 bro shortcuts [old | new] [--json]

@@ -8,7 +8,10 @@ import subprocess
 import sys
 import time
 
-from . import choice, config as configmod, configedit, daemon, env, hyprfx, levels, state
+from . import choice, config as configmod, configedit, daemon, detect, env, hyprfx, levels, state
+
+sys.path.append(str(env.ROOT / "core/lib"))
+from quick_args import Parser  # noqa: E402
 
 ICON = {"full-send": "🚀", "chill": "🌴", "locked-in": "🎮"}
 BLURB = {"full-send": "all the candy", "chill": "trimmed for battery", "locked-in": "effects off, game on"}
@@ -142,7 +145,7 @@ def cmd_auto(a) -> int:
 
 def cmd_timer(a) -> int:
     try:
-        before = choice.current()
+        before = choice.settled()
         if a.cmd == "resume":
             if not before.held:
                 say("No power timer is running.")
@@ -268,6 +271,45 @@ def cmd_config(a) -> int:
     return 0
 
 
+TITLE = {"full-send": "Full Send", "chill": "Chill", "locked-in": "Locked In"}
+
+
+def page(cfg: dict, skip_saver: bool = False) -> dict:
+    """What the Energy page shows besides its settings: the level now, why, and what each level does to each effect."""
+    st = state.read_json()
+    if not (daemon.running_pid() and st.get("inputs")):
+        r = daemon.once()
+        st = dict(r["decision"], inputs=r["inputs"])
+    now, inp, percent = st["level"], st["inputs"], detect.battery()
+    held = choice.current()
+    game, away = bool(inp.get("games")), inp.get("on_ac") is False
+    rule = "gaming" if game else "on_battery" if away else "on_ac"
+    where = "In a game" if game else ("On battery" + (f", {percent}%" if percent is not None else "")) if away else "Plugged in"
+    why, pinned = "", True
+    if held.held and held.by is None:
+        why = "Until " + time.strftime("%-I:%M %p", time.localtime(held.until)) + ". Then the levels below decide again."
+    elif held.pin and not held.held:
+        why = "You set this level by hand, so the levels below wait."
+    else:
+        pinned = False
+        saver = not away and not game and inp.get("ppd") == "power-saver" and cfg["power"].get("follow_ppd", True) and cfg["auto"].get("power_saver")
+        if not game and inp.get("hot") and now != cfg["auto"][rule]:
+            why = "The processor is hot, so effects step down until it cools."
+        elif saver:
+            why, pinned = "The power profile is set to save power.", True
+        elif percent is not None and not game:
+            other = cfg["auto"]["on_ac" if away else "on_battery"]
+            why = ("Plugged in" if away else "On battery") + (f", it goes to {TITLE[other]}." if other != now else ", it stays there.")
+    if env.bailed():
+        why = "Bail is on, so every effect is off until you unbail."
+    fill = lambda low, high: max(0.0, min(1.0, ((percent or 0) / 100 - low) / (high - low)))
+    return {"title": f"{where} · {TITLE[now]}", "detail": why, "level": now, "now": f"send.auto.{rule}", "pinned": pinned,
+            "manual": bool(held.pin or held.held and held.by is None), "battery": percent is not None, "power": st.get("power_level") or now,
+            "sign": "battery" if away else "plug", "lamps": [1, fill(0, .25), fill(.25, .75), fill(.75, 1)] if away else [1, 1],
+            "effects": levels.effects(cfg, st.get("power_level") or now, skip_saver),
+            **({"until": held.until} if held.held else {})}
+
+
 def cmd_settings(_args) -> int:
     """Read the settings shown together on the Power saving page."""
     cfg, problems, user = configmod.load_with_overrides()
@@ -292,8 +334,14 @@ def cmd_settings(_args) -> int:
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             warn(f"could not read {args[0]} settings: {error}")
             return 1
+    values["page"] = page(cfg, values.get("zone.chill") == "skip")
     say(json.dumps(values))
     return 0
+
+
+def cmd_wear(_args) -> int:
+    from . import wear
+    return wear.main()
 
 
 def cmd_hypr(a) -> int:
@@ -491,7 +539,6 @@ def cmd_thermal(a) -> int:
             return rc
     cfg, _ = configmod.load()
     th = cfg["thermal"]
-    from . import detect
     sensor = detect.cpu_temp_sensor(th.get("sensor", "auto"))
     t = detect.cpu_temp(sensor) if sensor else None
     say(f"thermal rule: {'on' if th['enabled'] else 'off'} — at full-send, ≥ {th['hot_c']:g} °C for {th['hold_s']:g} s "
@@ -501,7 +548,7 @@ def cmd_thermal(a) -> int:
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="bro send", description="Send: power levels (full-send / chill / locked-in).")
+    p = Parser(prog="bro send", description="Send: power levels (full-send / chill / locked-in).")
     sp = p.add_subparsers(dest="cmd", metavar="COMMAND")
     s = sp.add_parser("status", help="current level (default)")
     s.add_argument("--json", action="store_true")
@@ -538,6 +585,8 @@ def build_parser():
     s.set_defaults(fn=cmd_config)
     s = sp.add_parser("settings", help="read the Power saving settings as JSON")
     s.set_defaults(fn=cmd_settings)
+    s = sp.add_parser("wear", help=argparse.SUPPRESS)
+    s.set_defaults(fn=cmd_wear)
     s = sp.add_parser("hypr", help="print Send's Hyprland fragment for a level")
     s.add_argument("level", nargs="?", choices=env.LEVELS)
     s.set_defaults(fn=cmd_hypr)
@@ -576,7 +625,7 @@ def main(argv=None) -> int:
     a = p.parse_args(argv)
     if not getattr(a, "fn", None):
         a = p.parse_args(["status"] + list(argv or []))
-    if a.cmd in ("full-send", "chill", "locked-in", "auto", "hold", "resume", "apply", "set", "unset", "keep", "unkeep", "thermal"):
+    if a.cmd in ("full-send", "chill", "locked-in", "auto", "hold", "resume", "apply", "set", "unset", "keep", "unkeep", "thermal", "wear"):
         env.require_sane_env("bro send")
     try:
         return a.fn(a)

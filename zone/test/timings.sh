@@ -19,6 +19,44 @@ for key in ac.screen_off ac.suspend battery.idle battery.screen_off battery.susp
     [[ $("$zone" get "$key") = 0 ]]
 done
 [[ $("$zone" get | wc -l) = 8 ]]
+# without a power source: the one in use, and the answer names it
+[[ $(BRO_ON_AC=0 "$zone" set screen_off 120) = "On battery: the screen goes dark 2 minutes after it locks." ]]
+[[ $("$zone" get battery.screen_off) = 120 && $("$zone" get ac.screen_off) = 0 ]]
+[[ $(BRO_ON_AC=1 "$zone" set idle 90) = "Plugged in: the screen locks after 90 seconds." ]]
+[[ $("$zone" get battery.idle) = 0 && $("$zone" get ac.idle) = 90 ]]
+[[ $(BRO_ON_AC=0 "$zone" set suspend 3600) = "On battery: the computer sleeps after 1 hour." ]]
+# the lock lands when the person said, on both profiles, with the screensaver inside that time
+"$zone" set ac.saver 60; "$zone" set battery.saver 0
+[[ $(BRO_ON_AC=1 "$zone" set lock 300) = "The screen locks after 5 minutes, plugged in or on battery." ]]
+[[ $("$zone" get ac.idle) = 240 && $("$zone" get ac.saver) = 60 && $("$zone" get battery.idle) = 300 ]]
+"$zone" set lock 60
+[[ $("$zone" get ac.idle) = 60 && $("$zone" get ac.saver) = 0 && $("$zone" get battery.idle) = 60 ]]
+for bad in 0 5 soon 90000; do
+    if "$zone" set lock "$bad"; then exit 1; fi
+done
+python3 -I - "$root/lib" "$tmp" <<'PYTEST'
+import os, pathlib, sys
+sys.path.insert(0, sys.argv[1])
+import timings
+os.environ.pop("BRO_ON_AC", None)
+root = pathlib.Path(sys.argv[2]) / "power"
+def supply(name, **files):
+    (root / name).mkdir(parents=True, exist_ok=True)
+    for key, value in files.items():
+        (root / name / key).write_text(value + "\n")
+assert timings.plugged_in(root) is None
+supply("AC", type="Mains", online="1")
+supply("MOUSE", type="Battery", scope="Device")
+assert timings.plugged_in(root) is None      # a desktop with a wireless mouse
+supply("BAT0", type="Battery")
+assert timings.plugged_in(root) is True
+supply("AC", online="0")
+assert timings.plugged_in(root) is False
+state = pathlib.Path(os.environ["HYPRBRO_STATE"])
+(state / "send.json").write_text('{"inputs": {"on_ac": true}}')
+assert timings.plugged_in(root) is True      # Send knows better, and the watcher follows it
+(state / "send.json").unlink()
+PYTEST
 for bad in -1 nan garbage 86401; do
     if "$zone" set ac.idle "$bad"; then exit 1; fi
 done

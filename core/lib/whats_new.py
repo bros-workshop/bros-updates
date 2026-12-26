@@ -29,11 +29,14 @@ def read_entry(path):
             if set(entry) != {"type", "text"} or not plain_line(entry["text"]):
                 raise ValueError("a small entry needs one plain text line")
         elif kind == "feature":
-            if (set(entry) != {"type", "heading", "lines", "reach"}
+            from update_notes import SHORT
+            if (set(entry) - {"tldr"} != {"type", "heading", "lines", "reach"}
                     or not plain_line(entry["heading"]) or not plain_line(entry["reach"])
                     or not isinstance(entry["lines"], list) or not 2 <= len(entry["lines"]) <= 3
                     or not all(map(plain_line, entry["lines"]))):
                 raise ValueError("a feature needs a heading, two or three plain lines, and one reach line")
+            if "tldr" in entry and not (plain_line(entry["tldr"]) and len(entry["tldr"]) <= SHORT):
+                raise ValueError(f"tldr is one plain line of up to {SHORT} characters")
         else:
             raise ValueError('type must be "feature" or "small"')
     except (OSError, ValueError) as error:
@@ -54,13 +57,23 @@ def assemble(version, entries, *, root=ROOT):
     small = []
     for entry in entries:
         if entry["type"] == "feature":
-            lines = [entry["heading"], *("  " + line for line in entry["lines"]), "    " + entry["reach"]]
+            short = ["  TL;DR: " + entry["tldr"]] if "tldr" in entry else []
+            lines = [entry["heading"], *short, *("  " + line for line in entry["lines"]), "    " + entry["reach"]]
             sections.append("\n".join(lines))
         else:
             small.append("  - " + entry["text"])
     if small:
         sections.append("Smaller changes and fixes\n" + "\n".join(small))
-    return "\n\n".join(sections) + "\n"
+    return whole("The assembled notes", "\n\n".join(sections) + "\n")
+
+
+def whole(name, text):
+    """An update shows a bounded number of lines. Notes past that would reach people cut."""
+    from update_notes import CHARACTERS, LINES
+    if len(text.splitlines()) > LINES or len(text.strip()) > CHARACTERS:
+        raise ValueError(f"{name}: {len(text.splitlines())} lines and {len(text.strip()):,} characters. "
+                         f"An update shows {LINES} lines and {CHARACTERS:,} characters. Shorten the notes.")
+    return text
 
 
 def release_text(root, version):
@@ -77,6 +90,14 @@ def release_text(root, version):
     raise ValueError(f"No what's-new notes are available for BrOS {version}.")
 
 
+def installed_notes(root, version):
+    """{"tag", "text"} of the release this PC is on, then of those its last update skipped. Newest first."""
+    import update_notes
+    reading, tag = update_notes.kept(), release_tag(version)
+    skipped = reading["notes"][1:] if reading.get("tag") == tag else []
+    return [{"tag": name, "text": release_text(root, name)} for name in (tag, *(block["tag"] for block in skipped))]
+
+
 def installed(argv, root=ROOT):
     if argv in (["-h"], ["--help"]):
         print("bro whats new — show the notes for this BrOS release")
@@ -88,7 +109,7 @@ def installed(argv, root=ROOT):
         words = (root / "VERSION").read_text(encoding="utf-8").split()
         if not words:
             raise ValueError("The installed BrOS release version is missing.")
-        sys.stdout.write(release_text(root, words[0]))
+        sys.stdout.write("\n".join(block["text"] for block in installed_notes(root, words[0])))
     except (OSError, ValueError) as error:
         print(error, file=sys.stderr)
         return 1
@@ -113,6 +134,8 @@ def main():
                 sys.stdout.write(assemble(args.version, entries))
             else:
                 load_display_names(ROOT)
+                for path in sorted((ROOT / "core/whats-new/releases").glob("*.txt")):
+                    whole(path.name, path.read_text(encoding="utf-8"))
                 print(f"What's-new entries: {len(entries)} valid")
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")

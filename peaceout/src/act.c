@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <systemd/sd-bus.h>
@@ -37,7 +38,7 @@ void items_init(struct items *I) {
         [A_REBOOT] = {A_REBOOT, "reboot", "Run it back", "Restart", "see you in a minute, BrOS.", 'r', 1, true},
         [A_SOFT] = {A_SOFT, "soft", "Soft Reset", "Soft Reset", "", 't', 8, true},
         [A_WINDOWS] = {A_WINDOWS, "windows", "Switch teams", "Restart into Windows", "see you in a minute, BrOS.", 'w', 6, true},
-        [A_BOOTMENU] = {A_BOOTMENU, "bootmenu", "Pick a ride", "Restart to the boot menu", "see you in a minute, BrOS.", 'b', 7, true},
+        [A_BOOTMENU] = {A_BOOTMENU, "bootmenu", "Pick a ride", "Restart to the startup menu", "see you in a minute, BrOS.", 'b', 7, true},
         [A_FIRMWARE] = {A_FIRMWARE, "firmware", "Pop the hood", "Firmware setup", "see you in a minute, BrOS.", 'f', 5, true},
         [A_LOGOUT] = {A_LOGOUT, "logout", "Bounce", "Log out", "later, BrOS.", 'o', 2, true},
         [A_LOCK] = {A_LOCK, "lock", "Brb", "Lock", "", 'l', 4, false},
@@ -91,6 +92,11 @@ static void warn_inhibitor(struct items *I, const char *what, const char *who, c
         snprintf(I->it[A_LOGOUT].warn, 256, "%.180s. Signing out stops the copy.", why);
 }
 
+// An app holds this one back, so logind turns it down unless the person says to go ahead anyway.
+bool item_held(const struct item *it) {
+    return it->warn[0] && it->act != A_SOFT && it->act != A_LOGOUT && it->act != A_LOCK;
+}
+
 static void read_inhibitors(struct items *I) {
     sd_bus *b = sysbus();
     if (!b) return;
@@ -110,6 +116,15 @@ static void read_inhibitors(struct items *I) {
         }
     }
     sd_bus_message_unref(reply);
+}
+
+// The app that held this back may have closed with the others.
+void item_recheck(struct items *I, enum act a) {
+    if (peace_test_mode()) return;
+    struct items now = {0};
+    read_inhibitors(&now);
+    snprintf(I->it[a].warn, sizeof I->it[a].warn, "%s", now.it[a].warn);
+    login1_can(a == A_SLEEP ? "CanSuspend" : a == A_SHUTDOWN ? "CanPowerOff" : "CanReboot", I->it[a].can, sizeof I->it[a].can);
 }
 
 // Boot Loader Interface: LoaderEntries (UTF-16, NUL separated) from the EFI variable, written by Limine/systemd-boot
@@ -366,14 +381,14 @@ static void spawn_detached(const char *cmd) {
     if (p > 0) waitpid(p, NULL, 0);
 }
 
-static int stub(const struct item *it) {
+static int stub(const struct item *it, bool force) {
     const char *s = getenv("PEACEOUT_ACTION_STUB");
     if (!s || !*s) {
         LOGW("test mode: refusing the real %s (no PEACEOUT_ACTION_STUB)", it->id);
         return 1;
     }
     char cmd[1200];
-    snprintf(cmd, sizeof cmd, "%s %s %s", s, it->id, it->entry[0] ? it->entry : "");
+    snprintf(cmd, sizeof cmd, "%s %s %s%s", s, it->id, it->entry, force ? " anyway" : "");
     LOGI("test stub: %s", cmd);
     return run_cmd(cmd, 10);
 }
@@ -404,8 +419,59 @@ static int login1_call(const char *method, const char *sig, ...) {
     return r < 0 ? -1 : 0;
 }
 
+static void touch(const char *path) {
+    int fd = open(path, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd >= 0) close(fd);
+}
+
+// $HYPRBRO_STATE/reopen/NAME, a mark peaceout/lib/work.py reads at the next sign-in.
+static bool mark_path(char *path, size_t n, const char *name, bool make) {
+    char dir[1024];
+    if (snprintf(dir, sizeof dir, "%s/reopen", bro_state_dir()) >= (int)sizeof dir) return false;
+    if (make) {
+        mkdir(bro_state_dir(), 0700);
+        mkdir(dir, 0700);
+    }
+    return snprintf(path, n, "%s/%s", dir, name) < (int)n;
+}
+
+bool peace_fresh_next(void) {
+    char path[1100];
+    return mark_path(path, sizeof path, "skip", false) && access(path, F_OK) == 0;
+}
+
+// Start fresh next time, once. Whoever brings the apps back removes the mark.
+void peace_start_fresh(bool on) {
+    char path[1100];
+    if (peace_show_only || peace_test_mode() || !mark_path(path, sizeof path, "skip", on)) return;
+    if (on) touch(path);
+    else unlink(path);
+}
+
+// PowerOff, Reboot or Suspend. `anyway` goes past the apps that hold it back: logind then has the desktop ask for the
+// administrator's password, and the answer can take a while.
+static int login1_power(const char *method, bool anyway, bool interactive) {
+    if (!anyway) return login1_call(method, "b", interactive);
+    sd_bus *b = peace_show_only ? NULL : sysbus();
+    if (!b) return -1;
+    char flagged[40];
+    snprintf(flagged, sizeof flagged, "%sWithFlags", method);
+    sd_bus_message *m = NULL;
+    sd_bus_error err = SD_BUS_ERROR_NULL;
+    int r = sd_bus_message_new_method_call(b, &m, "org.freedesktop.login1", "/org/freedesktop/login1",
+                                           "org.freedesktop.login1.Manager", flagged);
+    if (r >= 0) r = sd_bus_message_append(m, "t", (uint64_t)1 << 4);   // SD_LOGIND_SKIP_INHIBITORS
+    if (r >= 0) r = sd_bus_message_set_allow_interactive_authorization(m, 1);
+    if (r >= 0) r = sd_bus_call(b, m, 180 * 1000000ULL, &err, NULL);
+    if (r < 0) LOGW("logind %s: %s", flagged, err.message ? err.message : strerror(-r));
+    sd_bus_message_unref(m);
+    sd_bus_error_free(&err);
+    return r < 0 ? -1 : 0;
+}
+
 // This sentinel lives exactly as long as the compositor. Set it before asking even
-// the first window to close, including direct requests without the menu.
+// the first window to close, including direct requests without the menu. The second
+// mark outlives it and says the desktop was asked to end, so nothing asks at sign-in.
 void peace_freeze(bool on) {
     if (peace_show_only) return;
     const char *runtime = getenv("XDG_RUNTIME_DIR"), *sig = getenv("HYPRLAND_INSTANCE_SIGNATURE");
@@ -413,10 +479,11 @@ void peace_freeze(bool on) {
     char path[1024];
     int n = snprintf(path, sizeof path, "%s/hypr/%s/.bros-frozen", runtime, sig);
     if (n < 0 || (size_t)n >= sizeof path) return;
-    if (on) {
-        int fd = open(path, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
-        if (fd >= 0) close(fd);
-    } else unlink(path);
+    if (on) touch(path);
+    else unlink(path);
+    if (!mark_path(path, sizeof path, "left", on)) return;
+    if (on) touch(path);
+    else unlink(path);
 }
 
 static int request_action(const struct item *it, bool force);
@@ -424,7 +491,7 @@ static int request_action(const struct item *it, bool force);
 int peace_run_action(const struct item *it, bool force) {
     if (peace_show_only) return -1;
     if (!it->available || it->disabled || (it->act == A_WINDOWS && !it->entry[0])) return -1;
-    if (peace_test_mode()) return stub(it);
+    if (peace_test_mode()) return stub(it, force);
     bool freeze = it->destructive && it->act != A_SOFT;
     if (freeze) peace_freeze(true);
     int rc = request_action(it, force);
@@ -438,32 +505,36 @@ static int request_action(const struct item *it, bool force) {
     switch (it->act) {
     case A_LOCK: peace_lock_now(); return 0;
     case A_SLEEP:
-        if (login1_call("Suspend", "b", interactive) == 0) return 0;
+        if (login1_power("Suspend", force, interactive) == 0) return 0;
+        if (force) return -1;   // the person was asked already
         return run_cmd("systemctl suspend", 10) == 0 ? 0 : -1;
     case A_LOGOUT: {
         char rep[256];
-        if (hypr_request("dispatch hl.dsp.exit()", rep, sizeof rep) >= 0 && !strstr(rep, "rror")) return 0;
-        const char *sid = getenv("XDG_SESSION_ID");
-        snprintf(cmd, sizeof cmd, "loginctl terminate-session %s", sid && *sid ? sid : "self");
-        return run_cmd(cmd, 10) == 0 ? 0 : -1;
+        // A frozen desktop takes the request and never answers.
+        if (hypr_request("dispatch hl.dsp.exit()", rep, sizeof rep) > 0 && !strstr(rep, "rror")) return 0;
+        return run_cmd("bro peace --end-desktop", 10) == 0 ? 0 : -1;
     }
     case A_SHUTDOWN:
-        if (login1_call("PowerOff", "b", interactive) == 0) return 0;
-        return run_cmd(force ? "systemctl poweroff -i" : "systemctl poweroff", 15) == 0 ? 0 : -1;
+        if (login1_power("PowerOff", force, interactive) == 0) return 0;
+        if (force) return -1;
+        return run_cmd("systemctl poweroff", 15) == 0 ? 0 : -1;
     case A_SOFT:
         // The same authenticated operation as the sentence owns graceful
         // window closing and recovery. Never fall through to a full reboot.
         execlp("bro", "bro", "peace", "--soft-request", (char *)NULL);
         return -1;
     case A_REBOOT:
-        if (login1_call("Reboot", "b", interactive) == 0) return 0;
-        return run_cmd(force ? "systemctl reboot -i" : "systemctl reboot", 15) == 0 ? 0 : -1;
+        if (login1_power("Reboot", force, interactive) == 0) return 0;
+        if (force) return -1;
+        return run_cmd("systemctl reboot", 15) == 0 ? 0 : -1;
     case A_FIRMWARE:
-        if (login1_call("SetRebootToFirmwareSetup", "b", 1) == 0 && login1_call("Reboot", "b", interactive) == 0) return 0;
+        if (login1_call("SetRebootToFirmwareSetup", "b", 1) == 0 && login1_power("Reboot", force, interactive) == 0) return 0;
+        if (force) return -1;
         return run_cmd("systemctl reboot --firmware-setup", 15) == 0 ? 0 : -1;
     case A_BOOTMENU:
-        if (login1_call("SetRebootToBootLoaderMenu", "t", (uint64_t)30000000) == 0 && login1_call("Reboot", "b", interactive) == 0)
+        if (login1_call("SetRebootToBootLoaderMenu", "t", (uint64_t)30000000) == 0 && login1_power("Reboot", force, interactive) == 0)
             return 0;
+        if (force) return -1;
         return run_cmd("systemctl reboot --boot-loader-menu=30", 15) == 0 ? 0 : -1;
     case A_WINDOWS:
         if (!strncmp(it->entry, "bootnext:", 9)) {
@@ -474,7 +545,8 @@ static int request_action(const struct item *it, bool force) {
             snprintf(cmd, sizeof cmd, "systemctl reboot --boot-loader-entry='%s'", it->entry);
             return run_cmd(cmd, 15) == 0 ? 0 : -1;
         }
-        if (login1_call("Reboot", "b", interactive) == 0) return 0;
+        if (login1_power("Reboot", force, interactive) == 0) return 0;
+        if (force) return -1;
         return run_cmd("systemctl reboot", 15) == 0 ? 0 : -1;
     default: return -1;
     }

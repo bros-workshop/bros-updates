@@ -39,7 +39,8 @@ function has(page, key) {
     return (page.sections || []).some(s => (s.options || []).some(o => o.key === key))
 }
 // `pages` is what this window shows. `elsewhere` is what the other one has: a search finds both.
-function index(pages, query, pageId, elsewhere = [], desktopSettings = false) {
+// `absent` is what this PC has no hardware for: a row that says why, and opens nothing.
+function index(pages, query, pageId, elsewhere = [], desktopSettings = false, absent = []) {
     const raw = String(query).replace(/[?!,]/g, "").replace(/['’]s\b/gi, "")
     const tokens = raw.split(/\s+/).map(clean).filter(Boolean)
     const keywords = tokens.filter(t => !Words.filler.includes(t))
@@ -54,13 +55,20 @@ function index(pages, query, pageId, elsewhere = [], desktopSettings = false) {
             || (terms.length > 1 && w.split(/\s+/).map(clean).sort().join(" ") === ordered))
     }
     const found = []
-    const lockOverview = pageId === "bouncer" || ["bouncer", "lockscreen"].includes(needle)
+    const lockOverview = ["bouncer", "lockscreen"].includes(needle)
     if (!pageId && needle)
         for (const link of links) {
             if (link.desktop && !desktopSettings) continue
             const words = Words.links[link.subtitle] || []
             if (matches([link.title, link.subtitle, link.words].concat(words), terms))
                 found.push({link, rank: owns(words) ? 0 : clean(link.subtitle) === needle ? 1 : 5})
+        }
+    if (!pageId && needle)
+        for (const page of absent) {
+            const words = Words.pages[page.id] || []
+            if (matches([page.id, page.title, page.subtitle, page.words].concat(words), terms))
+                found.push({link: {title:page.title, subtitle:page.subtitle, icon:page.id, words:page.why},
+                            rank: (owns(words) ? -3 : 0) - lockShortcuts.length})
         }
     // A page's own name offers the page before any of its settings.
     const all = pageId ? pages : pages.concat(elsewhere)
@@ -85,6 +93,16 @@ function index(pages, query, pageId, elsewhere = [], desktopSettings = false) {
         }
     for (const page of all) {
         if (pageId && page.id !== pageId) continue
+        if (needle && page.bar_pieces && pages.includes(page)) {
+            const setting = Nav.pageOption(page)
+            for (const [piece, part] of Object.entries(page.bar_pieces)) {
+                const names = [piece, part.title, part.title+" piece", part.title+" meter", "bar "+part.title]
+                const look = Object.values(part.looks).find(label => owns([part.title+" "+label, label]))
+                if (setting && (owns(names) || look))
+                    found.push({page, setting, piece, group:look || "The bar", subject:part.title,
+                                id:page.id+".piece."+piece, rank:owns(names) || owns([part.title+" "+look]) ? 1 : 4})
+            }
+        }
         for (const group of page.sections || []) {
             for (const setting of group.options || []) {
                 const key = setting.owner ? setting.key.slice(setting.owner.length + 1) : setting.key
@@ -157,20 +175,17 @@ function arcadeAudio(page) {
     return {games, survivors, cartridges, volume, mixed:games !== survivors || games !== cartridges}
 }
 
+// Whose choice a setting is: a person's own, the Deck's, or nothing to say.
 function source(page, setting) {
-    if (page.id === "longboard" && setting.key === "name") return "Current Deck"
-    if (setting.source === "pending" || page.facts_pending) return "Loading"
-    if (setting.source === "failed" || page.fact_error) return "Read unavailable"
-    if (setting.scope === "all-decks" && setting.inherited_default === false) return "Shared"
-    if (setting.inherited_default === true && setting.unset_label)
-        return setting.unset_label
-    if (setting.scope === "deck") return setting.source === "local" ? "This Deck" : "Deck default"
-    if (setting.scope === "machine") return setting.source === "default" ? "Machine default" : "This machine"
-    return ({default:"Default",local:"Personal",deck:"Deck",now:"Current"})[setting.source] || "Current"
+    if (setting.source === "pending" || page.facts_pending) return "Loading…"
+    if (setting.source === "failed" || page.fact_error || page.id === "longboard" && setting.key === "name") return ""
+    if (setting.source === "local" || setting.inherited_default === false) return "Yours"
+    if (setting.source === "deck" || setting.scope === "deck") return "From the Deck"
+    return ""
 }
 function preview(studio, row) {
     if (!row?.setting) return ""
-    if ((row.featured || row.whole) && row.page.one_page?.poster)
+    if ((row.featured || row.whole || row.piece) && row.page.one_page?.poster)
         return studio.localUrl(studio.rootPath + "/" + row.page.one_page.poster)
     const choice = row.choice || Nav.currentChoice(row.setting) || row.setting.choices?.[0]
     const art = choice?.preview || row.setting.preview || {}

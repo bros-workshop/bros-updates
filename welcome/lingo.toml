@@ -34,7 +34,7 @@ safety = "changes"
 body = """
 Opens Welcome on the current monitor, at the chapter you were on (or `--chapter ID`). Each pick runs the owner's
 own command; `put this chapter back` and `put everything back` undo through the same commands. `--text` walks
-through the same chapters in the terminal (no Quickshell needed). `--first-login` is what the session start runs:
+through the same chapters in the terminal, without a window. `--first-login` is what the session start runs:
 it opens Welcome the first time on any machine, with "don't show this again" already checked; unchecking the box
 brings it back at every login (`bro welcome autostart on|off` does the same from a terminal).
 """

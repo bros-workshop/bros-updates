@@ -49,11 +49,11 @@ FloatingWindow {
             sourceComponent: Item {
                 Column {
                     x: 30; y: 30
-                    spacing: 18
+                    spacing: 29     // Little Bro plays on the top of the message
                     Text {
                         text: w.message?.[0] ?? ""
                         font.family: Theme.fontUi
-                        font.pixelSize: 27; font.bold: true
+                        font.pixelSize: 34; font.bold: true
                         color: Theme.fg
                     }
                     Rectangle {
@@ -65,20 +65,20 @@ FloatingWindow {
                             anchors.centerIn: parent
                             text: w.message?.[1] ?? ""
                             font.family: Theme.fontUi
-                            font.pixelSize: 19
+                            font.pixelSize: 25
                             color: Theme.fg
                         }
                     }
                 }
                 Rectangle {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 22 }
-                    height: 42; radius: 21
+                    height: 52; radius: 26
                     color: Theme.alpha(Theme.bg, .76)
                     border.color: Theme.accent
                     Text {
-                        x: 18; anchors.verticalCenter: parent.verticalCenter
+                        x: 24; anchors.verticalCenter: parent.verticalCenter
                         text: "Message"
-                        font.family: Theme.fontUi; font.pixelSize: 15
+                        font.family: Theme.fontUi; font.pixelSize: 19
                         color: Theme.label
                     }
                 }
@@ -89,13 +89,13 @@ FloatingWindow {
         Text {
             visible: w.kind === "term" && !w.message && w.termHtml !== ""
             anchors.fill: parent
-            anchors.margins: 14
+            anchors.margins: 18
             clip: true
             textFormat: Text.RichText
             text: w.termHtml
             color: Theme.fg
             font.family: Theme.fontMono
-            font.pixelSize: 13
+            font.pixelSize: 17
         }
         Column {
             visible: w.kind === "term" && w.termHtml === ""

@@ -113,6 +113,13 @@
     "security": "WPA2"
    }
   ],
+  "homeBase": {
+   "networks": [
+    { "uuid": "11111111-1111-4111-8111-111111111111", "rule": "connected" },
+    { "uuid": "22222222-2222-4222-8222-222222222222", "rule": "off", "why": "open" },
+    { "uuid": "55555555-5555-4555-8555-555555555555", "rule": "off" }
+   ]
+  },
   "saved": [
    {
     "name": "Grind Box 5G",
@@ -124,6 +131,13 @@
    {
     "name": "Kickflip Cafe",
     "uuid": "22222222-2222-4222-8222-222222222222",
+    "type": "802-11-wireless",
+    "autoconnect": true,
+    "active": false
+   },
+   {
+    "name": "Ollie Mesh",
+    "uuid": "55555555-5555-4555-8555-555555555555",
     "type": "802-11-wireless",
     "autoconnect": true,
     "active": false
@@ -1998,13 +2012,17 @@
     "chosen": "mixer-speakers",
     "effective": "mixer-speakers",
     "chosen_set": true,
-    "chosen_exists": true
+    "chosen_exists": true,
+    "line": null,
+    "calm": false
    },
    "input": {
     "chosen": "mixer-usbmic",
     "effective": "mixer-usbmic",
     "chosen_set": true,
-    "chosen_exists": true
+    "chosen_exists": true,
+    "line": null,
+    "calm": false
    }
   },
   "devices": [
@@ -2018,7 +2036,9 @@
     "volume": 62,
     "mute": false,
     "bus": "pci",
-    "scope_note": "Changes everything playing on Laptop Speakers"
+    "scope_note": "Changes everything playing on Laptop Speakers",
+    "about": "Built in",
+    "empty": false
    },
    {
     "id": 41,
@@ -2030,7 +2050,9 @@
     "volume": 70,
     "mute": false,
     "bus": "usb",
-    "scope_note": "Changes everything playing on Arctis Headset"
+    "scope_note": "Changes everything playing on Arctis Headset",
+    "about": "Headset · USB",
+    "empty": false
    },
    {
     "id": 42,
@@ -2042,7 +2064,9 @@
     "volume": 100,
     "mute": false,
     "bus": "pci",
-    "scope_note": "Changes everything playing on HDMI TV"
+    "scope_note": "Changes everything playing on HDMI TV",
+    "about": "HDMI or DisplayPort",
+    "empty": false
    },
    {
     "id": 43,
@@ -2054,7 +2078,9 @@
     "volume": 40,
     "mute": false,
     "bus": null,
-    "scope_note": "Changes everything playing on Mystery Box"
+    "scope_note": "Changes everything playing on Mystery Box",
+    "about": "",
+    "empty": false
    },
    {
     "id": 44,
@@ -2066,7 +2092,9 @@
     "volume": 85,
     "mute": false,
     "bus": "usb",
-    "scope_note": "Changes everything USB Mic hears"
+    "scope_note": "Changes everything USB Mic hears",
+    "about": "USB",
+    "empty": false
    }
   ],
   "apps": [
@@ -2103,7 +2131,9 @@
      "route_exists": null
     },
     "wp_key": "Output/Audio:application.name:Firefox",
-    "scope_note": "Changes only Firefox, not the master volume or other apps"
+    "scope_note": "Changes only Firefox, not the master volume or other apps",
+    "phone": false,
+    "set": true
    },
    {
     "app": "Hollow Signal",
@@ -2138,7 +2168,9 @@
      "route_exists": null
     },
     "wp_key": "Output/Audio:application.name:Hollow Signal",
-    "scope_note": "Changes only Hollow Signal, not the master volume or other apps"
+    "scope_note": "Changes only Hollow Signal, not the master volume or other apps",
+    "phone": false,
+    "set": true
    },
    {
     "app": "Discord",
@@ -2201,7 +2233,9 @@
       "route": null,
       "route_exists": null
      }
-    }
+    },
+    "phone": false,
+    "set": true
    },
    {
     "app": "Chromium",
@@ -2247,7 +2281,74 @@
      "route_exists": null
     },
     "wp_key": "Output/Audio:application.name:Chromium",
-    "scope_note": "Changes only Chromium, not the master volume or other apps"
+    "scope_note": "Changes only Chromium, not the master volume or other apps",
+    "phone": false,
+    "set": true
+   },
+   {
+    "app": "iPhone",
+    "app_key": "iphone",
+    "icon": "iphone",
+    "binary": null,
+    "running": true,
+    "kind": "playback",
+    "streams": [
+     {
+      "id": 140,
+      "serial": 1140,
+      "media": "Music",
+      "kind": "playback",
+      "level": 80,
+      "mute": false,
+      "chosen": null,
+      "chosen_missing": false,
+      "effective": "mixer-speakers"
+     }
+    ],
+    "wp_key": "Output/Audio:application.id:bluetooth.00_00_5E_00_53_0A",
+    "level": 80,
+    "mixed": false,
+    "mute": false,
+    "chosen": null,
+    "chosen_missing": false,
+    "effective": "mixer-speakers",
+    "remembered": {
+     "level": 80,
+     "mute": false,
+     "route": null,
+     "route_exists": null
+    },
+    "scope_note": "Changes only iPhone, not the master volume or other apps",
+    "recording": {
+     "streams": [
+      {
+       "id": 141,
+       "serial": 1141,
+       "media": "Music",
+       "kind": "recording",
+       "level": 100,
+       "mute": false,
+       "chosen": null,
+       "chosen_missing": false,
+       "effective": "mixer-usbmic"
+      }
+     ],
+     "wp_key": "Input/Audio:application.id:bluetooth.00_00_5E_00_53_0A",
+     "level": 100,
+     "mixed": false,
+     "mute": false,
+     "chosen": null,
+     "chosen_missing": false,
+     "effective": "mixer-usbmic",
+     "remembered": {
+      "level": 100,
+      "mute": false,
+      "route": null,
+      "route_exists": null
+     }
+    },
+    "phone": true,
+    "set": true
    },
    {
     "app": "Spotify",
@@ -2270,7 +2371,9 @@
      "route_exists": true
     },
     "wp_key": "Output/Audio:application.name:Spotify",
-    "scope_note": "Changes only Spotify, not the master volume or other apps"
+    "scope_note": "Changes only Spotify, not the master volume or other apps",
+    "phone": false,
+    "set": true
    }
   ],
   "streams": [
@@ -2370,6 +2473,7 @@
     "unit": "bros-mixer-a1b2c3",
     "ends_at": "5:40 PM"
    }
-  ]
+  ],
+  "gone": {}
  }
 }

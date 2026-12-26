@@ -28,7 +28,7 @@ local function on_load(hl, restore)
         started = true
         hl.exec_cmd('test -f "${HYPRBRO_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/hyprbro}/controls/buttons.sqlite"'
             .. ' && HYPRBRO_ROOT=${HYPRBRO_ROOT:-$("$HOME/.local/bin/bro" --root-path)}'
-            .. ' && [ -n "$HYPRBRO_ROOT" ] && exec python3 -IB "$HYPRBRO_ROOT/hardware/lib/caps.py" --sync')
+            .. ' && [ -n "$HYPRBRO_ROOT" ] && exec python3 -IB "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/hardware/lib/caps.py" --sync')
     end
     hl.on("config.reloaded", function()
         -- A Deck ride on Halfpipe reads the values again without a new parse.

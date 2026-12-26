@@ -11,7 +11,11 @@ type = "feature"
 heading = "A feature name"
 lines = ["What you can do with it.", "What you will see or how it works."]
 reach = "bro example or SUPER+X → Customize"
+tldr = "The gist, in up to 60 characters."
 ```
+
+The `tldr` line is optional. It goes under the heading, and into the
+TL;DR beside the notes.
 
 A smaller change uses one line.
 
@@ -40,15 +44,45 @@ assembling the notes. Leave the map empty to keep the numeric names.
 The notes heading includes the canonical tag when an alternate name is
 set. Keep already published notes unchanged.
 
-## Updater integration after v2026.12.0
+## Writing the notes yourself
+
+The notes are a plain text file. People read it while BrOS updates, word
+for word, with your line breaks. See how a draft looks at any time:
+
+```sh
+bro preview the update notes ~/draft.txt
+```
+
+Toggles opens on Updates with your draft as the offer. Press Install there
+to play an update. The terminal plays one too. Nothing is installed, and
+the preview ends when you press Enter.
+
+- The first line, with an empty line under it, is the name of the release.
+- A heading is a short line at the left edge, up to 60 characters, with its
+  text indented under it. The first heading is the big one.
+- Two headings or more make a TL;DR beside the notes in Studio, in the same
+  order. Clicking a heading there scrolls to it. To say the gist, write one
+  short line right under the heading:
+
+  ```
+  The clock on the bar
+    TL;DR: Type a time the way you like it. The bar copies you.
+    Write the clock your way. Type an example in Toggles → Clock.
+  ```
+
+  Up to 60 characters reads best. Studio shows that line in the TL;DR and
+  leaves it out of the text beside it. A terminal shows it where you wrote
+  it. Without one, the heading stands alone.
+- A file holds 100 lines and 8,192 characters. The release refuses more, so
+  nothing is ever cut.
+- Lines up to 79 characters stay whole in a terminal. Up to about 75 reads
+  best in Studio.
+- Indent with spaces.
+
+## How the updater reads them
 
 The updater reads historical notes from regular files in the signed
 target commit and takes that release's own notes from its signed tag
-message. It uses the same version range on check and after a successful
-apply, exclusive of the installed version and inclusive of the offered
-version. A missing historical file leaves the remaining notes available.
-
-The published v2026.12.0 updater shows the offered release's signed tag
-message on check. That installed updater is still in charge through
-the end of its apply, so the first upgrade from it has no post-apply
-notes. Once the new updater is running, it shows notes at both points.
+message. It shows the releases after the installed one, up to the offered
+one, newest first. A missing historical file leaves the remaining notes
+available. `core/lib/update_notes.py` keeps and shows them.

@@ -16,6 +16,8 @@ the bar, which grows into a rounded card, so no browser needed:
   * yt <query>   -> YouTube's results as big thumbnails, ←→ to flip through, Enter to watch it in
                     a big player (player.py) that skips sponsor segments with SponsorBlock
   * gh ...       -> straight to GitHub in the browser
+  * remind me at 6 to call Mom, set a timer for ten minutes, show my alarms
+                 -> set or shown right here (search_reminders.py). Nothing is looked up
   * ?            -> every prefix, straight away (↑↓ and Enter to pick one)
 
 Prefixes live in ~/.config/hypr/search.toml (created on first run). Enter on an
@@ -40,6 +42,7 @@ import urllib.parse
 import urllib.request
 import warnings
 
+import search_reminders
 from word_lookup import define_answer, etymology_answer, strip_tags
 from dataclasses import dataclass
 from pathlib import Path
@@ -681,7 +684,7 @@ window.hypr-search { background-color: alpha(@window_bg_color, 0.80); backdrop-f
 .video-title { font-weight: 750; font-size: 1.1em; }
 .video-meta { opacity: 0.68; font-size: 0.93em; }
 .help-row { padding: 4px 12px; }
-"""
+""" + search_reminders.CSS
 
 
 class GoogleMark(Gtk.DrawingArea):
@@ -909,6 +912,7 @@ class SearchBar(Adw.ApplicationWindow):
         self.engines, self.default, self.overview_mode, problem = load_config()
         self.engine = self.default        # the engine the query goes to
         self.chip_engine = None           # set when a prefix was typed (shown as a chip)
+        self.asked = None                 # the last query this chip looked up
         self.address = None
         self.shape = "pill"
         self.height = PILL_H
@@ -976,6 +980,7 @@ class SearchBar(Adw.ApplicationWindow):
         self.connect("close-request", self.on_close)
 
         self.problem = problem
+        self.reminders = search_reminders.Reminders(self)
         self.update_engine()
         self.connect("map", lambda *_: GLib.timeout_add(60, self.find_address))
         test = os.environ.get("HYPR_SEARCH_TEST")  # test hook: type this and press Enter
@@ -1056,6 +1061,7 @@ class SearchBar(Adw.ApplicationWindow):
     # ---- typing ------------------------------------------------------------
     def update_engine(self):
         self.engine = self.chip_engine or self.default
+        self.asked = None
         clear(self.badge_slot)
         self.badge_slot.append(badge_widget(self.default))
         self.badge_slot.set_visible(self.chip_engine is None)  # a chip brings its own badge
@@ -1084,14 +1090,30 @@ class SearchBar(Adw.ApplicationWindow):
         return detail
 
     def update_key_hint(self):
+        plan = self.reminders.plan
         if self.entry.get_text().startswith("?"):
             hint = "↵ Choose"
+        elif plan:
+            hint = self.reminders.hint()
         elif self.engine.answer == "overview":
             hint = f"Ctrl+Enter opens {self.engine.name}"
         else:
             hint = "↵"
         self.go.set_label(hint)
         self.go.set_tooltip_text(hint)
+        self.go.set_css_classes(["go-hint", "understood"] if plan else ["go-hint"])
+
+    def show_bell(self, on):
+        """A bell where the search engine's letter is, while the words are a reminder."""
+        if on == isinstance(self.badge_slot.get_first_child(), Gtk.Image):
+            return
+        clear(self.badge_slot)
+        if not on:
+            self.badge_slot.append(badge_widget(self.default))
+            return
+        bell = Gtk.Image(icon_name="alarm-symbolic", pixel_size=15, width_request=26, height_request=26)
+        bell.add_css_class("bell")
+        self.badge_slot.append(bell)
 
     def prefix_engine(self, word):
         word = word.lower()
@@ -1101,11 +1123,13 @@ class SearchBar(Adw.ApplicationWindow):
         return None
 
     def on_changed(self, *_):
-        self.update_key_hint()
         text = self.entry.get_text()
-        if not self.chip_engine:
-            m = re.match(r"^(\S+)\s", text)
-            e = self.prefix_engine(m.group(1)) if m else None
+        self.show_bell(self.reminders.typed(text.strip()) is not None)
+        self.update_key_hint()
+        m = re.match(r"^(\S+)\s", text)
+        # After a lookup, a prefix starts the next one. The word the last query began with is still a word.
+        if m and (not self.chip_engine or (self.asked and m.group(1).lower() != self.asked.split()[0].lower())):
+            e = self.prefix_engine(m.group(1))
             if e:
                 self.chip_engine = e
                 self.update_engine()
@@ -1145,6 +1169,11 @@ class SearchBar(Adw.ApplicationWindow):
             else:
                 self.open_url(self.engine.url(self.entry.get_text().strip()))  # the whole results page
             return True
+        if self.view == "reminders" and (keyval in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete) and self.reminders.remove()
+                                         or ctrl and keyval in (Gdk.KEY_z, Gdk.KEY_Z) and self.reminders.undo):
+            if ctrl:
+                self.reminders.put_back()
+            return True
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and ctrl:
             if self.view == "help":
                 return True
@@ -1161,7 +1190,7 @@ class SearchBar(Adw.ApplicationWindow):
         if self.shown_for and self.view and keyval in arrows:
             step = -1 if keyval in (Gdk.KEY_Up, Gdk.KEY_Page_Up, Gdk.KEY_Left) else 1
             big = keyval in (Gdk.KEY_Page_Up, Gdk.KEY_Page_Down)
-            if self.view in ("list", "help"):
+            if self.view in ("list", "help", "reminders"):
                 self.select(self.sel + step * (5 if big else 1))
             elif self.view == "video":
                 self.pick_video(self.vsel + step * (5 if big else 1))
@@ -1182,7 +1211,9 @@ class SearchBar(Adw.ApplicationWindow):
                 GLib.idle_add(self.use_engine, self.help_engines[self.sel])  # after Enter's own handling is done
             return
         if self.shown_for == (self.engine.key, q):
-            if self.view == "list":
+            if self.view == "reminders":
+                self.reminders.pick()
+            elif self.view == "list":
                 self.open_item(self.sel)  # read the highlighted choice right here
             elif self.view == "video":
                 self.watch(self.vsel)
@@ -1190,6 +1221,10 @@ class SearchBar(Adw.ApplicationWindow):
                 self.open_url(self.answer_url or self.engine.url(q))
             return
         e = self.engine
+        self.asked = q
+        if self.reminders.plan:
+            self.reminders.enter(q)
+            return
         if e.answer not in ("overview", "wiki", "videos", "define", "etym"):
             self.open_url(e.url(q))
             return
@@ -1663,7 +1698,8 @@ class SearchBar(Adw.ApplicationWindow):
             p.add_css_class("problem")
             self.answer.append(p)
         note = Gtk.Label(xalign=0, wrap=True, label="Add your own in ~/.config/hypr/search.toml   ·   "
-                                                    "Tab turns a typed prefix into a chip")
+                                                    "Tab turns a typed prefix into a chip   ·   "
+                                                    "“remind me at 6 to call Mom” works here too")
         note.add_css_class("footer")
         self.answer.append(note)
         self.shown_for = (self.engine.key, self.entry.get_text().strip())

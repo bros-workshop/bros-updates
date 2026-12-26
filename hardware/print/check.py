@@ -7,11 +7,13 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "core/lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build
+import json
 from fixed_release import payload_metadata
 from fixed_release_alpm import Transaction, P
 
 inputs, output = map(Path, sys.argv[1:3])
 pack = Path(sys.argv[3]) if len(sys.argv) == 4 else None
+stock_pins = json.loads(build.PINS.read_text())
 rows = build.build(inputs, output, pack)
 with tempfile.TemporaryDirectory() as work:
     root = Path(work)
@@ -24,7 +26,7 @@ with tempfile.TemporaryDirectory() as work:
             house = row["origin"] == "bros"
             fields = payload_metadata(path, house=house)
             if house:
-                assert fields["provides"] == [stock + "=" + row["version"]]
+                assert fields["provides"] == [stock + "=" + stock_pins[stock]["version"]]
                 assert fields["conflict"] == [stock]
             package = P()
             tx.checked(tx.pkg_load, bytes(path), 1, 0, ctypes.byref(package))

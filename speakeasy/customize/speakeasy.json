@@ -1,0 +1,38 @@
+{
+  "contract": 1,
+  "id": "speakeasy",
+  "window": "toggles",
+  "title": "Speak Easy",
+  "icon": "microphone",
+  "order": 88,
+  "key": "Super+E",
+  "store": {"get": ["bro", "speakeasy", "get"], "local": "~/.config/hyprbro/speakeasy.json"},
+  "reset": ["bro", "speakeasy", "unset"],
+  "one_page": {
+    "stage": "SpeakEasy",
+    "max_stage_height": 344,
+    "poster": "speakeasy/customize/sign.png",
+    "groups": [{"title": "Speak Easy", "controls": ["speakeasy.typing"]}]
+  },
+  "sections": [
+    {
+      "title": "Speak Easy",
+      "options": [
+        {
+          "key": "speakeasy.typing",
+          "read_key": "typing",
+          "type": "toggle",
+          "label": "Hold Super+E and talk to type",
+          "aliases": ["dictation", "dictate", "voice typing", "speech to text", "talk to type", "microphone"],
+          "summary": {"on": "Hold, talk, let go", "off": "The key does nothing"},
+          "card_help": "Your words go where the cursor is. Esc throws them away.",
+          "help": "Hold Super+E, wait for the light and talk. Let go, and your words are in the box you’re in. Esc throws them away. Say “new line”, “new paragraph” or “scratch that”. The microphone is open only while you hold the key, and your voice stays on this PC.",
+          "default": true,
+          "preview": {"image": "{root}/speakeasy/customize/sign.png"},
+          "set": ["bro", "speakeasy", "set", "typing", "{value}"],
+          "unset": ["bro", "speakeasy", "unset", "typing"]
+        }
+      ]
+    }
+  ]
+}

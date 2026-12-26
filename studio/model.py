@@ -2,7 +2,6 @@
 """Machine-readable Customize model and owner command dispatcher for Studio."""
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import math
@@ -23,8 +22,9 @@ sys.path.insert(0, str(ROOT / "longboard" / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core" / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from windows_files import studio_page as windows_files_page  # noqa: E402
 import product_names as products  # noqa: E402
+from low_hp import has_battery  # noqa: E402
+from quick_args import Parser  # noqa: E402
 from welcome import env, picks  # noqa: E402
 from welcome.customize import Places, borrowed, expand_path, field, options, read_pages, resolve_image, substitute  # noqa: E402
 from welcome.runner import Result, run_process  # noqa: E402
@@ -50,8 +50,8 @@ SETTING_TYPES = TYPES - {"action", "readonly"}
 # Deck: Golden Era once showed Zalgo's panels that way.
 DECK_BOUND_PAGES = ("windows", "longboard", "wallpapers")
 # These saves wait for a person to type the administrator password, and the startup screens then take a minute
-# to build. Stopping one halfway leaves the startup files changed and the choice unsaved.
-PASSWORD_PAGES = ("boot", "password")
+# to build. Read Aloud downloads its voice first. Stopping one halfway leaves the startup files changed and the choice unsaved.
+PASSWORD_PAGES = ("boot", "password", "reader")
 PASSWORD_WAIT = 1800
 RENDER_FLAGS = {"shot", "size", "verbose", "tour", "single", "out", "only", "name", "scale", "capture",
                 "preview-state", "times"}
@@ -99,14 +99,8 @@ def name_wake_phrase(page, local):
                     opt[name] = opt[name].replace("your wake phrase", phrase)
 
 
-def scope_bigbro(page, local):
-    """Keep the registered commands intact. Only filter Studio's visible model."""
-    # The reader invokes the t3 CLI. Never open a thread or inspect its database
-    # to build this page. Keep an explicit preference reachable for reset/Undo.
-    if shutil.which("t3") or isinstance(local, dict) and type(local.get("t3_aloud")) is bool:
-        name_wake_phrase(page, local)
-        return
-    key = "bigbro.t3_aloud"
+def without(page, key):
+    """Leave one setting out of the page this PC shows."""
     for section in page["sections"]:
         section["options"] = [opt for opt in section["options"] if opt["key"] != key]
     page["sections"] = [section for section in page["sections"] if section["options"]]
@@ -117,6 +111,30 @@ def scope_bigbro(page, local):
         groups = [dict(group, controls=[ref for ref in group["controls"] if ref != key])
                   for group in layout["groups"]]
         page["one_page"] = dict(layout, groups=[g for g in groups if g["controls"]])
+
+
+def scope_battery(page):
+    """A PC without a battery has nothing to set about one, or about a charger."""
+    if page["id"] in ("boombox", "saving", "topshelf", "zone") and env.rig_get("caps.battery", True) is False:
+        for key in [opt["key"] for opt in options(page) if re.search("battery|charger|^send_panel$", opt["key"])]:
+            without(page, key)
+
+
+def scope_bruddy(page):
+    """A costume and the hat need the 3D figure. bruddy_settings.note_drawing keeps this mark while the PC can't draw it."""
+    if (env.hb_state() / "bruddy-flat").exists():
+        for key in ("costume", "hat"):
+            without(page, key)
+
+
+def scope_bigbro(page, local):
+    """Keep the registered commands intact. Only filter Studio's visible model."""
+    # The reader invokes the t3 CLI. Never open a thread or inspect its database
+    # to build this page. Keep an explicit preference reachable for reset/Undo.
+    if shutil.which("t3") or isinstance(local, dict) and type(local.get("t3_aloud")) is bool:
+        name_wake_phrase(page, local)
+        return
+    without(page, "bigbro.t3_aloud")
     for opt in options(page):
         if opt["key"] == "bigbro.hey_bro":
             opt["card_help"] = "Say your wake phrase to ask without pressing a key."
@@ -522,6 +540,9 @@ def home_highlights():
 
 
 class Catalog(Places):
+    # Pages this PC has no hardware for. They are out of the lists, and a search says why.
+    absent = {}
+
     def __init__(self):
         installed = env.data_home() / "hyprbro" / "customize"
         fallback = ROOT / "topshelf" / "plugin" / "assets" / "customize"
@@ -530,9 +551,10 @@ class Catalog(Places):
                              if isinstance(item[0].get("store"), dict)}
         if "topshelf" in built_ins:
             pages["topshelf"] = built_ins["topshelf"]
-        pages.pop("windows-files", None)
-        if item := windows_files_page():
-            pages["windows-files"] = item
+            # Search the same names the owner draws, even before the try-on helper starts.
+            pieces = env.read_json(ROOT / "topshelf/tools/pieces.json", {}).get("pieces", {})
+            pages["topshelf"][0]["bar_pieces"] = {key: {"title": part["title"], "looks": part.get("looks", {})}
+                                                  for key, part in pieces.items() if key != "space" and not part.get("setting")}
         # IDs and provider titles stay stable. The active release supplies display names
         # even when an installed provider was registered under an earlier name.
         roles = env.read_json(ROOT / "core/product-names.json", {})
@@ -545,9 +567,17 @@ class Catalog(Places):
             brand = roles.get(route.get("role"))
             nav = dict(route, title=brand) if brand else {}
             self.pages[page_id] = (dict(page, id=page_id, navigation=nav), path)
+        self.absent = {page_id: self.pages.pop(page_id) for page_id, (page, _) in list(self.pages.items())
+                       if page.get("needs_pc") and not has_battery()}
         self.deck = env.read_json(env.deck_file(), {})
         self.overrides = env.read_json(env.overrides_file(), {})
         self.recommendations = picks.merged()["picks"]
+
+    def wallpaper(self) -> str | None:
+        """The riding Deck's own picture."""
+        directory = field(self.deck, "_resolved.dir")[0]
+        picture = Path(directory) / "wallpaper.jpg" if isinstance(directory, str) else None
+        return str(picture) if picture and picture.is_file() else None
 
     def names(self, page_id: str, window: str) -> tuple[str, str, str]:
         """What a page is called in one window: its name, its subtitle and the words that find it."""
@@ -556,6 +586,15 @@ class Catalog(Places):
         title = nav.get("title") or page.get("title") or page_id
         subtitle = window == "toggles" and nav.get("toggles") or nav.get("subtitle", "")
         return title, subtitle, " ".join([page_id, title, subtitle, *nav.get("aliases", [])])
+
+    def missing(self) -> list[dict]:
+        """The pages this PC has nothing for, as a search shows them."""
+        found = []
+        for page_id, (page, _) in self.absent.items():
+            nav = page["navigation"]
+            found.append({"id": page_id, "title": nav.get("title") or page["title"], "subtitle": nav.get("subtitle", ""),
+                          "words": " ".join(nav.get("aliases", [])), "why": page["needs_pc"]["battery"]})
+        return found
 
     def local(self, page: dict):
         path = page["store"].get("local")
@@ -637,6 +676,10 @@ class Catalog(Places):
                 asset = preview.get(field_name)
                 if isinstance(asset, str):
                     preview[field_name] = resolve_image(asset, path.parent, page["id"])
+            # `own: NAME`: the riding Deck's NAME.jpg and NAME.mp4 when it brings them, else what is written here.
+            own, folder = preview.pop("own", None), field(self.deck, "_resolved.dir")[0]
+            if own and isinstance(folder, str) and all((Path(folder) / (own + end)).is_file() for end in (".jpg", ".mp4")):
+                preview["image"], preview["loop"] = (str(Path(folder) / (own + end)) for end in (".jpg", ".mp4"))
             image = preview.get("image")
             if (image and page["id"] == "topshelf" and not preview.get("strip")
                     and Path(image).parent.name == "previews"
@@ -716,7 +759,7 @@ class Catalog(Places):
             # The startup mirror is not evidence of a personal setting.
             result.update(source="pending", changed_from_default=False, inherited_default=True)
         elif machine or opt.get("local") or (page.get("contract") == 2 and len(sources) == 1 and sources[0][0] != "deck"
-                         and "default" in opt and not opt.get("unset_label")):
+                         and "default" in opt and not opt.get("unset_label") and not opt.get("sources")):
             label = default_label(opt)
             own = source == "local"
             if machine:
@@ -730,6 +773,12 @@ class Catalog(Places):
             result.update(source="default" if inherited else "local", changed_from_default=own,
                           inherited_default=inherited, unset_label=f"{verb} {label}",
                           unset_description=f"{opt['label']}. {verb} the default, {label}")
+        if opt.get("sources"):
+            # The page reads its own file, but this one follows the Deck until somebody chooses.
+            own = source == "local"
+            result.update(changed_from_default=own, inherited_default=not own,
+                          unset_label="Follow my Deck" if own else "Following my Deck",
+                          unset_description=opt["label"] + (". Follow my Deck" if own else ". Following my Deck"))
         if arcade_sound_group(page, opt):
             # Reset is meaningful even when only one of the games has an override.
             state = arcade_sound_state()
@@ -749,7 +798,8 @@ class Catalog(Places):
             packages = facts.get("packages")
             result.update(checked_at=checked if type(checked) is int and 0 < checked < 253402300800 else None,
                           failed=bool(facts.get("error")), available=waiting,
-                          package_count=len(packages) if waiting and isinstance(packages, list) else 0)
+                          package_count=len(packages) if waiting and isinstance(packages, list) else 0,
+                          graphics=facts.get("graphics") or "" if waiting else "")
         if page["id"] in ("privacy", "updates", "report") and opt.get("type") in SETTING_TYPES:
             # Structure is not evidence. The injected values are returned by the
             # registered owner, including when a setting is temporarily unavailable.
@@ -863,8 +913,6 @@ class Catalog(Places):
         if isinstance(opt.get("notice_from"), str):
             notice = field(facts, opt["notice_from"])[0]
             result["notice"] = notice if isinstance(notice, str) else ""
-            if page["id"] == "topshelf":
-                result["notice"] = result["notice"].replace("the BrOS Noctalia build", "a BrOS update")
         if isinstance(opt.get("facts_waiting_from"), str):
             result["facts_waiting"] = field(facts, opt["facts_waiting_from"])[0] is True
         if opt.get("inherited_choices_key") or opt.get("inherited_choices"):
@@ -941,6 +989,33 @@ class Catalog(Places):
         except (ValueError, OSError) as exc:
             return {}, str(exc)
 
+    def state(self, page, facts):
+        """What is true now on a page of actions, in its owner's words, or None when the owner can't say.
+
+        The owner answers with `page`: `title`, `detail`, `warn`, the sign's `lamps`, actions to `hide` or to switch `off`
+        with a reason, and `until`, the time when it will have a new answer."""
+        plan = page.get("action_page") or page.get("own_page")
+        if not isinstance(plan, dict):
+            return None
+        if valid_argv(plan.get("state")):
+            try:
+                facts = query([arg.replace("{root}", str(ROOT)) for arg in plan["state"]])
+            except (ValueError, OSError):
+                return None
+        said = facts.get("page") if isinstance(facts, dict) else None
+        if not isinstance(said, dict) or not isinstance(said.get("title"), str) or not said["title"].strip():
+            return None
+        if "own_page" in page:
+            return said
+        keys = {opt["key"] for opt in options(page)}
+        lamps, off, until = said.get("lamps"), said.get("off"), said.get("until")
+        return {"title": said["title"][:120], "detail": said["detail"][:240] if isinstance(said.get("detail"), str) else "",
+                "warn": said.get("warn") is True,
+                "lamps": [min(1, max(0, x)) for x in lamps[:4]] if isinstance(lamps, list) and all(type(x) in (int, float) for x in lamps) else [],
+                "hide": [key for key in said.get("hide") or [] if key in keys],
+                "off": {key: why for key, why in off.items() if key in keys and isinstance(why, str)} if isinstance(off, dict) else {},
+                "until": until if type(until) is int and until > 0 else 0}
+
     def lend(self, page, sections, structure=False):
         """Put the borrowed settings among the page's own."""
         for section in page["borrow"]:
@@ -979,6 +1054,10 @@ class Catalog(Places):
         for name in ("main_controls", "pinned"):
             if name in page:
                 shown[name] = [key for key in page[name] if key in kept]
+        if plan := page.get("action_page"):
+            shown["action_page"] = dict(plan, cards=[key for key in plan["cards"] if key in kept])
+            if not shown["action_page"]["cards"]:
+                del shown["action_page"]
         if layout := page.get("one_page"):
             groups = [dict(g, controls=[here(ref) if isinstance(ref, list) else ref for ref in g["controls"] if here(ref)])
                       for g in layout["groups"]]
@@ -987,6 +1066,14 @@ class Catalog(Places):
         if window == "toggles" and "toggles" in nav:
             shown["navigation"] = dict(nav, subtitle=nav["toggles"])
         return shown
+
+    def less_motion(self) -> bool:
+        motion = os.environ.get("HYPRBRO_MOTION")
+        if motion not in ("full", "less"):
+            motion = field(env.read_json(env.wstate() / "state.json"), "motion")[0]
+        if motion not in ("full", "less"):
+            motion = field(env.read_json(Path("/var/lib/bros-install/welcome-preferences.json")), "motion")[0]
+        return motion == "less" or field(self.deck, "_resolved.less_motion")[0] is True
 
     def model(self, structure=False, window=None) -> dict:
         pages = []
@@ -1006,10 +1093,17 @@ class Catalog(Places):
             if page.get("borrow"):
                 sections = self.lend(page, sections, structure)
             if sections:
-                rendered = dict(page, sections=sections, fact_error=fact_error, reads="get" in page["store"] or any(
+                rendered = dict(page, sections=sections, fact_error=fact_error, reads="get" in page["store"] or valid_argv((page.get("action_page") or page.get("own_page") or {}).get("state")) or any(
                     "get" in self.pages[owner][0]["store"] for _, owner, _ in borrowed(page) if owner in self.pages))
                 if page["id"] == "bigbro":
                     scope_bigbro(rendered, local)
+                if page["id"] == "bruddy":
+                    scope_bruddy(rendered)
+                scope_battery(rendered)
+                if page["id"] == "report" and not shutil.which("gh"):
+                    # The maintainer inbox reads through the GitHub CLI. A PC without it has no inbox to show.
+                    for key in ("list", "show"):
+                        without(rendered, key)
                 if page["id"] == "privacy":
                     # Installed shells expose different sets of network choices.
                     rendered["main_controls"] = [o["key"] for o in options(rendered) if o["type"] == "choice"]
@@ -1020,15 +1114,8 @@ class Catalog(Places):
         family, separator, size = font.rpartition(" ")
         if separator and size.isdigit():
             font = family
-        motion = os.environ.get("HYPRBRO_MOTION")
-        if motion not in ("full", "less"):
-            motion = field(env.read_json(env.wstate() / "state.json"), "motion")[0]
-        if motion not in ("full", "less"):
-            motion = field(env.read_json(Path("/var/lib/bros-install/welcome-preferences.json")), "motion")[0]
-        directory = field(self.deck, "_resolved.dir")[0]
         riding = {key: self.deck.get(key) for key in ("name", "title", "blurb")}
-        wallpaper = Path(directory) / "wallpaper.jpg" if isinstance(directory, str) else None
-        riding["wallpaper"] = str(wallpaper) if wallpaper and wallpaper.is_file() else None
+        riding["wallpaper"] = self.wallpaper()
         # The Deck poster is stock art. The map starts with the first panel
         # of the resolved set, which also accounts for a personal wallpaper.
         panels = field(self.deck, "wallpapers.active")[0]
@@ -1044,9 +1131,9 @@ class Catalog(Places):
                 for page in pages:
                     if seen := self.view(page, at):
                         shown["pages" if at == window and not page.get("own_editor") else "elsewhere"].append(seen)
-        return {**shown, "palette": env.palette(), "font": font, "riding_deck": riding,
+        return {**shown, "absent": self.missing(), "palette": env.palette(), "font": font, "riding_deck": riding,
                 "home_highlights": home_highlights(),
-                "less_motion": motion == "less" or field(self.deck, "_resolved.less_motion")[0] is True}
+                "less_motion": self.less_motion()}
 
     def choices(self, page: dict, path: Path, opt: dict) -> dict:
         local = self.local(page)
@@ -1096,6 +1183,17 @@ class Catalog(Places):
                 choice["sample"] = sample
                 # Use the same picture in search, the Showroom and the editor.
                 choice["preview"] = {"image": sample.get("picture") or None, "loop": sample.get("film") or None}
+            if wallpaper_gallery:
+                choice |= {k: item[k] for k in ("group", "kind", "mode", "files", "thumbs", "sizes", "folder") if k in item}
+                choice.setdefault("files", [item.get("file")])
+                if item.get("group") == "yours" and item.get("kind") == "picture":
+                    choice["folder"] = item.get("blurb")
+            # A folder is shown by the pictures in it.
+            if provider.get("pictures"):
+                choice |= {"files": item.get(provider["pictures"]) or [], "count": item.get("count")}
+            # A font is shown in itself.
+            if isinstance(item.get("family"), str):
+                choice["family"] = item["family"]
             if item.get(provider.get("badge")) is True:
                 choice["pick"] = True
             if item.get(provider.get("opt_in")):
@@ -1361,6 +1459,46 @@ def boombox_audition(page: dict, opt: dict, value=None):
     return None
 
 
+def draw_waveform(bars, width, height, destination):
+    center = height / 2
+    path = " ".join(f"M{(i + .5) * width / len(bars):.2f},{center - peak:.2f}v{peak * 2:.2f}"
+                    for i, peak in enumerate(bars))
+    with tempfile.TemporaryDirectory(prefix="waveform-", dir=destination.parent) as temporary:
+        image = Path(temporary) / "preview.svg"
+        image.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+                         f'viewBox="0 0 {width} {height}"><path stroke="#73d6db" d="{path}"/></svg>')
+        save_preview(image, destination)
+
+
+def own_sound(settings, value, event, playable) -> dict:
+    """The outline of a person's own file, and the part of it that plays."""
+    if not value:
+        return {"silent_reason": "No sound of your own yet."}
+    path, start = settings.own_sound.split(value)
+    # One outline for a file, whichever part of it plays.
+    drawn = cache_path("own-sound", "json", event, fingerprint(path) or fingerprint(settings.kept_sound(event, value)), str(path))
+    try:
+        sample = json.loads(drawn.read_text())
+    except (OSError, ValueError):
+        try:
+            sample = settings.look_at_sound(value, event)
+        except (OSError, ValueError) as error:
+            return {"silent_reason": str(error)[:1].upper() + str(error)[1:] + "."}
+        written = drawn.with_suffix(f".{os.getpid()}")
+        written.write_text(json.dumps(sample))
+        save_preview(written, drawn)
+    image = drawn.with_suffix(".svg")
+    if not image.is_file():
+        width, height, outline = 288, 76, sample["outline"]
+        steps = settings.own_sound.STEPS
+        count = min(width, len(outline))
+        bars = [max(.4, 34 * max(map(steps.index, outline[at * len(outline) // count:(at + 1) * len(outline) // count])) / 63)
+                for at in range(count)]
+        draw_waveform(bars, width, height, image)
+    sample = settings.own_sound.picked(sample, start)
+    return {**sample, "image": str(image), "duration_ms": round(sample["length"] * 1000), "playable": playable}
+
+
 def waveform(page: dict, opt: dict, value=None) -> dict:
     args = boombox_audition(page, opt, value)
     if not args:
@@ -1399,20 +1537,7 @@ def waveform(page: dict, opt: dict, value=None) -> dict:
             return {"silent_reason": "Choose a folder with a valid pack.toml and event WAV."}
         playable = False
     elif key in settings.CUSTOM_KEYS:
-        event = key[7:]
-        path = value if value is not None else data["custom"].get(event)
-        if not path:
-            return {"silent_reason": "No custom WAV selected."}
-        cue = Path(path).expanduser()
-        if not cue.is_file():
-            return {"silent_reason": "This WAV file is missing."}
-        try:
-            settings.validate_wav(cue, event)
-        except (ValueError, OSError, EOFError, wave.Error):
-            return {"silent_reason": "This WAV does not meet the cue requirements."}
-        if not valid_argv(opt.get("try")):
-            saved = settings.custom_path(data, event)
-            playable = playable and saved is not None and saved.samefile(cue)
+        return own_sound(settings, data["custom"].get(key[7:]) if value is None else value, key[7:], playable)
     else:
         cue = settings.preview_choice(data, *args)
     if cue is None:
@@ -1423,7 +1548,7 @@ def waveform(page: dict, opt: dict, value=None) -> dict:
         if key in settings.EVENTS or key == "volume":
             event = args[0]
             if settings.source_name(data, event) == "custom":
-                return {"silent_reason": f"The custom WAV for {event} is missing."}
+                return {"silent_reason": f"Your own sound for {event} is missing."}
             return {"silent_reason": f"No cue is available for {event}."}
         raise ValueError("The current pack has no cue for this event")
     destination = cache_path("sound-volume" if key == "volume" else "sound", "svg", fingerprint(cue))
@@ -1461,14 +1586,7 @@ def waveform(page: dict, opt: dict, value=None) -> dict:
             bars = [max(.4, peak) for peak in bars]
     except (wave.Error, EOFError) as exc:
         raise ValueError("The cue is not a supported PCM WAV") from exc
-    center = height / 2
-    path = " ".join(f"M{(i + .5) * width / len(bars):.2f},{center - peak:.2f}v{peak * 2:.2f}"
-                    for i, peak in enumerate(bars))
-    with tempfile.TemporaryDirectory(prefix="waveform-", dir=destination.parent) as temporary:
-        image = Path(temporary) / "preview.svg"
-        image.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-                         f'viewBox="0 0 {width} {height}"><path stroke="#73d6db" d="{path}"/></svg>')
-        save_preview(image, destination)
+    draw_waveform(bars, width, height, destination)
     return sample
 
 
@@ -1603,7 +1721,10 @@ def dispatch(args) -> dict:
             for _, name, key in borrowed(page):
                 if name == owner:
                     values[f"{owner}.{key}"] = catalog.presented_value(lender, catalog.get(owner, key)[2], catalog.local(lender), lent)
-        return {"values": values, "fact_error": error}
+        # A page that names a key gets the one this desktop really has.
+        named = facts.get("key") if page.get("key") else None
+        return {"values": values, "fact_error": error, "state": catalog.state(page, facts),
+                **({"key": named} if isinstance(named, str) else {})}
     if command in {"live", "live-close"}:
         template = page.get("live_preview")
         if not valid_argv(template) or not re.fullmatch(r"studio-[0-9-]{1,48}", args.session):
@@ -1778,7 +1899,7 @@ def dispatch(args) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = Parser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     install = commands.add_parser("update-install")
     install.add_argument("offer")

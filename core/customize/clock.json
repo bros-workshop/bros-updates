@@ -57,7 +57,7 @@
           ],
           "summary": {
             "on": "Set from the internet",
-            "off": "Set by hand"
+            "off": "This PC’s own clock"
           },
           "card_help": "Asks time.cloudflare.com for the time while this PC is online.",
           "help": "Asks time.cloudflare.com for the time while this PC is online. Cloudflare sees this PC’s internet address.",

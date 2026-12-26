@@ -8,6 +8,7 @@ import qs
 FocusScope {
     id: v
     property string text: ""
+    property string label: "Text"
     readonly property int lines: text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0)
     readonly property bool loaded: edit.text.length > 0 || text === ""
     signal copied()
@@ -67,6 +68,9 @@ FocusScope {
 
         TextEdit {
             id: edit
+            Accessible.role: Accessible.Document
+            Accessible.name: v.label
+            Accessible.readOnly: true
             y: 12
             width: flick.width
             focus: true

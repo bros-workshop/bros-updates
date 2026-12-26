@@ -27,7 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
     off = sub.add_parser("off", help="play the demo reel on this desktop (any key ends it)")
     off.add_argument("what", nargs="?", choices=["check"], help="check: only the new show's cold open (8 s), to try it on this screen")
     off.add_argument("--motion", choices=["full", "less"], help="override the motion preference for this show")
-    off.add_argument("--short", action="store_true", help="the quick cut (decks, effects, cube, Zalgo)")
+    off.add_argument("--short", action="store_true", help="the quick cut (decks, effects and cube)")
     off.add_argument("--only", metavar="ACTS", help="just these acts, comma-separated: " + ",".join(reel.ACT_IDS[1:-1]))
     off.add_argument("--plan", action="store_true", help="print the reel this desktop would get, play nothing")
     off.add_argument("--json", action="store_true", help="with --plan: the whole plan as JSON")
@@ -60,20 +60,20 @@ def print_new_plan(as_json: bool) -> int:
     from . import live
     if str(live.FILM) not in sys.path:
         sys.path.insert(0, str(live.FILM))
-    import sheet                                             # the beat sheet with the pet’s switches applied
-    shots = sheet.load()
+    import timeline
+    shots = timeline.summary(timeline.plan(timeline.consent(), market=timeline.has_market(live.assets_root())))
     names = {d["id"]: d for d in json.loads((live.FILM / "names.json").read_text())["decks"]}
     total = shots["bars"] * 2.0
     rows = [{"start": (s["bar"] - 1) * 2.0, "seconds": s["bars"] * 2.0, "id": s["id"],
-             "title": names.get(s["id"], {}).get("title", {"coldopen": "Cold open", "intro": "Boot", "arcade": "Arcade",
-                                                           "roulette": "Every deck, a bar each", "outro": "Peace out", "pass": f"{DESKTOP_PET}: Pass"}.get(s["id"], s["id"])),
+             "title": names.get(s["id"], {}).get("title", {"coldopen": "Cold open", "nightmarket": "Night Market", "studio": "Studio · Golden Era",
+                      "roulette": f"{DESKTOP_PET} on the longboard", "outro": "Golden Era"}.get(s["id"], s["id"])),
              "track": names.get(s["id"], {}).get("track", "")} for s in shots["sections"]]
     if as_json:
         print(json.dumps({"show": "new", "why": "", "total": total, "bars": shots["bars"], "sections": rows}, indent=1))
         return 0
     sharp = live.presenter_tools()[0] is not None
     print(f"BrOS show off · the new show · {int(total // 60)} min {int(total % 60)} s · motion full · with sound · "
-          + ("at this screen's own pixels" if sharp else "in a window (a scaled screen shows it scaled up: the presenter is not installed)"))
+          + ("at this screen's own pixels" if sharp else "fullscreen presenter needed"))
     for r in rows:
         print(f"  {int(r['start'] // 60)}:{int(r['start'] % 60):02d}  {r['title']}" + (f"  ·  {r['track']}" if r["track"] else ""))
     notes = []
@@ -90,7 +90,7 @@ def main(argv: list[str]) -> int:
     p = build_parser()
     a = p.parse_args(argv)
     if a.cmd is None:
-        print("bro show off            the BrOS demo reel, right here (about three minutes; any key ends it)\n"
+        print("bro show off            the BrOS demo reel, right here (about two minutes; any key ends it)\n"
               "bro show off --short    the quick cut\n"
               "bro show off --plan     what this desktop would show, without playing it\n"
               "bro show off stop       end a running show")

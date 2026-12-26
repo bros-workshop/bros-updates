@@ -69,12 +69,12 @@ summary = "choose where to save a text copy of this page"
 safety = "changes"
 
 [[phrase]]
-say = ["open the pad", "open scratchpad", "open the scratch pad", "open notepad", "show my pad"]
+say = ["open the pad", "open scratchpad", "open the scratch pad", "open notepad", "show my pad", "take|make|write a note", "open|show my notes"]
 run = "pad"
 theme = "apps"
 
 [[phrase]]
-say = ["new pad page", "new page", "add a page to my pad"]
+say = ["new pad page", "new note", "new page", "add a page to my pad"]
 run = "pad page"
 theme = "apps"
 

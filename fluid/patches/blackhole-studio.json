@@ -1,0 +1,72 @@
+{
+ "_comment": "The Black hole on the Mouse effects page (fluid/customize/mouse.json), put there by fluid/tools/wire-effects.py.",
+ "effect_choice": {
+  "value": "blackhole",
+  "label": "Black hole",
+  "help": "A small black hole follows your pointer and bends everything around it: the wallpaper, your windows, the bar. Click and a ripple runs through the screen.",
+  "preview": {
+   "image": "{root}/fluid/previews/mouse-blackhole.jpg",
+   "loop": "{root}/fluid/previews/mouse-blackhole.mp4"
+  },
+  "mark": "hole",
+  "color": "#ffbe45"
+ },
+ "section": {
+  "title": "Black hole",
+  "subtitle": "used when the Black hole follows the mouse",
+  "for": {"key": "effect", "value": "blackhole"},
+  "options": [
+   {
+    "key": "blackhole.gravity",
+    "label": "Gravity",
+    "help": "how hard it bends what it passes; at zero it only floats by",
+    "type": "slider",
+    "default": 0.5,
+    "min": 0.0,
+    "max": 1.0,
+    "step": 0.05,
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-blackhole.jpg",
+     "argv": ["bro", "mouse", "preview", "blackhole.gravity", "{value}", "--output", "{output}"]
+    }
+   },
+   {
+    "key": "blackhole.size",
+    "label": "Hole size",
+    "help": "how big the black hole is; over windows it is always a third of that",
+    "type": "slider",
+    "default": 1.0,
+    "min": 0.6,
+    "max": 1.8,
+    "step": 0.1,
+    "preview": {
+     "image": "{root}/fluid/previews/mouse-blackhole.jpg",
+     "argv": ["bro", "mouse", "preview", "blackhole.size", "{value}", "--output", "{output}"]
+    }
+   },
+   {
+    "key": "blackhole.windows",
+    "label": "Over windows",
+    "help": "whether it comes along over your windows and the bar",
+    "type": "choice",
+    "layout": "tiles",
+    "default": "on",
+    "choices": [
+     {
+      "value": "on",
+      "label": "Comes along",
+      "help": "small and beside the pointer's tip; what you point at stays where it is",
+      "preview": {"image": "{root}/fluid/previews/blackhole-windows-on.jpg"},
+      "pick": true
+     },
+     {
+      "value": "off",
+      "label": "Desktop only",
+      "help": "it slips away as soon as the pointer is over a window or the bar",
+      "preview": {"image": "{root}/fluid/previews/blackhole-windows-off.jpg"}
+     }
+    ]
+   }
+  ]
+ }
+}

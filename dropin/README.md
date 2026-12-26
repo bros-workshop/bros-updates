@@ -22,7 +22,7 @@ greeter starts and ends on it, the entrance starts on it. Geometry and glow math
 `hooks/deck` renders). The BrOS logo kit (wordmark, badge, bare ring; SVG, PNG, terminal art) is in
 `brand/` (see `brand/README.md`).
 
-![storyboard](shots/storyboard.png)
+
 
 ## Boot chain copy
 
@@ -86,15 +86,24 @@ A `timeout` typed into `limine.conf` by hand (anything but 4, the installer's, o
 as a choice and keeps the menu. `skip_menu` belongs to `bros-limine`. A loader without it ignores the line and
 shows the menu for `timeout`.
 
-**Escape** opens the menu from the moment the loader starts until Linux takes over. **After a start that didn't
-reach the desktop** the menu comes up by itself for 30 seconds. The loader keeps the count in the firmware
-variable `BrOSStart`; `lib/signin_check.py` (`start_record`) creates it and puts it back to 0 after a desktop
-that stays a minute or an orderly shutdown. [Boot Lineup](../docs/forks/BOOT-LINEUP.md#the-skipped-menu) has the
-loader's side.
+**Escape** opens the menu from the moment the loader starts until Linux takes over. **After a start that
+failed** the menu comes up by itself, says so, and starts BrOS once more after 10 seconds. After two in a row it
+starts the last system that worked, once. If that start fails too, the menu waits 30 seconds for a choice.
+The loader keeps the count in the firmware variable `BrOSStart`; `lib/signin_check.py` (`start_record`) creates
+it, puts it back to 0 at sign-in, and after a desktop that stays a minute writes the newest restore point's number
+beside it. The first update to a loader that counts creates it too, so that update's own first start is counted.
+Last good start has the design and
+Boot Lineup the loader's side.
 
-![before and after](shots/limine-before-after.png)
 
-`dropin.limine.style = "neon"` (default) makes the menu a composed scene. Limine paints its menu as a text grid
+
+**The drawn menu.** With `dropin.limine.style = "neon"` (default) BrOS's loader draws a dial, a dated list of
+earlier versions and the signs after a failed start. `limine/limlook.py` makes their pictures, one file per
+screen size, and the loader's side says when the text menu below
+shows instead. `limine/limdial.py` lays the same pictures out for Studio. `dropin.limine.branding` other than
+`BrOS` stands above the dial.
+
+**The text menu** behind it is a composed scene. Limine paints its menu as a text grid
 over the wallpaper; with `term_background` fully transparent the wallpaper is exactly what shows behind the
 text, so the house chrome is drawn into the wallpaper **around** where the text will be:
 
@@ -143,7 +152,7 @@ bottom margin).
 
 | dir | what | runs as |
 |---|---|---|
-| `limine/` | `gen_limine.py`: wallpaper + house font + a managed block of **global** Limine options (wallpaper, font, colors, palette, branding, margins, `terse`, font scale, resolution); `limlayout.py` (Limine 12.11.1's menu layout + a Flanterm-exact text renderer), `limscene.py` (the neon scene), `limfont.py` (the CP437 bitmap font) | install-root |
+| `limine/` | `gen_limine.py`: wallpaper + house font + a managed block of **global** Limine options (wallpaper, font, colors, palette, branding, margins, `terse`, font scale, resolution); `limlayout.py` (Limine 12.11.1's menu layout + a Flanterm-exact text renderer), `limscene.py` (the neon scene), `limfont.py` (the CP437 bitmap font), `limlook.py` (the drawn menu's pictures), `limdial.py` (its dial, for Studio) | install-root |
 | `plymouth/` | `gen_plymouth.py` + `hyprbro.script.in`: one script theme, procedural acts on ~250 small PNGs (~830 KB total) | install-root |
 | `greeter/` | SDDM 0.21 / Qt 6 theme (`Main.qml`, `Glass.qml`, `HexButton.qml`, generated `Kit.qml`) + generator, `kit.py` (the greeter kit: validation, the fallback frame) | install-root |
 | `entrance/` | `hyprbro-entrance`: C + EGL/GLES3 wlr-layer-shell overlay, one shot | user (Hyprland fragment) |
@@ -171,25 +180,33 @@ the deck UI and mono families because mkinitcpio copies these files into each in
 | `spectrum` | the rainbow turns inside the tube, HUD tick rings counter-rotate | ~42 % |
 | `torus` | three dotted strands braid around the ring (30 fps) | ~50 % |
 | `warp` | rainbow streaks rush out through the ring: hyperspace (30 fps) | ~28 % |
-| `verbose` (Terminal) | deck-colored boot log and compact system panel. Hackerman adds green phosphor, glow, and scanlines. | — |
-| `verbose-phosphor` (Phosphor) | the same status and gauges in deck-accent phosphor, with a faint vignette and scanlines | — |
-| `verbose-ledger` (Ledger) | slightly denser status display with a right-aligned elapsed timestamp on each message | — |
+| `verbose` (Terminal) | a cockpit around the ring: five acts of the start on the left, instruments on the right, a timeline below. Hackerman adds green phosphor, glow and scanlines. | see NOTES.md |
+| `verbose-phosphor` (Phosphor) | one big tube with large type and a huge count of the parts that are ready | |
+| `verbose-ledger` (Ledger) | every part on one time axis: when it began, how long it took | |
 
-The three consoles show the status callbacks Plymouth receives from systemd and other clients. The console
-wraps long messages and scrolls its newest rows into view. The boot estimate drives the arc around the
-small ring. Root mount, the first system snapshot, and display manager start introduce centered phase rules.
-New entries show their severity tag first, reveal their text in Plymouth, and settle with recent-line bloom.
-The system journal and Plymouth Details remain available for the full startup record.
+### The boot log
 
-A bounded read-only helper starts after the real root is available. It samples CPU utilization and core
-count, memory used and total, disks and mounts with root usage, links up and total, DRM GPU names and
-reported busy percentage, and active over loaded systemd services. It uses the real hostname, kernel,
-and uptime. Unavailable readings stay unknown, and GPUs without a busy counter still show their names.
-The helper runs only when the selected act or pool can show a boot console. It exits when Plymouth is gone
-or its sampling window expires.
+Every line and number is real. The log has two sources:
 
-`bro boot preview verbose` runs the installed Plymouth engine offscreen with representative status events
-and measured system snapshots. The preview uptime follows its own elapsed clock.
+- **PID 1** tells Plymouth the name of each service, mount and swap as it gets ready. `plymouth/units.tsv` turns the usual
+  ones into words and sorts them into five acts (hardware, disks, system, network, sign-in). Any other part shows its own
+  name.
+- **`plymouth/boot-metrics`** starts once the disk is there. It follows PID 1's journal for when each part began, how long
+  it took, what is still starting and what failed. It also reads the processor, memory, disk reads, network links, graphics
+  and PID 1's own count of jobs. It only reads, runs at idle priority, and ends with the splash. A reading it doesn't have
+  is left out.
+
+A part that fails keeps its line and says "didn't start" in red. The log never waits: it opens within 0.2 s of the ring,
+types each line without holding up the next, and goes when the PC is ready. Questions (a disk password) close it, and it
+opens again after the answer. It follows a display that changes size when the graphics driver takes over, and is centered
+on each display when there are two.
+
+The words are pictures drawn ahead of time (`plymouth/console.py`), so nothing looks for a font while the PC starts: each
+word Plymouth draws itself starts four programs. A 4K log is drawn at 1600 lines and made larger as it's shown, which keeps
+its pictures under 200 KB.
+
+`bro boot preview verbose` runs the installed Plymouth offscreen with a recorded start (`tools/plyshot/boot-status.sh`) and
+four readings of this PC. Studio's Boot page runs the same script.
 
 Shared behavior includes LUKS and password prompts, display messages, offline update and firmware progress,
 shutdown, reboot, and the greeter keyframe. The three log acts bring the console forward shortly after the
@@ -212,10 +229,14 @@ or say `bro make the boot log ledger`.
 * **Limine → splash**: the menu's scene holds while the kernel loads (`terse: yes`: no loading lines), then a
   short black gap while the kernel takes the display is unavoidable; the splash opens on the big unlit ring
   and collapses it into the boot ring as a comet lights it.
+  `UseSimpledrm=1` in `plymouthd.conf` lets Plymouth draw on the firmware's screen; without it the splash waits for the
+  graphics driver, which can be most of a start. An encrypted drive's password screen still waits for the driver.
 * **splash → greeter** (`dropin.handover`):
-  * `plain` (default): plymouth-quit runs as usual, the screen goes dark briefly, the greeter's first
+  * `plain` (default): plymouth-quit runs as usual (on Intel graphics `recovery.py` first clears the old frame the kernel
+    would show until sign-in draws, about 20 ms), the screen goes dark briefly, the greeter's first
     frame is the keyframe and holds 260 ms before the ring rises.
-  * `finish` gives the boot ring 0.4 seconds to settle before the normal Plymouth quit.
+  * `finish` gives the boot ring 0.4 seconds to settle before the normal Plymouth quit. The old frame is
+    cleared meanwhile.
     Choose **Finish the animation** in Studio or say `bro finish the boot animation`.
     Both options let Plymouth release the display before sign-in. A short dark gap is possible.
     Old `retain` choices now use Standard. Keeping the last frame could prevent sign-in from starting.
@@ -290,18 +311,20 @@ greeter is idle.
 
 ## Desktop entrance
 
-`hyprbro-entrance` is started by the fragment `~/.config/hypr/hyprbro/80-dropin.lua` on
-`hyprland.start`. On a returning desktop it maps an opaque OVERLAY layer on every output (empty input region, so it never eats
-clicks), shows the keyframe, waits until Hyprland lists ≥ `min_layers` foreign layer surfaces (wallpaper +
+`hyprbro-entrance` is started by the fragment `~/.config/hypr/hyprbro/80-dropin.lua` as the first screen is added, before
+the desktop draws anything (`hyprland.start` comes with the first frame). On a returning desktop it maps an opaque OVERLAY
+layer on every output, covers it with the deck background (the compositor paints the wallpaper as soon as it has read it),
+hides the pointer, shows a still of the keyframe while EGL starts, then the keyframe itself, waits until Hyprland lists ≥ `min_layers` foreign layer surfaces (wallpaper +
 bar) or `ready_timeout` (4 s), plays the reveal, destroys its surfaces and exits. A watchdog `alarm()` ends
-it no matter what after ready_timeout + duration + 3 s. The fragment also sets `misc.background_color` to
-the deck background so the frames before the overlay maps already match.
+it no matter what after ready_timeout + duration + 3 s. Clicks and the pointer reach the desktop from the reveal's first
+frame on; the keyboard is never touched. The fragment also sets `misc.background_color` to the deck background so the
+frames before the overlay maps already match, and turns off the overlay's fade and the first screen's opening zoom.
 
 On a fresh, healthy session with Welcome enabled, the ring sits below windows and Welcome. The deck
-hook caches the center of the keyframe during setup so the first login can draw it without starting EGL.
+hook keeps the center of the keyframe as a still, so the first login can draw it without starting EGL.
 The ring leaves as soon as the shell layers are up and Welcome has swapped a frame with its controls.
 Welcome signals that swap in the current compositor's runtime directory. A loading card alone cannot
-release the ring. A missing cache falls back to the animated entrance below windows. The same timeout
+release the ring. Without the still it falls back to the animated entrance below windows. The same timeout
 applies, and a missing or stalled compositor connection ends the wait early. Recovery sessions skip the
 entrance. The greeter and the desktop have separate displays, so this covers only the desktop side.
 
@@ -334,7 +357,7 @@ the loader skips the fragment while bailed, `hooks/bail` kills a running overlay
   "entrance_wordmark": true,      // "BrOS" in the entrance's keyframe (the greeter ends on it)
   "entrance_duration": 1.6, "ready_timeout": 4.0, "min_layers": 2,
   "handover": "plain",            // plain | finish
-  "limine": { "style": "neon",   // neon (the scene + house font) | minimal (round 5: unlit ring, stock font)
+  "limine": { "style": "neon",   // neon (the drawn menu) | minimal (round 5: unlit ring, stock font)
               "branding": "BrOS", "wordmark": true, "timeout": null, "resolution": null }
 }
 ```

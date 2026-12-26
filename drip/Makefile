@@ -18,8 +18,8 @@ BUILD ?= build
 CXX      ?= g++
 CXXFLAGS ?= -O2
 CXXFLAGS += -Wall -Wextra -std=c++23 -fPIC
-EFFECT_SRC := effect/BurnEffect.cpp effect/Effects.cpp effect/Kinds.cpp effect/passes/surface.cpp effect/passes/flames.cpp effect/passes/particles.cpp $(BUILD)/shaders.gen.cpp
-EFFECT_HDR := ../core/lib/gl_program.h effect/BurnEffect.hpp effect/Effects.hpp effect/Pass.hpp effect/PebbleMesh.hpp effect/ShatterMesh.hpp effect/SmokeTheme.hpp
+EFFECT_SRC := effect/BurnEffect.cpp effect/Effects.cpp effect/Kinds.cpp effect/passes/surface.cpp effect/passes/flames.cpp effect/passes/particles.cpp effect/passes/silk.cpp $(BUILD)/shaders.gen.cpp
+EFFECT_HDR := ../core/lib/gl_program.h effect/BurnEffect.hpp effect/Effects.hpp effect/Pass.hpp effect/PebbleMesh.hpp effect/ShatterMesh.hpp effect/Silk.hpp effect/SmokeTheme.hpp effect/Weave.hpp effect/Eclipse.hpp effect/EclipseFx.hpp
 PREFIX   ?=
 PLUGIN_VARS := BUILD=$(BUILD) SHADERS_GEN=$(BUILD)/shaders.gen.cpp
 KEEP     ?= 4
@@ -41,6 +41,10 @@ $(BUILD)/harness: harness/harness.cpp ../core/lib/offscreen_egl.h ../kickflip/pl
 	$(CXX) $(CXXFLAGS) -o $@ harness/harness.cpp plugin/rules.cpp $(EFFECT_SRC) $(shell pkg-config --cflags --libs egl glesv2)
 
 harness: $(BUILD)/harness
+
+# The cloth of Silk and Sleeve, without a screen.
+$(BUILD)/test_silk: tools/test_silk.cpp $(EFFECT_SRC) $(EFFECT_HDR)
+	$(CXX) $(CXXFLAGS) -o $@ tools/test_silk.cpp $(EFFECT_SRC) $(shell pkg-config --cflags --libs egl glesv2)
 
 $(BUILD)/test-fire-context: tools/test_fire_context.cpp ../core/lib/gl_shared_context.hpp $(EFFECT_SRC) $(EFFECT_HDR)
 	$(CXX) $(CXXFLAGS) -o $@ tools/test_fire_context.cpp $(EFFECT_SRC) $(shell pkg-config --cflags --libs egl glesv2 gbm)

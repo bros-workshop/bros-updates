@@ -6,7 +6,7 @@ import time
 
 import terrain
 
-from . import beats
+from . import beats, repertoire
 
 
 class DesktopClips:
@@ -18,6 +18,7 @@ class DesktopClips:
         self.seam = None
         self.try_seam = False
         self.next_ride = self.next_shoe = None
+        self.repertoire = repertoire.Repertoire()
         self.reset()
 
     def reset(self):
@@ -62,6 +63,9 @@ class DesktopClips:
                 s.renderer.dimming = self.light
         if name == "floor_sit":
             self.variant = secrets.randbelow(10)
+        if name in beats.ACTS:
+            options.update(sit=self.sitting, seed=secrets.randbits(32), turn=self.repertoire.version(name, now),
+                           deck=s.look[1], hat=s.look[6], landed=s.contact.plane == "top")
         options.update(dim=self.light, held=self.joints, variant=self.variant, facing=source.facing, target=target.facing,
                        direction=source.facing*(1 if target.x > source.x else -1), speed=velocity_y)
         if name == "tuck":
@@ -156,6 +160,11 @@ class DesktopClips:
         if name != "notice":
             self.sitting = name in ("floor_sit", "scoot") or bool(opt.get("sit"))
             s.seated = False
+        if name in beats.ACTS:
+            if s.speech:
+                s.speech.performed(repertoire.moment(name, opt), now)
+            if s.contact.plane == "top":
+                return False    # he sits back down where he was
         if opt.get("pastime") and self.can_play(s, now):
             if self.play(s, opt["pastime"], now):
                 return True

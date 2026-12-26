@@ -16,14 +16,15 @@ Item {
     // The saved phrase, or the one just sent while its save is on the way.
     readonly property string phrase: String(panel?.value("bigbro.wake_phrase") || "Hey Bro")
     readonly property bool naming: ref === "bigbro.wake_phrase"
+    readonly property bool deaf: wakeError.endsWith("needs the full speech kit.")
 
-    // The writer rejects this before saving. Keep a single actionable error
-    // on the switch. Neither an installer nor a working input kit is assured.
+    // The writer rejects this before saving. The switch says why, and the stage
+    // has the button: Big Bro's own window offers the full speech kit.
     onWakeErrorChanged: if (wakeError) Qt.callLater(explainWakeError)
     function explainWakeError() {
-        if (wakeError.endsWith(" is off. Install the local wake model and prepare the voice kit first.")) {
+        if (wakeError.endsWith("To get it: bro get the full speech kit")) {
             const owner = panel.resolve("bigbro.hey_bro")
-            panel.app.mark(owner.page, owner.option, "Listening for “" + phrase + "” needs the wake model and voice kit. Press Super+B and type.")
+            panel.app.mark(owner.page, owner.option, "To hear “" + phrase + "”, Big Bro needs the full speech kit.")
             panel.reveal("bigbro.hey_bro")
         }
     }
@@ -37,7 +38,11 @@ Item {
                      : "To read T3 messages, Big Bro needs T3 Code running and the local voice kit. Calls and microphone use pause announcements."
     }
 
-    A.Prism { anchors.fill: parent; beam: true; edge: "#4de6ef"; side: "#aa85ff" }
+    A.Prism {
+        anchors.fill: parent; beam: true; edge: "#4de6ef"; side: "#aa85ff"; calm: stage.panel?.app.calm ?? true
+        rays: stage.small ? .3 : 1
+        answer: [stage.panel?.last, stage.panel?.value(stage.panel.last)].join()
+    }
     Column {
         width: Math.min(620,parent.width-24)
         anchors.horizontalCenter: parent.horizontalCenter
@@ -176,8 +181,14 @@ Item {
             }
         }
 
+        A.Chip {
+            visible: !stage.tool && stage.deaf
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "Get the full speech kit"; primary: true; accent: "#4de6ef"
+            onClicked: stage.panel.host.launch(["bigbro","kit"])
+        }
         Row {
-            visible: !stage.tool
+            visible: !stage.tool && !stage.deaf
             width: Math.min(parent.width,510)
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 12
@@ -195,7 +206,7 @@ Item {
             }
             A.Label {
                 width: parent.width-shortcut.width-parent.spacing
-                text: "Tap to open Big Bro. With the voice kit, he starts listening. Pause to send, or hold the shortcut and release to send."
+                text: "Tap to open Big Bro. With the full speech kit, he starts listening. Pause to send, or hold the shortcut and let go to send."
                 color: "#d2e7f5"
                 wrapMode: Text.Wrap; fontSizeMode: Text.FixedSize
                 font.pixelSize: stage.small ? 13 : 15

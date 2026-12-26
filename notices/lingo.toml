@@ -42,6 +42,7 @@ flags = [{name = "--dialog", summary = "open a read-only viewer"}]
 path = "notices status"
 summary = "check whether Do Not Disturb is on and when it ends"
 safety = "read"
+flags = [{name = "--json", summary = "for Toggles: the same as JSON", hidden = true}]
 
 [[command]]
 path = "notices quiet"

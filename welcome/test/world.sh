@@ -14,7 +14,7 @@ world_setup() { # OUTDIR
     SB="$wo/home"; TR="$wo/root"
     rm -rf "$SB" "$TR"
     mkdir -p "$SB/.config/hyprbro" "$SB/.local/share" "$SB/.local/state/hyprbro" "$SB/.cache" "$SB/.local/bin" "$TR"
-    for c in bin core longboard send lingo topshelf welcome bouncer drip kickflip fit zone lift peaceout fluid pacer dropin roam arcade boombox rain; do
+    for c in bin core longboard send lingo topshelf welcome bouncer drip kickflip fit zone lift peaceout fluid pacer dropin roam arcade boombox rain studio; do
         [ -e "$REPO/$c" ] && ln -s "$REPO/$c" "$TR/$c"
     done
     # Stage current owner pages like their install hooks do; installed pages take precedence over fallbacks.

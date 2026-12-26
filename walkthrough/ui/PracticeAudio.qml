@@ -57,12 +57,14 @@ Item {
         required property string title
         y: 79; height: 604
         radius: 18
-        color: title === "Mixer" ? "#fb131318" : "#f30c1524"
+        color: title === "Mixer" ? "#fb131318" : "transparent"
         border.color: "#648db3da"
+        border.width: title === "Mixer" ? 1 : 0
         Loader {
-            anchors.fill: parent; anchors.margins: 3
+            anchors.fill: parent
             active: panel.title !== "Mixer"
-            source: "file://" + Theme.root + "/hardware/ui/Prism.qml"
+            Component.onCompleted: setSource("file://" + Theme.root + "/hardware/ui/Prism.qml",
+                                             {body: "#0b1524", rays: .4, calm: Qt.binding(() => Theme.less)})
         }
         Row {
             x: 32; y: 22; spacing: 5
@@ -183,9 +185,8 @@ Item {
             }
         }
         Label { x: 34; y: 91; text: "OUTPUTS"; font.pixelSize: 17; font.letterSpacing: 3; color: Theme.accent }
-        Label { x: 34; y: 124; text: "Default: " + (audio.info.out === "headset" ? "Practice headset" : "Speakers") }
         Column {
-            x: 28; y: 177; spacing: 12
+            x: 28; y: 134; spacing: 20
             Repeater {
                 model: audio.info.outputs || []
                 Rectangle {
@@ -200,18 +201,18 @@ Item {
                     border.width: 2
                     Art { x: 15; y: 12; width: 74; height: 60; kind: output.index ? "headset" : "output" }
                     Label { x: 104; y: 16; text: output.modelData.name; font.bold: true; font.pixelSize: 24 * Theme.ts }
-                    Label { x: 104; y: 51; text: output.index ? "Headset · USB" : "Speakers · Built-in"; color: "#b4c7df"; font.pixelSize: 17 * Theme.ts }
+                    Label { x: 104; y: 51; text: output.index ? "Headset · USB" : "Built in"; color: "#b4c7df"; font.pixelSize: 17 * Theme.ts }
                     Chamfer {
                         id: makeDefault
                         visible: !output.live
-                        x: parent.width - 224; y: 16
-                        width: 214; height: 55; cut: 13
+                        x: parent.width - 174; y: 16
+                        width: 164; height: 55; cut: 13
                         doubleEdge: false; edgeWidth: 1
                         fill: Theme.alpha(Theme.accent,.1)
                     }
                     Label {
                         anchors.centerIn: makeDefault
-                        text: output.live ? "✓  Default" : "Make default"
+                        text: output.live ? "✓  In use" : "Use this"
                         color: output.live ? Theme.accent : "#edf1ff"; font.weight: Font.DemiBold
                     }
                     Chamfer {
@@ -266,7 +267,7 @@ Item {
             }
         }
         Label {
-            x: 36; y: 533
+            x: 36; y: 506
             text: "Practice music  →  " + (audio.info.out === "headset" ? "Practice headset" : "Speakers")
             color: "#ccdaf1"
         }

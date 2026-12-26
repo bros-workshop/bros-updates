@@ -991,28 +991,36 @@ static void hf_build_shape(struct hf_shape *S, unsigned char *tex, const unsigne
                 }
             m[y * N + x] = cnt > 0 ? acc / cnt : 0;
         }
-    // signed distance (texels, positive outside) by brute force against the boundary texels (64x64: cheap, once)
-    static short bx[HF_SHAPE * HF_SHAPE], by[HF_SHAPE * HF_SHAPE];
-    int nb = 0;
-    for (int y = 0; y < N; y++)
-        for (int x = 0; x < N; x++) {
-            bool in = m[y * N + x] >= 0.5f;
-            bool edge = false;
-            for (int k = 0; k < 4 && !edge; k++) {
+    // signed distance (texels, positive outside) to the nearest boundary texel: down each column, then across. A floppy
+    // pointer brings a new shape many times a second.
+    static float far2[HF_SHAPE * HF_SHAPE];   // squared, to the nearest boundary texel in the same column
+    bool any = false;
+    for (int x = 0; x < N; x++) {
+        float near = 1e4f;
+        for (int y = 0; y < N; y++) {
+            bool in = m[y * N + x] >= 0.5f, edge = false;
+            for (int k = 0; in && k < 4 && !edge; k++) {
                 int xx = x + (k == 0) - (k == 1), yy = y + (k == 2) - (k == 3);
-                bool o = xx >= 0 && yy >= 0 && xx < N && yy < N && m[yy * N + xx] >= 0.5f;
-                edge = o != in;
+                edge = !(xx >= 0 && yy >= 0 && xx < N && yy < N && m[yy * N + xx] >= 0.5f);
             }
-            if (edge && in) { bx[nb] = (short)x; by[nb] = (short)y; nb++; }
+            near = edge ? 0 : near + 1;
+            any |= edge;
+            far2[y * N + x] = near;
         }
+        near = 1e4f;
+        for (int y = N - 1; y >= 0; y--) {
+            near = fminf(near + 1, far2[y * N + x]);
+            far2[y * N + x] = near * near;
+        }
+    }
     for (int y = 0; y < N; y++)
         for (int x = 0; x < N; x++) {
             float best = 1e9f;
-            for (int i = 0; i < nb; i++) {
-                float dx = (float)(x - bx[i]), dy = (float)(y - by[i]);
-                best = fminf(best, dx * dx + dy * dy);
+            for (int i = 0; i < N; i++) {
+                float dx = (float)(x - i), at = dx * dx + far2[y * N + i];
+                best = at < best ? at : best;
             }
-            float dd = nb ? sqrtf(best) : 32;
+            float dd = any ? sqrtf(best) : 32;
             d[y * N + x] = m[y * N + x] >= 0.5f ? -dd : dd + 0.5f;
         }
     for (int i = 0; i < N * N; i++) {

@@ -14,11 +14,8 @@
   Hyprland 0.57.2's source tree).
   `tools/presenter.c` and `tools/stage_guard.h` (HyprBro's own, MIT) build their client code from these five with
   `wayland-scanner` and link the system's wayland-client (MIT), libgbm (Mesa, MIT) and libdrm (MIT).
-- [The media manifest](assets.manifest) lists the four files that ship in `media/`. Older update readers
-  receive the same files in a compatibility archive.
-  - `score-86.opus` and `spectrum-86.json` contain the original score and its matching light-bar data.
-    See [the score generator](film/score.py) for the composition and instruments.
-  - `boot.mp4` shows the eight-second silent startup sequence. Its terminal uses simulated boot messages.
+- [The media manifest](assets.manifest) lists the artwork, score and light-bar data shipped with BrOS.
+  - [The score notes](film/SCORE.md) credit the original composition and describe how to render it.
   - `brand/BrOS-wordmark-cap128.png` matches the Drop In wordmark. See [Drop In’s notices](../dropin/LICENSES.md)
     for the Inter Display Bold artwork credit.
 - Show Off also uses these resources at runtime.

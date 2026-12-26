@@ -5,6 +5,7 @@
 #include "scene.h"
 #include "gems.h"
 #include "glint.h"
+#include "homebase.h"
 #include "image.h"
 
 #include <cairo.h>
@@ -165,6 +166,7 @@ struct ui {
     bool bat_present, bat_charging, bat_full;
     float bat_pct;
     int notif_count;
+    const char *reminder;            // “Reminder”, “Alarm” or “Timer” once one came due. Never what it is about
     struct glint glint;              // the opt-in arrival glint (never contents)
     uint32_t status_version, media_version, msg_version, dots_version, clock_version;
     int hover_btn;                   // media button being pressed, -1 none
@@ -183,11 +185,18 @@ struct rig {
 struct xdg_wm_base;
 struct xdg_surface;
 struct xdg_toplevel;
+// What a setting about passwords looks like: the field, a swipe that opens, a row of misses, the wait after them.
+enum moment { MOMENT_NONE, MOMENT_FIELD, MOMENT_SWIPE, MOMENT_GUESS, MOMENT_WAIT };
+
 struct locker {
     struct config cfg;
     struct rig rig;
     // `bouncer preview`: a window, never a lock (no session-lock manager bound, no PAM, no control socket)
     bool swipe;                      // opt-in at lock time, verified again on each deliberate gesture
+    struct home_base home;           // Home Base networks picked before this lock; asked about at each gesture
+    struct home_job asking;          // that question, while it is out
+    double woke;                     // boot clock when the PC last woke behind this lock, 0 = it has not
+    double boot_seen, boot_ahead;    // the boot clock at the last look, and how far it was ahead of now_s()
     bool preview;
     bool tour;                       // preview --tour: every hero scene in turn (arrows step)
     int tour_i;
@@ -202,6 +211,8 @@ struct locker {
     bool follow;
     char show[128], show_value[1024]; // one override on top of the saved look
     char show_motif[16];             // the Deck's own shape, which is no option of the lock screen
+    enum moment moment;              // or a moment to show (preview_moment), never set outside a preview
+    int moment_n;                    // the misses it allows, 0 = no limit; or the seconds to wait, 0 = for good
     char follow_in[4096];
     size_t follow_len;
     int act, act_step;               // enum follow_act: what the screen does by itself to show that option
@@ -478,6 +489,9 @@ struct thumb_job {
     bool idle;
 };
 double gl_crt_preview_time(const struct locker *L, double now, bool hum);
+bool preview_moment(struct locker *L, const char *key, const char *value);
+int preview_wait(void);
+#define LOCKED_FOR_GOOD "Too many attempts. Ask an administrator to reset the lockout."
 enum preview_pose { POSE_IDLE, POSE_PLAYING, POSE_NOTIFICATIONS, POSE_PASSWORD, POSE_WRONG, POSE_GLINT, POSE_GLINT_SETTLED };
 int render_preview_shot(struct locker *L, const char *path, int w, int h, enum preview_pose pose);
 enum preview_pose preview_pose_for(const char *key);

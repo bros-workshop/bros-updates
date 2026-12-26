@@ -114,7 +114,7 @@ def decks() -> list[dict]:
     mine = env.read_json(env.deck_file(), {}) or {}
     # Only bundled art goes on the practice stage, never a personal wallpaper.
     did = mine.get("name")
-    if did not in (*TRY_ON, "golden-era", "hellfire", "business", "zalgo"):
+    if did not in (*TRY_ON, "golden-era", "hellfire", "business", "totality", "abracadabro", "moonshine", "zalgo"):
         did = "golden-era"
     pic = env.ROOT / "longboard/decks" / did / "wallpaper.jpg"
     own = {"id": did, "name": mine.get("title") or "Your Deck", "palette": None, "picture": str(pic)}
@@ -137,6 +137,8 @@ class House:
         self.table = keys() if table is None else table
         self.decks = decks()
         self.ids, self.at = [], 0
+        # Toggles has no card for a part that isn't on this PC, so the practice one hasn't either.
+        self.missing = [name for name in ("highfive", "peek") if not (env.data_home() / f"hyprbro/customize/{name}.json").is_file()]
         self.enter_only = False     # the shortcuts can't be held here, so no turn asks for one
         self.set({})
 
@@ -197,7 +199,7 @@ class House:
         chord = self.chord()
         trying = self.decks[self.sel] if self.pick == "deck" else self.decks[0]
         caps = (pretty(chord).split("+") if pressable(chord) else ["Enter"]) if self.ask else []
-        return {"panel": self.panel, "sel": self.sel, "out": self.out, "lit": self.lit, "asked": self.ask, "plugged": self.plugged,
+        return {"panel": self.panel, "sel": self.sel, "out": self.out, "lit": self.lit, "asked": self.ask, "plugged": self.plugged, "missing": self.missing,
                 "pick": self.pick, "ids": self.ids, "at": self.at, "palette": trying["palette"],
                 "caps": caps if not self.panel else [], "devices": self.devices, "outputs": OUTPUTS,
                 "decks": [{"name": d["name"], "picture": d["picture"],

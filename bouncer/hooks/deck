@@ -3,9 +3,10 @@
 # checks the bouncer.* values it knows (warnings) and remembers Noctalia's current wallpaper for decks
 # that name none (so a lock never has to ask Noctalia). Fast, idempotent, no live changes.
 set -uo pipefail
-self="$(readlink -f "${BASH_SOURCE[0]}")"
-comp="$(dirname "$(dirname "$self")")"
-export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$comp")}"
+if [ -z "${HYPRBRO_ROOT:-}" ]; then
+    self="$(readlink -f "${BASH_SOURCE[0]}")"
+    export HYPRBRO_ROOT="${self%/*/*/*}"
+fi
 export HYPRBRO_COMPONENT="${HYPRBRO_COMPONENT:-bouncer}"  # our manifest, also when run directly
 # shellcheck source=../../core/lib/hooks.sh
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
@@ -35,7 +36,7 @@ elif command -v jq >/dev/null 2>&1; then
     chk .bouncer.bands scanlines glass classic none
     chk .bouncer.crt off subtle medium full
     chk .bouncer.copy bro plain
-    chk .motif ring star flame grid blossom
+    chk .motif ring star flame grid blossom eclipse moth
     wp=$(jq -r '.bouncer.wallpaper // .wallpaper // empty' "$deck" 2>/dev/null)
 else
     wp=""

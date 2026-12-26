@@ -5,10 +5,10 @@
 | stage | files | how it is undone |
 |---|---|---|
 | limine | `$ESP/limine.conf`: a managed block of **global** options at the top; earlier copies of the same global keys are commented out with `#hyprbro-dropin-was# `. New files `$ESP/hyprbro/dropin-wallpaper.png` and `$ESP/hyprbro/limine.conf.before-dropin` (rescue copy). | block removed, commented lines restored, both files removed |
-| plymouth | `/usr/share/plymouth/themes/hyprbro/` (new); `/etc/plymouth/plymouthd.conf` (`Theme=hyprbro`, via `plymouth-set-default-theme`, which also rewrites `plymouthd.confe`); initramfs images rebuilt by `limine-mkinitcpio` | both conf files restored byte-for-byte from `original/`, images rebuilt, theme dir removed |
+| plymouth | `/usr/share/plymouth/themes/hyprbro/` (new); `/etc/plymouth/plymouthd.conf` (`Theme=hyprbro`, via `plymouth-set-default-theme`, which also rewrites `plymouthd.confe`; `UseSimpledrm=1` unless the file already decides that or the drive is encrypted); initramfs images rebuilt by `limine-mkinitcpio` | both conf files restored byte-for-byte from `original/`, images rebuilt, theme dir removed |
 | greeter | `/usr/share/sddm/themes/hyprbro/` (new); `/etc/sddm.conf.d/zz-hyprbro-dropin.conf` (new: `[Theme] Current=hyprbro`) | both removed |
 | sign-in displays | `/etc/sddm.conf.d/05-bros-displays.conf` (new: `[X11] ServerArguments`) and `/usr/lib/hyprbro/sign-in/sign-in-displays.conf` (new). Only the sign-in screen's Xorg reads them. Skipped when `/etc/X11/xorg.conf` exists. | both removed |
-| handover | Optional `finish` adds a bounded animation step in `/etc/systemd/system/plymouth-quit.service.d/zz-hyprbro-dropin.conf`. Every apply retires the old BrOS SDDM override before generating images. |
+| handover | One bounded step before the splash quits: it clears the old picture (Intel graphics), and with `finish` also waits for the animation. It is in `/etc/systemd/system/plymouth-quit.service.d/zz-hyprbro-dropin.conf`. Every apply retires the old BrOS SDDM override before generating images. |
 
 Never touched: kernel command lines (`/etc/default/limine` `KERNEL_CMDLINE`, `/etc/kernel/cmdline`), the
 mkinitcpio HOOKS, `/etc/sddm.conf`, any boot entry, snapshot entries or their files, the Limine binary, NVRAM.

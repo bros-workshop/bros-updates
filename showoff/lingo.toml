@@ -5,13 +5,9 @@ group = "screens"
 summary = "an automated demo reel of the BrOS desktop"
 headline = "Flex the desktop."
 body = """
-`bro show off` plays a three-minute demo of BrOS on the monitor you're looking at: decks re-skin the desktop, windows
-drop in and burn out, the cube spins, the screensaver drifts off and the lock screen warms up. Zalgo closes the
-tour with an opt-in glitch showcase on the stage. Any key, click or scroll ends the show.
-
-- Less motion (Welcome's Motion setting) skips the cube, window effects and Zalgo, and shows saver stills.
-- On battery the effects are lighter; while a game runs (locked in) or after `bro bail`, the show waits.
-- `bro show off --short` is the quick cut, `bro show off --plan` lists what this machine would show.
+Run bro show off for a two-minute tour. Studio changes the desktop and Little Bro rides through the Decks.
+The film includes Zalgo only if you opted in to its glitch effects. Any key ends the show.
+Use --short for the quick cut, --motion less for the calm cut or --plan to see the acts.
 """
 names = ["demo", "demo mode", "showcase", "show off", "showroom", "attract mode"]
 status = "live"
@@ -32,12 +28,9 @@ path = "show off"
 summary = "play the BrOS demo reel (any key ends it)"
 headline = "Flex the desktop."
 body = """
-Plays about three minutes of BrOS on the focused monitor: decks, window effects, the cube, the screensaver and the lock
-screen, each with the sentence that does it. Zalgo previews the opt-in glitch deck on the stage. Any key, click or
-scroll ends the show. Switching away, `bro show stop` and the panic key also end it.
-
-Less motion skips the cube, window effects and Zalgo, and shows saver stills. Use `--motion full|less` to override
-the motion setting for one show.
+Studio opens beside a terminal, then the Decks take turns with their own music and effects.
+Any key, click or scroll ends the film. Switching away and bro show stop also end it.
+Less motion uses the calm classic reel. Use --motion full or --motion less for one show.
 """
 safety = "read"
 usage = "bro show off [check] [--short] [--motion full|less] [--only ACTS] [--plan [--json]]"
@@ -73,7 +66,7 @@ say = ["show off", "show it off", "flex (the|my) desktop", "show me what (you|it
        "put on the (desktop) show", "demo mode", "run the demo"]
 run = "show off"
 theme = "screens"
-summary = "the whole desktop demo, about three minutes"
+summary = "the whole desktop demo, about two minutes"
 
 [[phrase]]
 say = ["show off quick|quickly", "(the) short demo", "quick demo"]

@@ -58,6 +58,7 @@ class Undo(unittest.TestCase):
         self.installs = []
         self.calls = []
         self.failure = ""
+        self.finishes = []
         self.output = stack.enter_context(redirect_stdout(StringIO()))
         stack.enter_context(patch.dict(os.environ, {
             "HOME": str(home), "HYPRBRO_STATE": str(self.state), "HYPRBRO_CONFIG": str(config),
@@ -79,10 +80,10 @@ class Undo(unittest.TestCase):
             "sudo_ticket": nullcontext, "ready": lambda: (NEW, NEW), "active_commit": update.active_id,
             "local_head": lambda: self.head, "checkout": lambda name: setattr(self, "head", name),
             "fixed_recovery": self.helper, "install": self.install,
-            "installed_display_name": lambda *args: "", "run": self.unexpected,
+            "installed_display_name": lambda *args: "", "run": self.unexpected, "print_finish": self.finish,
         }.items():
             stack.enter_context(patch.object(update, key, value))
-        for name in ("refresh", "check_tree", "flush_desktop", "require_ready_services", "reconcile_legacy_components"):
+        for name in ("refresh", "check_tree", "flush_desktop", "require_ready_services"):
             stack.enter_context(patch.object(update, name))
         stack.enter_context(patch.object(update.snapshots, "finish"))
         self.record = {"current": {"commit": NEW, "id": NEW, "tag": TAG, "managed": []},
@@ -102,6 +103,11 @@ class Undo(unittest.TestCase):
             self.assertNotIn("pending", update.read(update.RECORD, {}))
             return subprocess.CompletedProcess(args, 0)
         self.fail(f"unexpected command: {args}")
+
+    def finish(self, old, new, *, desktop_only=False, restored=False, quiet=False):
+        if not quiet:  # A desktop that could not reload says it in its own error instead.
+            self.assertEqual(self.output.getvalue().splitlines()[-1], "Rolled back. You're on v2026.12.0 again.")
+        self.finishes.append((new, desktop_only, restored, quiet))
 
     def ride(self, name):
         env = {key: os.environ[key] for key in ("HOME", "PATH", "HYPRBRO_STATE", "HYPRBRO_CONFIG",
@@ -172,6 +178,7 @@ class Undo(unittest.TestCase):
         self.assertEqual(self.output.getvalue().splitlines()[:3], [
             "Going back to v2026.12.0. This takes about 2 minutes.", "Putting the previous system back…",
             "Rolled back. You're on v2026.12.0 again."])
+        self.assertEqual(self.finishes, [(OLD, False, True, False)])
         self.assertEqual((self.system, self.head, update.active_id()), (OLD, OLD, OLD))
         self.assertEqual(update.read(update.RECORD, {})["undone"], OLD)
         self.assertEqual(update.read(self.paths["parked"], {})["deck"], "gamergirl")
@@ -179,6 +186,16 @@ class Undo(unittest.TestCase):
         self.assertEqual(update_undo.choice(update_undo.capture(update.HOME, self.paths)), ("gamergirl", "crosstalk"))
         self.assertEqual(update.read(self.paths["overrides"], {})["decks"]["golden-era"]["motif"], "blossom")
         self.assertFalse(self.paths["parked"].exists())
+
+    def test_a_visit_to_the_older_system_sets_newer_settings_aside(self):
+        for _ in range(2):  # the second time after a power cut
+            update.set_newer_settings_aside({"id": OLD}, {"id": NEW})
+            self.assertEqual(self.paths["current"].read_text(), "golden-era\n")
+            self.assertEqual(update.read(self.paths["parked"], {})["deck"], "gamergirl")
+            self.assertEqual(update.read(self.paths["overrides"], {})["all"], {"cursor": {"lean": 7}})
+        self.ride("current")
+        self.assertEqual(update_undo.choice(update_undo.capture(update.HOME, self.paths)), ("gamergirl", "crosstalk"))
+        self.assertEqual(update.read(self.paths["overrides"], {})["decks"]["golden-era"]["motif"], "blossom")
 
     def test_frozen_hooks_get_checkpoint_usr_before_system_restore(self):
         # The running Halfpipe has no headers. Even when there are no saved
@@ -383,8 +400,9 @@ class Undo(unittest.TestCase):
 
     def test_reload_failure_cannot_strand_older_controller_in_pending(self):
         with patch.object(update, "refresh", side_effect=OSError("reload")):
-            with self.assertRaisesRegex(update.UpdateError, "Sign out"):
+            with self.assertRaisesRegex(update.UpdateError, "Restart to finish"):
                 update.apply(STABLE, "undo")
+        self.assertEqual(self.finishes, [(OLD, False, True, True)])
         self.assertNotIn("pending", update.read(update.RECORD, {}))
         self.assertEqual((self.system, self.head, update.active_id()), (OLD, OLD, OLD))
 
@@ -550,6 +568,40 @@ class SavedPrograms(unittest.TestCase):
                                 input=json.dumps([command, env]), text=True, capture_output=True, check=True)
         self.assertEqual(result.stdout.splitlines(),
                          [f"arcade {self.old / built_programs.FOLDER}", "fluid compiles", "fit compiles"])
+
+    def test_the_older_releases_pointers_are_drawn_after_the_rest(self):
+        # 12.4's fit.sh and hook, with a pointer builder that writes down what it was asked for.
+        icons, later, make = self.home / "icons", self.home / "later", self.home / "fit/cursors/make.py"
+        said = self.home / "said"
+        update.write(make, f"import sys\nprint(*sys.argv[1:], file=open('{said}', 'a'))\n")
+        hook = self.home / "hook"
+        update.write(hook, f"""set -euo pipefail
+fit_cursor_target() {{ echo "HyprBro-Rainbow 48 $1"; }}
+FIT_ICONS={icons}
+[[ $(nice -n 10 echo icons) == icons ]]
+nice -n 10 python3 "{make}" ensure --mode sync --level "$HYPRBRO_SEND" || exit 1
+""")
+        with patch.dict(os.environ, BROS_POINTERS_LATER=str(later), HYPRBRO_SEND="full-send"):
+            env = os.environ | update_undo.recovery_builds(self.old, [])
+
+            def drawn(component):
+                later.unlink(missing_ok=True)
+                update.write(said, "")
+                subprocess.run(["bash", hook], env=env | {"HYPRBRO_COMPONENT": component}, check=True)
+                return said.read_text().splitlines()
+
+            everything = ["ensure --mode sync --level full-send"]
+            self.assertEqual(drawn("core"), everything)
+            self.assertFalse(later.exists())
+            # Without a pointer to stay on screen, the one in use is drawn at once.
+            self.assertEqual(drawn("fit"), ["ensure --mode target --level full-send"])
+            update.write(icons / "HyprBro-Rainbow/manifest.hl", "whole")
+            self.assertEqual(drawn("fit"), [])
+            import promotion_login
+            promotion_login.draw_pointers(later, env)
+            self.assertEqual(said.read_text().splitlines(), everything)
+            self.assertFalse(later.exists())
+        self.assertNotIn("BASH_ENV", update_undo.recovery_builds(self.old, []))
 
     def test_every_program_a_hook_can_copy_is_saved(self):
         named = set()

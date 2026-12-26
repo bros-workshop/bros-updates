@@ -29,3 +29,5 @@ missing-scene	teach	set lock scene			(?s)prism.*bokeh
 missing-volume	teach	set sound volume			whole number.*0.*100
 missing-boolean	teach	set fx enabled			(?s)(?:true.*false|false.*true)
 area-overview	teach	set sound			(?s)pack.*volume|volume.*pack
+black-hole-gravity	apply	set mouse black hole gravity 0.75	mouse set blackhole.gravity 0.75	mouse get blackhole.gravity	^0\.75$
+black-hole-effect	apply	set mouse effect gravity	mouse set effect blackhole	mouse get effect	^blackhole$

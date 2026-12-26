@@ -1,0 +1,29 @@
+# BrOS phone door
+[Unit]
+Description=Shut the phone door before sleep (BrOS)
+ConditionPathExists=/usr/lib/hyprbro/phone-door/on
+# The PC may wake up somewhere else. A Conflicts=sleep.target on the door itself would work both ways: a knock at the wrong
+# moment would cancel the sleep.
+DefaultDependencies=no
+Before=sleep.target
+PartOf=sleep.target
+
+[Service]
+Type=oneshot
+# This folder is there from now until the PC is awake again. phone-door doesn't open while it is.
+RemainAfterExit=yes
+RuntimeDirectory=bros-phone-door-asleep
+ExecStart=/usr/bin/systemctl stop bros-phone-door.service
+TimeoutStartSec=8
+# Root, because only root may stop a service. It needs nothing else.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=sleep.target

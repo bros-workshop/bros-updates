@@ -18,6 +18,7 @@ Mike dedicates his photograph **Mike’s Shot** to the public domain under [CC0 
 - [fit](fit/LICENSES.md)
 - [fluid](fluid/LICENSES.md)
 - [Hardware and local printing](hardware/print/README.md#package-notices) lists the CUPS packages, device drivers and where to find their notices.
+- [High Five](highfive/LICENSES.md) carries two hand networks from Google’s MediaPipe, changed, under the [Apache License 2.0](highfive/licenses/Apache-2.0.txt).
 - [installer](installer/LICENSES.md)
 - [kickflip](kickflip/LICENSES.md)
 - [lift](lift/LICENSES.md)
@@ -30,6 +31,8 @@ Mike dedicates his photograph **Mike’s Shot** to the public domain under [CC0 
 - [Show Off](showoff/LICENSES.md)
 - [topshelf](topshelf/LICENSES.md)
 - USB media has separate redistribution terms. The source license grants no rights to separate stick payloads.
+- [Speak Easy’s speech kit](speakeasy/LICENSES.md), a separate download, holds NVIDIA’s Parakeet TDT 0.6B v2 or Parakeet TDT-CTC 110M (CC BY 4.0), the k2-fsa keyword model, sherpa-onnx and SentencePiece (Apache 2.0), ONNX Runtime (MIT) and NumPy (BSD 3-Clause).
 - [Show Me Around](walkthrough/LICENSES.md) uses Kyutai’s Pocket TTS model and Michael, VCTK speaker p360 from the University of Edinburgh (both CC BY 4.0).
 - [welcome](welcome/LICENSES.md)
+- [Word Grab](wordgrab/LICENSES.md) carries the reading network from one of Tesseract’s language files, changed, under the [Apache License 2.0](wordgrab/licenses/Apache-2.0.txt).
 - [zone](zone/LICENSES.md)

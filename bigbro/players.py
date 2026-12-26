@@ -69,6 +69,14 @@ def inspect(owner):
 
 
 def playing():
+    return find(True)
+
+
+def paused():
+    return find(False)
+
+
+def find(running):
     try:
         names = call(BUS, "/org/freedesktop/DBus", BUS, "ListNames")
         if not isinstance(names, list):
@@ -85,7 +93,7 @@ def playing():
         try:
             owner = call(BUS, "/org/freedesktop/DBus", BUS, "GetNameOwner", "s", name)
             item = inspect(owner)
-            if item.playing:
+            if item.playing is running:
                 result[item.owner] = item
         except Unavailable:
             continue

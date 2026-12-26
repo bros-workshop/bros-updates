@@ -13,6 +13,7 @@
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/event/EventBus.hpp>
+#include <hyprland/src/managers/SessionLockManager.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 #include <hyprland/src/output/Monitor.hpp>
@@ -56,7 +57,10 @@ namespace {
     constexpr uint32_t FLAG_PIXELS  = 2;  // w*h RGBA pixels follow (else only the logical size is known)
     constexpr uint32_t FLAG_SUBSURFACE = 4;  // Front can read the child buffer and refresh xray blur
     constexpr uint32_t FLAG_BLUR_PACING = 8; // Front can pace cached blur independently of the child
+    constexpr uint32_t FLAG_FINE = 16;  // the pass reads offsets of 12 bits an axis
     constexpr int      MAX_SIDE     = 256;
+    constexpr int      BENT_SIDE    = 1024;  // a floppy pointer's picture has room to swing in; what is drawn in it is small
+    constexpr auto     BENT_EVERY   = std::chrono::milliseconds(40);  // ... and changes at every frame
 
     struct Header {
         char     magic[8];  // "BROSCUR1"
@@ -78,13 +82,15 @@ namespace {
             m_dir = std::string(rt) + "/hyprbro";
             mkdir(m_dir.c_str(), 0700);
             m_path = m_dir + "/cursor-shape." + g_pCompositor->m_instanceSignature;
-            m_listener = Pointer::mgr()->m_events.cursorChanged.listen([this] { publish(); });
+            m_listener = Pointer::mgr()->m_events.cursorChanged.listen([this] { changed(); });
             publish();
             return true;
         }
 
         ~Feed() {
             m_listener.reset();
+            if (m_later && g_pEventLoopManager)
+                g_pEventLoopManager->removeTimer(m_later);
             if (!m_path.empty())
                 unlink(m_path.c_str());
         }
@@ -95,6 +101,54 @@ namespace {
         }
 
       private:
+        // Halfpipe marks the picture of a floppy pointer.
+        static bool bent(const auto& img) {
+            if constexpr (requires { img.oneFrame; })
+                return img.oneFrame;
+            else
+                return false;
+        }
+
+        // A bending pointer is told a few times a second, and once more when it has come to rest.
+        void changed() {
+            const auto wait = m_told + BENT_EVERY - std::chrono::steady_clock::now();
+            if (!bent(Pointer::mgr()->currentCursorImage()) || wait <= wait.zero()) {
+                publish();
+                return;
+            }
+            if (m_waiting || !g_pEventLoopManager)
+                return;
+            if (!m_later) {
+                m_later = makeShared<CEventLoopTimer>(std::nullopt, [this](SP<CEventLoopTimer>, void*) {
+                    m_waiting = false;
+                    publish();
+                }, nullptr);
+                g_pEventLoopManager->addTimer(m_later);
+            }
+            m_waiting = true;
+            m_later->updateTimeout(wait);
+        }
+
+        // Only the square around what is drawn. Returns where it starts.
+        static Vector2D crop(std::vector<uint8_t>& px, int& w, int& h) {
+            int x0 = w, y0 = h, x1 = -1, y1 = -1;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    if (px[((size_t)w * y + x) * 4 + 3]) {
+                        x0 = std::min(x0, x), x1 = std::max(x1, x);
+                        y0 = std::min(y0, y), y1 = std::max(y1, y);
+                    }
+            if (x1 < 0)
+                return {};
+            const int side = std::max(x1 - x0, y1 - y0) + 1;
+            std::vector<uint8_t> out((size_t)side * side * 4);
+            for (int y = y0; y <= y1; y++)
+                std::copy_n(px.begin() + ((size_t)w * y + x0) * 4, (size_t)(x1 - x0 + 1) * 4, out.begin() + (size_t)side * (y - y0) * 4);
+            px = std::move(out);
+            w = h = side;
+            return Vector2D(x0, y0);
+        }
+
         // Premultiplied RGBA8, row-major, no padding. Empty = pixels not readable (e.g. a GPU-only client buffer).
         static std::vector<uint8_t> pixels(const Pointer::CPointerManager::SCursorImage& img, int& w, int& h) {
             std::vector<uint8_t> out;
@@ -131,7 +185,7 @@ namespace {
                 avail      = data.size();
             }
 
-            if (!src || w <= 0 || h <= 0 || w > MAX_SIDE || h > MAX_SIDE || stride < (size_t)w * 4 || avail < stride * (size_t)(h - 1) + (size_t)w * 4)
+            if (!src || w <= 0 || h <= 0 || w > (bent(img) ? BENT_SIDE : MAX_SIDE) || h > (bent(img) ? BENT_SIDE : MAX_SIDE) || stride < (size_t)w * 4 || avail < stride * (size_t)(h - 1) + (size_t)w * 4)
                 return out;
 
             out.resize((size_t)w * h * 4);
@@ -169,6 +223,7 @@ namespace {
         }
 
         void publish() {
+            m_told = std::chrono::steady_clock::now();
             try {
                 const auto& img = Pointer::mgr()->currentCursorImage();
                 Header      hd{};
@@ -184,12 +239,22 @@ namespace {
                     hd.scale            = img.scale > 0 ? img.scale : 1.F;
                     hd.logicalW         = logical.x;
                     hd.logicalH         = logical.y;
+                    if (!px.empty() && bent(img)) {
+                        const auto from = crop(px, w, h) / hd.scale;
+                        hd.hotX -= from.x;
+                        hd.hotY -= from.y;
+                        hd.logicalW = w / hd.scale;
+                        hd.logicalH = h / hd.scale;
+                        if (w > MAX_SIDE)
+                            px.clear();
+                    }
                     if (!px.empty()) {
                         hd.flags |= FLAG_PIXELS;
                         hd.w = w;
                         hd.h = h;
                     }
                 }
+                hd.flags |= FLAG_FINE;
                 if (m_subsurface)
                     hd.flags |= FLAG_SUBSURFACE | FLAG_BLUR_PACING;
                 const uint64_t fp = fingerprint(hd, px);
@@ -222,6 +287,9 @@ namespace {
         uint32_t            m_serial  = 0;
         bool                m_written = false;
         bool                m_subsurface = false;
+        SP<CEventLoopTimer> m_later;   // the change that came too soon after the last one
+        bool                m_waiting = false;
+        std::chrono::steady_clock::time_point m_told;
     };
 
     // Flames in front of the cursor. A layer surface cannot draw above the cursor, so cursor-fluid carries the
@@ -249,6 +317,7 @@ namespace {
         int   blurFPS = 0;  // 0: refresh on each relevant child commit
         int   blurIdleFPS = 0;
         bool  stale = false;
+        float fine  = 0;  // 0, or 1 + who: offsets of 12 bits an axis (fx.h, fx_pass.fine)
         float ramp[15] = {}, add[9] = {};
     };
 
@@ -432,6 +501,7 @@ namespace {
             glUniform2f(glGetUniformLocation(prog, "uAy"), M[1] * 0.5F * vp[2], M[4] * 0.5F * vp[3]);
             glUniform4f(glGetUniformLocation(prog, "uRange"), pass.offsetSmooth * scale, pass.offsetHard * scale, pass.splitSmooth * scale, pass.splitHard * scale);
             glUniform1f(glGetUniformLocation(prog, "uStrips"), strips);
+            glUniform1f(glGetUniformLocation(prog, "uFine"), pass.fine);
             glUniform1f(glGetUniformLocation(prog, "uBlock"), std::max(2.F, 16.F * scale));
             glUniform3fv(glGetUniformLocation(prog, "uRamp"), 5, pass.ramp);
             glUniform3fv(glGetUniformLocation(prog, "uAdd"), 3, pass.add);
@@ -763,7 +833,7 @@ namespace {
         }
 
         auto tracked(const PHLLS& ls) {
-            return std::ranges::find_if(m_tracked, [&](const auto& t) { return t.layer.lock() == ls; });
+            return std::ranges::find_if(m_tracked, [&](const auto& t) { return ls && t.layer.lock() == ls; }); // a layer that is gone is nobody's
         }
 
         void trackChild(const PHLLS& ls, const SP<CWLSubsurfaceResource>& sub) {
@@ -1218,6 +1288,8 @@ namespace {
                         p.splitHard    = std::clamp(v[3], 0.F, 512.F);
                     } else if (k == "stale" && n >= 1)
                         p.stale = v[0] > 0.5F;
+                    else if (k == "fine" && n >= 1)
+                        p.fine = 1.F + std::clamp(v[0], 0.F, 1.F);
                     else if (k == "ramp" && n >= 15)
                         std::copy(v, v + 15, p.ramp);
                     else if (k == "add" && n >= 9)
@@ -1279,6 +1351,11 @@ namespace {
         }
 
         void draw(const PHLMONITOR& mon, Render::CRenderContext& ctx, bool underWindows) {
+            // Nothing of the desktop goes over the lock screen. The pass's copies hold its last picture: they go too.
+            if (g_pSessionLockManager && g_pSessionLockManager->isSessionLocked()) {
+                m_distorter.rest(mon->m_id);
+                return;
+            }
             bool heat = false;
             for (const auto& t : m_tracked) {
                 const auto ls = t.layer.lock();

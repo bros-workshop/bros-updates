@@ -18,9 +18,13 @@ doctor_bro_path() {
 }
 
 doctor_qt() {
-    local shell_bin="$1" version detail runtime built
-    if ! version=$(LC_ALL=C bro_timeout 3 "$shell_bin" --version -vv --no-color 2>&1); then
-        add 2 qt "Quickshell could not report its version. Check qs --version -vv and update Quickshell and Qt together."
+    local shell_bin="$1" version detail runtime built rc=0
+    version=$(LC_ALL=C bro_timeout 15 "$shell_bin" --version -vv --no-color 2>&1) || rc=$?
+    if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then  # out of time: a PC that is still busy after an update isn't broken
+        add 1 qt "The program that draws BrOS windows is slow to answer right now. Ask me again in a minute."
+        return
+    elif [ "$rc" != 0 ]; then
+        add 2 qt "The program that draws BrOS windows could not report its version. Check qs --version -vv and update qs and Qt together."
         return
     fi
     detail=$(sed -nE 's/^Qt: +([0-9.]+) +\(built against ([0-9.]+)\).*$/\1 \2/p' <<<"$version")
@@ -31,11 +35,11 @@ doctor_qt() {
         built=$(sed -nE 's/^ *Buildtime Qt [Vv]ersion: *([0-9.]+).*$/\1/p' <<<"$version")
     fi
     if [ -z "$built" ] || [ -z "$runtime" ]; then
-        add 1 qt "Quickshell does not report both Qt versions. Run qs --version -vv to see its build information."
+        add 1 qt "The program that draws BrOS windows does not report both Qt versions. Run qs --version -vv to see its build information."
     elif [ "$runtime" = "$built" ]; then
-        add 0 qt "Quickshell was built against the active Qt $runtime."
+        add 0 qt "The program that draws BrOS windows was built against the active Qt $runtime."
     else
-        add 1 qt "Quickshell was built against Qt $built and is loading Qt $runtime. Use a signed Quickshell package built against the installed Qt release."
+        add 1 qt "The program that draws BrOS windows was built against Qt $built and is loading Qt $runtime. Use a signed quickshell package built against the installed Qt release."
     fi
 }
 
@@ -98,7 +102,7 @@ doctor_session() {
         if [ -n "$qs" ]; then
             doctor_qt "$qs"
         else
-            add 2 qt "The application launcher cannot find qs. Install the compatible Quickshell package."
+            add 2 qt "The application launcher cannot find qs, which draws BrOS windows. Install the compatible quickshell package."
         fi
     fi
     if bro_installed studio; then
@@ -106,9 +110,9 @@ doctor_session() {
                 [ -x "$HYPRBRO_ROOT/studio/bin/bro-studio" ] &&
                 [ -x "$HYPRBRO_ROOT/studio/bin/bro-toggles" ] &&
                 [ -x "$HYPRBRO_ROOT/studio/bin/bro-hardware" ] && [ -n "$qs" ]; then
-            add 0 shortcuts "Studio, Toggles and Hardware have their launchers and Quickshell."
+            add 0 shortcuts "Studio, Toggles and Hardware have their launchers and qs, which draws them."
         else
-            add 2 shortcuts "A settings launcher or Quickshell is missing. Run ~/.local/bin/bro install --only studio once bro is available."
+            add 2 shortcuts "A settings launcher, or qs, which draws the windows, is missing. Run ~/.local/bin/bro install --only studio once bro is available."
         fi
     fi
 }

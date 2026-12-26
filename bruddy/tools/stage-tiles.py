@@ -238,7 +238,7 @@ def walking(t, x, alpha=1, at=.4):
 
 
 def riding(t, x):
-    trip_frame(t, "longboard", x, .5, 1)
+    trip_frame(t, "longboard", x, .42, 1)
 
 
 def trip_frame(t, name, x, at, alpha):

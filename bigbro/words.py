@@ -17,6 +17,7 @@ UI = {
     "command": "Show command", "esc": "Esc", "error": "I couldn’t confirm that.",
     "micLevel": "Input level", "micLeft": "%1 s left", "micStarting": "Connecting…",
     "micQuiet": "Quiet", "micHigh": "Loud",
+    "couchReady": "Say the word.", "couchNo": "Not now", "padHold": "Hold",
 }
 CHOICES = {
     "desk": ("Remember this desk setup", "monitor"),
@@ -275,7 +276,19 @@ LEAVE = "All right."
 PRESS_ENTER = "Press Enter or click “{confirm}” to approve this."
 WELCOME = "Anytime."
 NO_EARS = "I can’t hear you."
-NO_EARS_BODY = "The voice kit isn’t installed, so I only read what you type."
+NO_EARS_BODY = "Until the full speech kit is here, I only read what you type."
+KIT = "Speech kit"
+KIT_OPEN = "Get the full speech kit"
+KIT_NONE = "I listen with the full speech kit, and this PC doesn’t have it yet. It’s a {size} download, once. Speak Easy types better with it too."
+KIT_GET = "Get it"
+KIT_GO_ON = "Keep going"
+KIT_AGAIN = "Try again"
+KIT_PART = "{done} of {total}"
+KIT_GETTING = "Getting the speech kit"
+KIT_PAUSED = "The speech kit is partway here."
+KIT_STOPPED = "The speech kit stopped."
+KIT_READY = "I can hear you now."
+KIT_READY_BODY = "Hold Super+B and talk."
 MIC_OFF = "Microphone is off. Click the microphone on Top Shelf to turn it on."
 WAITING = "I’m listening for “{phrase}”."
 WAITING_BODY = ("The phrase is matched on this computer, and words close to it can wake me too. A dot shows on the "
@@ -333,6 +346,7 @@ DESK_RETURN = "When you unplug, I’ll put back the parts you haven’t changed.
 DESK_OFF = "Next time you dock, the usual desktop rules apply."
 DESK_DISABLE = "Turn off"
 DESK_ENABLE = "Use next time"
+DESK_FORGET = "Forget this setup"
 DESK_EDIT = "Choose again"
 DESK_MISSING = "Not connected"
 DESK_CLOSED = "Closed · {screen}"
@@ -377,6 +391,38 @@ LEVEL_LIVE = "Apps connected to this microphone can hear it. That includes {apps
 LEVEL_INPUT_ACTIVE = "An app is connected to this microphone. You can mute it again in Mixer."
 LEVEL_BOOST = "Above 100%, the sound can distort."
 LEVEL_RESTORED = "I put {label} back to {value}."
+
+# Every app that follows the default output
+OUTPUT_ALL = "All sound"
+OUTPUT_ASK = "Play all sound on {label}?"
+OUTPUT_SCOPE = "It stays there until you pick another output or put it back."
+OUTPUT_DONE = "Sound plays on {label}."
+OUTPUT_ALREADY = "Sound already plays on {label}."
+OUTPUT_MISSING = "I don’t see that sound output."
+OUTPUT_CONNECT = "Plug it in or switch it on, then ask again. For now, sound plays on {label}."
+OUTPUT_MUTED = "{label} is muted. Say “unmute the sound” to hear it."
+OUTPUT_ZERO = "The volume is at 0%. Say “turn the volume up” to hear it."
+OUTPUT_OWN = "These apps keep the output you gave them."
+
+# “Stop using my Backpack”. The Backpack screen asks once more with the drive’s name, so this card only opens it.
+BACKPACK_STOP = "I can stop offering to back up."
+BACKPACK_STOP_BODY = "Your backups stay on the drive. You can use it again whenever you like."
+BACKPACK_STOP_GO = "Stop using it"
+
+# Which microphone he and every app hear
+MIC_SWITCH = "Microphone"
+MIC_USING = "I’m listening through the {label}."
+MIC_USING_MUTED = "The mic I’m using is off. It’s the {label}."
+MIC_EVERYONE = "Every app uses the same one."
+MIC_UNSURE = "The headphone jack can’t tell if what’s plugged in has a mic. If it does, pick it here."
+MIC_USE = "Use the {label}"
+MIC_USE_ASK = "Switch to the {label}?"
+MIC_OPENS = "That mic is on, so any app that’s listening will hear you."
+MIC_MISSING = "I don’t see that microphone."
+MIC_CONNECT = "Connect it, then ask again. For now I’m listening through the {label}."
+MIC_NO_BACK = "I haven’t switched microphones."
+MIC_JACK_EMPTY = "I don’t see anything in the headphone jack."
+MIC_JACK_PLUG = "Plug them in, then tell me again."
 
 # Microphone meter
 MIC_LEVEL = "Microphone level"
@@ -494,6 +540,7 @@ SETTING_EFFECT = {
     "bigbro.t3-aloud": "Anyone nearby can hear new replies. Press Esc to stop Big Bro.",
     "bigbro.hey-bro": "The microphone listens locally for your wake phrase while the dot is visible.",
     "bigbro.voice": "Quick answers stay quiet. Type to interrupt Big Bro.",
+    "bigbro.do-it": "A clear request starts as soon as you say it. “Put it back” undoes it.",
     "cursor.size": "The pointer changes on every display. Some apps pick it up when they reopen.",
     "style.font-ui-size": "Apps that follow the system font use this size.",
     "style.font-mono-size": "This changes the terminal and other apps that use the system monospace font.",
@@ -974,6 +1021,121 @@ BAR_CLOCK_DONE = "It’s on the bar."
 BAR_CLOCK_STALE = "The clock on the bar changed since I looked. Ask me again."
 BAR_CLOCK_ASK = "Give me a time or a date as an example, like Wednesday December 12, 3:45 PM."
 
+TIMER = "Timer"
+TIMERS = "Timers"
+TIMER_LEFT = "{length} left"
+TIMER_ENDS = "Rings at {end}"
+TIMER_RINGS = "You get a notice and your notification sound at the end, even while I’m closed."
+TIMER_START = "Start timer"
+TIMER_STOP = "Cancel timer"
+TIMER_NEW = "Set a timer"
+TIMER_CANCEL = "Cancel the {name}"
+TIMER_ASK = "How long?"
+TIMER_ASK_BODY = "Say a length, like twenty minutes, or pick one."
+TIMER_WHICH = "Which one?"
+TIMER_CANCELED = "Put back restarts it, still ending at {end}."
+TIMER_CANCELED_ALL = "Put back restarts them with the ends they had."
+TIMER_FAILED = "I couldn’t start that timer."
+TIMER_FAILED_CANCEL = "I couldn’t cancel that."
+# What he says aloud about timers. They're heard from across a kitchen: the number early, one thought, no filler.
+# {title} is the timer's own name ("Pizza"), {name} is how to point at it ("pizza timer", "10-minute timer"),
+# and {what} starts a sentence with either ("Pizza", "The 10-minute timer").
+# Only the two that can be heard ten times a day take turns. No voice approves a card, so a question names the key.
+TIMER_SAY_SET = ("{length}. Starting now.", "{length}, counting down.", "{length} on the clock.")
+TIMER_SAY_SET_NAMED = ("{title}, {length}.", "{title}. {length}, counting down.", "{title}. {length} on the clock.")
+TIMER_SAY_START = "{length}. Enter starts it."
+TIMER_SAY_START_NAMED = "{title}, {length}. Enter starts it."
+TIMER_SAY_LEFT = "{length} left."
+TIMER_SAY_LEFT_NAMED = "{title}, {length} left."
+TIMER_SAY_SEVERAL = "{count} timers. {what} is next, with {length} left."
+TIMER_SAY_NONE = "No timers running."
+TIMER_SAY_CANCEL = "Cancel the {name}? Press Enter."
+TIMER_SAY_CANCEL_ALL = "Cancel all {count}? Press Enter."
+TIMER_SAY_CANCELED = "Canceled the {name}."
+TIMER_SAY_CANCELED_ALL = "Canceled all {count}."
+TIMER_SAY_RETURN = "Bring back the {name}? Press Enter."
+TIMER_SAY_RETURN_ALL = "Bring back all {count}? Press Enter."
+TIMER_SAY_BACK = "The {name} is back. {length} left."
+TIMER_SAY_BACK_ALL = "All {count} are back."
+TIMER_SAY_WHICH = "Which one? {names}?"          # “Tea, pizza or the 10-minute one?” A bare name answers it.
+TIMER_SAY_WHICH_MANY = "Which of the {count}? Say its name, or all."
+
+# The wake phrase: telling it, changing it, putting it back, and refusing one. wake_phrase.py words the reason
+# for a refusal and it is said whole. He listens for the phrase only while the Hey Bro switch is on.
+WAKE_PHRASE_IS = "It’s “{now}”."
+WAKE_PHRASE_HOW = "Say it and I wake up. Words close to it can wake me too."
+WAKE_PHRASE_OFF = "Listening is off. Ask me to turn on Hey Bro."
+WAKE_PHRASE_ASK = "Switch to “{target}”? Press Enter."
+WAKE_PHRASE_RETURN = "Go back to “{target}”? Press Enter."
+WAKE_PHRASE_SWAP = "“{target}” replaces “{source}” right away."
+WAKE_PHRASE_SET = "“{target}” it is."
+WAKE_PHRASE_SET_OFF = "“{target}” it is, once listening is on."
+WAKE_PHRASE_BACK = "Back to “{target}”."
+WAKE_PHRASE_NOW = "It works right away."
+WAKE_PHRASE_SAME = "It’s “{now}” already."
+WAKE_PHRASE_NO = "Not that one. {reason}"
+
+# Reminders and alarms, for the cards and notices built on the timer engine. {when} is the real day and time as
+# it reads inside a sentence ("Saturday at 6 PM", "today at 6:40 PM", "tomorrow at 9 AM", "every Tuesday at 9 AM",
+# "when you get back"), {When} is the same with its first letter capital, and {what} is their own words
+# ("call Oz"). SAY lines are heard, the others are shown.
+REMINDER = "Reminder"                               # all the lock screen says
+REMINDERS = "Reminders"
+REMINDER_SAY_SET = "{When}: {what}."                # says back what he understood, and nothing else
+REMINDER_SET = "{When}: {what}"
+REMINDER_SET_BODY = "It stays on screen until you answer it."
+REMINDER_SAY_WHEN = "When?"
+REMINDER_WHEN = "When should I remind you?"
+REMINDER_SAY_WHAT = "Remind you of what?"
+REMINDER_SAY_EITHER = "{first}, or {second}?"       # two times the words could mean, never a guess
+REMINDER_EITHER = "Which did you mean?"
+REMINDER_SAY_DUE = "Reminder: {what}."
+REMINDER_SAY_SEVERAL = "{count} reminders. First, {what}."
+REMINDER_SEVERAL = "{count} reminders are due"
+REMINDER_SAY_MISSED = "This was due {when}: {what}."  # the PC was off or asleep. No blame, just when.
+REMINDER_MISSED = "Due {when}"
+REMINDER_SAY_MISSED_SEVERAL = "{count} came due while the PC was off. First, {what}."
+REMINDER_MISSED_SEVERAL = "{count} came due while the PC was off"
+REMINDER_DONE = "Done"
+REMINDER_LATER = "In 10 minutes"
+REMINDER_TOMORROW = "Tomorrow"
+REMINDER_SAY_SNOOZED = "I’ll ask again {when}."
+REMINDER_SNOOZED = "Again {when}"
+REMINDER_SAY_DONE = "Checked off."
+REMINDER_SAY_DONE_REPEATS = "Checked off. Next one, {when}."
+REMINDER_NEXT = "Next: {when}"
+REMINDER_SAY_NONE = "No reminders waiting."
+REMINDER_SAY_LIST = "{count} reminders. Next, {when}: {what}."
+REMINDER_SAY_MOVED = "Moved to {when}."
+REMINDER_SAY_REMOVED = "It’s off the list."
+REMINDER_SAY_CLEARED = "All {count} are off the list."
+REMINDER_QUIET = "It waits until quiet time ends."
+REMINDER_LOUD = "It comes through quiet time."
+REMINDER_FAILED = "That reminder isn’t set."        # the timer behind it couldn't start: no false promise
+ALARM = "Alarm"
+ALARM_SAY_SET = "Alarm, {when}."
+ALARM_SET_BODY = "It wakes a sleeping PC. A PC that’s shut down stays off."
+ALARM_SAY_DUE = "It’s {time}."
+ALARM_STOP = "Stop"
+# Buttons stay plain. The three lines are his.
+ALARM_SET = "Set alarm"
+ALARM_NONE = "No alarms set."
+ALARM_FAILED = "I couldn’t set that alarm."
+REMINDER_ADD = "Set reminder"
+REMINDER_CHANGE = "Change it"
+REMINDER_OTHER = "Make it {time}"                   # the other half of the day, after a bare “at 6”
+REMINDER_REMOVE = "Remove it"
+REMINDER_REMOVE_ALL = "Remove all {count}"
+TIMER_AGAIN = "Sign out and back in, then ask me again."
+
+# Talk to type: a small sign by the text box. It is typing, so these are labels and never his voice.
+TALK_TYPE_LISTENING = "Listening…"
+TALK_TYPE_NOTHING = "Nothing heard."
+TALK_TYPE_NO_MIC = "No microphone."
+TALK_TYPE_MIC_OFF = "The microphone is off. Turn it on from the bar."
+TALK_TYPE_MIC_BUSY = "Another app has the microphone."
+TALK_TYPE_STOPPED = "Stopped. Nothing typed."
+
 AWAKE = "Stay awake"
 AWAKE_MENU = "Keep the screen on for a while"
 AWAKE_ASK = "How long should it stay on?"
@@ -1273,3 +1435,82 @@ SET_OLD = "I couldn’t confirm which settings to put back."
 
 def join_names(items):
     return ", ".join(items[:-1]) + " and " + items[-1] if len(items) > 1 else items[0]
+
+
+# Do it when I say it. Each line is heard across a room: the reason first, then the same few words every time,
+# so “your hand” comes to mean Enter, a click or a held button without anyone looking up.
+WAITS = {
+    "unstated": "I’ll wait for your hand on that one.",
+    "sends": "Once it’s sent, it’s sent. I’ll wait for your hand.",
+    "no-return": "I couldn’t put that one back, so I’ll wait for your hand.",
+    "copies": "That copies your files, so I’ll wait for your hand.",
+    "starts-over": "Stop it and it starts over next time. I’ll wait for your hand.",
+    "clipboard": "That replaces what you copied, so I’ll wait for your hand.",
+    "microphone": "A microphone only turns on by your hand.",
+    "aloud": "The whole room would hear your messages. I’ll wait for your hand.",
+    "loud": "Past 100% gets loud. I’ll wait for your hand.",
+    "lock": "That can keep the screen from locking, so I’ll wait for your hand.",
+    "privacy": "That loosens your privacy, so I’ll wait for your hand.",
+    "checks": "That skips a check on your copies, so I’ll wait for your hand.",
+    "say-so": "That changes what I do on your word alone, so I’ll wait for your hand.",
+    "several": "That clears several at once, so I’ll wait for your hand.",
+    "ends-session": "That closes everything you have open. I’ll wait for your hand.",
+    "held": "Something’s keeping me up, so I’ll wait for your hand.",
+}
+SAID_PRESS = "Enter does it."
+SAID_KEYS = (" Press Enter.", " Enter starts it.")  # how a line ends when it names the key
+SAID_ASK = "{title} Yes or no?"
+SAID_YES_OR_NO = "Say “yes” or “no”."
+SAID_UNDO = "“Put it back” undoes it."
+SAID_MIC_OFF = "Microphone off. That’s the last I hear until you click it on Top Shelf."
+SAID_ENOUGH = "We’re on a roll. Do this one too?"
+
+# What a key would otherwise do.
+DO_LABEL = "Playback or desktop"
+DO_SOMETHING = "An app"
+DO_ASK = {"pause": "Pause {app}?", "play": "Play {app}?", "open": "Open {app}?", "next": "Go to the next desktop?",
+          "previous": "Go to the previous desktop?", "desk": "Go to desktop {number}?", "lock": "Lock the screen?",
+          "sleep": "Go to sleep?", "held": "{apps} asked me to stay up. Sleep anyway?", "shot": "Take a picture of the screen?",
+          "shutdown": "Shut down?", "reboot": "Restart?", "logout": "Sign out?",
+          "phone-off": "Turn off Phone?"}  # Placeholder, and the two below. Fable writes his lines.
+DO_BODY = {"shutdown": "Your apps close first.", "reboot": "Your apps close first.", "logout": "Your apps close first."}
+DO_CONFIRM = {"pause": "Pause", "play": "Play", "open": "Open", "next": "Go", "previous": "Go", "desk": "Go", "lock": "Lock",
+              "sleep": "Sleep", "shot": "Take it", "shutdown": "Shut down", "reboot": "Restart", "logout": "Sign out",
+              "phone-off": "Turn off", "back": "Go back"}
+DO_DONE = {"pause": "{app} is paused.", "play": "{app} is playing.", "open": "Opening {app}.", "desk": "Desktop {number}.",
+           "next": "", "previous": "", "lock": "Locked.", "sleep": "Good night.", "shot": "Say cheese.",
+           "shutdown": "Shutting down.", "reboot": "Restarting.", "logout": "Signing out.",
+           "phone-off": "Phone is off."}
+DO_BACK = "Go back to desktop {number}?"
+DO_NOT_PLAYING = "Nothing’s playing."
+DO_NOTHING_PAUSED = "Nothing’s paused."
+DO_WHICH_PLAYER = "Which one?"
+DO_PLAYER_CHANGED = "It moved on to something else."
+DO_DESK_HERE = "You’re on desktop {number} already."
+DO_DESK_EDGE = "There’s no desktop that way."
+DO_NO_LOCK = "The lock screen didn’t come up."
+
+# A controller answering a card.
+SAID_HOLD = " Hold {button}."
+PAD_MARKS = {"xbox": {"south": "A", "east": "B"}, "playstation": {"south": "cross", "east": "circle"},
+             "nintendo": {"south": "B", "east": "A"}, "other": {"south": "", "east": ""}}
+PAD_NAMES = {"xbox": "A", "playstation": "X", "nintendo": "A", "other": "the bottom button"}
+
+# Wi-Fi, airplane mode and a drive to take out.
+PLUGGED = "Wi-Fi or airplane mode"
+WIFI_ASK = {"wifi-on": "Turn on Wi-Fi?", "wifi-off": "Turn off Wi-Fi?", "airplane-on": "Turn on airplane mode?",
+            "airplane-off": "Turn off airplane mode?"}
+WIFI_BODY = {"wifi-on": "It joins a network it knows without being asked.", "airplane-on": "Bluetooth has its own switch."}
+WIFI_CONFIRM = {True: "Turn on", False: "Turn off"}
+WIFI_DONE = {"wifi-on": "Wi-Fi is on.", "wifi-off": "Wi-Fi is off.", "airplane-on": "Airplane mode is on.",
+             "airplane-off": "Airplane mode is off."}
+WIFI_SAY = dict(WIFI_DONE, **{"wifi-off": "Wi-Fi is off. Say “turn on Wi-Fi” to get it back.",
+                              "airplane-on": "Airplane mode is on. Say “airplane mode off” to land."})
+EJECT = "Eject"
+EJECT_ASK = "Eject {name}?"
+EJECT_WHICH = "Which drive?"
+EJECT_NONE = "No USB drive is plugged in."
+EJECT_NO_SERVICE = "I can’t reach your drives right now. Eject it in Files."
+EJECT_GONE = "That drive’s already gone."
+EJECT_WRITING = "Still writing to {name}. Keep it plugged in."
+EJECT_NOTICE = "You’ll get a notice when it’s safe to unplug."

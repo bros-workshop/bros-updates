@@ -275,6 +275,13 @@ Item {
         y: scroll.y + scroll.height + 14
         width: parent.width
         spacing: 9
+        PadButton {
+            visible: finding.review && !!finding.session.hands
+            button: finding.session.hands?.yes || ({})
+            maker: finding.session.hands?.style || ""
+            held: finding.session.held.hold === "yes"
+            milliseconds: finding.session.held.milliseconds || 700
+        }
         Action {
             id: approve
             enterOnly: !!finding.card.dictated
@@ -285,6 +292,13 @@ Item {
             solid: true
             text: (finding.session.applying ? Theme.w.working : finding.card.confirm) || ""
             onTriggered: finding.session.send({type: "approve", review: finding.card.review})
+        }
+        PadButton {
+            visible: finding.review && !!finding.session.hands
+            button: finding.session.hands?.no || ({})
+            maker: finding.session.hands?.style || ""
+            held: finding.session.held.hold === "no"
+            milliseconds: finding.session.held.milliseconds || 700
         }
         Action {
             visible: finding.review

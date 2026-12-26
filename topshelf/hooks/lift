@@ -12,7 +12,7 @@ sd="${LIFT_STATE_DIR:-${TMPDIR:-/tmp}}"
 ID="hyprbro/topshelf"
 msg() { timeout 3 noctalia msg "$@" >/dev/null 2>&1; }
 available() {
-    command -v noctalia >/dev/null 2>&1 || { echo "Noctalia not installed"; exit 3; }
+    command -v noctalia >/dev/null 2>&1 || { echo "the bar is not installed"; exit 3; }
     noctalia msg plugins list 2>/dev/null | grep -q "^$ID .*enabled" || { echo "Top Shelf plugin not enabled on the target"; exit 3; }
 }
 shelf() { "$TS_COMP/bin/bro-shelf" "$@" >/dev/null 2>&1; }

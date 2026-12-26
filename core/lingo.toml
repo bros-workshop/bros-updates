@@ -77,6 +77,27 @@ flags = [
 ]
 
 [[command]]
+path = "eject"
+summary = "close a USB drive or card so it’s safe to unplug"
+safety = "changes"
+body = """
+Writes everything out, closes the drive and says when it’s safe to unplug. If an app still has a file open there, the answer names the app and the drive stays open. Nothing is forced.
+"""
+args = [{ name = "NAME", optional = true, repeat = true, summary = "which drive, by the name Files shows" }]
+examples = [["bro eject my usb drive", "the only one plugged in"], ["bro eject SANDISK", "one of several"]]
+validate = { kind = "source", files = ["hardware/lib/drives.py"], ignore = ["--help", "--new-window"] }
+
+[[phrase]]
+say = ["eject", "safely remove (my) (the) usb|thumb|flash|external|backup (hard) drive|stick|disk", "unmount (my) (the) usb|thumb|flash|external|backup (hard) drive|stick|disk"]
+run = "eject"
+theme = "the machine"
+
+[[phrase]]
+say = ["eject {rest}", "safely remove {rest}", "unmount {rest}"]
+run = "eject {rest}"
+theme = "the machine"
+
+[[command]]
 path = "uninstall"
 exe = "uninstall"
 summary = "take HyprBro back out (your own edits stay)"
@@ -104,7 +125,7 @@ path = "update"
 summary = "install a BrOS update"
 headline = "Fresh wax."
 safety = "careful"
-body = "Stable installs signed releases. Edge installs the latest commit from your local checkout without downloading a release. Both save a Snapper snapshot before installing."
+body = "Stable installs signed releases. Edge installs the latest commit from your local checkout without downloading a release. Both save a Snapper snapshot before installing. BrOS says beforehand whether the update finishes with a Soft Reset or a full restart."
 usage = "bro update [--to TAG]"
 see = ["bro install", "bro update check", "bro update undo", "concept:pin"]
 validate = { kind = "argparse", lib = "core/lib", module = "update" }
@@ -120,7 +141,7 @@ safety = "read"
 
 [[command]]
 path = "update undo"
-body = "If BrOS doesn’t start after an update, start the PC again and wait. The startup menu comes up by itself after a start that didn’t reach the desktop. You can also tap Escape as the PC starts. Choose Spare BrOS, or open Snapshots and pick an earlier copy. Then run this."
+body = "If BrOS doesn’t start after an update, start the PC again and wait. The startup menu comes up by itself after a start that didn’t reach the desktop. You can also tap Escape as the PC starts. Choose Spare BrOS, or open Earlier versions and pick a day that worked. Then run this."
 args = [{ name = "RELEASE", optional = true, summary = "the one previous release BrOS kept" }]
 examples = [["bro go back to v2026.12.0", "confirm a return to the release BrOS kept"]]
 flags = [{ name = "--confirm", summary = "ask for graphical confirmation before restoring the release" }]
@@ -133,6 +154,32 @@ no_sentence = "The update badge reads this cached JSON."
 summary = "show the update channel and status"
 safety = "read"
 flags = [{ name = "--json", summary = "machine-readable status" }]
+
+[[command]]
+path = "update preview"
+summary = "show a draft of the update notes as people will read it"
+body = "Counts the lines and characters against what an update can show, then plays an update with your draft in Toggles → Updates and in the terminal. Nothing is installed. The preview ends when you press Enter."
+usage = "bro preview the update notes FILE"
+args = [{ name = "FILE", summary = "a plain text file" }]
+safety = "read"
+examples = [["bro preview the update notes ~/draft.txt", "read a draft the way an update shows it"]]
+theme = "system"
+
+[[phrase]]
+say = ["preview (my|the) (update|release) notes {text}", "show me (my|the) (update|release) notes in {text}", "try (my|the) (update|release) notes in {text}"]
+run = "update preview {text}"
+theme = "system"
+summary = "read a draft the way an update shows it"
+
+[[command]]
+path = "update finish"
+summary = "say whether the PC is waiting for a restart"
+body = "An update says how it finishes: a Soft Reset or a full restart. This repeats it until that start has happened."
+usage = "bro do I need to restart"
+safety = "read"
+flags = [{ name = "--json", summary = "machine-readable answer" }]
+say = ["do i need to restart|reboot", "do i need to restart to finish updating", "do i have to restart|reboot", "do i need a restart|reboot", "do i need a soft reset", "should i restart|reboot", "is a restart needed", "is anything waiting for a restart", "how do i finish the update", "is the update finished"]
+theme = "system"
 
 [[command]]
 path = "update source"
@@ -180,22 +227,6 @@ hidden = true
 path = "update me"
 summary = "install the latest release"
 safety = "careful"
-hidden = true
-
-[[command]]
-path = "update activate-legacy-components"
-summary = "activate default desktop components after a legacy update"
-safety = "changes"
-no_sentence = "The legacy update handoff runs this check."
-hidden = true
-flags = [{ name = "--resume-only", summary = "restore only components paused for compatibility" }]
-
-[[command]]
-path = "update rollback-legacy-components"
-summary = "deactivate components from an interrupted legacy update"
-safety = "changes"
-args = [{ name = "NAMES", summary = "comma-separated component names" }]
-no_sentence = "Legacy update recovery calls this helper."
 hidden = true
 
 [[command]]
@@ -415,6 +446,33 @@ validate = { kind = "source", subs = "none" }
 flags = [{ name = "--help", summary = "what it does" }]
 
 [[command]]
+path = "screenshot"
+summary = "copy part of the screen, or take the whole screen"
+headline = "Say cheese."
+safety = "read"
+body = """
+Drag over the part of the screen you want. It goes to your clipboard, ready to paste, the same as the **Print** key.
+**save** keeps it as a picture in Pictures/Screenshots. **screen** takes the whole screen.
+"""
+usage = "bro screenshot [save | screen]"
+examples = [["bro take a screenshot", "copy the part you drag over"], ["bro screenshot screen", "the whole screen"]]
+say = ["take|grab|make a screenshot|screen_shot|screen_capture", "screenshot part of the screen|this", "copy part of the screen"]
+args = [{ name = "WHAT", optional = true, values = ["save", "screen"], summary = "save the part as a picture, or take the whole screen" }]
+validate = { kind = "source", subs = "none" }
+
+[[phrase]]
+say = ["save a screenshot", "take a screenshot and save it"]
+run = "screenshot save"
+theme = "system"
+summary = "keep part of the screen as a picture"
+
+[[phrase]]
+say = ["take a screenshot of the|my (whole|entire|full) screen", "take a full screenshot", "screenshot the|my (whole|entire|full) screen"]
+run = "screenshot screen"
+theme = "system"
+summary = "a picture of the whole screen"
+
+[[command]]
 path = "privacy"
 summary = "see and choose what the desktop sends over the internet"
 headline = "See what the desktop sends and choose what to allow."
@@ -543,6 +601,228 @@ summary = "the date and the time, set by hand"
 key = "clock.bar"
 command = "clock set bar"
 summary = "what the clock on the bar says, from an example like WED DEC 12 3:45 PM"
+
+[[command]]
+path = "low-hp"
+summary = "the worn edges around your screens while the battery runs down"
+headline = "Low HP, bro."
+safety = "read"
+body = """
+While the battery runs down, your screens wear worn red edges. They start at 15%, grow until 5% and let go when you
+plug in. Clicks go through them.
+
+Pick where they start, how strong they are, their color and whether they rest between percents in **Studio → Low HP**,
+or here.
+"""
+usage = "bro low-hp [on | off | get [KEY] | set KEY VALUE | unset [KEY]]"
+examples = [["bro turn off low hp", "keep the edges clear"], ["bro turn on critical battery", "bring the worn edges back"], ["bro start low hp at 20 percent", "have them show earlier"]]
+validate = { kind = "source", files = ["core/lib/low_hp.py"], subs = "py:SUBS" }
+flags = [{ name = "--help", summary = "what it does" }]
+say = ["is low_hp|critical_battery on", "when does low_hp|critical_battery start"]
+
+[[command]]
+path = "low-hp on"
+no_sentence = "The same as low-hp set enabled on, which has the sentences."
+summary = "wear the edges while the battery runs down"
+safety = "changes"
+
+[[command]]
+path = "low-hp off"
+no_sentence = "The same as low-hp set enabled off, which has the sentences."
+summary = "keep the edges clear while the battery runs down"
+safety = "changes"
+
+[[command]]
+path = "low-hp get"
+no_sentence = "Studio reads this; people ask if Low HP is on."
+summary = "the Low HP settings, for Studio, or one of them"
+safety = "read"
+args = [{ name = "KEY", values = ["enabled", "from", "strength", "color", "breathing"], optional = true, summary = "print only this one" }]
+
+[[command]]
+path = "low-hp set"
+summary = "where the edges start, how strong they are, their color and breathing"
+safety = "changes"
+args = [{ name = "KEY", values = ["enabled", "from", "strength", "color", "breathing"], summary = "what to set" }, { name = "VALUE", repeat = true, summary = "on or off, a percent, red, deck or a color like #ff8a4c, or always or rest" }]
+
+[[command]]
+path = "low-hp unset"
+summary = "go back to the house edges"
+safety = "changes"
+args = [{ name = "KEY", values = ["enabled", "from", "strength", "color", "breathing"], optional = true, summary = "only this one" }]
+
+[[command]]
+path = "low-hp wear"
+summary = "Studio's try-on for the edges"
+safety = "read"
+hidden = true
+
+[[setting]]
+key = "low-hp.enabled"
+command = "low-hp set enabled"
+values = ["on", "off"]
+schema = { type = "boolean", default = true }
+summary = "worn edges around your screens while the battery runs down"
+
+[[setting]]
+key = "low-hp.from"
+command = "low-hp set from"
+schema = { type = "integer", minimum = 5, maximum = 50, default = 15 }
+summary = "the battery percent where the edges start"
+
+[[setting]]
+key = "low-hp.strength"
+command = "low-hp set strength"
+schema = { type = "integer", minimum = 40, maximum = 160, default = 100 }
+summary = "how strong the edges are, as a percent of the house look"
+
+[[setting]]
+key = "low-hp.color"
+command = "low-hp set color"
+schema = { type = "string", default = "red" }
+summary = "the color of the edges: red, deck for the Deck's own, or one like #ff8a4c"
+
+[[setting]]
+key = "low-hp.breathing"
+command = "low-hp set breathing"
+values = ["always", "rest"]
+schema = { type = "string", default = "always" }
+summary = "whether the edges keep breathing, or rest after three breaths until the next percent"
+
+[[phrase]]
+say = ["turn on (the) low_hp|critical_battery (edges)", "turn (the) low_hp|critical_battery (edges) on", "bring back low_hp|critical_battery"]
+run = "low-hp set enabled on"
+theme = "the look"
+summary = "worn edges while the battery runs down"
+
+[[phrase]]
+say = ["turn off (the) low_hp|critical_battery (edges)", "turn (the) low_hp|critical_battery (edges) off", "stop low_hp|critical_battery", "no red edges when the battery is low"]
+run = "low-hp set enabled off"
+theme = "the look"
+summary = "keep the edges clear while the battery runs down"
+
+[[phrase]]
+say = ["low_hp|critical_battery", "open (the) low_hp|critical_battery (page|settings)", "change (the) low_hp|critical_battery (edges)", "try (out) low_hp|critical_battery"]
+run = "studio low-hp"
+theme = "the look"
+summary = "see Low HP in Studio and try it on"
+
+[[phrase]]
+say = ["start (the) low_hp|critical_battery (edges) at {number} (percent)", "show low_hp|critical_battery at {number} (percent)"]
+run = "low-hp set from {number}"
+theme = "the look"
+summary = "the battery percent where the edges start"
+
+[[phrase]]
+say = ["make low_hp|critical_battery stronger", "make the low_hp|critical_battery edges stronger"]
+run = "low-hp set strength more"
+theme = "the look"
+summary = "worn edges that reach further in"
+
+[[phrase]]
+say = ["make low_hp|critical_battery softer|subtler", "make the low_hp|critical_battery edges softer|subtler"]
+run = "low-hp set strength less"
+theme = "the look"
+summary = "fainter worn edges"
+
+[[phrase]]
+say = ["make low_hp|critical_battery match my|the deck", "use my deck's color for low_hp|critical_battery"]
+run = "low-hp set color deck"
+theme = "the look"
+summary = "the edges in your Deck's own color"
+
+[[phrase]]
+say = ["make low_hp|critical_battery red", "use red for low_hp|critical_battery"]
+run = "low-hp set color red"
+theme = "the look"
+summary = "the edges in the house red"
+
+[[phrase]]
+say = ["let (the) low_hp|critical_battery (edges) breathe (and) then rest", "let (the) low_hp|critical_battery (edges) rest", "make (the) low_hp|critical_battery (edges) rest between percents"]
+run = "low-hp set breathing rest"
+theme = "the look"
+summary = "three breaths at each new percent, then still"
+
+[[phrase]]
+say = ["keep (the) low_hp|critical_battery (edges) breathing", "let (the) low_hp|critical_battery (edges) keep breathing"]
+run = "low-hp set breathing always"
+theme = "the look"
+summary = "edges that never stop breathing"
+
+[[phrase]]
+say = ["put low_hp|critical_battery back to normal", "reset low_hp|critical_battery"]
+run = "low-hp unset"
+theme = "the look"
+summary = "the house edges again"
+
+[[command]]
+path = "keyboard"
+summary = "see which keyboard layout is on, or use another one"
+headline = "Every key where you left it, bro."
+safety = "read"
+body = """
+The desktop, the lock screen and every app use the same layout. A new one is on right away, and a small window asks
+you to type a few words with it. Keep it there, or the old one comes back in a minute.
+
+The sign-in screen, and a drive password if you have one, keep the layout from setup. Layouts without every letter
+and digit, such as Greek or Russian, can't type your password or your shortcuts, so they aren't offered.
+**Toggles → Keyboard** has the whole list.
+"""
+usage = "bro keyboard"
+examples = [["bro keyboard", "the layout that is on"], ["bro use the German keyboard", "try it on, then keep it"], ["bro go back to my old keyboard layout", "the one before"]]
+default = "status"
+validate = { kind = "source", files = ["core/lib/bro_keyboard.py"], subs = "py:SUBS" }
+flags = [{ name = "--help", summary = "what it does" }]
+
+[[command]]
+path = "keyboard status"
+summary = "the keyboard layout that is on"
+safety = "read"
+say = ["what|which keyboard layout is this", "what|which keyboard layout am i using", "what|which keyboard layout is on", "what is my keyboard layout", "what language is my keyboard"]
+theme = "system"
+
+[[command]]
+path = "keyboard use"
+summary = "try a keyboard layout on, and keep it by typing with it"
+safety = "changes"
+args = [{ name = "NAME", repeat = true, summary = "German, French, Dvorak, English (UK) and so on" }]
+examples = [["bro use the French keyboard", "AZERTY on the desktop, the lock screen and in every app"]]
+
+[[command]]
+path = "keyboard back"
+summary = "the keyboard layout you used before this one"
+safety = "changes"
+say = ["go back to my old keyboard (layout)", "put my old keyboard layout back", "use my old keyboard layout again", "undo the keyboard layout change"]
+theme = "system"
+
+[[command]]
+path = "keyboard get"
+no_sentence = "Toggles reads this; people ask what their keyboard layout is."
+summary = "the layout that is on, for Toggles"
+safety = "read"
+
+[[command]]
+path = "keyboard choices"
+no_sentence = "Toggles' list of layouts; people name theirs."
+summary = "every layout to pick from, for Toggles"
+safety = "read"
+
+[[setting]]
+key = "keyboard.layout"
+command = "keyboard use"
+summary = "the keyboard layout of the desktop, the lock screen and every app"
+
+[[phrase]]
+say = ["use the {text} keyboard", "use a {text} keyboard", "use the {text} keyboard layout", "use the keyboard layout {text}", "switch to the {text} keyboard", "switch to a {text} keyboard", "switch to the {text} keyboard layout", "change|set|switch my keyboard to {text}", "change|set|switch my|the keyboard layout to {text}", "i have a {text} keyboard"]
+run = "keyboard use {text}"
+theme = "system"
+summary = "try another layout on, and keep it by typing with it"
+
+[[phrase]]
+say = ["change my|the keyboard layout", "change my|the keyboard language", "show me the keyboard layouts", "show me keyboard layouts", "my keyboard types the wrong letters"]
+run = "toggles keyboard"
+theme = "system"
+summary = "every keyboard layout, in Toggles"
 
 [[command]]
 path = "spot"
@@ -714,12 +994,13 @@ questions. Exit status 0 = all good, 1 = something degraded, 2 = something broke
 
 Want the one-second version? `bro sup`. Want to know _why_ something is off? `bro why`.
 """
-usage = "bro doctor [--json]"
+usage = "bro doctor [--json | --dialog]"
 examples = [["bro doctor", "the full check"], ["bro doctor --json", "for scripts"]]
 see = ["bro sup", "bro why"]
 validate = { kind = "source", subs = "none", ignore = [] }
 flags = [
     { name = "--json", summary = "machine-readable results" },
+    { name = "--dialog", summary = "show the answer in a window, as a click on a notice does" },
     { name = "--help", summary = "usage" },
     { name = "-h", summary = "usage" },
 ]
@@ -836,8 +1117,8 @@ safety = "changes"
 hidden = true
 body = """
 Not for typing: at every Hyprland start the loader runs `bro session start` in the background — it re-spots
-the rig (rewritten only when something changed) and, once the bar is up, finishes a deck ride that couldn't
-reach Noctalia earlier. Logs to `~/.local/state/hyprbro/session.log`.
+the rig (rewritten only when something changed) and, once the bar is up, finishes a deck ride that
+started before it was. Logs to `~/.local/state/hyprbro/session.log`.
 """
 validate = { kind = "source", subs = "case", ignore = ["--quiet", "--if-pending"] }
 
@@ -1199,8 +1480,8 @@ theme = "system"
 summary = "restore the previous BrOS release"
 
 [[phrase]]
-say = ["go back to {word}", "go back to release {word}"]
-run = "update undo -- {word}"
+say = ["go back to (release) {release}"]
+run = "update undo -- {release}"
 theme = "system"
 summary = "confirm a return to the previous BrOS release"
 risk = "changes" # The updater names the exact release and asks once, even with --yes.
@@ -1458,17 +1739,9 @@ run = "update source default"
 theme = "system"
 
 [[command]]
-path = "fixed-release-bootstrap.py"
-summary = "provision the authenticated fixed-release transition"
-validate = { kind = "source", subs = "none", ignore = ["--activate-legacy", "--all", "--authenticated-prepare", "--bare", "--columns", "--full", "--jsonout", "--monitor-legacy", "--mount", "--mountpoint", "--no-block", "--no-dbus", "--no-legend", "--no-object-names", "--no-pager", "--no-tags", "--no-walk", "--noheadings", "--objects", "--output", "--plain", "--prepare-legacy", "--propagation", "--quiet", "--raw", "--recover-legacy", "--stdout", "--type", "--userdata", "--verify"] }
-no_sentence = "The existing updater invokes this privileged helper."
-safety = "changes"
-hidden = true
-
-[[command]]
 path = "fixed-release.py"
 summary = "apply the authorized fixed-release package generation"
-validate = { kind = "source", subs = "none", ignore = ["--authorize-desktop", "--apply-generation", "--apply-legacy"] }
+validate = { kind = "source", subs = "none", ignore = ["--authorize-desktop", "--apply-generation"] }
 no_sentence = "The installed transition supervisor invokes this privileged helper."
 safety = "changes"
 hidden = true
@@ -1485,10 +1758,15 @@ hidden = true
 path = "whats new"
 handler = "whats-new"
 summary = "read what changed in this BrOS release"
-body = "Prints the release notes shipped with your installed BrOS."
+body = "Prints the release notes shipped with your installed BrOS. Say bro open the release notes to read them in Toggles."
 usage = "bro whats new"
 safety = "read"
 say = ["what is new", "show (me) (the) release notes", "what changed in this release"]
+theme = "help"
+
+[[phrase]]
+say = ["open (the) release|update notes", "open what is new", "read (the) release|update notes in toggles"]
+run = "toggles updates notes"
 theme = "help"
 
 [[phrase]]
@@ -1534,13 +1812,13 @@ theme = "the look"
 summary = "the clock on the bar starts with the weekday"
 
 [[phrase]]
-say = ["use a 12 hour clock on the bar", "use a twelve hour clock on the bar", "12 hour clock on the bar", "show am and pm on the bar"]
+say = ["(use) (a) 12|twelve hour clock|time (on the bar)", "switch|change (the clock|time) to 12|twelve hour|hours (time)", "show am and pm (on the bar)", "am pm clock"]
 run = "clock set bar 12 hour"
 theme = "the look"
 summary = "the clock on the bar counts 12 hours"
 
 [[phrase]]
-say = ["use a 24 hour clock on the bar", "use a twenty four hour clock on the bar", "24 hour clock on the bar", "use military time on the bar"]
+say = ["(use) (a) 24 hour clock|time (on the bar)", "(use) (a) twenty four hour clock|time (on the bar)", "switch|change (the clock|time) to 24 hour|hours (time)", "switch|change (the clock|time) to twenty four hour|hours (time)", "(use) military time (on the bar)", "switch|change (the clock|time) to military time"]
 run = "clock set bar 24 hour"
 theme = "the look"
 summary = "the clock on the bar counts 24 hours"
@@ -1623,5 +1901,5 @@ Open Move In to bring your folders and Steam games over from Windows on this PC.
 """
 usage = "bro move my things from Windows"
 examples = [["bro move my things from Windows", "review the folders, games and time before moving anything"]]
-say = ["move in", "open move in", "move my things from Windows", "move my files from Windows", "bring my things from Windows", "bring my Windows files over", "move in from Windows"]
+say = ["move in", "open move in", "move my things from Windows", "move my files from Windows", "bring my things from Windows", "bring my Windows files over", "move my games from Windows", "bring my games from Windows", "copy my files from Windows", "move in from Windows"]
 validate = { kind = "source", subs = "none" }

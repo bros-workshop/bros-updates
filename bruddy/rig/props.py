@@ -7,6 +7,7 @@ times `scale`.
 """
 from __future__ import annotations
 
+from functools import lru_cache
 import math
 
 import cairo
@@ -175,17 +176,57 @@ def hacky_sack(ctx, s, f, pal, t, params, pose):
     ctx.stroke()
 
 
+AMBER, SHADE, STEEL, METAL = hexrgb("#f2aa45"), hexrgb("#b9651c"), hexrgb("#1c78b4"), hexrgb("#c3c8cf")
+
+
 def longboard(ctx, s, f, pal, t, params, pose):
-    L = 24.0 * s
-    ctx.move_to(-L / 2, -1.2 * s)
-    ctx.curve_to(-L / 2 - 1.5 * s, -3.0 * s, -L / 2 + 1 * s, -2.6 * s, -L / 2 + 2 * s, -2.4 * s)
-    ctx.line_to(L / 2 - 2 * s, -2.4 * s)
-    ctx.curve_to(L / 2 - 1 * s, -2.6 * s, L / 2 + 1.5 * s, -3.0 * s, L / 2, -1.2 * s)
+    """From the side and a little above: a flat deck slung low between its wheels, a blue plate over each axle."""
+    ctx.scale(s*f*.5, s*.5)
+    for x in (-41, 41):
+        ctx.arc(x+2.2, -3.4, 4.1, 0, TAU)
+        _outlined(ctx, SHADE, 1.6)
+        ctx.rectangle(x-2, -5, 4, 5)
+        _outlined(ctx, STEEL, 1.4)
+        ctx.arc(x, 0, 4.3, 0, TAU)
+        _outlined(ctx, AMBER, 1.8)
+        ctx.arc(x, 0, 2.4, 0, TAU)
+        ctx.set_source_rgb(.86, .79, .66)
+        ctx.fill()
+        ctx.arc(x, 0, .9, 0, TAU)
+        ctx.set_source_rgb(.2, .17, .15)
+        ctx.fill()
+    ctx.move_to(-53, -8.4)
+    ctx.line_to(-33, -10)
+    ctx.line_to(33, -10)
+    ctx.line_to(53, -8.4)
+    ctx.line_to(52.5, -6.4)
+    ctx.line_to(33, -5.8)
+    ctx.line_to(-33, -5.8)
+    ctx.line_to(-52.5, -6.4)
     ctx.close_path()
-    _outlined(ctx, hexrgb(pal["accent"]), max(1.0, 1.3 * s))
-    for x in (-L * 0.32, L * 0.32):
-        ctx.arc(x, 0.4 * s, 1.5 * s, 0, TAU)
-        _outlined(ctx, hexrgb(pal["accent2"]), max(1.0, 1.1 * s))
+    _outlined(ctx, hexrgb("#e2bf92"), 2)
+    ctx.move_to(-50, -8.4)
+    ctx.line_to(-32, -9.6)
+    ctx.line_to(32, -9.6)
+    ctx.line_to(50, -8.4)
+    ctx.line_to(33, -7.5)
+    ctx.line_to(-33, -7.5)
+    ctx.close_path()
+    ctx.set_source_rgba(*hexrgb("#373530"))
+    ctx.fill()
+    for x in (-41, 41):
+        # A block of blue metal on the grip: its side, its top, and the cut edge between them.
+        ctx.rectangle(x-5.4, -11.2, 10.8, 2.6)
+        _outlined(ctx, STEEL, 1.1)
+        ctx.move_to(x-5.4, -11.2)
+        ctx.line_to(x-4.6, -12.6)
+        ctx.line_to(x+4.6, -12.6)
+        ctx.line_to(x+5.4, -11.2)
+        ctx.close_path()
+        _outlined(ctx, hexrgb("#2b93d6"), .8)
+        ctx.rectangle(x-5.2, -11.35, 10.4, .75)
+        ctx.set_source_rgba(*hexrgb("#8fdcff"))
+        ctx.fill()
 
 
 def campfire(ctx, s, f, pal, t, params, pose):
@@ -449,36 +490,56 @@ def handheld(ctx, s, f, pal, t, params, pose):
     _thumb(ctx, 16-4*params["press"], 2-4*params["press"], 3.4)
 
 
+@lru_cache(maxsize=1)
+def _painted():
+    from figure import board_art
+    return board_art.outline(), board_art.picture(512)
+
+
 def trucks(ctx, s, f, pal, t, params, pose):
-    """An upturned longboard, with an off-center white mark on each wheel."""
+    """His board on its rail with the painted side toward us: two trucks, four amber wheels. The top right one spins."""
+    outline, art = _painted()
     ctx.scale(s*f, s)
-    ctx.rotate(params.get("tilt", 0))
-    ctx.move_to(-38, 1)
-    ctx.curve_to(-33, -5, 33, -5, 38, 1)
-    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
-    for width, color in ((7, OUT), (4, hexrgb(pal["accent"])), (1.3, hexrgb("#f9edcf"))):
-        ctx.set_line_width(width)
-        ctx.set_source_rgba(*color)
-        ctx.stroke_preserve()
-    ctx.new_path()
-    for side in (-1, 1):
-        ctx.save()
-        ctx.translate(side*24, -10)
-        ctx.rectangle(-2.3, 0, 4.6, 7)
-        _outlined(ctx, hexrgb("#9695b2"), 1.5)
-        ctx.arc(0, 0, 8, 0, TAU)
-        _outlined(ctx, hexrgb(pal["accent2"]), 3)
-        ctx.arc(0, 0, 5.8, 0, TAU)
-        ctx.set_source_rgba(*OUT)
+    ctx.translate(-14, -13)
+    ctx.rotate(params.get("tilt", 0)-.05)
+    for i, point in enumerate(outline):
+        (ctx.line_to if i else ctx.move_to)(*point)
+    ctx.close_path()
+    ctx.set_source_rgba(*OUT)
+    ctx.set_line_width(3)
+    ctx.stroke_preserve()
+    ctx.save()
+    ctx.clip()
+    w, h = art.get_width(), art.get_height()/2
+    ctx.scale(110/w, -28/h)         # from below, its right rail is up
+    ctx.translate(0, -h/2)
+    ctx.set_source_surface(art, -w/2, -h)
+    ctx.paint()
+    ctx.restore()
+    for x in (-41, 41):
+        _rrect(ctx, x-2.6, -4, 5.2, 8, 2)
+        _outlined(ctx, STEEL, 1.2)
+        ctx.rectangle(x-1.4, -11, 2.8, 22)
+        _outlined(ctx, STEEL, 1.2)
+        ctx.rectangle(x-.5, -6, 1, 12)
+        ctx.set_source_rgba(*METAL)
         ctx.fill()
-        if side == params.get("near", 1):
-            ctx.rotate(params["spin"])
-        ctx.move_to(0, 0)
-        ctx.arc(0, 0, 7.4, -2.15, -.99)
-        ctx.close_path()
-        ctx.set_source_rgb(1, 1, 1)
-        ctx.fill()
-        ctx.restore()
+        for side in (-1, 1):
+            box = x-4.3, side*13.5-3.3, 8.6, 6.6, 1.5
+            _rrect(ctx, *box)
+            _outlined(ctx, AMBER, 1.8)
+            ctx.save()
+            _rrect(ctx, *box)
+            ctx.clip()
+            turn = params["spin"] if x > 0 > side else .6
+            for k in range(3):
+                # A scuff rides over the tread and round the back.
+                a = turn+k*TAU/3
+                if math.cos(a) > 0:
+                    ctx.rectangle(x+4.3*math.sin(a)-.8, box[1], 1.6*max(.3, math.cos(a)), 6.6)
+            ctx.set_source_rgba(*SHADE[:3], .55)
+            ctx.fill()
+            ctx.restore()
 
 
 def kernel(ctx, s, f, pal, t, params, pose):

@@ -18,7 +18,7 @@ fi
 [ -f "$frag" ] || { line="$line, no Hyprland fragment"; [ $rc -lt 1 ] && rc=1; }
 if [ "${HYPRBRO_NO_LIVE:-0}" != 1 ] && command -v noctalia >/dev/null 2>&1; then
     if [ "$(timeout 2 noctalia msg config-get lockscreen.enabled 2>/dev/null)" = true ]; then
-        line="$line, Noctalia's lock is ALSO on (two lockers: run bouncer/tools/noctalia-handoff.sh)"
+        line="$line, the bar's own lock is ALSO on (two lockers: run bouncer/tools/noctalia-handoff.sh)"
         [ $rc -lt 1 ] && rc=1
     fi
 fi

@@ -1,0 +1,118 @@
+--- a/cupsfilters/pdftoraster.c
++++ b/cupsfilters/pdftoraster.c
+@@ -1872,9 +1872,14 @@
+     char rx_str[16];
+     char ry_str[16];
+     char page_str[16];
++    char x_str[16], y_str[16], w_str[16], h_str[16];
+     snprintf(rx_str, sizeof(rx_str), "%d", fakeres[0]);
+     snprintf(ry_str, sizeof(ry_str), "%d", fakeres[1]);
+     snprintf(page_str, sizeof(page_str), "%d", pageNo);
++    snprintf(x_str, sizeof(x_str), "%u", doc->bitmapoffset[0]);
++    snprintf(y_str, sizeof(y_str), "%u", doc->bitmapoffset[1]);
++    snprintf(w_str, sizeof(w_str), "%u", doc->header.cupsWidth);
++    snprintf(h_str, sizeof(h_str), "%u", doc->header.cupsHeight);
+ 
+     // Open the output file
+     int out_fd = open(img_path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+@@ -1894,8 +1899,9 @@
+     }
+     close(out_fd); // We don't need this descriptor anymore
+ 
+-    // pdftoppm, -rx, N, -ry, N, -f, N, -l, N, [-mono|-gray], file, NULL
+-    char *argv[16];
++    // pdftoppm, -rx, N, -ry, N, -f, N, -l, N, -x, N, -y, N, -W, N, -H, N,
++    // [-mono|-gray], file, NULL
++    char *argv[24];
+     int arg_index = 0;
+ 
+     argv[arg_index++] = "pdftoppm";
+@@ -1908,6 +1914,16 @@
+     argv[arg_index++] = "-l";
+     argv[arg_index++] = page_str;
+ 
++    // The raster holds only the printable area, which starts at the margins
++    argv[arg_index++] = "-x";
++    argv[arg_index++] = x_str;
++    argv[arg_index++] = "-y";
++    argv[arg_index++] = y_str;
++    argv[arg_index++] = "-W";
++    argv[arg_index++] = w_str;
++    argv[arg_index++] = "-H";
++    argv[arg_index++] = h_str;
++
+     // Gray output spaces are converted from PBM/PGM, all others from PPM
+     if (doc->popplerNumColors == 1)
+       argv[arg_index++] = doc->header.cupsBitsPerColor == 1 ? "-mono" : "-gray";
+@@ -2295,8 +2311,8 @@
+ 
+   if (imageable_area_fit == 0)
+   {
+-    doc->bitmapoffset[0] = margins[0] / 72.0 * doc->header.HWResolution[0];
+-    doc->bitmapoffset[1] = margins[3] / 72.0 * doc->header.HWResolution[1];
++    doc->bitmapoffset[0] = margins[0] / 72.0 * doc->header.HWResolution[0] + 0.5;
++    doc->bitmapoffset[1] = margins[3] / 72.0 * doc->header.HWResolution[1] + 0.5;
+   }
+   else
+   {
+--- a/cupsfilters/test-pdftoraster-1bit-polarity.sh
++++ b/cupsfilters/test-pdftoraster-1bit-polarity.sh
+@@ -8,7 +8,8 @@
+ # out with about 25% or 75% of its bits set.  CMYK is rendered from RGB and
+ # only sets K.  The narrow and tall cases render a page smaller than the
+ # raster page: the rest must be written as white, and ASan (when usable
+-# here) catches line converters running past the rendered rows.
++# here) catches line converters running past the rendered rows.  With a left
++# margin the raster starts at the margin, so half of the black is cut off.
+ #
+ set -euo pipefail
+ 
+@@ -88,7 +89,7 @@
+ // Fraction of set bits on the first output page, -1 on error.
+ static double
+ set_fraction(const char *pdf, const char *ras, cups_cspace_t cspace,
+-             unsigned width, unsigned height, unsigned colors)
++             unsigned width, unsigned height, unsigned colors, unsigned left)
+ {
+   cups_page_header_t header, out;
+   cf_filter_data_t   data;
+@@ -117,9 +118,9 @@
+   // (hundredths of mm; 72 pt = 2540).
+   snprintf(media, sizeof(media),
+            "{media-size={x-dimension=%u y-dimension=%u} "
+-           "media-left-margin=0 media-right-margin=0 "
++           "media-left-margin=%u media-right-margin=0 "
+            "media-top-margin=0 media-bottom-margin=0}", width * 2540 / 72,
+-           height * 2540 / 72);
++           height * 2540 / 72, left * 2540 / 72);
+   data.num_options = cupsAddOption("media-col", media, 0, &data.options);
+ 
+   inputfd = open(pdf, O_RDONLY);
+@@ -159,6 +160,7 @@
+     const char    *name;
+     unsigned      width, height, colors;
+     double        expected;
++    unsigned      left;
+   } tests[] =
+   {
+     { CUPS_CSPACE_K,     "K",         72,  72,  1, 0.25 },
+@@ -169,7 +171,9 @@
+     { CUPS_CSPACE_K,     "K narrow",  144, 72,  1, 0.125 },
+     { CUPS_CSPACE_SW,    "SW narrow", 144, 72,  1, 0.875 },
+     { CUPS_CSPACE_K,     "K tall",    72,  144, 1, 0.125 },
+-    { CUPS_CSPACE_W,     "W tall",    72,  144, 1, 0.875 }
++    { CUPS_CSPACE_W,     "W tall",    72,  144, 1, 0.875 },
++    { CUPS_CSPACE_K,     "K margin",  72,  72,  1, 0.143, 9 },
++    { CUPS_CSPACE_W,     "W margin",  72,  72,  1, 0.857, 9 }
+   };
+   char pdf[1024], ras[1024];
+   int  failed = 0;
+@@ -184,7 +188,7 @@
+   for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); i ++)
+   {
+     double f = set_fraction(pdf, ras, tests[i].cspace, tests[i].width,
+-                            tests[i].height, tests[i].colors);
++                            tests[i].height, tests[i].colors, tests[i].left);
+ 
+     printf("%-10s set=%.3f expected=%.3f\n", tests[i].name, f,
+            tests[i].expected);

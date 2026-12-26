@@ -69,7 +69,7 @@ GLASS_WORDS = {"auto": "paced", "automatic": "paced", "default": "paced", "norma
                "catch up when i stop": "held"}
 WORDS_MORE = {"more", "up", "higher"}
 WORDS_LESS = {"less", "down", "lower"}
-EFFECT_ALIASES = {"petals": "sakura"}
+EFFECT_ALIASES = {"petals": "sakura", "fairy dust": "fairydust", "gold dust": "fairydust", "pixie dust": "fairydust", "black hole": "blackhole", "gravity": "blackhole"}
 
 
 def effect_id(name: str) -> str:
@@ -270,7 +270,10 @@ def resolve_colors(eff: dict, palette_word: str, d: dict) -> dict[str, str]:
     """{param: 'rrggbb rrggbb ...'} for the effect's FX_COLORS params under the chosen palette."""
     pals = eff.get("palettes") or {}
     spec = pals.get(palette_word) or pals.get("deck") or {}
-    pal = d.get("palette") or {}
+    pal = dict(d.get("palette") or {})
+    pair = (d.get("cursor") or {}).get("colors") or []       # the Two-Tone pointer's: the Deck's own two, else its accents
+    for i, spare in enumerate(("accent", "accent2")):
+        pal["pointer.%d" % i] = (_hex(pair[i]) if len(pair) == 2 else None) or color_of(spare, pal)
     out = {}
     for key, val in spec.items():
         if val == "rainbow":
@@ -611,8 +614,8 @@ def cmd_preview(cat, st, d, key, value, output) -> int:
     tmp = tempfile.mkdtemp(prefix="mouse-preview.")
     try:
         frame = preview_frame(cat, name)
-        r = preview_run([str(fxbook()), name, tmp, "--size", "960x540", "--scale", "0.4", "--path", "showcase",
-                         "--frames", str(frame + 1), "--from", str(frame), "--every", "1000"] + fx_args(cat, st, d, name, over), name, d, 384, 216, 10)
+        r = preview_run([str(fxbook()), name, tmp] + preview_scene(cat, name, .4) + [
+                         "--frames", str(frame + 1), "--from", str(frame), "--every", "1000"] + fx_args(cat, st, d, name, over), name, d, 384, 216, 10, cat[name].get("preview_zoom", 1))
         if r.returncode:
             raise Problem("preview failed: %s" % (r.stderr.strip() or r.stdout.strip()))
         shutil.move(os.path.join(tmp, f"f{frame:04d}.png"), output)
@@ -640,9 +643,10 @@ def pass_effects() -> set:
     return {ln.strip() for ln in cache.read_text().splitlines() if ln.strip()}
 
 
-def preview_cursor() -> Path | None:
-    """An Outline cursor record (outline/FORMAT.md) of a plain arrow for --pass previews, cached (None without PIL)."""
-    out = preview_cache() / "cursor-arrow-72.rec"
+def preview_cursor(scale: float = 1.0) -> Path | None:
+    """An Outline cursor record (outline/FORMAT.md) of a plain arrow for --pass previews, cached (None without PIL).
+    72 px at scale 1, so it stays legible when the scene is scaled down for a tile."""
+    out = preview_cache() / ("cursor-arrow-%d.rec" % round(72 / scale))
     if out.exists():
         return out
     try:
@@ -654,7 +658,6 @@ def preview_cursor() -> Path | None:
         for i in range(0, len(px), 4):  # premultiplied, as the plugin publishes it
             a = px[i + 3]
             px[i], px[i + 1], px[i + 2] = px[i] * a // 255, px[i + 1] * a // 255, px[i + 2] * a // 255
-        scale = 1.0   # A 72 px cursor stays legible when the scene is scaled down for a tile.
         rec = struct.pack("<8sIIII5f", b"BROSCUR1", 1, 3, w, h, 9 / scale, 4 / scale, scale, w / scale, h / scale) + bytes(px)
         out.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=out.parent, delete=False) as tmp:
@@ -671,14 +674,26 @@ def preview_frame(cat, name):
     return cat[name].get("preview_frame", {"adhd": 69, "hellfire": 69, "zalgo": 105}.get(name, 40))
 
 
-def preview_run(cmd: list, name: str, d: dict, w: int, h: int, timeout: int):
+# Where the sun is in a Deck's first picture (rain/scenes): x and y across it, its radius in heights of it.
+SUNS = {"totality": "0.6356 0.485 0.172"}
+
+
+def preview_scene(cat, name, scale: float) -> list:
+    """The desktop a preview shows. An effect that is small on it may ask for a closer look (preview_zoom)."""
+    zoom = cat[name].get("preview_zoom", 1)
+    return ["--size", "%dx%d" % (960 / zoom, 540 / zoom), "--scale", "%g" % (scale * zoom), "--path", "showcase"]
+
+
+def preview_run(cmd: list, name: str, d: dict, w: int, h: int, timeout: int, zoom: float = 1):
     """Use the compositor pass for the real cursor, including on pure particle effects."""
     env = None
     passes = pass_effects()
     if passes:
-        rec = preview_cursor()
+        rec = preview_cursor(zoom)
         if rec:
             env = dict(os.environ, CF_CURSOR_SHAPE=str(rec))
+            if deck_name(d) in SUNS and Path(str(d.get("wallpaper") or "")).name in ("", "wallpaper.jpg"):
+                env["CF_SUN"] = SUNS[deck_name(d)]
         cmd = cmd + ["--pass", "--seed", "63"]
     # A quiet topographic sample makes translucent fog and displaced pixels
     # visible. Only the backdrop changes. fx_args still uses the actual Deck.
@@ -811,9 +826,9 @@ def cmd_live(cat, st, d, argv) -> int:
     frame = preview_frame(cat, name)
     frames, every, start = (180, 3, 0) if replay else (frame + 1, 1000, frame)
     try:
-        r = preview_run([str(fxbook()), name, str(fdir), "--size", "960x540", "--scale", "0.5", "--path", "showcase",
+        r = preview_run([str(fxbook()), name, str(fdir)] + preview_scene(cat, name, .5) + [
                          "--frames", str(frames), "--from", str(start), "--every", str(every)] + fx_args(cat, st, d, name, over),
-                        name, d, 480, 270, 20)
+                        name, d, 480, 270, 20, cat[name].get("preview_zoom", 1))
         if r.returncode:
             raise Problem((r.stderr.strip() or r.stdout.strip() or "Preview failed.")[:300])
         imgs = [str(fdir / f"f{n:04d}.png") for n in range(start, frames, every)]

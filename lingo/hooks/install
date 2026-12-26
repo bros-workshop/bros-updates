@@ -11,7 +11,7 @@
 #   ~/.local/share/hyprbro/customize/lingo.json           the Terminal page in HyprBro Customize
 #   ~/.config/hypr/hyprbro/70-lingo.lua                   SUPER+Return = HyprBro terminal, SUPER+ALT+Return = plain one
 # Never edits ~/.zshrc, ~/.bashrc, config.fish or kitty.conf.
-. "$(dirname "$0")/_common"
+. "${0%/*}/_common"
 lingo_guard
 # Read staged assets from the candidate, but write paths that follow activations.
 # shellcheck source=../../core/lib/release-path.sh

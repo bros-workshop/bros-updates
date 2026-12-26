@@ -26,11 +26,16 @@ def launch(value):
 
 
 def intent(text):
-    if text in {"back up my files", "backup my files", "back up my personal files"}:
+    if text in {"back up my files", "backup my files", "back up my personal files", "set up my backpack",
+                "set up a backup drive", "change my backpack drive", "use a different backpack drive"}:
         return "backup.personal", {"action": "backup"}
-    if text in {"get back a file i deleted", "restore my files", "restore a file", "recover a deleted file"}:
+    if text in {"get back a file i deleted", "restore my files", "restore a file", "recover a deleted file",
+                "get my files back", "undelete a file", "restore a backup", "show my backups"}:
         return "backup.personal", {"action": "restore"}
-    if text in {"when was my last backup", "show my last backup"}:
+    if re.fullmatch(r"(?:stop using|forget) my (?:backpack|backup)(?: drive)?|turn off (?:my |the )?backpack|"
+                    r"stop asking me to back up(?: my files)?", text):
+        return "backup.personal", {"action": "stop"}
+    if text in {"when was my last backup", "show my last backup", "is my backup ok"}:
         return "backup.personal", {"action": "status"}
     if text in {"check my backup drive", "is my backup drive ready", "is my backup drive ready for another copy",
                 "can i back up my files", "is there room for a backup", "bro bigbro backup status"}:
@@ -120,8 +125,11 @@ class Backup(Cards):
 
     def plan(self, name, folder="", drive="", action=""):
         if name == "backup.personal":
-            if action not in {"backup", "restore", "status"}:
+            if action not in {"backup", "restore", "stop", "status"}:
                 raise ValueError("action")
+            if action == "stop":
+                return dict(title=w.BACKPACK_STOP, body=w.BACKPACK_STOP_BODY,
+                            command=self.command("backpack", "stop"), choices=[self.button(w.BACKPACK_STOP_GO, "stop", "folder")])
             restore = action == "restore"
             return dict(title=backpack_drive.status(), command=self.command("backpack", action),
                         choices=[self.button("Restore files" if restore else "Review backup",
@@ -193,7 +201,7 @@ class Backup(Cards):
         return self.progress()
 
     def preview(self, item):
-        if isinstance(item, str) and item in {"backup", "restore"}:
+        if isinstance(item, str) and item in {"backup", "restore", "stop"}:
             try:
                 result = subprocess.run([backpack_drive.env.ROOT / "bin/bro", "backpack", item],
                                         capture_output=True, timeout=5)

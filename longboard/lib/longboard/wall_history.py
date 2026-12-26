@@ -6,7 +6,7 @@ import json
 
 from . import deck, library
 
-PICTURE = ("wallpaper", "wallpapers.mode", "wallpapers.continuation", "wallpapers.variants")
+PICTURE = deck.PICTURE
 KEYS = {"picture": PICTURE, "follow": PICTURE, "mode": ("wallpapers.mode",),
         "colors": ("noctalia.palette",), "folders": ()}
 PREFERENCES = {"follow": ("follow_deck",), "folders": ("folders", "files")}

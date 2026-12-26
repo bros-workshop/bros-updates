@@ -11,6 +11,9 @@
 -- when the first returns. A level or mute shows the wanted value at once (`over`, drawn in the accent color while it is
 -- in flight) until the audio service says the same. A move or the end of a timed move is never drawn as done before
 -- the mixer confirms it: the row says "Moving to ..." / "Ending ...", then shows the mixer's own reply and the re-read.
+--
+-- What is worth a row: apps that play now, a phone that is connected, and apps somebody set (in one closed line while they
+-- are quiet). Names and the sentences about devices come from mixer.py, so the panel, `bro` and Big Bro say the same.
 local core = require("./lib/core.luau")
 local H = require("./lib/house.luau")
 local sys = require("./lib/sys.luau")
@@ -30,6 +33,7 @@ local open = false
 local gen = 0              -- how many times the panel opened
 local render
 local labels = {}          -- device node name -> label ever seen (a device that was unplugged is not in the state any more)
+local heard = {}           -- app key -> true once it played while the panel was open: stopping doesn't take its row away
 
 local V = { view = "first", layout = "list", picker = nil, dest = nil, idle = false, hover = nil, notes = {}, patchApp = nil,
   moving = {} }             -- moving: route key -> { label = what the row says while the mixer works }
@@ -53,14 +57,6 @@ local function deepcopy(t)
   local out = {}
   for k, v in pairs(t) do out[k] = deepcopy(v) end
   return out
-end
-
-local function humanize(name)   -- what mixer.py's humanize does for a device that is gone
-  local tail = name or ""
-  if string.find(tail, ".", 1, true) then tail = string.match(tail, "([^.]*)$") or tail end
-  tail = string.gsub(string.gsub(tail, "_", " "), "-", " ")
-  tail = noctalia.string.trim(tail)
-  return if tail == "" then "a device that is gone" else tail
 end
 
 local function nowMs() return noctalia.nowMs() end
@@ -91,26 +87,21 @@ local function index(st)
     labels[d.name] = d.label
     table.insert(if d.kind == "output" then st.outs else st.ins, d)
   end
-  st.playing, st.idle, st.recorders = {}, {}, {}
+  -- a jack that shares one device with the built-in microphone: the end not in use can be chosen, and nothing else
+  st.mics = table.clone(st.ins)
+  for _, d in ipairs(st.other_mics or {}) do table.insert(st.mics, d) end
+  st.playing, st.idle, st.recorders, st.phones = {}, {}, {}, {}
   for _, a in ipairs(st.apps or {}) do
-    -- the audio service's key file writes a space as "\s"; a person never sees that spelling
-    if type(a.app) == "string" then a.app = (string.gsub(a.app, "\\s", " ")) end
-    if a.running then
-      if a.kind ~= "recording" then table.insert(st.playing, a) end
-      if a.kind == "recording" or a.recording then table.insert(st.recorders, a) end
-    elseif a.kind ~= "recording" then
+    local hears = if a.kind == "recording" then a else a.recording
+    if a.phone then
+      table.insert(st.phones, a)
+    elseif a.running then
+      if a.kind ~= "recording" then table.insert(st.playing, a); heard[a.app_key] = true end
+    elseif a.kind ~= "recording" and (a.set or heard[a.app_key]) then
       table.insert(st.idle, a)
     end
+    if hears and #(hears.streams or {}) > 0 then table.insert(st.recorders, a) end
   end
-  -- the audio service's own key file writes a space as "\s": a silent entry whose unescaped key is a running app is that app
-  local running = {}
-  for _, a in ipairs(st.playing) do running[a.app_key] = true end
-  local keep = {}
-  for _, a in ipairs(st.idle) do
-    local plain = string.lower(string.gsub(a.app_key or "", "\\s", " "))
-    if not running[plain] then table.insert(keep, a) end
-  end
-  st.idle = keep
   st.ovr = {}
   for _, o in ipairs(st.overrides or {}) do st.ovr[(o.app_key or "") .. "|" .. (o.kind or "playback")] = o end
 end
@@ -119,7 +110,7 @@ local function devLabel(name)
   if not name then return nil end
   local d = S and S.devByName and S.devByName[name]
   if d then return d.label end
-  return labels[name] or humanize(name)
+  return labels[name] or (S and S.gone and S.gone[name]) or "a device that is gone"
 end
 
 local function secOf(a, kind)      -- the playback or recording side of an app
@@ -336,10 +327,15 @@ local function setAppMute(a, kind, on)
   wanted(key, function(st)
     local x = findApp(st, a.app_key)
     local s = x and secOf(x, kind)
-    if s then s.mute = on end
+    if a.phone and kind == "recording" then
+      if x.calls then x.calls.here = not on end
+    elseif s then s.mute = on end
   end)
-  send(key, recFlag(kind, { "app-mute", a.app_key, if on then "on" else "off" }), { noteId = id,
-    okNote = if on then a.app .. " is muted. Its level stays where it was." else a.app .. " is back on." })
+  local text = if on then a.app .. " is muted. Its level stays where it was." else a.app .. " is back on."
+  if a.phone and kind == "recording" then
+    text = if on then "They stay there next time too." else "They come here next time too."
+  end
+  send(key, recFlag(kind, { "app-mute", a.app_key, if on then "on" else "off" }), { noteId = id, okNote = text })
   render()
 end
 
@@ -375,7 +371,7 @@ end
 local function makeDefault(d)
   local kind = d.kind
   local key = "dd:" .. kind
-  V.moving[key] = { label = "Making " .. d.label .. " the default…" }
+  V.moving[key] = { label = "Switching to " .. d.label .. "…" }
   send(key, { "default", kind, d.name }, { onDone = routeDone(key, "dev:" .. d.name) })
   V.picker = nil
   render()
@@ -427,10 +423,6 @@ end
 local TYPE_GLYPH = { headphones = "headphones", headset = "headset", speakers = "device-speaker", display = "device-tv",
   microphone = "microphone" }
 local function typeGlyph(t) return TYPE_GLYPH[t] or "device-unknown" end
-local function typeWord(t)
-  return ({ headphones = "Headphones", headset = "Headset", speakers = "Speakers", display = "Display", microphone = "Microphone" })[t]
-    or "Unknown device type"
-end
 
 -- a device's glyph; an unknown type says so on hover, and its text label says so where there is room
 local function devGlyph(d, size, color)
@@ -458,10 +450,15 @@ local function appIconPath(a)
 end
 
 local function appIcon(a, size)
+  local ours = if a.phone then "device-mobile" else string.match(a.icon or "", "^glyph:(.+)$")
+  if ours then
+    return ui.row({ width = size, height = size, align = "center", justify = "center" }, {
+      ui.glyph({ name = ours, size = size - 2, color = pal.accent }) })
+  end
   local p = appIconPath(a)
   if p then return ui.image({ path = p, width = size, height = size, radius = 4, fit = "contain" }) end
   return ui.row({ width = size, height = size, align = "center", justify = "center" }, {
-    ui.glyph({ name = "app-window", size = size - 4, color = "on_surface_variant" }) })
+    ui.glyph({ name = if string.match(a.icon or "", "^steam_icon_") then "device-gamepad-2" else "app-window", size = size - 4, color = "on_surface_variant" }) })
 end
 
 -- ----------------------------------------------------------------------------------------------- text pieces
@@ -566,14 +563,12 @@ local function deviceChip(key, d, name, open_)
 end
 
 -- ----------------------------------------------------------------------------------------------- master and microphone
-local function defaultLine(kind)      -- the chosen-vs-effective sentence, or nil when they agree
+-- why sound isn't where it was sent, in the mixer's words, or a change on its way; nil when there is nothing to say
+local function defaultNote(kind)
+  local moving = V.moving["dd:" .. kind]
   local d = S.default and S.default[kind]
-  if not d then return nil end
-  if d.chosen and d.effective and d.chosen ~= d.effective or (d.chosen and d.chosen_exists == false) then
-    return string.format("Default: %s%s — using %s", devLabel(d.chosen), if d.chosen_exists == false then " (unplugged)" else "",
-      devLabel(d.effective) or "nothing yet")
-  end
-  return nil
+  if moving then return txt(moving.label, 9, pal.accent, "medium", CW - 12, 2) end
+  if d and d.line then return txt(d.line, 9.5, if d.calm then "on_surface_variant" else pal.warn, "medium", CW - 12, 3) end
 end
 
 local function levelRow(id, d, subject, mic, o)
@@ -605,9 +600,7 @@ local function masterCard()
   }
   if d then head[#head + 1] = deviceChip("All sound device", d, name, V.picker == "master") end
   kids[#kids + 1] = ui.row({ gap = 8, align = "center" }, head)
-  local line = defaultLine("output")
-  if V.moving["dd:output"] then line = V.moving["dd:output"].label end
-  if line then kids[#kids + 1] = txt(line, 9, if V.moving["dd:output"] then pal.accent else pal.warn, "medium", CW - 12, 2) end
+  kids[#kids + 1] = defaultNote("output")
   if d then
     kids[#kids + 1] = levelRow("master", d, "all sound", false, { activate = function() V.picker = if V.picker == "master" then nil else "master"; V.pickerParent = "master"; render() end })
     local n = deviceNote(d)
@@ -630,6 +623,15 @@ local function unplugged(s)
   return s.chosen and not S.devByName[s.chosen]
 end
 
+-- a connected phone that is quiet has no stream, so its place is the one it will take when it plays
+local function placed(a, kind)
+  local s = secOf(a, kind)
+  if not a.phone or #(s.streams or {}) > 0 then return s.chosen, s.effective end
+  local route = s.remembered and s.remembered.route
+  local fallback = defaultName(if kind == "recording" then "input" else "output")
+  return route, if route and S.devByName[route] then route else fallback
+end
+
 local function routeText(a, kind)
   local s = secOf(a, kind)
   local mv = V.moving["ar:" .. a.app_key .. ":" .. kind]
@@ -638,20 +640,20 @@ local function routeText(a, kind)
   local back = timed and V.moving["bk:" .. timed.id]
   if back and back.ended then return back.label, nil, false, true end
   local verb = if kind == "recording" then "Records from" else "Plays on"
-  local chosen, eff = s.chosen, s.effective
+  local chosen, eff = placed(a, kind)
   local effLabel = devLabel(eff)
   if chosen and eff ~= chosen then
-    local now = if eff then verb .. " " .. effLabel else "No active device"
-    local action = if unplugged(s) then " (unplugged)" else " · select it again to switch"
-    return now .. ". Selected " .. devLabel(chosen) .. action, eff, true
+    local now = if eff then verb .. " " .. effLabel else "Nowhere to play yet"
+    local gone = S.devByName[chosen] == nil
+    return now .. (if gone then ", because " .. devLabel(chosen) .. " isn't connected" else ". Pick " .. devLabel(chosen) .. " again to switch"), eff, true
   end
   if chosen then return verb .. " " .. effLabel, eff, false end
-  if eff then return verb .. " " .. effLabel .. " · follows the default", eff, false end
+  if eff then return verb .. " " .. effLabel .. (if a.phone then ", like this PC's own sound" else " · follows the default"), eff, false end
   return "Not connected to a device yet", nil, false
 end
 
 local function destList(a, kind, id)
-  local s = secOf(a, kind)
+  local chosen, effective = placed(a, kind)
   local devs = if kind == "recording" then S.ins else S.outs
   local rows = {}
   local dst = V.dest
@@ -684,7 +686,7 @@ local function destList(a, kind, id)
   else
     rows[#rows + 1] = txt(verb .. a.app .. " on", 9, "on_surface_variant", "bold")
     for _, d in ipairs(devs) do
-      local on = s.chosen == d.name
+      local on = chosen == d.name
       local f = focusable({ id = id .. ":m:" .. d.name, item = true, parent = id, activate = function() apply(d) end })
       rows[#rows + 1] = H.listRow("Move " .. a.app .. " to " .. d.label, (on) or f, {
         devGlyph(d, 14, if on then pal.accent else "on_surface_variant"),
@@ -692,12 +694,12 @@ local function destList(a, kind, id)
           txt(d.label, 10.5, if on then "on_surface" else "on_surface_variant", if on then "bold" else "medium", CW - 110),
           if TYPE_GLYPH[d.type] == nil then txt("Unknown device type", 8, "on_surface_variant", "medium") else ui.spacer({ height = 0 }) }),
         ui.spacer({ flexGrow = 1 }),
-        if on then ui.row({ gap = 4, align = "center" }, { ui.glyph({ name = if s.effective == d.name then "check" else "refresh", size = 12, color = pal.accent }), txt(if s.effective == d.name then "here" else "retry", 9, pal.accent, "bold") })
+        if on then ui.row({ gap = 4, align = "center" }, { ui.glyph({ name = if effective == d.name then "check" else "refresh", size = 12, color = pal.accent }), txt(if effective == d.name then "here" else "retry", 9, pal.accent, "bold") })
           else ui.spacer({ width = 0 }),
       }, function() apply(d) end, if TYPE_GLYPH[d.type] == nil then 34 else 28)
     end
     local dname = devLabel(defaultName(if kind == "recording" then "input" else "output"))
-    local onDefault = s.chosen == nil
+    local onDefault = chosen == nil
     local f = focusable({ id = id .. ":m:default", item = true, parent = id, activate = function() apply(nil) end })
     rows[#rows + 1] = H.listRow("Follow the default for " .. a.app, (onDefault) or f, {
       ui.glyph({ name = "arrows-exchange", size = 14, color = if onDefault then pal.accent else "on_surface_variant" }),
@@ -736,8 +738,9 @@ local function routeLine(a, kind, id)
     { gap = 5, align = "center", fill = if V.hover == key then "surface_container/0.55" else "#00000000", radius = 5, paddingH = 3, paddingV = 2 }, {
     if moving then ui.glyph({ name = "loader-2", size = 12, color = pal.accent })
       elseif mismatch then ui.glyph({ name = "alert-triangle", size = 12, color = pal.warn }) else devGlyph(eff, 13, "on_surface_variant"),
-    txt(text, 9.5, if moving then pal.accent elseif mismatch then pal.warn else "on_surface_variant", if mismatch or moving then "bold" else "medium", CW - 60, 2),
+    txt(text, 9.5, if moving then pal.accent elseif mismatch then pal.warn else "on_surface_variant", if mismatch or moving then "bold" else "medium", CW - (if a.phone then 104 else 60), 2),
     ui.spacer({ flexGrow = 1 }),
+    if a.phone and not opened and not moving then txt("Change", 9.5, pal.accent, "bold") else ui.spacer({ width = 0 }),
     ui.glyph({ name = if opened then "chevron-down" else "chevron-right", size = 12, color = pal.accent }),
   })
 end
@@ -773,6 +776,29 @@ local function timedLine(a, kind)
   })
 end
 
+-- where a phone's calls go. Bluetooth keeps the answer (the pairing question and its panel show the same one), and one press changes it
+local function phoneMic(a)
+  if not a.calls then return nil end
+  local id = "app:" .. a.app_key .. ":recording"
+  local stop = a.calls.here
+  local live = stop and #((a.recording or {}).streams or {}) > 0
+  local what = if a.calls.siri then "Calls and Siri" else "Calls"
+  local press = function() setAppMute(a, "recording", stop) end
+  local focused = focusable({ id = id .. ":mic", item = true, activate = press })
+  local said = liveNote(id)
+  return railed(id .. ":mic", focused, {
+    ui.row({ gap = 7, align = "center" }, {
+      ui.glyph({ name = if stop then "microphone" else "microphone-off", size = 14, color = if live then pal.warn else "on_surface_variant" }),
+      txt(if live then "Hears this PC's mic now" elseif stop then what .. " come here, with this PC's mic" else what .. " stay on your phone", 10,
+        if live then "on_surface" else "on_surface_variant", "bold", CW - 126, 2),
+      ui.spacer({ flexGrow = 1 }),
+      H.action(if stop then "hand-stop" else "microphone", if stop then "Stop" else "Allow", press, if live then pal.warn else nil, 60,
+        (if stop then "Keep calls on " else "Take calls here from ") .. a.app),
+    }),
+    if said then txt(said.text, 9, if said.warn then pal.warn else "on_surface_variant", "medium", CW - 14, 2) else ui.spacer({ height = 0 }),
+  }, 3)
+end
+
 -- one app: icon, name, level, mute; the fader; where it plays; moves in progress; the inline note
 local function appRow(a, kind, o)
   o = o or {}
@@ -780,7 +806,7 @@ local function appRow(a, kind, o)
   local s = secOf(a, kind)
   if not s then return nil end
   local id = "app:" .. a.app_key .. ":" .. kind
-  local idle = not a.running
+  local idle = not a.running and not a.phone
   local multi = #(s.streams or {}) > 1
   local focused = focusable({ id = id, ident = if idle then id .. ":idle" else id, name = a.app, level = function() return s.level end, set = function(v) setAppLevel(a, kind, v) end,
     mute = function() setAppMute(a, kind, not s.mute) end, activate = function() if not idle then openDest(id, a, kind) end end })
@@ -807,17 +833,14 @@ local function appRow(a, kind, o)
     fader(s.level, function(v) setAppLevel(a, kind, v) end, { w = 8.2, h = 12, gap = 2, muted = s.mute, label = a.app .. " volume" }),
   }
   if idle then
-    local when = string.format("Applies the next time %s plays", a.app)
     local rem = a.remembered and a.remembered.route
-    local gone = rem and not (S.devByName and S.devByName[rem])
-    if gone then
-      -- the remembered device is unplugged: say where the sound would really go instead of promising it
-      when = string.format("Next time %s plays: %s is unplugged, so it would use %s", a.app, devLabel(rem),
-        devLabel(defaultName("output")) or "the default")
+    if rem and S.devByName[rem] then
+      kids[#kids + 1] = txt("Plays on " .. devLabel(rem), 9.5, "on_surface_variant", "medium", CW - 14, 2)
     elseif rem then
-      when = when .. ", on " .. devLabel(rem)
+      -- the remembered device is unplugged: say where the sound would really go instead of promising it
+      kids[#kids + 1] = txt(string.format("%s isn't connected, so it would play on %s", devLabel(rem), devLabel(defaultName("output")) or "the default"),
+        9.5, pal.warn, "bold", CW - 14, 2)
     end
-    kids[#kids + 1] = txt(when, 9.5, if gone then pal.warn else "on_surface_variant", if gone then "bold" else "medium", CW - 14, 2)
   else
     kids[#kids + 1] = routeLine(a, kind, id)
     local t = timedLine(a, kind)
@@ -835,6 +858,7 @@ local function appRow(a, kind, o)
   end
   local col = { railed(id, focused, kids, 4) }
   if V.dest and V.dest.id == id then col[#col + 1] = destList(a, kind, id) end
+  if a.phone then col[#col + 1] = phoneMic(a) end
   return ui.column({ key = id, gap = 3 }, col)
 end
 
@@ -853,10 +877,20 @@ local function appsCard()
   return H.card(kids, { gap = 8, key = "mx-apps-" .. #S.playing })
 end
 
+-- a phone has a card of its own while it is connected: up top while it plays, after the apps while it is quiet
+local function phoneCards(body, running)
+  for _, a in ipairs(S.phones) do
+    if (a.running == true) == running then
+      body[#body + 1] = H.card({ H.caption(if running then "Your phone, playing here" else "Your phone"), appRow(a, "playback") },
+        { gap = 8, key = "mx-phone-" .. a.app_key })
+    end
+  end
+end
+
 local function idleBlock()
   if #S.idle == 0 then return nil end
   local n = #S.idle
-  local key = string.format("%d app%s not playing now", n, if n == 1 then "" else "s")
+  local key = string.format("%d quiet app%s", n, if n == 1 then "" else "s")
   local focused = focusable({ id = "idle", item = true, activate = function() V.idle = not V.idle; render() end })
   local head = railed("idle", focused, {
     clickable(key, function() V.idle = not V.idle; render() end, { gap = 6, align = "center", paddingV = 3 }, {
@@ -866,6 +900,7 @@ local function idleBlock()
   })
   local kids = { head }
   if V.idle then
+    kids[#kids + 1] = txt("What you set here starts the next time each one plays.", 9.5, "on_surface_variant", "medium", CW - 14, 2)
     for _, a in ipairs(S.idle) do
       kids[#kids + 1] = sep()
       kids[#kids + 1] = appRow(a, "playback")
@@ -881,9 +916,7 @@ local function micCard()
   local head = { txt("Microphone", 11, "on_surface_variant", "bold"), ui.spacer({ flexGrow = 1 }) }
   if d then head[#head + 1] = deviceChip("Microphone device", d, name, V.picker == "mic") end
   kids[#kids + 1] = ui.row({ gap = 8, align = "center" }, head)
-  local line = defaultLine("input")
-  if V.moving["dd:input"] then line = V.moving["dd:input"].label end
-  if line then kids[#kids + 1] = txt(line, 9, if V.moving["dd:input"] then pal.accent else pal.warn, "medium", CW - 12, 2) end
+  kids[#kids + 1] = defaultNote("input")
   if d then
     kids[#kids + 1] = levelRow("mic", d, "microphone", true, { activate = function() V.picker = if V.picker == "mic" then nil else "mic"; V.pickerParent = "mic"; render() end })
     local n = deviceNote(d)
@@ -893,7 +926,7 @@ local function micCard()
   end
   if V.picker == "mic" then
     local rows = { txt("Changes which microphone apps hear unless an app was moved", 9, "on_surface_variant", "medium", CW - 12, 2) }
-    pickerRows(rows, S.ins, name, makeDefault, "in ", "default")
+    pickerRows(rows, S.mics, name, makeDefault, "in ", "default")
     kids[#kids + 1] = ui.column({ gap = 2 }, rows)
   end
   if #S.recorders > 0 then
@@ -902,6 +935,7 @@ local function micCard()
     kids[#kids + 1] = sep()
     kids[#kids + 1] = txt("Recording now: " .. table.concat(names, ", "), 10, "on_surface", "bold", CW - 12, 2)
     for _, a in ipairs(S.recorders) do
+      if a.phone then continue end      -- its own card has the button that ends it
       local s = secOf(a, "recording")
       local id = "app:" .. a.app_key .. ":recording"
       local focused = focusable({ id = id, ident = id, name = a.app, level = function() return s.level end, set = function(v) setAppLevel(a, "recording", v) end,
@@ -975,35 +1009,37 @@ local function firstView(kids)
   if fault then body[#body + 1] = H.card({ txt(fault, 10, pal.warn, "bold", CW - 12, 3) }, { gap = 4 }) end
   banner(kids)  -- A canceled edit must stay in view even when its row has gone.
   body[#body + 1] = masterCard()
+  phoneCards(body, true)
   body[#body + 1] = appsCard()
+  phoneCards(body, false)
   local idle = idleBlock()
   if idle then body[#body + 1] = idle end
   body[#body + 1] = micCard()
   kids[#kids + 1] = H.scroll({ key = "mx-first-" .. gen, reveal = K.reveal and ("r:" .. K.reveal) or nil, gap = 10 }, body)
   local grow = #kids
-  kids[#kids + 1] = wideRow("Details", "adjustments", "Details", "every device, every move", function() toFull() end, "details")
+  kids[#kids + 1] = wideRow("Details", "adjustments", "Details", "outputs, inputs and moves", function() toFull() end, "details")
   return grow
 end
 
 -- ----------------------------------------------------------------------------------------------- full view
-local function deviceBlock(d, isDefault, kindName)
+local function deviceBlock(d, isDefault)
   local id = "dev:" .. d.name
   local f = focusable({ id = id, ident = id, name = d.label, level = function() return d.volume end, set = function(v) setDeviceLevel(d, v) end,
     mute = function() setDeviceMute(d, not d.mute) end, activate = function() if not isDefault then makeDefault(d) end end })
   local mic = d.kind == "input"
   local right
   if isDefault then
-    right = ui.row({ gap = 4, align = "center" }, { ui.glyph({ name = "check", size = 12, color = pal.accent }), txt("Default", 9.5, pal.accent, "heavy") })
+    right = ui.row({ gap = 4, align = "center" }, { ui.glyph({ name = "check", size = 12, color = pal.accent }), txt("In use", 9.5, pal.accent, "heavy") })
   else
-    right = H.action("circle-check", "Make default " .. d.label, function() makeDefault(d) end, nil, 130)
+    right = H.action("circle-check", "Use this", function() makeDefault(d) end, nil, 60, "Use " .. d.label)
   end
   local n = deviceNote(d)
   return railed(id, f, {
     ui.row({ gap = 7, align = "center" }, {
       devGlyph(d, 16, if isDefault then pal.accent else "on_surface_variant"),
       ui.column({ gap = 0 }, {
-        txt(d.label, 11, "on_surface", "bold", CW - 190),
-        txt(typeWord(d.type) .. (if d.bus then " · " .. d.bus else ""), 8.5, "on_surface_variant", "medium", CW - 190),
+        txt(d.label, 11, "on_surface", "bold", CW - 152, 2),
+        if (d.about or "") ~= "" then txt(d.about, 8.5, "on_surface_variant", "medium", CW - 152) else ui.spacer({ height = 0 }),
       }),
       ui.spacer({ flexGrow = 1 }),
       right,
@@ -1044,9 +1080,9 @@ local function patchStatus(a)
   if back then return back.label, pal.accent, "loader-2" end
   if o and o.status == "ending" then return "Return pending", pal.warn, "clock" end
   if unplugged(a) then
-    return "Selected " .. devLabel(a.chosen) .. " (unplugged)", pal.warn, "alert-triangle"
+    return devLabel(a.chosen) .. " isn't connected", pal.warn, "alert-triangle"
   elseif a.chosen and a.chosen ~= a.effective then
-    return "Selected " .. devLabel(a.chosen) .. " · select it again to switch", pal.warn, "alert-triangle"
+    return "Pick " .. devLabel(a.chosen) .. " again to switch", pal.warn, "alert-triangle"
   elseif a.chosen then
     if o then return "moved here until " .. (o.ends_at or "later"), pal.accent, "clock" end
     return "moved here", pal.accent, "pin"
@@ -1064,7 +1100,9 @@ local function patchBay()
     return groups[name]
   end
   for _, d in ipairs(S.outs) do group(d.name, d) end
-  for _, a in ipairs(S.playing) do
+  local all = table.clone(S.playing)
+  for _, a in ipairs(S.phones) do if a.running then all[#all + 1] = a end end
+  for _, a in ipairs(all) do
     local where = a.effective or ""
     local g = group(where, S.devByName[where] or { name = where, label = devLabel(where) or "No device yet", type = "unknown", missing = true })
     g.apps[#g.apps + 1] = a
@@ -1080,7 +1118,7 @@ local function patchBay()
       devGlyph(d, 15, if isDefault then pal.accent else "on_surface_variant"),
       txt(d.label, 10.5, "on_surface", "bold", CW - 120),
       ui.spacer({ flexGrow = 1 }),
-      txt(if d.missing then "unplugged" elseif isDefault then "default output" else (#g.apps .. " playing"), 8.5,
+      txt(if d.missing then "unplugged" elseif isDefault then "in use" else (#g.apps .. " playing"), 8.5,
         if isDefault then pal.accent else "on_surface_variant", "bold"),
     })
     if #g.apps == 0 then
@@ -1122,50 +1160,49 @@ local function fullView(kids)
   local body = {}
   if fault then body[#body + 1] = H.card({ txt(fault, 10, pal.warn, "bold", CW - 12, 3) }, { gap = 4 }) end
   banner(kids)  -- A canceled edit must stay in view even when its row has gone.
-  -- 1. the apps lead (every app, playing or not), then the recording side
-  if V.layout == "patch" then
+  -- 1. the outputs, which is what this view is opened for (the first view leads with the apps)
+  local dout = defaultName("output")
+  local din = defaultName("input")
+  local function outputs()
+    local outs = { H.caption("Outputs") }
+    outs[#outs + 1] = defaultNote("output")
+    for _, d in ipairs(S.outs) do if d.name == dout then outs[#outs + 1] = deviceBlock(d, true) end end
+    for _, d in ipairs(S.outs) do if d.name ~= dout then outs[#outs + 1] = deviceBlock(d, false) end end
+    if #S.outs == 0 then outs[#outs + 1] = txt("No output device is connected.", 10, pal.warn, "bold", CW - 12) end
+    body[#body + 1] = H.card(outs, { gap = 8, key = "mx-outs" })
+  end
+  if V.layout == "list" then
+    outputs()
+    -- 2. what plays, then what is quiet
+    phoneCards(body, true)
+    body[#body + 1] = appsCard()
+  else
     local card = { H.caption("Where each app plays"),
       txt("Each output with the apps playing on it. Tap an app to move it.", 9, "on_surface_variant", "medium", CW - 12, 2),
       patchBay() }
     body[#body + 1] = H.card(card, { gap = 8, key = "mx-patch" })
-    if #S.idle > 0 then
-      local rows = { H.caption("Not playing now") }
-      for i, a in ipairs(S.idle) do
-        if i > 1 then rows[#rows + 1] = sep() end
-        rows[#rows + 1] = appRow(a, "playback")
-      end
-      body[#body + 1] = H.card(rows, { gap = 8, key = "mx-idle-full" })
+    for _, a in ipairs(S.phones) do
+      local mic = a.running and phoneMic(a)
+      if mic then body[#body + 1] = H.card({ H.caption(a.app), mic }, { gap = 8, key = "mx-phonemic-" .. a.app_key }) end
     end
-  else
-    local apps = { H.caption("Apps") }
-    if #S.playing == 0 and #S.idle == 0 then apps[#apps + 1] = txt("Nothing is playing. Apps appear here the moment they make sound.", 10, "on_surface_variant", "medium", CW - 12, 2) end
-    for i, a in ipairs(S.playing) do
-      if i > 1 then apps[#apps + 1] = sep() end
-      apps[#apps + 1] = appRow(a, "playback")
-    end
-    for _, a in ipairs(S.idle) do apps[#apps + 1] = sep(); apps[#apps + 1] = appRow(a, "playback") end
-    body[#body + 1] = H.card(apps, { gap = 8, key = "mx-apps-full" })
+    outputs()
   end
-  if #S.recorders > 0 then
-    local rec = { H.caption("Recording now") }
-    for i, a in ipairs(S.recorders) do
-      if i > 1 then rec[#rec + 1] = sep() end
+  phoneCards(body, false)
+  local idle = idleBlock()
+  if idle then body[#body + 1] = idle end
+  local rec = { H.caption("Recording now") }
+  for _, a in ipairs(S.recorders) do
+    if not a.phone then      -- a phone's own card has its microphone line
+      if #rec > 1 then rec[#rec + 1] = sep() end
       rec[#rec + 1] = appRow(a, "recording")
     end
-    body[#body + 1] = H.card(rec, { gap = 8, key = "mx-rec-full" })
   end
-  -- 2. then devices and defaults, 3. timed moves, 4. the layout toggle
-  local dout = defaultName("output")
-  local din = defaultName("input")
-  local outs = { H.caption("Outputs") }
-  local line = defaultLine("output")
-  outs[#outs + 1] = txt(line or ("Default: " .. (devLabel(dout) or "none")), 9.5, if line then pal.warn else "on_surface_variant", "bold", CW - 12, 2)
-  for _, d in ipairs(S.outs) do outs[#outs + 1] = deviceBlock(d, d.name == dout, "output") end
+  if #rec > 1 then body[#body + 1] = H.card(rec, { gap = 8, key = "mx-rec-full" }) end
+  -- 3. microphones, 4. timed moves, 5. the layout toggle
   local ins = { H.caption("Inputs") }
-  local line2 = defaultLine("input")
-  ins[#ins + 1] = txt(line2 or ("Default: " .. (devLabel(din) or "none")), 9.5, if line2 then pal.warn else "on_surface_variant", "bold", CW - 12, 2)
-  for _, d in ipairs(S.ins) do ins[#ins + 1] = deviceBlock(d, d.name == din, "input") end
-  body[#body + 1] = H.card(outs, { gap = 8, key = "mx-outs" })
+  ins[#ins + 1] = defaultNote("input")
+  for _, d in ipairs(S.ins) do ins[#ins + 1] = deviceBlock(d, d.name == din) end
+  if #S.ins == 0 then ins[#ins + 1] = txt("No microphone is connected.", 10, "on_surface_variant", "medium", CW - 12) end
   body[#body + 1] = H.card(ins, { gap = 8, key = "mx-ins" })
   local mv = movesCard()
   if mv then body[#body + 1] = mv end

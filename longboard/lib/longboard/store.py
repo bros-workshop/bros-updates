@@ -173,6 +173,9 @@ def stabilize_deck(d: dict) -> dict:
         for k in ("continuation", "variants", "active"):
             if isinstance(ws.get(k), list):
                 ws[k] = [m(x) for x in ws[k]]
+    lock = d.get("bouncer")
+    if isinstance(lock, dict) and lock.get("wallpaper"):
+        lock["wallpaper"] = m(lock["wallpaper"])
     resolved = d.get("_resolved")
     if isinstance(resolved, dict):
         for key in ("source", "dir"):
@@ -377,11 +380,13 @@ def card(card_id: str, panels: list[str], make: bool = True, gap: int = 0) -> Pa
 
 # --------------------------------------------------------------------------------------------- tidy
 def referenced() -> set[str]:
-    """Store paths any state names (the resolved deck, wallpapers.json, overrides, Noctalia's baseline + settings)."""
+    """Store paths any state names (the resolved deck, wallpapers.json, overrides, deleted decks, Noctalia's
+    baseline + settings)."""
     out = set()
     files = [env.deck_file(), env.state_dir() / "wallpapers.json", env.overrides_file(),
              env.noctalia_config_dir() / "hyprbro.toml",
-             env.xdg("XDG_STATE_HOME", ".local/state") / "noctalia" / "settings.toml"]
+             env.xdg("XDG_STATE_HOME", ".local/state") / "noctalia" / "settings.toml",
+             *(env.state_dir() / "longboard" / "deleted").glob("*/about.json")]
     r = str(root())
     for f in files:
         try:

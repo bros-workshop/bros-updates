@@ -6,4 +6,5 @@ if [[ ${1:-} == --help || ${1:-} == -h ]]; then
     exit 0
 fi
 export GIO_USE_VFS=local
-exec python3 -IB "$(dirname "$(readlink -f "$0")")/../app.py" "$@"
+here=$(dirname "$(readlink -f "$0")")
+exec python3 -IB "$here/../../core/lib/run.py" "$here/../app.py" "$@"

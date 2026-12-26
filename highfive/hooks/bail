@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# highfive hooks/bail: the camera goes off now. (The helper also watches for the bail itself.)
+[[ -n ${HYPRBRO_ROOT:-} ]] && . "$HYPRBRO_ROOT/core/lib/hooks.sh" && { bro_installed highfive || exit 0; }
+printf 1 2>/dev/null >"${XDG_RUNTIME_DIR:-/nowhere}/bro-hands-off" || :
+systemctl --user stop bros-highfive.service 2>/dev/null || :
+exit 0

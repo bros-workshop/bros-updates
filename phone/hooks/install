@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# phone hooks/install [--uninstall]: the app, its key, "Send to phone" in Files, and the iPhone's notices (off until asked).
+# Nothing listens and nothing runs until a person opens Phone and turns it on. The notices need a yes of their own.
+set -euo pipefail
+. "${HYPRBRO_ROOT:?}/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=phone
+bro_env_sane || exit 3
+here=$HYPRBRO_ROOT/phone lib=$HYPRBRO_LIB/phone
+data=${XDG_DATA_HOME:-$HOME/.local/share} units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+sysu() {
+    bro_live_ok && ! bro_dry_run && [[ -z ${HYPRBRO_STAGED_UPDATE:-} && ${HYPRBRO_NO_SYSTEMCTL:-0} != 1 ]] || return 0
+    systemctl --user "$@" 2>/dev/null || :
+}
+if [[ ${1:-} == --uninstall ]]; then
+    # A signed PC's uninstall has no root step, so Phone turns itself off here and the card asks for the password.
+    if [[ -e /var/lib/bros-fixed-release && ${HYPRBRO_UPDATE_COMPONENT_UNDO:-0} == 0 ]] && bro_live_ok && ! bro_dry_run; then
+        "$here/bin/bro-phone" off || :
+    fi
+    bro_dry_run || rm -f -- "$HYPRBRO_STATE/phone/on"
+    sysu stop bros-phone-notices.service bros-phone-android.service
+    bro_unput_all
+    bro_remove_fragment phone
+    sysu daemon-reload
+    exit 0
+fi
+bro_put "$here/share/org.bros.Phone.desktop" "$data/applications/org.bros.Phone.desktop" 0644
+bro_put "$here/share/bros-phone-menu.desktop" "$data/kio/servicemenus/bros-phone.desktop" 0755
+bro_fragment 74 phone <"$here/hyprland/phone.lua"
+# systemd starts bluetooth.target when a Bluetooth radio appears and stops it when the last one is gone.
+bro_put_text "$units/bros-phone-notices.service" <<UNIT
+[Unit]
+Description=Your iPhone's notices
+PartOf=bluetooth.target
+After=bluetooth.target
+ConditionPathExists=%h/.local/state/hyprbro/phone/on
+ConditionPathExists=/usr/lib/hyprbro/phone-door/on
+ConditionPathExists=%h/.local/state/hyprbro/phone/notices
+
+[Service]
+# An iPhone sends its notices only to a program that is subscribed, and comes back only to one that announces itself.
+# So this stays while Bluetooth does: 216 KB, asleep between notices, no timer.
+Type=notify
+ExecStart=$lib/bros-phone-notices
+Restart=on-failure
+RestartSec=20
+LimitCORE=0
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+UNIT
+bro_put_link "$units/bros-phone-notices.service" "$units/bluetooth.target.wants/bros-phone-notices.service"
+bro_put_text "$units/bros-phone-android.service" <<UNIT
+[Unit]
+Description=Your Android phone's notices
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionPathExists=%h/.local/state/hyprbro/phone/on
+ConditionPathExists=/usr/lib/hyprbro/phone-door/on
+ConditionPathExists=%h/.local/state/hyprbro/phone/android/on
+
+[Service]
+# The app on the phone pushes notices only down an open line, and the firewall keeps it from opening one. So the PC opens it
+# and this stays while notices are on: 1.4 MB, asleep between them, one knock every three minutes while the phone is away.
+Type=notify
+ExecStart=$lib/bros-phone-android
+Restart=on-failure
+RestartSec=20
+LimitCORE=0
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+UNIT
+bro_put_link "$units/bros-phone-android.service" "$units/graphical-session.target.wants/bros-phone-android.service"
+if ! bro_dry_run; then
+    digest=$(cd "$here" && sha256sum Makefile notices/iphone.c notices/android.c | sha256sum)
+    if [[ ! -x $lib/bros-phone-notices || ! -x $lib/bros-phone-android || $(cat "$lib/source" 2>/dev/null || :) != "$digest" ]]; then
+        dir=$(bro_build_dir phone)
+        make -s -C "$here" BUILD="$dir" build
+        bro_put "$dir/bros-phone-notices" "$lib/bros-phone-notices" 0755
+        bro_put "$dir/bros-phone-android" "$lib/bros-phone-android" 0755
+        printf '%s\n' "$digest" | bro_put_text "$lib/source"
+        bro_build_done "$dir"
+        sysu try-restart bros-phone-notices.service bros-phone-android.service
+    fi
+fi
+sysu daemon-reload
+# An earlier build ran the notices before Phone had a switch.
+[[ -e $HYPRBRO_STATE/phone/on && -e /usr/lib/hyprbro/phone-door/on ]] || sysu stop bros-phone-notices.service bros-phone-android.service

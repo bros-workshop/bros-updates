@@ -37,6 +37,8 @@ struct items {
 void items_init(struct items *I);
 void items_detect(struct items *I);
 struct item *items_find(struct items *I, const char *id);
+bool item_held(const struct item *it);                  // an app blocks it: ask once, then go ahead anyway
+void item_recheck(struct items *I, enum act a);         // does one still?
 bool peace_test_mode(void);
 extern bool peace_show_only;                            // a picture in Studio: nothing below reaches the machine
 int hypr_request(const char *req, char *out, size_t n);
@@ -51,6 +53,8 @@ char *peace_state_line(char *buf, size_t n);             // "full-send · Golden
 // ui.c
 extern int peace_lock_fd;      // single-instance lock (closed in the watchdog child)
 void peace_freeze(bool on);
+bool peace_fresh_next(void);
+void peace_start_fresh(bool on);
 bool peace_hover_fancy(void);   // round-3 dial hover (false: `hover = "simple"` / PEACEOUT_HOVER=simple)
 struct peace_opts {
     const char *only_action;  // `do ACTION`: skip the menu

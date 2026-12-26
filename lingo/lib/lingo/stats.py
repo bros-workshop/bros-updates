@@ -664,9 +664,36 @@ def ask(p, question: str, default_no: bool = True) -> bool:
     return a in ("y", "yes", "yeah", "yep", "sure", "do it") or (a == "" and not default_no)
 
 
+def launcher_ids(name: str) -> set[str]:
+    """What an app's windows and processes go by, from the name its launcher shows ("Visual Studio Code" is code)."""
+    sys.path.insert(0, str(env.ROOT / "fit/lib"))
+    import launchers
+    ids = set()
+    for desktop, paths in launchers.scan().items():
+        try:
+            keys = launchers.parse(Path(paths[0]).read_bytes())
+        except OSError:
+            continue
+        if " ".join(keys.get("Name", "").lower().split()) != name:
+            continue
+        binary = os.path.basename((keys.get("Exec", "").split() or [""])[0].strip('"')).lower()
+        # A program that starts other programs doesn't say which one this is.
+        if re.fullmatch(r"bro|env|flatpak|gtk-launch|electron\d*|python[\d.]*|node|perl", binary):
+            binary = ""
+        ids |= {desktop.removesuffix(".desktop").lower(), keys.get("StartupWMClass", "").lower(), binary}
+    return ids - PROTECTED - {""}
+
+
 def find_app(name: str) -> list[tuple[int, str]]:
     """Processes matching an app name: Hyprland window class (read-only query) or the process name."""
-    n = name.lower()
+    found = _running(name.lower())
+    if not found and " " in name:
+        for ident in sorted(launcher_ids(" ".join(name.lower().split()))):
+            found += [row for row in _running(ident) if row not in found]
+    return found
+
+
+def _running(n: str) -> list[tuple[int, str]]:
     pids = {}
     sig = state.hypr_sig()
     if sig:
@@ -684,7 +711,7 @@ def find_app(name: str) -> list[tuple[int, str]]:
         if not d.isdigit() or int(d) == me:
             continue
         comm = (_read(f"/proc/{d}/comm") or "").lower()
-        if comm == n or (len(n) >= 4 and comm.startswith(n)):
+        if comm == n[:15] or (len(n) >= 4 and comm.startswith(n)):
             try:
                 if os.stat(f"/proc/{d}").st_uid != os.getuid():
                     continue
@@ -764,7 +791,9 @@ def last_change() -> tuple[str, list[str], str] | None:
     dh = state.deck_history()
     cur = state.deck().get("name")
     if len(dh) >= 2 and dh[-1]["deck"] == cur:
-        prev = next((h["deck"] for h in reversed(dh[:-1]) if h["deck"] != cur), None)
+        from . import values
+        here = {name for name, _about in values.decks()} | set(values.deck_aliases())     # not one since deleted or renamed
+        prev = next((h["deck"] for h in reversed(dh[:-1]) if h["deck"] != cur and h["deck"] in here), None)
         if prev:
             cands.append((ts(dh[-1]["time"]), f"you rode {cur}", ["deck", "ride", prev], f"back to {prev}"))
     s = state.send()
@@ -779,6 +808,14 @@ def last_change() -> tuple[str, list[str], str] | None:
     wall = env.state_dir() / "longboard" / "wallpaper-undo.json"
     if (state._json(wall, {}) or {}).get("last"):
         cands.append((written(wall), "you changed the wallpaper", ["wallpaper", "undo"], "back to what you had"))
+    for gone in (env.state_dir() / "longboard" / "deleted").glob("*/about.json"):
+        title = (state._json(gone, {}) or {}).get("title") or gone.parent.name
+        cands.append((written(gone), f"you deleted {title}", ["deck", "restore", gone.parent.name], "it comes back as it was"))
+    keys = env.state_dir() / "keyboard.json"
+    if (state._json(keys, {}) or {}).get("before"):
+        cands.append((written(keys), "you changed the keyboard layout", ["keyboard", "back"], "the one before"))
+    if bar := state._json(env.state_dir() / "topshelf/bar-undo.json", []):
+        cands.append((bar[-1]["at"], "you changed the bar", ["bar", "undo"], "the bar as it was before that"))
     # A setting rides the same Deck again, so no ride is recorded. A wallpaper writes both files.
     if written(env.config_dir() / "deck-overrides.json") > max([written(wall)] + [c[0] for c in cands]) + 2:
         return "you changed a setting", [], ""

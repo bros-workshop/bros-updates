@@ -21,6 +21,7 @@ import craft
 ACCOUNT = Path("/var/lib/bros-install/account")
 STEAM_NATIVE = Path("/usr/bin/steam")
 STEAM_WRAPPER = Path("/usr/local/bin/steam")
+STEAM_MARK = b"#!/bin/sh\n# BrOS starts Steam here."
 STEAM_WARM_RULE = 'hl.window_rule({name="bros-steam-warm",enabled=false})'
 STEAM_UNAVAILABLE = "Steam is unavailable on this BrOS installation."
 ACTIVE = {"queued", "installing"}
@@ -131,11 +132,30 @@ def system_file(path, *, executable=False):
             and (not executable or os.access(path, os.X_OK)))
 
 
+def bros_launcher(path):
+    """BrOS's own Steam launcher. Other ones only pass on to the client in /usr/bin."""
+    try:
+        with path.open("rb") as stream:
+            return stream.read(len(STEAM_MARK)) == STEAM_MARK
+    except OSError:
+        return False
+
+
 def steam_executable():
-    marker = LIB / "steam-profile"
-    if not system_file(marker) or not system_file(STEAM_NATIVE, executable=True):
+    wrapper = system_file(STEAM_WRAPPER, executable=True)
+    if not system_file(LIB / "steam-profile"):
         return None
-    return str(STEAM_WRAPPER if system_file(STEAM_WRAPPER, executable=True) else STEAM_NATIVE)
+    if system_file(STEAM_NATIVE, executable=True):
+        return str(STEAM_WRAPPER if wrapper else STEAM_NATIVE)
+    return str(STEAM_WRAPPER) if wrapper and bros_launcher(STEAM_WRAPPER) else None
+
+
+def new_pc():
+    """Setup asks for the early start. A PC that gets Steam with an update waits until somebody opens it."""
+    try:
+        return "first-session" in (LIB / "steam-profile").read_text().split()
+    except OSError:
+        return False
 
 
 def warm_status():
@@ -258,7 +278,7 @@ def main(argv):
         with lock(jobs / ".lock"):
             retire_receipts(jobs)
             if action == "first-session":
-                if first_account():
+                if first_account() and new_pc():
                     steam_status(queue, first_session=True)
             else:
                 update_queue(queue, action, apps)

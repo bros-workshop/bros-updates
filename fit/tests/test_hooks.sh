@@ -33,11 +33,19 @@ hook() {
     env -i PATH="$PATH" HOME="$H" HYPRBRO_ROOT="$ROOT" HYPRBRO_NO_LIVE=1 TMPDIR="$T/tmp" LANG=C.UTF-8 \
         ${DECK:+HYPRBRO_DECK="$DECK"} ${SEND:+HYPRBRO_SEND="$SEND"} "$FIT/hooks/$h" "$@"
 }
+spent() { # CMD...: the processor time it takes, in ms; a busy computer does not change that
+    local TIMEFORMAT='%U %S' t
+    t=$({ time "$@" >/dev/null 2>&1; } 2>&1)
+    awk '{ printf "%d", ($1 + $2) * 1000 }' <<<"$t"
+}
 mkdir -p "$T/tmp"
 I="$H/.local/share/icons"
 C="$H/.config"
 
 echo "== install"
+# An update replaces the former combined fragment and installs the rule once.
+mkdir -p "$C/hypr/hyprbro"
+echo 'hl.window_rule({ name = "fit-pictures" })' >"$C/hypr/hyprbro/30-fit.lua"
 t0=$(date +%s); hook install >"$T/install.log" 2>&1 || { cat "$T/install.log"; exit 1; }
 echo "  (install took $(( $(date +%s) - t0 )) s)"
 for th in HyprBro-Rainbow HyprBro-Rainbow-Chill HyprBro-Rainbow-Still; do
@@ -45,6 +53,8 @@ for th in HyprBro-Rainbow HyprBro-Rainbow-Chill HyprBro-Rainbow-Still; do
 done
 check "icon theme built" test -f "$I/HyprBro/index.theme" -a -f "$I/HyprBro/icon-theme.cache"
 check "fragment written + compiles" luac -p "$C/hypr/hyprbro/30-fit.lua"
+check "qView stays opaque" grep -Fq 'match = { class = "^com\\.interversehq\\.qView$" }, opacity = "1.0 override"' "$C/hypr/hyprbro/31-fit.lua"
+check "qView rule left the cursor fragment" test "$(grep -c 'hl.window_rule' "$C/hypr/hyprbro/30-fit.lua")" = 0
 check "folders v5 aero by default" grep -q 'aero folders' "$I/HyprBro/index.theme"
 check "absolute-path icon tiled under hyprbro-app-<id>" test -s "$I/HyprBro/96x96/apps/hyprbro-app-fixture-app.png"
 check "window-class alias (StartupWMClass) -> the tile" test -L "$I/HyprBro/96x96/apps/org.example.FixtureApp.png"
@@ -99,13 +109,13 @@ check "send chill -> env" grep -q 'XCURSOR_THEME=HyprBro-Rainbow-Chill$' "$C/uws
 check "send leaves the fragment alone (no reload churn)" grep -q '"XCURSOR_THEME", "HyprBro-Rainbow"' "$C/hypr/hyprbro/30-fit.lua"
 SEND=locked-in hook send locked-in >/dev/null 2>&1
 check "send locked-in -> still" grep -q 'XCURSOR_THEME=HyprBro-Rainbow-Still$' "$C/uwsm/env.d/50-hyprbro-fit"
-t0=$(date +%s%N); SEND=full-send hook send full-send >/dev/null 2>&1; ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+ms=$(SEND=full-send spent hook send full-send)
 check "send full-send -> full" grep -q 'XCURSOR_THEME=HyprBro-Rainbow$' "$C/uwsm/env.d/50-hyprbro-fit"
 [ "$ms" -lt 2000 ] && ok "send hook fast (${ms} ms)" || bad "send hook slow (${ms} ms)"
 
 echo "== bail / unbail"
 mkdir -p "$H/.local/state/hyprbro" && touch "$H/.local/state/hyprbro/bailed"
-t0=$(date +%s%N); hook bail >/dev/null 2>&1; ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+ms=$(spent hook bail)
 check "bail neutralizes CSS" grep -q 'bailed' "$C/gtk-4.0/hyprbro.css"
 check "bail env -> Adwaita" grep -q 'XCURSOR_THEME=Adwaita$' "$C/uwsm/env.d/50-hyprbro-fit"
 check "bail keeps Qt apps readable" grep -q '^export QT_QPA_PLATFORMTHEME=.*qt6ct' "$C/uwsm/env.d/50-hyprbro-fit"
@@ -127,7 +137,7 @@ check "gtk css recoloured" grep -q '#2b6cff\|#5aa9ff' "$C/gtk-4.0/hyprbro.css"
 check "icons restyled (candy)" grep -q 'candy' "$I/HyprBro/index.theme"
 check "fit.folder_glass smoked rebuilds the folders" grep -q 'smoked folders' "$I/HyprBro/index.theme"
 DECK="$T/deck.json" hook deck "$T/deck.json" >/dev/null 2>&1
-t0=$(date +%s%N); DECK="$T/deck.json" hook deck "$T/deck.json" >/dev/null 2>&1; ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+ms=$(DECK="$T/deck.json" spent hook deck "$T/deck.json")
 [ "$ms" -lt 4000 ] && ok "deck re-apply (stamped) ${ms} ms" || bad "deck re-apply slow ${ms} ms"
 
 echo "== guard: state dir outside HOME (the 2026-11-25 incident shape) must refuse and write nothing"
@@ -164,7 +174,7 @@ touch "$I/.HyprBro.build.lock"  # emulate the previous builder
 DECK="$T/deck.json" hook install --uninstall >/dev/null 2>&1
 check "legacy icon build lock removed" test ! -e "$I/.HyprBro.build.lock"
 check "themes removed" test ! -e "$I/HyprBro-Rainbow" -a ! -e "$I/HyprBro" -a ! -e "$I/HyprBro-Rainbow-Goofy"
-check "fragment removed" test ! -e "$C/hypr/hyprbro/30-fit.lua"
+check "fragments removed" test ! -e "$C/hypr/hyprbro/30-fit.lua" -a ! -e "$C/hypr/hyprbro/31-fit.lua"
 core_bookkeeping() {   # what core's helpers (bro_fragment & co.) write: core's uninstall owns it, not Fit's
     local h="$1"
     sleep 1   # core's reload helper may still be writing reload.log

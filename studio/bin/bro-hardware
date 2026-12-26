@@ -2,4 +2,4 @@
 # bro-help: see your devices and open their controls in Hardware
 set -eu
 dir=$(dirname "$(dirname "$(readlink -f "$0")")")
-exec python3 -IB "$dir/system_controls.py" hardware "$@"
+exec python3 -IB "$dir/../core/lib/run.py" "$dir/system_controls.py" hardware "$@"

@@ -27,7 +27,10 @@ export HYPRBRO_STATE="${HYPRBRO_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/hyp
 export HYPRBRO_LIB="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}"
 export HYPRBRO_RIG="${HYPRBRO_RIG:-$HYPRBRO_CONFIG/rig.json}"
 export HYPRBRO_DECK="${HYPRBRO_DECK:-$HYPRBRO_STATE/deck.json}"
-export HYPRBRO_SEND="${HYPRBRO_SEND:-$(cat "$HYPRBRO_STATE/send" 2>/dev/null || echo full-send)}"
+if [ -z "${HYPRBRO_SEND:-}" ]; then  # every move and every hook comes through here: no program for one word
+    { read -r HYPRBRO_SEND <"$HYPRBRO_STATE/send"; } 2>/dev/null || [ -n "${HYPRBRO_SEND:-}" ] || HYPRBRO_SEND=full-send
+fi
+export HYPRBRO_SEND
 # Where the Hyprland side lives (fragments go to $HYPRBRO_HYPR/hyprbro/<order>-<comp>.lua).
 export HYPRBRO_HYPR="${HYPRBRO_HYPR:-${XDG_CONFIG_HOME:-$HOME/.config}/hypr}"
 
@@ -666,24 +669,7 @@ bro_sudo() {
     else sudo -n "$@"
     fi
 }
-# Only the staged legacy transition uses this. Modern updates hold their authorization in the verifier.
-bro_legacy_sudo() {
-    if sudo -n true >/dev/null 2>&1; then
-        sudo -n "$@"
-        return
-    fi
-    bro_say "BrOS needs your password again because the first authorization expired."
-    if [ -t 0 ]; then
-        sudo "$@"
-    elif [ -n "${SUDO_ASKPASS:-}" ]; then
-        sudo -A "$@"
-    elif [ "${HYPRBRO_NO_LIVE:-0}" != 1 ] && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
-        SUDO_ASKPASS="$HYPRBRO_ROOT/core/update/askpass" sudo -A "$@"
-    else
-        bro_err "Run bro update in a terminal so BrOS can ask for your password."
-        return 1
-    fi
-}
+
 # bro_sudo_possible: 0 if bro_sudo can get root here (without actually doing anything as root)
 bro_sudo_possible() {
     [ -n "${HYPRBRO_UPDATE_SUDO:-}" ] && { sudo -n true; return; }
@@ -782,27 +768,33 @@ bro_write() {
 # edits, and `bro uninstall` removes exactly what was put there (edited files are kept and reported).
 _bro_manifest() { echo "$HYPRBRO_STATE/manifest/${HYPRBRO_COMPONENT:-core}.tsv"; }
 _bro_sha() { local sum; sum=$(sha256sum <"$1" 2>/dev/null) || true; echo "${sum%% *}"; }
+# _bro_manifest_rows PATH: the records of PATH in _bro_rows, all others in _bro_other. Every fragment and every file
+# asks this, so no program is started for it.
+_bro_manifest_rows() {
+    local m="$HYPRBRO_STATE/manifest/${HYPRBRO_COMPONENT:-core}.tsv" all=() row
+    _bro_rows=() _bro_other=()
+    [ -f "$m" ] || return 0   # a factory-seeded file can predate the component’s first manifest
+    mapfile -t all <"$m"
+    for row in "${all[@]}"; do
+        if [[ $row == *$'\t'"$1" && ${row#*$'\t'*$'\t'} == "$1" ]]; then _bro_rows+=("$row"); else _bro_other+=("$row"); fi
+    done
+}
 _bro_manifest_get() { # PATH -> recorded sha (empty if none)
-    local m
-    m=$(_bro_manifest)
-    # A factory-seeded file can predate the component’s first manifest.
-    [ -f "$m" ] || return 0
-    awk -F'\t' -v p="$1" '$3 == p { s = $1 } END { if (s) print s }' "$m"
+    local _bro_rows _bro_other
+    _bro_manifest_rows "$1"
+    [ "${#_bro_rows[@]}" = 0 ] || echo "${_bro_rows[-1]%%$'\t'*}"
 }
 # During an update, tell the updater about a file that was already in place, identical and unrecorded:
 # the release before left it there, so going back to that release must not take it away.
 _bro_found() { [ -z "${BROS_UPDATE_FOUND:-}" ] || printf '%s\n' "$1" >>"$BROS_UPDATE_FOUND"; }
 _bro_manifest_set() { # SHA KIND PATH
-    local m tmp
-    m=$(_bro_manifest)
+    local m="$HYPRBRO_STATE/manifest/${HYPRBRO_COMPONENT:-core}.tsv" tmp _bro_rows _bro_other
     # An identical record already occupies its correct place in uninstall order.
-    if [ -f "$m" ] && awk -F '\t' -v p="$3" -v sha="$1" -v kind="$2" '
-        $3 == p { count++; matches = ($1 == sha && $2 == kind) }
-        END {exit !(count == 1 && matches)}
-    ' "$m"; then return 0; fi
+    _bro_manifest_rows "$3"
+    if [ "${#_bro_rows[@]}" = 1 ] && [ "${_bro_rows[0]}" = "$1"$'\t'"$2"$'\t'"$3" ]; then return 0; fi
     [ -d "${m%/*}" ] || mkdir -p -- "${m%/*}"
     tmp="$m.tmp.$$"
-    { [ -f "$m" ] && awk -F'\t' -v p="$3" '$3 != p' "$m"; printf '%s\t%s\t%s\n' "$1" "$2" "$3"; } >"$tmp" && mv -f -- "$tmp" "$m"
+    printf '%s\n' "${_bro_other[@]}" "$1"$'\t'"$2"$'\t'"$3" >"$tmp" && mv -f -- "$tmp" "$m"
 }
 _bro_mkdirs() { # DIR: mkdir -p, recording every directory we create
     local d="$1" todo=()
@@ -938,20 +930,30 @@ bro_unput_all() {
 # bro_fragment ORDER COMP < lua: write ~/.config/hypr/hyprbro/<ORDER>-<COMP>.lua (syntax-checked with
 # luac when available; a fragment that does not compile is refused, the old one is kept).
 bro_fragment() {
-    local order="$1" comp="$2" dst tmp luac=""
+    local order="$1" comp="$2" dst tmp luac="" sums=()
     dst="$HYPRBRO_HYPR/hyprbro/$order-$comp.lua"
     bro_test_fence "$dst" || return 1
     _bro_mkdirs "$HYPRBRO_HYPR/hyprbro"
     tmp="$dst.hyprbro-new.$$"
     _bro_generated_text >"$tmp" || { rm -f -- "$tmp"; return 1; }
+    # Most Decks and levels change few fragments. The one that is there passed the check below when it came.
+    mapfile -t sums < <(sha256sum -- "$tmp" "$dst" 2>/dev/null) || true
+    sums=("${sums[@]%% *}")
+    sums=("${sums[@]#\\}")   # sha256sum puts a \ before a name it had to quote
+    if [ -f "$dst" ] && [ "${#sums[@]}" = 2 ] && [ "${sums[0]}" = "${sums[1]}" ]; then
+        rm -f -- "$tmp"
+        _bro_manifest_set "${sums[0]}" fragment "$dst"
+        return
+    fi
     for luac in luac5.5 luac; do command -v "$luac" >/dev/null 2>&1 && break; luac=""; done
     if [ -n "$luac" ] && ! "$luac" -p -- "$tmp" 2>/dev/null; then
         bro_err "$comp: fragment does not compile, kept the old one: $("$luac" -p -- "$tmp" 2>&1 | head -n1)"
         rm -f -- "$tmp"
         return 1
     fi
-    if [ -f "$dst" ] && cmp -s -- "$tmp" "$dst"; then rm -f -- "$tmp"; else mv -f -- "$tmp" "$dst" || return 1; bro_reload_request; fi
-    _bro_manifest_set "$(_bro_sha "$dst")" fragment "$dst"
+    mv -f -- "$tmp" "$dst" || return 1
+    bro_reload_request
+    _bro_manifest_set "${sums[0]:-}" fragment "$dst"
 }
 
 # bro_remove_fragment COMP: remove every fragment of COMP (any order prefix).

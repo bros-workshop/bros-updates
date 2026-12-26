@@ -9,7 +9,7 @@ Groups (in this order everywhere):
 
 An item (`bro wallpaper list --json`):
   {id, kind: picture|set, group, title, blurb, credit, license, pick, deck, mode, file | files,
-   thumb, path, current}
+   thumb, path, current}   with --thumbs also thumbs and sizes, one for each picture
   `pick: true` = a recommended BrOS picture or set: pickers draw the rainbow star. `path` is the thumbnail
   (HyprBro Customize finds images as "{dir}/thumb.jpg" next to an item's path); `file`/`files` are the pictures.
 
@@ -285,6 +285,10 @@ def items(group: str | None = None, thumbs: bool = False, deck: str | None = Non
         it["thumb"] = str(th) if th else ""
         it["path"] = it["thumb"] or it.get("file") or (it.get("files") or [""])[0]
         it["group_title"] = GROUP_TITLES[it["group"]]
+        if thumbs:      # what Studio's picker draws: each picture small, and its real size
+            files = it.get("files") or [it["file"]]
+            it["thumbs"] = [str(store.thumb(p) or p) for p in files]
+            it["sizes"] = [list(store.image_size(p) or (16, 9)) for p in files]
         # for HyprBro Customize tiles: the title with the BrOS-pick star, and one hover line
         it["label"] = ("★ " if it.get("pick") else "") + it["title"] + (f" · {optin_mark(it)}" if it.get("opt_in") else "")
         it["help"] = " · ".join(x for x in (it.get("blurb"), it.get("credit"), it.get("license")) if x)
@@ -349,8 +353,8 @@ def pick_overrides(ov: dict, it: dict, cur: str, follow: bool) -> dict:
     ov.setdefault("all", {})
     ov.setdefault("decks", {})
     layer = _layer(ov, cur, follow)
-    if not follow:
-        # a pick for every deck: the current deck's own pick would beat it, so it goes
+    if not follow and follow_deck():
+        # a pick for every deck while each deck brings its own: this deck's would beat it, so it goes
         mine = ov["decks"].get(cur) or {}
         mine.pop("wallpaper", None)
         if isinstance(mine.get("wallpapers"), dict):

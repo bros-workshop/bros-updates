@@ -17,5 +17,9 @@ vec3 deckDye(float x){
  if(style==5)return mix(vec3(1.,.28,.65),vec3(1.,.71,.29),x);
  if(style==6)return mix(vec3(.0,.91,1.),vec3(1.,.09,.74),x);
  if(style==7)return mix(vec3(1.,.16,.49),vec3(1.,.60,.84),x);
+ if(style==9)return mix(vec3(1.,.35,.47),vec3(1.,.74,.24),x);
+ if(style==10)return mix(vec3(.87,.24,.51),vec3(1.,.66,.83),x);
+ if(style==11)return mix(vec3(1.,.36,.08),vec3(.30,.45,1.),x);
+ if(style==12)return mix(vec3(1.,.48,.07),vec3(1.,.80,.36),x);
  return vec3(.70,.73,.80);
 }

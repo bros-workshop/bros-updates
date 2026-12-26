@@ -171,7 +171,7 @@ class Director:
         self.log(f"overlay layer rule: {'ok' if hypr.quiet_overlay() else 'not applied'}")
         qs = shutil.which("quickshell") or shutil.which("qs")
         if not qs:
-            raise Quit("Quickshell is not installed")
+            raise Quit("qs, which draws the guide, is not installed")
         e = dict(os.environ, WALK_SOCK=str(path), WALK_DIR=str(env.COMP), HYPRBRO_ROOT=str(env.ROOT),
                  WALK_MONITOR=self.mon.get("name", ""), QT_LOGGING_RULES="*.debug=false")
         logf = open(env.runtime() / "ui.log", "w")

@@ -205,12 +205,12 @@ theme = "screens"
 summary = "the lock clock: neon, classic, or glitching seconds"
 
 [[phrase]]
-say = ["24 hour clock", "twenty four hour clock", "military time", "make the lock clock 24 hour"]
+say = ["(use) (a) 24 hour lock clock", "make the lock clock 24 hour", "24 hour clock on the lock screen"]
 run = "deck set bouncer.clock_format 24h --all"
 theme = "screens"
 
 [[phrase]]
-say = ["12 hour clock", "twelve hour clock", "am pm clock", "make the lock clock 12 hour"]
+say = ["(use) (a) 12 hour lock clock", "make the lock clock 12 hour", "12 hour clock on the lock screen"]
 run = "deck set bouncer.clock_format 12h --all"
 theme = "screens"
 
@@ -544,6 +544,8 @@ key = "bouncer.background"
 values = ["auto", "wallpaper", "motif", "monolith", "plasma", "rainglass", "oilslick", "prism", "shadows", "bokeh", "lavalamp", "nightmarket"]
 [[setting]]
 key = "bouncer.wallpaper"
+summary = "the picture a deck brings for the lock screen"
+no_sentence = "Written by deck authors: a picture beside the deck's own. A wallpaper you pick yourself shows on the lock instead."
 [[setting]]
 key = "bouncer.background_blur"
 [[setting]]
@@ -1047,7 +1049,7 @@ summary = "choose when to ask for your password and how to handle wrong guesses"
 usage = "bro set password tries 6"
 body = """
 Turn the lock screen password or the login password on or off independently.
-With swipe, anyone holding your laptop can unlock it. Disk encryption and administrator prompts stay the same.
+With swipe, anyone with your PC can unlock it. Disk encryption and administrator prompts stay the same.
 You can also set the machine-wide limit for wrong guesses and the wait once that limit is reached.
 The lock screen, login screen, and sudo share this policy. Changes require administrator permission.
 More tries and shorter waits give you room for typos and let someone guessing at your keyboard try more often.
@@ -1136,7 +1138,7 @@ values = ["on", "off"]
 [[phrase]]
 say = ["turn off (the) lock screen password", "turn (the) lock screen password off", "let me swipe to unlock", "don't ask for (my) password at (the) lock screen", "set lock screen password (to) off"]
 run = "password set lock off"
-summary = "allow anyone holding this laptop to slide or press Ctrl+Enter to unlock"
+summary = "allow anyone with your PC to slide or press Ctrl+Enter to unlock"
 
 [[phrase]]
 say = ["turn on (the) lock screen password", "turn (the) lock screen password on", "ask for (my) password at (the) lock screen", "set lock screen password (to) on", "reset lock screen password prompt"]
@@ -1152,3 +1154,98 @@ summary = "sign in automatically after a restart with administrator approval"
 say = ["turn on (the) login password", "turn (the) login password on", "ask for (my) password at login", "ask for (my) password after (a) restart", "set login password (to) on", "reset login password prompt"]
 run = "password set login on"
 summary = "require a password after a restart"
+
+[[command]]
+path = "home-base"
+summary = "pick the Wi-Fi networks where you swipe to unlock"
+headline = "Home is where you swipe, bro."
+usage = "bro make this my home base"
+body = """
+On a Home Base network the lock screen opens with a swipe or Ctrl+Enter. Everywhere else it asks for your password.
+It starts with no networks. You can pick any saved Wi-Fi network with a password of its own.
+
+**While connected** is the one to use: this PC has to be on that network. **While in range** also works when the network
+is only nearby. Nearby networks can be imitated, and then anyone with your PC could swipe in.
+
+The screen still locks. Signing in, administrator prompts and disk passwords ask as before. **Toggles → Home Base** has
+every network on one page.
+"""
+examples = [["bro make this my home base", "the network you are on now"], ["bro make Grind Box 5G my home base", "a saved network by name"], ["bro what is my home base", "the networks you picked"], ["bro turn off home base", "ask for the password everywhere"]]
+default = "list"
+validate = { kind = "source", subs = "case", ignore = ["--help"] }
+
+[[command]]
+path = "home-base list"
+summary = "the networks where you swipe to unlock"
+safety = "read"
+say = ["home base", "what is my home base", "what are my home bases", "show (me) my home base|bases", "where can i swipe to unlock", "where do i swipe to unlock"]
+
+[[command]]
+path = "home-base set"
+summary = "pick a saved network, or take it off again"
+safety = "changes"
+args = [{ name = "RULE", values = ["connected", "range", "off"], summary = "while connected, while in range, or ask for the password" }, { name = "NETWORK", repeat = true, summary = "a saved network, or here for the one you are on" }]
+
+[[command]]
+path = "home-base clear"
+summary = "ask for the password on every network again"
+safety = "changes"
+
+[[command]]
+path = "home-base read"
+no_sentence = "Toggles and the Wi-Fi panel read this; people ask what their home base is."
+summary = "every saved network and its rule, for Toggles"
+safety = "read"
+
+[[command]]
+path = "home-base networks"
+no_sentence = "The list settings pages pick from; people name their network."
+summary = "the saved networks that can be a Home Base"
+safety = "read"
+
+[[command]]
+path = "home-base get"
+no_sentence = "Settings pages read this; people ask what their home base is."
+summary = "the networks picked under each rule"
+safety = "read"
+args = [{ name = "RULE", values = ["connected", "range"], optional = true, summary = "name the networks under this rule" }]
+
+[[setting]]
+key = "home-base.connected"
+command = "home-base set connected"
+summary = "a saved Wi-Fi network where you swipe to unlock while connected"
+
+[[setting]]
+key = "home-base.range"
+command = "home-base set range"
+summary = "a saved Wi-Fi network where you swipe to unlock while it is in range"
+
+[[phrase]]
+say = ["make this (my) home base", "make this wifi|network (my) home base", "this is (my) home base", "this wifi|network is (my) home base", "use this wifi|network as (my) home base", "turn on home base", "turn home base on", "let me swipe to unlock here|at home", "let me swipe to unlock on this wifi|network", "don't ask for (my) password here|at home", "don't ask for (my) password on this wifi|network"]
+run = "home-base set connected here"
+summary = "swipe to unlock while you are on this Wi-Fi network"
+
+[[phrase]]
+say = ["make {text} my home base", "use {text} as (my) home base", "add {text} to (my) home base|bases", "let me swipe to unlock on {text}", "don't ask for (my) password on {text}"]
+run = "home-base set connected {text}"
+summary = "swipe to unlock while you are on a saved Wi-Fi network"
+
+[[phrase]]
+say = ["let me swipe to unlock near {text}", "don't ask for (my) password near {text}", "let me swipe to unlock while {text} is near|nearby", "let me swipe to unlock while {text} is in range"]
+run = "home-base set range {text}"
+summary = "swipe to unlock while a saved Wi-Fi network is in range, which can be imitated"
+
+[[phrase]]
+say = ["this is not my home base", "stop using this wifi|network as (my) home base", "ask for (my) password here|at home", "ask for (my) password on this wifi|network"]
+run = "home-base set off here"
+summary = "ask for the password on this Wi-Fi network again"
+
+[[phrase]]
+say = ["stop using {text} as (my) home base", "remove|take {text} from (my) home base|bases", "{text} is not my home base", "ask for (my) password on {text}"]
+run = "home-base set off {text}"
+summary = "ask for the password on that Wi-Fi network again"
+
+[[phrase]]
+say = ["turn off (my) home base", "turn (my) home base off", "clear (my) home base|bases", "forget (my) home base|bases", "stop using home base"]
+run = "home-base clear"
+summary = "ask for the password on every network again"

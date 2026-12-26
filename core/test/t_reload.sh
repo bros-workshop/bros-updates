@@ -28,8 +28,23 @@ check "…the 3 fragments are there" test -f "$HOME/.config/hypr/hyprbro/50-alph
 check "…and listed in the index" grep -qx 50-bravo.lua "$st/fragments.list"
 "$R/bin/bro" hooks run deck one >/dev/null 2>&1
 check "same ride again (nothing changed) = no reload (count $(n))" test "$(n)" = 1
-"$R/bin/bro" hooks run deck two >/dev/null 2>&1
+mkdir -p "$W/luac"
+printf '#!/bin/sh\necho checked >>"%s/luac.log"\n' "$W" >"$W/luac/luac5.5"
+chmod +x "$W/luac/luac5.5"
+: >"$W/luac.log"
+PATH="$W/luac:$PATH" "$R/bin/bro" hooks run deck one >/dev/null 2>&1
+check "…and unchanged Lua is not checked again" test ! -s "$W/luac.log"
+PATH="$W/luac:$PATH" "$R/bin/bro" hooks run deck two >/dev/null 2>&1
 check "next ride = exactly one more (count $(n))" test "$(n)" = 2
+check "…and changed Lua is checked ($(wc -l <"$W/luac.log") of 3)" test "$(wc -l <"$W/luac.log")" = 3
+f="$HOME/.config/hypr/hyprbro/50-alpha.lua" m="$st/manifest/alpha.tsv"
+check "…and its record holds the new sum, once" test "$(grep -F "$f" "$m")" = "$(sha256sum <"$f" | cut -d' ' -f1)"$'\t'"fragment"$'\t'"$f"
+printf 'old\tfragment\t%s\n' "$f" >"$m"
+printf 'other\tfile\t/elsewhere%s\n' "$f" >>"$m"
+"$R/bin/bro" hooks run deck two >/dev/null 2>&1
+check "a record with an old sum is put right although the file did not change" grep -qx "$(sha256sum <"$f" | cut -d' ' -f1)"$'\t'"fragment"$'\t'"$f" "$m"
+check "…without the old one, and with the file whose name only ends the same" test "$(wc -l <"$m") $(grep -c '^other' "$m")" = "2 1"
+check "…and still no reload (count $(n))" test "$(n)" = 2
 HYPRBRO_ROOT="$R" bash -c '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; echo "-- solo" | HYPRBRO_COMPONENT=alpha bro_fragment 50 alpha'
 check "a standalone fragment write = one reload (count $(n))" test "$(n)" = 3
 # a component writing its fragment itself inside a batch (send/longboard style): touch reload.pending, the runner commits
@@ -76,7 +91,7 @@ for c in longboard kickflip dropin zone; do
     t_fake_component "$c" 20
     : >"$st/installed/$c"
 done
-printf '#!/usr/bin/env bash\nsleep .3\ncat "$1" >"$HYPRBRO_STATE/walls"\n' >"$R/longboard/hooks/deck"
+printf '#!/usr/bin/env bash\nsleep "${T_PAINT:-.3}"\ncat "$1" >"$HYPRBRO_STATE/walls"\n' >"$R/longboard/hooks/deck"
 printf '#!/usr/bin/env bash\ncat "$HYPRBRO_STATE/walls" >"$HYPRBRO_STATE/cube"\n' >"$R/kickflip/hooks/deck"
 printf '#!/usr/bin/env bash\n[ "$2" = --fragment ] && exit 0\nsleep 1\ncat "$1" >>"$HYPRBRO_STATE/art"\nchrt -p $$ >"$HYPRBRO_STATE/art.class"\n' >"$R/dropin/hooks/deck"
 printf '#!/usr/bin/env bash\ncat "$1" >>"$HYPRBRO_STATE/helper"\n' >"$R/zone/hooks/deck"
@@ -89,12 +104,12 @@ unset HYPRBRO_NO_LIVE
 ride two
 check "a ride returns once painted, with the cube on the new wallpapers" test "$(cat "$st/cube")" = two -a "$(wc -l <"$st/helper")" = 1 -a -s "$st/ride.unfinished"
 ride three
-for _ in $(seq 1 80); do [ -e "$st/ride.unfinished" ] || break; sleep .1; done
+for _ in $(seq 1 1200); do [ -e "$st/ride.unfinished" ] || break; sleep .1; done   # idle work has to wait on a busy PC
 check "riding again hands the leftovers to the newest ride" test "$(tail -n1 "$st/art")" = three -a "$(tail -n1 "$st/helper")" = three -a "$(wc -l <"$st/helper")" = 2 -a ! -e "$st/ride.unfinished"
 check "…while the processor is idle" grep -q SCHED_IDLE "$st/art.class"
 echo four >"$W/deck"
-setsid env HYPRBRO_ROOT="$R" bash -c '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_run_ride "$1"' bro "$W/deck" 2>/dev/null &
-sleep .15
+setsid env HYPRBRO_ROOT="$R" T_PAINT=5 bash -c '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; bro_run_ride "$1"' bro "$W/deck" 2>/dev/null &
+for _ in $(seq 1 500); do grep -qs '^paint' "$st/ride.unfinished" && break; sleep .02; done
 kill -KILL -- "-$!"
 wait "$!" 2>/dev/null
 cut=$(cat "$st/walls")
@@ -115,7 +130,7 @@ chmod +x "$R/fit/hooks/deck"
 printf '#!/bin/sh\necho "error: deck: not this time"\n' >"$hc.no"
 chmod +x "$hc.no"
 stamp() { cat "$st/reload/stamp"; }
-rested() { for _ in $(seq 1 80); do [ -e "$st/ride.unfinished" ] || break; sleep .1; done; }
+rested() { for _ in $(seq 1 1200); do [ -e "$st/ride.unfinished" ] || break; sleep .1; done; }
 : >"$hc.log"
 s0=$(stamp)
 HYPRBRO_HALFPIPE_DIR="$hp" ride four

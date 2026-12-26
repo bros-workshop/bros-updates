@@ -24,7 +24,8 @@ def microphone_off():
 
 
 class Gate:
-    def __init__(self, owner, changed, *, require_wake=True, follow_phrase=False):
+    def __init__(self, owner, changed, *, require_wake=True, follow_phrase=False, in_games=False):
+        self.in_games = in_games  # Only a key held down may: a game's own chat is a place to type.
         self.require_wake = require_wake
         self.follow_phrase = follow_phrase
         self.owner = owner
@@ -88,12 +89,16 @@ class Gate:
     def permitted(self):
         try:
             power = json.loads((STATE / "send-desktop.json").read_text())
-            if (microphone_off() or power.get("game") is not False or power.get("level") == "locked-in"
+            playing = power.get("game") is not False or power.get("level") == "locked-in"
+            if (microphone_off() or playing and not self.in_games
                     or self.require_wake and voice_setting.read().get("hey_bro") is not True):
                 return None
             if self.owner.record:
                 self.pid = self.owner.record.pid
-            return wake.safe_source(self.objects.values(), self.pid, released=bool(self.owner.asr and not self.owner.record))
+            objects = self.objects.values()
+            if self.in_games:
+                objects = [item for item in objects if str(((item.get("info") or {}).get("props") or {}).get("media.role", "")).lower() != "game"]
+            return wake.safe_source(objects, self.pid, released=bool(self.owner.asr and not self.owner.record))
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             return None
 

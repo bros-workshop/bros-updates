@@ -8,16 +8,24 @@ else:
     from model import Event, LEVELS, PACKET_LIMIT, socket_path
 
 
+def offer(packet):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
+        client.settimeout(.65)
+        client.connect(str(socket_path()))
+        client.sendall(packet)
+        return client.recv(8)
+
+
 def deliver(event):
     try:
         packet = event.packet()
         if len(packet) > PACKET_LIMIT:
             return False
-        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
-            client.settimeout(.65)
-            client.connect(str(socket_path()))
-            client.sendall(packet)
-            return client.recv(8) == b"ok"
+        answer = offer(packet)
+        if answer == b"retry":
+            # Too busy to draw it in time, and nothing was shown or logged. A silent receiver may still have taken it.
+            answer = offer(packet)
+        return answer == b"ok"
     except (OSError, ValueError):
         return False
 

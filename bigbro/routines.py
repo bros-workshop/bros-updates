@@ -68,6 +68,10 @@ class Pause:
     others: tuple = ()
     key: str = "media.pause"
 
+    @property
+    def ability(self):
+        return "media.pause" if self.player else "media.resume"
+
 
 @dataclass(frozen=True)
 class Film:
@@ -76,6 +80,7 @@ class Film:
     outputs: tuple
     minutes: int = 0
     needs_choice: bool = False
+    browser: bool = False
 
 
 def command(mode, minutes):
@@ -103,9 +108,10 @@ def films(st, playing, blocked=None):
                 continue
             # Some players use PipeWire's default Music role for films too.
             # Never lower one of those or a browser without an explicit pick.
-            app_name = name(app["app"])
-            film = bool(roles & {"movie", "video"}) or app_name in VIDEO and "music" not in roles
-            if not film and app_name not in VIDEO | BROWSER:
+            # "mpv Media Player" to a person, "mpv" to itself.
+            called = {name(word) for word in (app["app"], *app["_words"])}
+            film = bool(roles & {"movie", "video"}) or bool(called & VIDEO) and "music" not in roles
+            if not film and not called & (VIDEO | BROWSER):
                 continue
             src = playback.route(st, app)
             level = sound.snapshot(st, app)
@@ -128,9 +134,9 @@ def films(st, playing, blocked=None):
                 if (dev["kind"] == "output" and dev["name"] != src.current.name and not dev["mute"]
                         and 0 < dev["volume"] <= 100 and dev["type"] in {"display", "speakers", "headset", "headphones"}):
                     outputs.append(playback.output(st, dev["name"]))
-            matches = [p for p in playing if name(p.app) == name(src.app)]
+            matches = [p for p in playing if name(p.app) in called]
             left = matches[0].remaining if len(matches) == 1 else 0
-            (certain if film else possible).append(Film(src, level, tuple(outputs), left, not film))
+            (certain if film else possible).append(Film(src, level, tuple(outputs), left, not film, bool(called & BROWSER)))
         except ERRORS:
             continue
     return certain or possible
@@ -240,7 +246,7 @@ def choices(mode, minutes, joining=None):
             blocked.append(w.SET_SOUND_UNAVAILABLE)
     film = candidates[0] if len(candidates) == 1 else None
     uncertain = bool(film and film.needs_choice)
-    if not minutes and film and name(film.source.app) not in BROWSER and 5 <= film.minutes <= 350:
+    if not minutes and film and not film.browser and 5 <= film.minutes <= 350:
         minutes = min(360, (film.minutes + 9) // 5 * 5)
     usual = minutes or (150 if mode == "movie" else LENGTHS[mode][1])
     base = () if joining else tuple(screen_steps(mode))

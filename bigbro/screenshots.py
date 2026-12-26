@@ -102,6 +102,10 @@ class Pick:
     action: str
     target: files.Picture | files.Folder
 
+    @property
+    def ability(self):
+        return "screenshots." + self.action
+
 
 class Screenshots(Cards):
     label = w.SHOTS

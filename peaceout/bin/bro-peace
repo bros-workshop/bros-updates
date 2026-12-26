@@ -11,6 +11,16 @@ case "${1:-}" in
         [ "$#" -eq 1 ] || { echo "Use bro soft reset." >&2; exit 64; }
         comp=$(dirname "$(dirname "$(readlink -f "$0")")")
         exec python3 -IB "$comp/lib/soft.py" ;;
+    --end-desktop)
+        # For a desktop that doesn't answer. Not `loginctl terminate-session`: SDDM shows only black after that. It opens
+        # sign-in once the desktop's own service has stopped, and that one gives a frozen desktop 10 seconds.
+        pid=$(head -n1 "${XDG_RUNTIME_DIR:?}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:?}/hyprland.lock") || exit 1
+        unit=$(systemctl --user whoami "$pid")
+        case $unit in
+            wayland-wm@*) exec systemctl --user --no-block stop "$unit" ;;
+            *) kill "$pid" ;;
+        esac
+        exit ;;
     preview)
         # Studio's page. It shows the menu and never acts, so it has no fallback either.
         bin="${HYPRBRO_LIB:-$HOME/.local/lib/hyprbro}/peaceout/hyprbro-peace"
@@ -60,7 +70,7 @@ if [ ! -x "$bin" ]; then
         reboot | restart) finish_session systemctl reboot ;;
         sleep | suspend) exec systemctl suspend ;;
         lock) exec loginctl lock-session ;;
-        logout) finish_session loginctl terminate-session "${XDG_SESSION_ID:-self}" ;;
+        logout) finish_session bash "$0" --end-desktop ;;
         *) exec noctalia msg panel-toggle session ;;
     esac
 fi

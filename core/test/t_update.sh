@@ -10,7 +10,10 @@ python3 -IB "$(dirname "$0")/test_fixed_release_update.py"
 python3 -IB "$(dirname "$0")/test_update_undo.py"
 python3 -IB "$(dirname "$0")/test_fixed_generation_protocol.py"
 python3 -IB "$(dirname "$0")/test_promotion_recovery.py"
-python3 -IB "$(dirname "$0")/test_legacy_undo_record.py"
+python3 -IB "$(dirname "$0")/test_follow_system.py"
+python3 -IB "$(dirname "$0")/test_finish_update.py"
+python3 -IB "$(dirname "$0")/test_update_notes.py"
+python3 -IB "$(dirname "$0")/test_release_numbers.py"
 python3 -IB "$(dirname "$0")/test_bounded_update_record.py"
 python3 -IB "$(dirname "$0")/test_update_record_headroom.py"
 python3 -IB "$(dirname "$0")/t_fixed_release_desktop.py"
@@ -204,7 +207,23 @@ check_not 'install reuses the verified pack from check' contains "$W/reused.log"
 check 'snapshot failure retains checkout and link' test "$(g rev-parse HEAD):$(readlink "$lib/release/current")" = "$base:${base:0:12}"
 rm "$HOME/snapshot-fails"
 u >"$W/apply.log" 2>&1 || { cat "$W/apply.log"; exit 1; }
-check 'successful apply shows the signed tag notes' contains "$W/apply.log" 'A desktop fix in 2026.11.1'
+check 'apply shows the signed tag notes before it installs' awk '
+    /^A desktop fix in 2026.11.1$/ { notes = NR } /^BrOS is now on/ { done = NR } END { exit !(notes && notes < done) }' "$W/apply.log"
+check 'the notes are shown once' test "$(grep -c 'A desktop fix in 2026.11.1$' "$W/apply.log")" -eq 1
+check 'Studio can still read them until the restart' jq -e \
+    '.tag == "v2026.11.1" and .notes == [{"tag": "v2026.11.1", "text": "A desktop fix in 2026.11.1"}]' "${status%/*}/reading.json"
+# No row knows this fixture's own folder, so it asks for the most.
+finish_line='Restart to finish. Say: bro restart'
+check 'the offer says how the update finishes' contains "$W/check.log" '^Finishes with a full restart\.$'
+check 'the update says it before it starts' contains "$W/apply.log" '^Finishes with a full restart\.$'
+check 'the last line says what to do' test "$(tail -n1 "$W/apply.log")" = "$finish_line"
+check 'the answer stays until that start' test "$(u finish)" = "$finish_line"
+check 'Studio reads the same line and what its button runs' jq -e \
+    '.finish.line == "Restart to finish." and .finish.button == "Restart" and .finish.run == ["peace", "reboot"]' < <(u status --json)
+jq '.boot = "an earlier start"' "${status%/*}/finish.json" >"$W/finish.json"
+cp "$W/finish.json" "${status%/*}/finish.json"
+check 'it goes away once that start has happened' test "$(u finish)" = 'Nothing is waiting for a restart.'
+check 'and leaves Studio' jq -e '.finish == null' < <(u status --json)
 check 'apply selects signed commit and flips stable link' test "$(g rev-parse HEAD):$(readlink "$lib/release/current")" = "$good:$good"
 check 'installed files came from the new release' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^fixed$'
 check 'record contains old commit and new release' jq -e --arg old "$base" '.current.tag == "v2026.11.1" and .previous.commit == $old' "${status%/*}/releases.json"
@@ -236,7 +255,7 @@ fatten
 check 'the fattened record is past what old readers accept once copied into a pending entry' test "$(( $(size_of) * 2 ))" -gt 524288
 cut_release 2026.11.2 release broken
 u >"$W/broken.log" 2>&1 && no 'failed install must be reported'
-check_not 'failed install prints no release notes' contains "$W/broken.log" 'A desktop fix in 2026.11.2'
+check_not 'a failed install never says the release is in' contains "$W/broken.log" 'BrOS is now on'
 check 'failed install flips back and restores checkout' test "$(g rev-parse HEAD):$(readlink "$lib/release/current")" = "$good:$good"
 check 'failed install removes newly managed files' test ! -e "$XDG_CONFIG_HOME/hyprbro/new-in-failed-update"
 check 'failed install reinstalled previous files' contains "$XDG_CONFIG_HOME/hyprbro/alpha" '^fixed$'
@@ -370,9 +389,9 @@ cut_release 2026.11.12 release packaged
 packaged=$(p rev-parse HEAD)
 GIT_TRACE_PACKET="$W/packaged-packets.log" u check >"$W/packaged-check.log"
 check 'check fetches only the offered release and imports it locally' test "$(sed -n 's/.*fetch> want \([0-9a-f]*\).*/\1/p' "$W/packaged-packets.log" | sort -u)" = "$(p rev-parse v2026.11.12)"
-printf 'Skipped two [31mwith controls\n\nSkipped ten\n\nA desktop fix in 2026.11.12\n' >"$W/expected-notes"
-sed -n '/^Skipped two /,/^System package:/{ /^System package:/!p; }' "$W/packaged-check.log" >"$W/check-notes"
-check 'check shows the signed range in numeric order with sanitized text' cmp "$W/expected-notes" "$W/check-notes"
+printf 'A desktop fix in 2026.11.12\n\nSkipped ten\n\nSkipped two [31mwith controls\n' >"$W/expected-notes"
+sed -n '/^A desktop fix in /,/^System package:/{ /^System package:/!p; }' "$W/packaged-check.log" >"$W/check-notes"
+check 'check shows the signed range, newest first, with sanitized text' cmp "$W/expected-notes" "$W/check-notes"
 check_not 'check skips invalid, installed, and future notes and the offered tree copy' contains \
     "$W/packaged-check.log" 'Already installed note\|Nested note\|Bad UTF-8\|Oversized note\|Unreleased later note\|Offered tree note'
 cache="${status%/*}/verified.json"
@@ -401,13 +420,14 @@ rm "$HOME/package-fails"
 touch "$HOME/package-pause"
 u >"$W/packaged-interrupt.log" 2>&1 &
 updating=$!
-for _ in {1..120}; do
-    [[ ! -s "$HOME/package-updater-pid" ]] || break
+# A busy computer needs far more than a few seconds to get there. An update that ended early stops the wait.
+for _ in {1..2400}; do
+    [[ ! -s "$HOME/package-updater-pid" ]] && kill -0 "$updating" 2>/dev/null || break
     sleep .05
 done
 if [[ -s "$HOME/package-updater-pid" ]]; then
     kill -TERM "$(cat "$HOME/package-updater-pid")"
-    for _ in {1..60}; do
+    for _ in {1..1200}; do
         if contains "$W/packaged-interrupt.log" 'Finishing the system package transaction'; then break; fi
         sleep .05
     done
@@ -420,7 +440,8 @@ check 'the finishing transaction is recorded for recovery' contains "$W/packaged
 rm -f "$HOME/package-version"
 : >"$CALLS"
 u >"$W/packaged-apply.log" 2>&1 || { cat "$W/packaged-apply.log"; exit 1; }
-sed -n '/^Skipped two /,$p' "$W/packaged-apply.log" >"$W/apply-notes"
+sed -n '/^A desktop fix in /,/^Skipped two /p' "$W/packaged-apply.log" >"$W/apply-notes"
+check 'the finish line comes last' test "$(tail -n1 "$W/packaged-apply.log")" = "$finish_line"
 check 'successful apply shows the same verified range as check' cmp "$W/expected-notes" "$W/apply-notes"
 check 'package release promoted after installation' test "$(g rev-parse HEAD)" = "$packaged"
 check 'package install follows the root snapshot' awk '
@@ -463,7 +484,7 @@ p -c gpg.format=ssh -c "user.signingkey=$HOME/.ssh/release" tag -s -m '' v2026.1
 p push -q --atomic origin main refs/tags/v2026.11.14
 u check >"$W/no-notes.log"
 check 'a release without notes is still offered' contains "$W/no-notes.log" '^Update available: v2026.11.14$'
-check 'a release without notes prints only the check and availability lines' test "$(wc -l <"$W/no-notes.log")" -eq 2
+check 'a release without notes prints the check, the offer and how it finishes' test "$(wc -l <"$W/no-notes.log")" -eq 3
 check 'an empty verified notes map is cached' jq -e '.candidate.release_notes == {}' "$cache"
 
 u auto on

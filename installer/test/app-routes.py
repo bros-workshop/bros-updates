@@ -72,6 +72,9 @@ class AppRoutes(unittest.TestCase):
                 systemctl.assert_not_called()
             self.assertTrue(all(not (self.root / p).exists() for p in (*routes.LEGACY_DATA, routes.OLD_INSTALL)))
             self.assertEqual((self.root / routes.STEAM_PROFILE).exists(), profile)
+            self.assertTrue((self.root / routes.STEAM_WRAPPER).read_bytes().startswith(routes.LAUNCHER_MARK))
+            self.assertEqual((self.root / routes.STEAM_ENTRY).read_bytes(), (SOURCE / "steam.desktop").read_bytes())
+            self.assertIn("x-scheme-handler/steam=steam.desktop", (self.root / routes.STEAM_LINKS).read_text())
             self.assertEqual((self.root / routes.OLD_QUEUE).read_bytes(), (SOURCE / "app-queue").read_bytes())
             self.assertIn("app-queue first-session", (self.root / routes.AUTOSTART).read_text())
         self.assertEqual(craft.read_text(), "legacy")
@@ -205,6 +208,38 @@ class AppRoutes(unittest.TestCase):
             self.assertEqual(queue.steam_status(self.jobs)["prewarm"], "unavailable")
             with self.assertRaisesRegex(ValueError, "unavailable"):
                 queue.sign_in()
+
+    def test_the_bros_launcher_is_steam_and_only_setup_starts_it_early(self):
+        with (patch.object(queue, "LIB", self.root / routes.LIB),
+              patch.object(queue, "STEAM_NATIVE", self.root / "usr/bin/steam"),
+              patch.object(queue, "STEAM_WRAPPER", self.root / routes.STEAM_WRAPPER),
+              patch.object(queue, "system_file", side_effect=lambda path, **_: path.is_file()),
+              patch.object(queue, "job_dir", return_value=self.jobs), patch.object(queue.os, "geteuid", return_value=1000),
+              patch.object(queue, "first_account", return_value=True),
+              patch.object(queue, "prewarm", return_value="started") as prewarm):
+            self.put(routes.STEAM_PROFILE, "steam\n")
+            self.put(routes.STEAM_WRAPPER, routes.HYBRID_STEAM_WRAPPER.decode(), 0o755)
+            self.assertIsNone(queue.steam_executable())  # It only passes on to a client that isn't here.
+            for finished in (True, False):
+                if finished:
+                    self.put(routes.SETUP_DONE)
+                else:
+                    (self.root / routes.SETUP_DONE).unlink()
+                routes.activate(self.root, True)
+                self.assertEqual(queue.steam_executable(), str(self.root / routes.STEAM_WRAPPER))
+                queue.main(["first-session"])
+                self.assertEqual(prewarm.called, not finished)
+
+    def test_steam_files_of_the_person_stay(self):
+        own = self.put(routes.STEAM_WRAPPER, "#!/bin/sh\nexec my-steam\n", 0o755)
+        routes.activate(self.root, True)
+        self.assertEqual(own.read_text(), "#!/bin/sh\nexec my-steam\n")
+        self.assertFalse((self.root / routes.STEAM_ENTRY).exists())
+        own.unlink()
+        entry = self.put(routes.STEAM_ENTRY, "[Desktop Entry]\nExec=my-steam\n")
+        self.assertEqual(routes.steam_routes(self.root), [routes.STEAM_WRAPPER])
+        entry.write_text("[Desktop Entry]\nExec=/usr/local/bin/steam %U\n\n[Desktop Action Store]\nExec=/usr/local/bin/steam steam://store\n")
+        self.assertEqual(routes.steam_routes(self.root), [routes.STEAM_WRAPPER, routes.STEAM_ENTRY, routes.STEAM_LINKS])
 
     def test_steam_wrapper_skips_absent_and_custom_files(self):
         path = self.root / routes.STEAM_WRAPPER

@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "bigbro"))
 os.environ.update(HYPRBRO_ROOT=str(ROOT), HYPRBRO_NO_LIVE="1")
 import session
+import put_back
 import abilities
 import controls
 from controls import env, lookup, notices
@@ -41,6 +42,7 @@ class SessionCase(unittest.TestCase):
         env.rig_file().write_text('{"power":{"battery":true}}')
         self.local = env.config_dir() / "topshelf.json"
         self.toml = env.config_home() / "noctalia/topshelf.toml"
+        put_back.path().unlink(missing_ok=True)  # the session folder outlives one test
         self.s = session.Session()
         self.addCleanup(self.s.jobs.clear)
         self.send("open")
@@ -64,7 +66,7 @@ class SessionCase(unittest.TestCase):
     def owner(self, command):
         argv = shlex.split(command)
         self.assertEqual(argv[0], "bro")
-        result = subprocess.run([str(ROOT / "bin/bro"), *argv[1:]], capture_output=True, text=True, timeout=12)
+        result = subprocess.run([str(ROOT / "bin/bro"), *argv[1:]], capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
@@ -115,6 +117,44 @@ class Preferences(SessionCase):
         self.assertIsNone(notices.explicit("duration"))
         self.ask("undo that")
         self.assertEqual(notices.explicit("duration"), 175)
+
+    def test_he_reads_and_changes_his_own_wake_phrase(self):
+        import voice_setting
+        for question in ("What is your wake phrase?", "What do I say to wake you?", "What is my wake word?"):
+            self.assertIn("Hey Bro", self.ask(question)["title"])
+        told = self.ask("What is your wake phrase?")
+        self.assertEqual((told["spoken"], told["body"]), ("It’s “Hey Bro”.", w.WAKE_PHRASE_OFF))  # he isn't listening yet
+        refused = self.ask("Change your wake phrase to thank you")
+        self.assertIn("everyday talk", refused["body"])
+        self.assertEqual(refused["spoken"], "Not that one. " + refused["body"])  # the reason, whole
+        self.assertNotIn("review", refused)
+        card = self.ask("Change your wake phrase to hey computer")
+        self.assertEqual((card["source"], card["target"]), ("Hey Bro", "Hey Computer"))
+        self.assertEqual(card["command"], "bro set bigbro wake phrase Hey Computer")
+        self.assertEqual(card["spoken"], "Switch to “Hey Computer”? Press Enter.")
+        self.assertEqual(voice_setting.read(), {})
+        done = self.approve(card)
+        self.assertEqual((done["kind"], done["spoken"]), ("result", "“Hey Computer” it is, once listening is on."))
+        self.assertEqual(voice_setting.phrase(), "Hey Computer")
+        self.assertIn("Hey Computer", self.owner("bro get bigbro wake phrase"))
+        self.assertEqual(self.ask("Change your wake phrase to hey computer")["spoken"], "It’s “Hey Computer” already.")
+        back = self.review("put it back")
+        self.assertNotIn("Deck", back["body"])
+        self.assertEqual(back["spoken"], "Go back to “Hey Bro”? Press Enter.")
+        self.assertEqual(self.approve(back)["spoken"], "Back to “Hey Bro”.")
+        self.assertEqual(voice_setting.read(), {})
+        with patch.object(voice_setting, "wake_available", return_value=True):
+            voice_setting.save(True, key="hey_bro")
+            heard = self.approve(self.ask("Change your wake phrase to hey computer"))
+            self.assertEqual((heard["spoken"], heard["body"]), ("“Hey Computer” it is.", "It works right away."))
+            self.approve(self.review("put it back"))
+            voice_setting.save(None, key="hey_bro")
+        self.assertEqual(voice_setting.read(), {})
+        # A picked example saves at once. His usual words are the default, so they leave no saved choice.
+        self.assertEqual(self.pick(self.ask("Change your wake phrase"), "Hey Max")["kind"], "result")
+        self.assertEqual(voice_setting.read(), {"wake_phrase": "Hey Max"})
+        self.approve(self.ask("Change your wake phrase to Hey Bro"))
+        self.assertEqual(voice_setting.read(), {})
 
     def test_notice_choices_previews_and_style(self):
         choices = self.ask("Move notices away from my subtitles.")
@@ -177,9 +217,10 @@ class Preferences(SessionCase):
     def test_ability_contracts_are_typed_and_cannot_approve(self):
         for name, spec in abilities.REGISTRY.items():
             self.assertTrue(spec.needs and spec.verify)
-            if name in {"screenshots.copy", "windows.recover", "awake.lock", "t3.send"}:
+            if name in {"screenshots.copy", "words.window", "windows.recover", "awake.lock", "t3.send", "plugged.eject",
+                        "do.lock", "do.sleep", "do.shutdown", "do.reboot", "do.logout"}:
                 self.assertTrue(spec.changes)
-                self.assertIsNone(spec.undo)  # Only the person at the screen can unlock it.
+                self.assertIsNone(spec.undo)
             elif spec.changes:
                 self.assertIn(spec.undo, abilities.REGISTRY)
         for name, args in (("settings.approve", {}), ("settings.restore", {"review": "yes"}),

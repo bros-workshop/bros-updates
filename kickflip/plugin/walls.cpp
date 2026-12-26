@@ -206,6 +206,8 @@ namespace kickflip {
         for (auto& v : vis) {
             v.tex = m_store.get(v.path, W, H, config::wallpaperFit(), config::bg());
             if (!v.tex) {
+                if (m_store.failed(v.path, W, H, config::wallpaperFit()))
+                    return fallback(FELL_NO_PICTURE); // damaged or gone: another frame would not bring it
                 // still decoding: the client's layer this frame, and a frame again soon
                 if (!m_pending && onDecodePending)
                     onDecodePending();

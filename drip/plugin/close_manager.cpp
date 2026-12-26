@@ -6,6 +6,11 @@
 #include "select.hpp"
 #include "neighbor_hold.hpp"
 #include "pass_element.hpp"
+#include "../effect/Eclipse.hpp"
+#include "../effect/Silk.hpp"
+#include "pour.hpp"
+#include "../effect/Pour.hpp"
+#include "../effect/Weave.hpp"
 
 
 #include <hyprland/src/config/ConfigValue.hpp>
@@ -54,6 +59,10 @@ DRIP_NS_BEGIN
         switch (k) {
             case drip::Kind::SLIME: return 0.21F;
             case drip::Kind::SHATTER: return 0.15F;
+            case drip::Kind::UNRAVEL: return 0.13F; // wool is opaque from the first stitch
+            case drip::Kind::ECLIPSE: return 0.655F;
+            case drip::Kind::SLEEVE: return 0.10F;  // and so is silk
+            case drip::Kind::NIGHTCAP: return 0.42F; // before the sheet lets go of the window's edges
             case drip::Kind::SCATTER: return 0.6F;
             case drip::Kind::GLITCH_OUT: return 0.8F;
             default: return BURN_END * 0.9F;
@@ -105,19 +114,36 @@ DRIP_NS_BEGIN
         return std::max(0.F, T / std::max(b.duration, 0.05F));
     }
 
-    CBox CBurnManager::boundsFor(drip::Kind kind, const CBox& boxPx, const Vector2D& fbSize, float scale, float force, bool reduced) const {
+    static void silkFields(drip::FrameInput& in, bool quiet, const std::optional<Vector2D>& point) {
+        in.quietSilk = quiet;
+        in.pointed   = point.has_value();
+        if (point) {
+            in.point[0] = (float)point->x;
+            in.point[1] = (float)point->y;
+        }
+    }
+
+    CBox CBurnManager::boundsFor(const SBurn& b, const CBox& boxPx) const {
         drip::FrameInput in;
         in.box[0]    = boxPx.x;
         in.box[1]    = boxPx.y;
         in.box[2]    = boxPx.w;
         in.box[3]    = boxPx.h;
-        in.fbSize[0] = fbSize.x;
-        in.fbSize[1] = fbSize.y;
-        in.scale     = scale;
-        in.force = force;
-        in.shatterReducedMotion = reduced;
+        in.fbSize[0] = b.monSize.x;
+        in.fbSize[1] = b.monSize.y;
+        in.scale     = b.monScale;
+        in.force     = b.force;
+        in.shatterReducedMotion = b.shatterReducedMotion;
+        in.seed       = b.seed;
+        in.slashAngle = b.slashAngle;
+        in.impact[0]  = static_cast<float>(b.impact.x);
+        in.impact[1]  = static_cast<float>(b.impact.y);
+        in.plainKnit  = b.plainKnit;
+        in.caught     = b.caught;
+        in.pulled     = b.pulled;
+        silkFields(in, b.quietSilk, b.silkPoint);
         float out[4] = {0, 0, 0, 0};
-        drip::effectBounds(kind, in, out);
+        drip::effectBounds(b.kind, in, out);
         return CBox{out[0], out[1], out[2], out[3]};
     }
 
@@ -132,7 +158,7 @@ DRIP_NS_BEGIN
         const auto MON = b.monitor.lock();
         if (!MON)
             return;
-        addDamagePx(MON, boundsFor(b.kind, b.burnPx, b.monSize, b.monScale, b.force, b.shatterReducedMotion));
+        addDamagePx(MON, boundsFor(b, b.burnPx));
         addDamagePx(MON, b.lastDrawnBounds);
     }
 
@@ -374,10 +400,66 @@ DRIP_NS_BEGIN
             if (frameLog())
                 LOG(Log::DEBUG, "[hypr-drip] slime close heading {:.3f} combo {}", b.slashAngle, b.combo);
         }
+        if (b.kind == drip::Kind::ECLIPSE) {
+            const bool over = INPUT.window && INPUT.size.x > 0.0 && INPUT.size.y > 0.0 && CBox{0, 0, INPUT.size.x, INPUT.size.y}.containsPoint(INPUT.position);
+            b.seed = pickEclipse(false, over ? std::optional{INPUT.position / INPUT.size} : std::nullopt);
+        }
+        if (b.kind == drip::Kind::UNRAVEL) {
+            b.plainKnit = config::plainKnit();
+            if (b.plainKnit)
+                b.seed = drip::plainKnitSeed;
+            else {
+                for (int i = 0; i < 24 && config::debugSeed() < 0.F && int(drip::wayOf(b.seed)) == m_lastWay; ++i)
+                    b.seed = std::uniform_real_distribution<float>(0.F, .99999F)(m_rng);
+                m_lastWay = int(drip::wayOf(b.seed));
+                // The thread catches where the pointer is, and is pulled the way the hand was going.
+                if (INPUT.window && INPUT.size.x > 0.0 && INPUT.size.y > 0.0 && CBox{0, 0, INPUT.size.x, INPUT.size.y}.containsPoint(INPUT.position)) {
+                    b.caught = true;
+                    b.impact = {INPUT.position.x / INPUT.size.x, INPUT.position.y / INPUT.size.y};
+                }
+                if (Clock::now() - m_swiped < std::chrono::milliseconds(300)) { // three fingers, up
+                    b.pulled     = true;
+                    b.slashAngle = -std::numbers::pi_v<float> / 2.F;
+                } else if (INPUT.delta.size() >= 2.0) {
+                    b.pulled     = true;
+                    b.slashAngle = static_cast<float>(std::atan2(INPUT.delta.y, INPUT.delta.x));
+                }
+            }
+        }
+        float length = 1.F;
+        if (b.kind == drip::Kind::SLEEVE) {
+            // The cloth is the window and its border. The glow and the shadow around it only fade (they are not paper here).
+            b.burnPx    = CBox{(LOCAL.x - BORDER) * SCALE, (LOCAL.y - BORDER) * SCALE, (SIZE.x + 2 * BORDER) * SCALE, (SIZE.y + 2 * BORDER) * SCALE};
+            b.quietSilk = config::quietSilk();
+            for (int i = 0; i < 24 && !b.quietSilk && config::debugSeed() < 0.F && int(drip::trickOf(b.seed, false, false)) == m_lastTrick; ++i)
+                b.seed = std::uniform_real_distribution<float>(0.F, .99999F)(m_rng);
+            m_lastTrick = int(drip::trickOf(b.seed, false, b.quietSilk));
+            if (const auto POINT = config::silkPoint(MON->m_size))
+                b.silkPoint = *POINT - LOCAL + Vector2D{BORDER, BORDER};
+            if (INPUT.window && INPUT.size.x > 0.0 && INPUT.size.y > 0.0 && CBox{0, 0, INPUT.size.x, INPUT.size.y}.containsPoint(INPUT.position)) {
+                b.caught = true;
+                b.impact = {INPUT.position.x / INPUT.size.x, INPUT.position.y / INPUT.size.y};
+            }
+            if (Clock::now() - m_swiped < std::chrono::milliseconds(300)) { // three fingers, up
+                b.pulled     = true;
+                b.slashAngle = -std::numbers::pi_v<float> / 2.F;
+            } else if (INPUT.delta.size() >= 2.0) {
+                b.pulled     = true;
+                b.slashAngle = static_cast<float>(std::atan2(INPUT.delta.y, INPUT.delta.x));
+            }
+            length = drip::silkLength(b.seed, false, b.quietSilk);
+        }
+        if (b.kind == drip::Kind::NIGHTCAP) {
+            b.plainKnit = config::neat();
+            b.seed      = b.plainKnit ? drip::neatSeed : pour::fresh(true, b.seed, m_rng);
+            const bool     caught = INPUT.window && INPUT.size.x > 0.0 && INPUT.size.y > 0.0 && CBox{0, 0, INPUT.size.x, INPUT.size.y}.containsPoint(INPUT.position);
+            const Vector2D hand   = caught ? Vector2D{INPUT.position.x / INPUT.size.x, INPUT.position.y / INPUT.size.y} : Vector2D{};
+            b.impact = pour::spot(true, MON, fadeout->workspace().lock(), CBox{POS, SIZE}, b.seed, caught ? &hand : nullptr);
+        }
         b.fire     = fx::fireForClose();
         if (frameLog() && b.kind == drip::Kind::BURN)
             LOG(Log::DEBUG, "[hypr-drip] close fire variant {} (requested {})", b.fire.variant, config::fire().variant);
-        b.duration = CHOICE.duration;
+        b.duration = CHOICE.duration * length;
         b.start    = Clock::now();
         b.what     = std::format("{}: {}", META.appID(), META.title());
 
@@ -502,7 +584,18 @@ DRIP_NS_BEGIN
 
             // frosted background under the not-yet-burned surface, fading out as the front eats it
             if (b.blurBehind && config::blur() && mode == Render::eSceneMode::MONITOR) {
-                const float fade = b.shatterReducedMotion ? smooth01(0.F, 1.F, P) : smooth01(0.05F, goneAt(b.kind), P);
+                float fade = b.shatterReducedMotion ? smooth01(0.F, 1.F, P) : smooth01(0.05F, goneAt(b.kind), P);
+                if (b.kind == drip::Kind::ECLIPSE) {
+                    // The glass stays whole up to the moon's edge, so the moon needs what was behind it.
+                    fade = P < goneAt(b.kind) ? 0.F : 1.F;
+                    if (fade < 1.F && !RMODACTIVE) {
+                        SBurnDrawData ground;
+                        ground.ground        = true;
+                        ground.drawPx        = b.winPx.copy().translate(offsetPx);
+                        ground.boundsLogical = ground.drawPx.copy().scale(1.0 / b.monScale).expand(2);
+                        Render::IHyprRenderer::addPassElement(ctx, makeUnique<CDripPassElement>(std::move(ground)));
+                    }
+                }
                 const float BLURA = std::sqrt(ALPHA) * (1.F - fade);
                 if (BLURA > 0.003F) {
                     CRectPassElement::SRectData blur;
@@ -533,10 +626,18 @@ DRIP_NS_BEGIN
             d.slashAngle = b.slashAngle;
             d.combo      = b.combo;
             d.impact     = b.impact;
+            d.plainKnit  = b.plainKnit;
+            d.caught     = b.caught;
+            d.pulled     = b.pulled;
+            d.quietSilk  = b.quietSilk;
+            d.silkPoint  = b.silkPoint;
             d.force      = b.force;
             d.shatterReducedMotion = b.shatterReducedMotion;
+            d.frame         = {float(b.winPx.x - b.burnPx.x), float(b.winPx.y - b.burnPx.y), float(b.burnPx.x + b.burnPx.w - b.winPx.x - b.winPx.w), float(b.burnPx.y + b.burnPx.h - b.winPx.y - b.winPx.h)};
+            d.rounding      = b.rounding;
+            d.roundingPower = b.roundingPower;
             if (!RMODACTIVE) {
-                const auto BPX  = boundsFor(b.kind, d.drawPx, b.monSize, b.monScale, b.force, b.shatterReducedMotion);
+                const auto BPX  = boundsFor(b, d.drawPx);
                 d.boundsLogical = BPX.copy().scale(1.0 / b.monScale).expand(2);
             } else
                 d.boundsLogical = CBox{0, 0, monitor->m_size.x, monitor->m_size.y};
@@ -560,6 +661,25 @@ DRIP_NS_BEGIN
         auto kind = d.kind;
         if (!d.shatterReducedMotion && !fx::ready(kind))
             kind = drip::Kind::BURN; // an effect that failed to build falls back to the burn
+
+        if (d.ground) {
+            GLint size[4] = {};
+            glGetIntegerv(GL_VIEWPORT, size);
+            if (size[0] || size[1] || size[2] <= 0 || size[3] <= 0)
+                return;
+            drip::FrameInput in;
+            const auto       M = g_pHyprRenderer->projectBoxToTarget(ctx, CBox{0, 0, 1, 1}).getMatrix();
+            for (int i = 0; i < 9; ++i)
+                in.projection[i] = M[i % 3 * 3 + i / 3];
+            in.fbSize[0] = size[2];
+            in.fbSize[1] = size[3];
+            const float BOX[4] = {(float)d.drawPx.x, (float)d.drawPx.y, (float)d.drawPx.w, (float)d.drawPx.h};
+            std::copy(BOX, BOX + 4, in.box);
+            CGLStateGuard guard;
+            CGLStateGuard::prepareForEffect();
+            fx::lib()->keepGround(in);
+            return;
+        }
 
         const auto TEX = d.fb ? d.fb->getTexture() : nullptr;
         if (!TEX || !TEX->m_texID || d.texSize.x < 1 || d.texSize.y < 1 || !ctx.m_data.pMonitor)
@@ -626,11 +746,24 @@ DRIP_NS_BEGIN
         in.seed      = d.seed;
         in.alpha     = std::clamp(d.alpha, 0.F, 1.F);
 
+        if (kind == drip::Kind::NIGHTCAP)
+            in.smokeTheme = config::smokeTheme();
         in.slashAngle = d.slashAngle;
         in.combo = d.combo;
+        if (kind == drip::Kind::ECLIPSE) {
+            const float K = ctx.m_data.renderModif.combinedScale();
+            for (int i = 0; i < 4; ++i)
+                in.frame[i] = d.frame[i] * K;
+            in.radius     = d.rounding * K;
+            in.roundPower = d.roundingPower;
+        }
         in.impact[0] = static_cast<float>(d.impact.x);
         in.impact[1] = static_cast<float>(d.impact.y);
         in.force = d.force;
+        in.plainKnit = d.plainKnit;
+        in.caught = d.caught;
+        in.pulled = d.pulled;
+        silkFields(in, d.quietSilk, d.silkPoint);
         in.shatterReducedMotion = d.shatterReducedMotion;
         in.captureSlimeBackdrop = kind == drip::Kind::SLIME && config::refraction();
 
@@ -705,6 +838,7 @@ DRIP_NS_BEGIN
             LOG(Log::DEBUG, "[hypr-drip] finished {} burn(s), {} left", BEFORE - m_burns.size(), m_burns.size());
 
         if (m_burns.empty()) {
+            fx::rest();
             if (m_timer)
                 m_timer->updateTimeout(std::nullopt);
         } else

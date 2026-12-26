@@ -310,8 +310,6 @@ class Engine:
     def do_action(self, req):
         ch = model.chapter(req["chapter"], self.data)
         opt = next(o for o in ch["options"] if o["id"] == req["option"])
-        if req.get("then") and opt.get("then"):
-            opt = opt["then"]
         if opt.get("run_seq"):
             for i, c in enumerate(opt["run_seq"]):
                 runner.run(c, timeout=20)

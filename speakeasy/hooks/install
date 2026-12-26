@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# speakeasy hooks/install [--uninstall]: the program, its key and its settings page. No service: the key starts it.
+set -euo pipefail
+. "${HYPRBRO_ROOT:?}/core/lib/hooks.sh"
+export HYPRBRO_COMPONENT=speakeasy
+bro_env_sane || exit 3
+here=$HYPRBRO_ROOT/speakeasy lib=$HYPRBRO_LIB/speakeasy
+if [[ ${1:-} == --uninstall ]]; then
+    "$here/hooks/bail" || :
+    bro_unput_all
+    exit 0
+fi
+if ! bro_dry_run; then
+    digest=$(cd "$here" && sha256sum Makefile src/* proto/* | sha256sum)
+    if [[ ! -x $lib/speakeasy || $(cat "$lib/source" 2>/dev/null || :) != "$digest" ]]; then
+        dir=$(bro_build_dir speakeasy)
+        make -s -j4 -C "$here" BUILD="$dir" build
+        bro_put "$dir/speakeasy" "$lib/speakeasy" 0755
+        printf '%s\n' "$digest" | bro_put_text "$lib/source"
+        bro_build_done "$dir"
+    fi
+fi
+bro_fragment 98 speakeasy <"$here/hyprland/speakeasy.lua"
+jq --arg root "$HYPRBRO_ROOT" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' \
+    "$here/customize/speakeasy.json" | bro_put_text "${XDG_DATA_HOME:-$HOME/.local/share}/hyprbro/customize/speakeasy.json"

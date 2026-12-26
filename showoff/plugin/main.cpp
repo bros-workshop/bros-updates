@@ -17,9 +17,11 @@
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
+#include <hyprland/src/desktop/view/LayerSurface.hpp>
 #include <hyprland/src/desktop/view/window/WindowMetadata.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/ipc/s1/S1.hpp>
+#include <hyprland/src/managers/SessionLockManager.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
@@ -135,7 +137,8 @@ void main() {
         add += (line * 1.05 + halo) * amp * scanMod;
         float cell = max(2.0, floor(2.0 * k + 0.5));
         float nuc = step(0.988, hash(floor(px / cell) + 17.0)) * exp(db / (5.0 * k)) * step(db, 0.0) * smoothstep(-14.0 * k, -2.0 * k, db);
-        add += vec3(nuc) * amp * 1.4;
+        vec2 glint = fract(px / cell) - 0.5;    // round: at this size a bare cell shows as a square
+        add += vec3(nuc) * exp(-dot(glint, glint) * 14.0) * amp * 1.6;
     }
 
     float e = c < 120.0 ? 1.0 - (1.0 - c / 120.0) * (1.0 - c / 120.0) : exp(-(c - 120.0) / 45.0);
@@ -144,7 +147,8 @@ void main() {
         vec2 r = px - seedP;
         float along = (r.x - r.y) * 0.70710678, across = (r.x + r.y) * 0.70710678;
         float rad = (1.8 + 3.6 * e) * ks;
-        float core = smoothstep(rad + 1.5, rad - 1.5, sr) * smoothstep(0.0, 0.25, e);
+        // A card's hard bright dot would be a white disc across a whole frame. It falls off softly instead.
+        float core = exp(-sr * sr / (rad * rad * 0.20)) * smoothstep(0.0, 0.25, e);
         float halo = exp(-sr / ((5.0 + 17.0 * e) * ks)) * 0.85 * e;
         float rays = (exp(-abs(across) / (0.9 * ks)) * exp(-abs(along) / ((10.0 + 34.0 * e) * ks)) * 0.9
                     + exp(-abs(along) / (0.9 * ks)) * exp(-abs(across) / ((6.0 + 16.0 * e) * ks)) * 0.40) * e;
@@ -229,6 +233,48 @@ void main() {
             std::istringstream in(args);
             std::string        verb;
             in >> verb;
+            if (verb == "frame") {
+                std::string addr;
+                in >> addr;
+                const auto w = find(addr);
+                const auto tex = texture(w);
+                if (!tex || !tex->m_texID)
+                    return "waiting\n";
+                watch(w);
+                for (const auto& entry : m_watched)
+                    if (entry.window.lock() == w)
+                        return std::to_string(entry.serial) + " " + std::to_string((int)tex->m_size.x) + " " +
+                            std::to_string((int)tex->m_size.y) + "\n";
+                return "waiting\n";
+            }
+            if (verb == "layer") {
+                std::string prefix;
+                in >> prefix;
+                for (const auto& mon : State::monitorState()->monitors())
+                    for (const auto& level : mon->m_layerSurfaceLayers)
+                        for (const auto& ref : level) {
+                            const auto layer = ref.lock();
+                            if (!layer || !layer->mapped() || !layer->m_namespace.starts_with(prefix))
+                                continue;
+                            const auto res = layer->resource();
+                            if (res && res->m_current.texture && res->m_current.texture->m_texID)
+                                return "painted\n";
+                        }
+                return "waiting\n";
+            }
+            if (verb == "backup") {
+                std::string addr;
+                in >> addr;
+                m_backup = find(addr);
+                return "ok\n";
+            }
+            if (verb == "zoom") {
+                double z = 1;
+                in >> z;
+                m_zoom = std::clamp(z, 1., 2.5);
+                redraw();
+                return "ok\n";
+            }
             if (verb == "show") {
                 std::string addr;
                 in >> addr;
@@ -304,7 +350,7 @@ void main() {
                          m_dead ? ", stopped after an error" : m_broken ? ", shader failed" : "");
                 return buf;
             }
-            return "showoffmix show|wipe|dump|status|off\n";
+            return "showoffmix show|wipe|frame|layer|backup|zoom|dump|status|off\n";
         }
 
         // called from the pass element with Hyprland's GL context current
@@ -328,11 +374,26 @@ void main() {
             glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao);
             glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &arrayBuf);
             glGetIntegerv(GL_ACTIVE_TEXTURE, &activeTex);
+            // A freshly imported stage buffer has no mip levels. Before
+            // Hyprland first draws it, the default minifier may still
+            // require them. Use our own complete, non-mipmapped sampler.
+            if (!m_sampler) {
+                glGenSamplers(1, &m_sampler);
+                glSamplerParameteri(m_sampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glSamplerParameteri(m_sampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glSamplerParameteri(m_sampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glSamplerParameteri(m_sampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            }
+            GLint sampler0, sampler1;
             glActiveTexture(GL_TEXTURE0);
+            glGetIntegerv(GL_SAMPLER_BINDING, &sampler0);
             glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex0);
             if (extA)
                 glGetIntegerv(GL_TEXTURE_BINDING_EXTERNAL_OES, &ext0);
             glActiveTexture(GL_TEXTURE1);
+            glGetIntegerv(GL_SAMPLER_BINDING, &sampler1);
+            glBindSampler(0, m_sampler);
+            glBindSampler(1, m_sampler);
             glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex1);
             if (extB)
                 glGetIntegerv(GL_TEXTURE_BINDING_EXTERNAL_OES, &ext1);
@@ -375,7 +436,21 @@ void main() {
             glEnableVertexAttribArray(0);
             glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 0, nullptr);
             glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+#ifdef SHOWOFF_PIXEL_PROBE
+            // Diagnostic builds only. Sample the rendered target before
+            // handing it to the compositor, independent of screencopy.
+            if (c >= 690 && c < 940) {
+                unsigned char pixels[4 * 16];
+                glReadPixels(vp[0] + vp[2]/2, vp[1] + vp[3]/2, 16, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+                int rgb = 0;
+                for (int i = 0; i < 16; ++i)
+                    rgb += pixels[4*i] + pixels[4*i+1] + pixels[4*i+2];
+                note('r', rgb);
+            }
+#endif
 
+            glBindSampler(0, sampler0);
+            glBindSampler(1, sampler1);
             glBindVertexArray(vao);
             glBindBuffer(GL_ARRAY_BUFFER, arrayBuf);
             glActiveTexture(GL_TEXTURE1);
@@ -426,7 +501,10 @@ void main() {
                 return;
             auto& x  = m_watched.emplace_back();
             x.window = w;
-            x.commit = res->m_events.commit.listen([this, n = (float)(m_watched.size() - 1)] { note('c', n); });
+            x.commit = res->m_events.commit.listen([this, n = m_watched.size() - 1] {
+                ++m_watched[n].serial;
+                note('c', n);
+            });
         }
 
         static SP<Render::ITexture> texture(const PHLWINDOW& w) {
@@ -456,6 +534,8 @@ void main() {
         }
 
         void draw(const PHLMONITOR& mon, Render::CRenderContext& ctx) {
+            if (g_pSessionLockManager && g_pSessionLockManager->isSessionLocked())
+                return; // the lock screen is what is on show
             float c = clock();
             if (m_wipe.armed && c >= CRUISE_END) {  // the wipe is over: the arriving deck is the one on show
                 m_cur        = m_wipe.to;
@@ -463,9 +543,16 @@ void main() {
                 c = -1;
             }
             const auto cur  = m_cur.lock();
-            const auto texA = texture(cur);
-            if (!texA)
-                return;
+            auto texA = texture(cur);
+            if (!texA) {
+                texA = texture(m_backup.lock());
+                if (!texA) {
+                    if (cur)
+                        note('x');
+                    return;
+                }
+                note('b');
+            }
             const auto size = mon->m_transformedSize;
             const auto texB = c >= 0 ? texture(m_wipe.to.lock()) : nullptr;
             if (texB) {
@@ -475,10 +562,18 @@ void main() {
                 g_pHyprRenderer->damageMonitor(mon);  // and the next frame, whatever the stages do
                 return;
             }
-            note('s');
+            for (const auto& entry : m_watched)
+                if (entry.window.lock() == cur) {
+                    note('s', entry.serial);
+                    break;
+                }
             CTexPassElement::SRenderData data;
             data.tex = texA;
-            data.box = CBox{0.0, 0.0, size.x, size.y};
+            // Zoom from the top right. Never magnify a source texel beyond a panel pixel.
+            const double z = std::clamp(std::min({m_zoom, texA->m_size.x / size.x, texA->m_size.y / size.y}), 1., 2.5);
+            data.box = CBox{size.x * (1. - z), 0.0, size.x * z, size.y * z};
+            if (z > 1.)
+                note('z', z);
             g_pHyprRenderer->addPassElement(ctx, makeUnique<CTexPassElement>(std::move(data)));
         }
 
@@ -524,16 +619,18 @@ void main() {
             return prog;
         }
 
-        PHLWINDOWREF        m_cur;
+        PHLWINDOWREF        m_cur, m_backup;
+        double              m_zoom = 1.;
         Wipe                m_wipe;
         std::vector<Rec>    m_log;
         struct Watched {
             PHLWINDOWREF        window;
+            uint64_t            serial = 0;
             CHyprSignalListener commit;
         };
         std::vector<Watched> m_watched;
         CHyprSignalListener  m_stage, m_presented;
-        GLuint              m_prog[4] = {}, m_vao = 0, m_vbo = 0;
+        GLuint              m_prog[4] = {}, m_vao = 0, m_vbo = 0, m_sampler = 0;
         bool                m_dead = false, m_broken = false;
     };
 

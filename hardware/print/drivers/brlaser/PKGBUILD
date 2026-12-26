@@ -1,0 +1,35 @@
+# brlaser for BrOS's printer collection. An input for ../../pack.py, never installed on its own.
+pkgname=brlaser
+pkgver=6.2.8
+pkgrel=1
+pkgdesc='Brother laser printer driver'
+arch=(x86_64)
+url='https://github.com/Owl-Maintain/brlaser'
+license=(GPL-2.0-or-later)
+depends=(libcups)
+makedepends=(cmake cups)
+source=("brlaser-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=(16dae855aa7fff0eef0c05398fab37678243d7d610fa5f9af0d3a2cc9bf08cb0)
+
+prepare() {
+  # Four printers' USB IDs are misspelled in 6.2.8, so nothing could ever match them.
+  sed -i 's/"MFG:Brother;MFG:Brother;/"MFG:Brother;/; s/"MMFG:/"MFG:/' brlaser-$pkgver/brlaser.drv.in
+}
+
+build() {
+  cmake -S brlaser-$pkgver -B build -DCMAKE_BUILD_TYPE=None -DCMAKE_SKIP_RPATH=ON
+  cmake --build build -j2
+  # One description for each printer, in English. The two test drivers name no real printer.
+  ppdc -d ppd build/brlaser.drv
+  rm ppd/br0000.ppd ppd/br0000d.ppd
+}
+
+check() {
+  ctest --test-dir build --output-on-failure
+}
+
+package() {
+  install -Dm755 build/rastertobrlaser "$pkgdir/filters/rastertobrlaser"
+  install -Dm644 -t "$pkgdir/usr/share/ppd/brlaser" ppd/*.ppd
+  install -Dm644 brlaser-$pkgver/COPYING "$pkgdir/usr/share/licenses/brlaser/COPYING"
+}

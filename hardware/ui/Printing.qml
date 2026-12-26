@@ -120,6 +120,8 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: contentHeight > height
+        Accessible.role: Accessible.Pane
+        Accessible.name: page.subject
         ScrollBar.vertical: ScrollBar {}
         Keys.onUpPressed: contentY = Math.max(0, contentY - 52)
         Keys.onDownPressed: contentY = Math.min(Math.max(0, contentHeight-height), contentY + 52)
@@ -135,6 +137,8 @@ Item {
                       : page.checked ? page.checked.state : page.needsAttention ? "Needs attention" : "Print queue"
                 font.weight: Font.Bold
                 pixels: (ui.small ? 21 : 26) + ui.extra
+                Accessible.role: Accessible.Heading
+                onTextChanged: Accessible.announce(text)
             }
             Ink {
                 width: parent.width
@@ -215,6 +219,7 @@ Item {
                     }
                     Chip {
                         text: hp.expanded ? "Hide details" : "Details"
+                        Accessible.name: text + " of HP’s driver"
                         size: 12 + ui.extra
                         height: 32
                         onClicked: hp.expanded = !hp.expanded
@@ -294,6 +299,7 @@ Item {
                 Ink {
                     width: parent.width
                     text: page.queue?.jobs.length ? "Your documents" : "Nothing waiting to print."
+                    Accessible.role: Accessible.Heading
                     pixels: 17 + ui.extra; font.weight: Font.Bold
                 }
                 Repeater {

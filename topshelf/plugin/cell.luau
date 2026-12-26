@@ -20,8 +20,13 @@ local questions = layout == "four-questions"
 local spine = layout == "spine"
 local sharesPower = questions or spine
 local meters = require("./meter_layout.luau")
-local wattsKey = "rack.watts." .. (output or "")
-local watts = noctalia.state.get(wattsKey) or {}
+-- The power these two write in the battery's pill, from the same reading as the meters.
+local reading = require("./lib/reading.luau")
+local watts = {}
+local function hear(now)
+  local w, from = reading.watts(now and now.power or {})
+  watts = { text = reading.wattsText(w), tip = reading.wattsTip(from) }
+end
 local TESTBED = noctalia.getenv("TOPSHELF_TESTBED") == "1"
 local send = core.normLevel(noctalia.state.get("send"))
 local sendStatus = noctalia.state.get("send-control-status") or {}
@@ -163,9 +168,8 @@ local function render()
     elseif mark == "charge" then (if dark then "#8a5a00" else "#ffda64") else "on_surface"
   local label = if counters.batteryFull(bat.status, cap) or (cap == 100 and bat.status ~= "Discharging") then "full"
     elseif t then t elseif cap then tostring(cap) .. "%" else "—"
-  if layout == "headline" then
-    noctalia.state.set("cell.low." .. (output or ""), if low then label else "")
-  end
+  local told = if low then label else ""      -- the meters' summary says it too
+  if noctalia.state.get("cell.low." .. (output or "")) ~= told then noctalia.state.set("cell.low." .. (output or ""), told) end
   local level = cap
   if cap and not HP then
     if SKIN == "hearts" then level = battery.steps(cap, COUNT * 4)
@@ -250,7 +254,10 @@ function update()
   sample()
 end
 if sharesPower then
-  noctalia.state.watch(wattsKey, function(v) watts = v or {}; render() end)
+  reading.ask("meters")
+  reading.ask("power")
+  hear(noctalia.state.get("reading"))
+  noctalia.state.watch("reading", function(now) hear(now); render() end)
 end
 noctalia.state.watch("power", refreshNow)
 noctalia.state.watch("tick", function(n)

@@ -23,12 +23,15 @@ import time
 
 from . import chapters, env, safety, state, text
 
+sys.path.append(str(env.ROOT / "core/lib"))
+from quick_args import Parser  # noqa: E402
+
 SAY = {cid: chapters.load_raw(cid)["chapter"]["say"] for cid in env.ALL}
 SUBCOMMANDS = ["stop", "status", "set", "get", "unset", "check", "plan"]   # lingo checks its catalog against this
 
 
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="bro tutorial", description=f"Linux 101 with {chapters.TUTORIAL_GUIDE} on your desktop.",
+    p = Parser(prog="bro tutorial", description=f"Linux 101 with {chapters.TUTORIAL_GUIDE} on your desktop.",
                                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     p.add_argument("words", nargs="*", help="house | files | terminal | fixing | all | again, or stop / status / set / get / "
                                             "unset / check / plan")
@@ -57,13 +60,28 @@ def _chapters_from(words: list[str]) -> tuple[list[str], bool, bool]:
     return picked, again, everything
 
 
+def page(st: dict) -> dict:
+    """What the Tutorial page in Toggles says at the top. The flag on its steps is lit once everything has been watched."""
+    names = {c: chapters.load_raw(c)["chapter"]["title"] for c in env.ALL}
+    done = [c for c in env.ALL if c in st["done"]]
+    said = {"lamps": [1, int(len(done) == len(names))]}
+    if st["playing"]:
+        return said | {"title": "Playing now", "detail": names.get(state.now()) or names.get(st["chapter"], "")}
+    if st["chapter"] in names:
+        return said | {"title": "You stopped in " + names[st["chapter"]], "detail": "All of Linux 101 picks it up there."}
+    if not done:
+        return said | {"title": "Nothing watched yet", "detail": "Show Me Around takes about three minutes."}
+    return said | {"title": "You’ve watched them all" if len(done) == len(names) else f"Watched {len(done)} of {len(names)}",
+                   "detail": ", ".join(names[c] for c in done)}
+
+
 def cmd_status(as_json: bool) -> int:
     pos = state.position()
     pid = state.running_pid()
     st = {"playing": bool(pid), "pid": pid, "chapter": pos.get("chapter", ""), "beat": pos.get("beat", ""),
           "done": pos.get("done", []), "settings": state.settings()}
     if as_json:
-        print(json.dumps(st))
+        print(json.dumps(dict(st, page=page(st))))
         return 0
     if pid and state.now() == env.TOUR:
         print(f"Playing now: {chapters.load_raw(env.TOUR)['chapter']['title']}. bro tutorial stop ends it.")

@@ -596,8 +596,8 @@ function M.signal(level)          -- 0..4 Wi-Fi bars, emissive when lit
 end
 
 -- quick toggle tile: an octagon; active = accent glass, bright leading edge fading along the top
-function M.tile(glyph, label, sub, on, onClick, width)
-  local key = label
+function M.tile(glyph, label, sub, on, onClick, width, id)
+  local key = id or label
   local click, hover = interact(key, onClick)
   local hov, sc = anim.hovered[key], pressScale(key)
   local flash = pressing(key)
@@ -606,7 +606,7 @@ function M.tile(glyph, label, sub, on, onClick, width)
   return M.frame({
     -- a fresh node per look: the rainbow edges are rows where the plain edges are boxes, and a node reused across
     -- that change kept its old layout (the bottom rainbow was drawn through the "on" label after a click)
-    key = label .. (if on then ":on" else ":off") .. (if rainbow then ":rb" else ""),
+    key = key .. (if on then ":on" else ":off") .. (if rainbow then ":rb" else ""),
     w = W, h = 58, cut = 9, ew = if on then 1.5 else 1, padH = 2, gap = 3,
     fill = if on and M.RAINBOW then (if hov then "surface_container/0.55" else "surface_container/0.45")
       elseif on then core.alpha(pal.accent, if hov then 0.26 else 0.19) elseif hov then "surface_container/0.40" else FILL,
@@ -624,9 +624,9 @@ function M.tile(glyph, label, sub, on, onClick, width)
 end
 
 -- action chip: a hex (top-left + bottom-right cut, the house "tab")
-function M.action(glyph, label, onClick, accent, maxW)
+function M.action(glyph, label, onClick, accent, maxW, id)
   local c = accent or pal.accent
-  local key = label
+  local key = id or label
   local click, hover = interact(key, onClick)
   local hov, flash = anim.hovered[key], pressing(key)
   return M.frame({
@@ -641,8 +641,8 @@ function M.action(glyph, label, onClick, accent, maxW)
 end
 
 -- icon button: a small octagon
-function M.iconButton(glyph, onClick, on, tip)
-  local key = tip or glyph
+function M.iconButton(glyph, onClick, on, tip, id)
+  local key = id or tip or glyph
   local click, hover = interact(key, onClick)
   local hov, flash = anim.hovered[key], pressing(key)
   return M.frame({

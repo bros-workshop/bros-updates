@@ -18,7 +18,7 @@ examples = [
     ["bro update my apps", "update your Flatpak apps"],
 ]
 safety = "read"
-say = ["apps", "open apps", "show me the app store"]
+say = ["apps", "open apps", "app store", "open the app store", "show me the app store"]
 theme = "apps"
 validate = { kind = "source", files = ["apps/lib/manager.py"], subs = "py:ACTIONS", ignore = ["--assumeyes", "--noninteractive", "--appstream", "--reload-catalog", "--portable-kind", "--show-metadata", "--arch", "--branch", "--if-not-exists", "--user", "--system", "--app", "--columns"] }
 
@@ -92,6 +92,19 @@ safety = "changes"
 args = [{ name = "APP", optional = true, summary = "name of one installed Flatpak app" }]
 flags = [{ name = "--json", summary = "stream progress and results" }, { name = "--scope", arg = "SCOPE", summary = "select an exact app installation" }]
 
+[[command]]
+path = "apps use"
+summary = "move your games to the Steam in BrOS"
+hidden = true
+safety = "changes"
+args = [{ name = "APP", summary = "steam" }]
+flags = [{ name = "--json", summary = "stream progress and results" }]
+
+[[phrase]]
+say = ["use the steam in bros", "move my games to the steam in bros", "use bros's steam"]
+run = "apps use steam"
+theme = "apps"
+
 [[phrase]]
 say = ["get {text}", "get me {text}", "install {text}", "install me {text}"]
 run = "apps add {text}"
@@ -132,6 +145,11 @@ theme = "apps"
 [[phrase]]
 say = ["show app details for {text}"]
 run = "apps details {text}"
+theme = "apps"
+
+[[phrase]]
+say = ["open|start|launch|run steam", "play (my) steam games", "open|show (me) my steam games|library"]
+run = "apps open steam"
 theme = "apps"
 
 [[phrase]]

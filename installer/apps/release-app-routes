@@ -18,9 +18,12 @@ SOURCE = Path(__file__).resolve().parent
 LIB = Path("usr/lib/bros-install")
 STEAM_PROFILE = LIB / "steam-profile"
 AUTOSTART = Path("etc/xdg/autostart/bros-steam-setup.desktop")
+SETUP_DONE = Path("var/lib/bros-install/desktop-ready")
 OLD_QUEUE = LIB / "app-queue"
 OLD_INSTALL = LIB / "install-app"
 STEAM_WRAPPER = Path("usr/local/bin/steam")
+STEAM_ENTRY = Path("usr/local/share/applications/steam.desktop")
+STEAM_LINKS = STEAM_ENTRY.with_name("mimeinfo.cache")
 FACTORY_STEAM_WRAPPER = b"""\
 #!/bin/sh
 if [ -c /dev/dri/bros-nvidia ]; then
@@ -38,6 +41,8 @@ if [ -c /dev/dri/bros-nvidia ]; then
 fi
 exec /usr/bin/steam "$@"
 """
+# How every launcher made from installer/apps/steam begins.
+LAUNCHER_MARK = b"#!/bin/sh\n# BrOS starts Steam here."
 LEGACY_POLICIES = (
     Path("usr/share/polkit-1/actions/org.bros.install-app.policy"),
     Path("etc/polkit-1/rules.d/49-bros-install-app.rules"),
@@ -140,6 +145,47 @@ def stock_steam_wrapper(root):
     except (OSError, ValueError):
         pass
     return None
+
+
+def steam_launcher_free(root):
+    """The launcher's place is free or holds one BrOS put there. A person's own file stays."""
+    path = root / STEAM_WRAPPER
+    try:
+        directory(root, STEAM_WRAPPER.parent)
+        info = path.lstat()
+    except FileNotFoundError:
+        return True
+    except (OSError, ValueError):
+        return False
+    if stock_steam_wrapper(root):
+        return True
+    if stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid() and info.st_size <= 65536:
+        contents = path.read_bytes()
+        return contents == HYBRID_STEAM_WRAPPER or contents.startswith(LAUNCHER_MARK)
+    return False
+
+
+def steam_entry_free(root):
+    """The menu entry's place is free or its entry starts the launcher, like the one hybrid.py wrote."""
+    path = root / STEAM_ENTRY
+    try:
+        directory(root, STEAM_ENTRY.parent)
+        info = path.lstat()
+    except FileNotFoundError:
+        return True
+    except (OSError, ValueError):
+        return False
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_size > 65536:
+        return False
+    starts = re.findall(rb"^Exec=(\S+)", path.read_bytes(), re.M)
+    return set(starts) == {b"/" + os.fsencode(STEAM_WRAPPER)}
+
+
+def steam_routes(root):
+    """The files activate() publishes for Steam besides PATHS, so undo can put back what was there."""
+    if not steam_launcher_free(root):
+        return []
+    return [STEAM_WRAPPER, *([STEAM_ENTRY, STEAM_LINKS] if steam_entry_free(root) else [])]
 
 
 def migrate_steam_wrapper(root):
@@ -420,7 +466,16 @@ def activate(root, steam):
     publish(root, OLD_QUEUE, (SOURCE / "app-queue").read_bytes(), 0o755)
     publish(root, AUTOSTART, (SOURCE / AUTOSTART.name).read_bytes(), 0o644)
     if steam:
-        publish(root, STEAM_PROFILE, b"steam\n", 0o644)
+        # Setup's first session starts Steam early. An update never downloads Steam on its own.
+        finished = os.path.lexists(root / SETUP_DONE)
+        publish(root, STEAM_PROFILE, b"steam\n" if finished else b"steam first-session\n", 0o644)
+        routes = steam_routes(root)
+        if STEAM_WRAPPER in routes:
+            publish(root, STEAM_WRAPPER, (SOURCE / "steam").read_bytes(), 0o755)
+        if STEAM_ENTRY in routes:
+            publish(root, STEAM_ENTRY, (SOURCE / STEAM_ENTRY.name).read_bytes(), 0o644)
+            # steam:// links in a browser are found through this index of the folder.
+            subprocess.run(["/usr/bin/update-desktop-database", "--quiet", root / STEAM_ENTRY.parent], check=False)
 
 
 def main(argv):

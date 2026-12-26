@@ -5,6 +5,7 @@ from io import BytesIO
 from math import ceil
 import os
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -12,7 +13,9 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import actor
+import bruddy_settings
 import desktop
+import holes
 import moves
 import terrain
 from figure import beats, pastimes, Renderer
@@ -36,6 +39,9 @@ def setup(name, folder, reduced=False):
         end = replace(c, x=1060 if name != "tuck" else 150)
     s.start(name, c, end, 100)
     return s
+
+
+TURNS = dict(brace=.3, look_back=.31, draw_in=.2, look_round=beats.turns.LOOK, kickflip=1.3, step_over=1.2, hop_over=1.3)
 
 
 class Motions(unittest.TestCase):
@@ -107,7 +113,7 @@ class Motions(unittest.TestCase):
                     _, joints, view, *_ = renderer.gl.figure_draw.call_args.args
                     self.assertAlmostEqual(joints[3], height/96)
                     self.assertAlmostEqual(view[1], max(46, head_top(joints, height/96)+1), places=4)
-                    if head == "golden-era" and height == 72 and t == 1.84:
+                    if head == "ring" and height == 72 and t == 1.84:
                         self.assertAlmostEqual(view[1]-46, 14, delta=1)
 
     def test_tiled_window_reactions_and_requested_hobbies(self):
@@ -165,9 +171,10 @@ class Motions(unittest.TestCase):
             frame(start+9.1)
             self.assertEqual(s.animation.name, "board")
             x = s.last_picture[1][0]
-            frame(start+12)
+            frame(start+14)
             self.assertGreater(abs(s.last_picture[1][0]-x), 90)
             self.assertEqual(s.last_picture[1][1], 160)
+            start += 4.9                # his ride and the way off it take twelve seconds
             frame(start+16.2)
             self.assertTrue(s.animation.shelf_hop)
             frame(start+16.8)
@@ -603,6 +610,286 @@ class Motions(unittest.TestCase):
             self.assertLess(abs(tap[69]-tap[70]-tap[53]-5), 2)
             self.assertLess(joints("sack", "play", i+1)[13], tap[13])
 
+    def test_every_act_fits_his_tile(self):
+        """The hat, the wand and everything he conjures, on every head. A cut shows as a straight line in the air."""
+        from figure import camp, repertoire
+        renderer = Renderer()
+        self.addCleanup(renderer.close)
+
+        def draw(pose, head, hat):
+            image = actor.render({}, 72, pose, renderer=renderer, sample=("mapped", .65, 0),
+                                 look=("house", head, False, 50, False, None, hat))
+            self.assertTrue(renderer.handle)
+            return bytes(image.get_data()), image.get_stride()
+
+        heads = sorted(MATERIALS)
+        cases = [(name, turn) for name, (versions, _) in repertoire.VERSIONS.items() for turn in versions]
+        for n, (name, turn) in enumerate([*cases, *cases]):
+            hat, head = name == "magic_trick" or n % 2, heads[n % len(heads)]
+            opt = dict(seed=n, turn=turn, deck=head, hat=hat, facing=1, variant=1)
+            length = beats.plan(name, (200, 140), (200, 140), 72, opt)
+            for i in range(9):
+                pose = dict(moves.pose("neutral"), _beat=(name, length*(i+.5)/9, opt))
+                data, stride = draw(pose, head, hat)
+                self.assertEqual(max(data[3:stride:4]+data[3::stride]+data[stride-1::stride]), 0, (name, turn, head, i))
+        # The hat changes nothing below his head: his hand is still in front of the wheel it spins.
+        pose = camp.perform(moves.pose("camp_sit"), ("tune", "play", 5))
+        (bare, _), (hat, _) = (draw(pose, "fire", on) for on in (False, True))
+        low = len(bare)*3//5
+        self.assertNotEqual(bare[:low], hat[:low])
+        self.assertLess(max(abs(a-b) for a, b in zip(bare[low:], hat[low:])), 25)
+
+    def test_every_act_starts_and_ends_where_he_was(self):
+        """From his feet or his seat, with nothing jumping on the way. The quickest thing he does is let go of scarves."""
+        from figure import acts, packet, repertoire
+        seat = dict(moves.pose("camp_sit"))
+        packet(seat, actor.rig.solve(seat, actor.BODY), ("mapped", .65, 0), 0, 1, "House")
+        parts = (4, 5), (12, 13), (16, 17), (32, 33), (52, 53), (43, 39), (63, 59)
+        for name, (versions, _) in repertoire.VERSIONS.items():
+            for turn in versions:
+                for held in (None, seat["_joints"][:]):
+                    with self.subTest(name=name, turn=turn, seated=bool(held)):
+                        act = beats.act(name, dict(seed=turn+1, turn=turn, deck="fire", hat=True, held=held, facing=1, variant=1))
+                        home = held or acts.stand()
+                        frames = [act.pose(i/24)[0][:] for i in range(int(act.length*24)+1)]
+                        for v in (frames[0], act.pose(act.length)[0]):
+                            self.assertLess(max(abs(v[i]-home[i]) for part in parts for i in part), 2.5)
+                        self.assertLess(max(((b[x]-a[x])**2+(b[y]-a[y])**2)**.5
+                                            for a, b in zip(frames, frames[1:]) for x, y in parts), 40)
+                        self.assertTrue(4 < act.length < 24, act.length)
+
+    def test_he_never_does_the_same_thing_twice_in_a_row(self):
+        from figure import repertoire
+        for hat in (False, True):
+            r = repertoire.Repertoire()
+            names = [r.pick(hat, 0) for _ in range(280)]
+            self.assertEqual("magic_trick" in names, hat)
+            self.assertAlmostEqual(names.count("push_ups"), 280//(14 if hat else 8), delta=3)
+            for name, (versions, kinds) in repertoire.VERSIONS.items():
+                dealt = [r.version(name, 0) for _ in range(20*len(versions))]
+                self.assertEqual(set(dealt), set(versions))
+                self.assertTrue(all(a % kinds != b % kinds for a, b in zip(dealt, dealt[1:])), name)
+        # Four minutes at the least, and half of that once he has sat in one place for long.
+        r.patience, r.last = 240, 0
+        self.assertFalse(r.due(1, "here") or r.due(239, "here"))
+        self.assertTrue(r.due(240, "here"))
+        r.last = 600
+        self.assertFalse(r.due(660, "here"))
+        self.assertTrue(r.due(730, "here"))
+        self.assertFalse(r.due(731, "a new seat"))
+        self.assertEqual({repertoire.moment("magic_trick", dict(hat=False, turn=3)), repertoire.moment("stretch", dict(turn=2))},
+                         {"trick_no_hat", "stretched"})
+        self.assertTrue(all(repertoire.MOMENTS[name].keys() == set(versions)
+                            for name, (versions, _) in repertoire.VERSIONS.items() if name != "stretch"))
+
+    def performing(self, folder, place, hat=False):
+        """The real session on a pretend clock, at rest in one of the places he lives."""
+        from figure import furnish
+        s = desktop.Session(Mock(), Path(folder))
+        self.addCleanup(s.renderer.close)
+        s.world = window()
+        s.play_breath = lambda now: False
+        s.child, s.surface_visible = Mock(), True
+        s.look = "house", "fire", False, 50, False, None, hat
+        s.contact = terrain.Contact(1, 1100, 600, "overlay", -1, camp=True, home="room")
+        if place == "floor":
+            s.contact, s.clips.sitting = terrain.Contact(0, 600, 700, "bottom", -1), True
+        elif place == "window":
+            mon = dict(id=1, name="private", width=1366, height=768, scale=1, x=0, y=0, focused=True, activeWorkspace={"id": 1})
+            snap = dict(windows=[dict(id=7, box=(10, 45, 1346, 713), fullscreen=False)], focus=7)
+            bar = {"2": [dict(x=0, y=0, w=1366, h=35, namespace="qoopa-bar")]}
+            points, shell, bounds = terrain.contacts(mon, bar, snap, actor.bounds(72), edges_only=True)
+            s.world = terrain.World(mon, points, shell, bounds, snap, actor.bounds(72), None)
+            s.contact = points[0]
+        s.mount = lambda point, plane: (round(point[0]), round(point[1]))
+        clock = patch.object(desktop.time, "monotonic", return_value=10.).start()
+        self.addCleanup(patch.stopall)
+        s.prepare_rest(10)
+        s.stay.started = 1 if place == "chair" else 1e9
+        if place == "chair":
+            s.stay.stage = furnish.WINDOW
+        if place == "window":
+            s.seated = True
+            s.rest()
+
+        def run(until, every=None):
+            while clock.return_value < until and not (every and every()):
+                due = min([d for d in (s.deadline, s.breath_at) if d is not None], default=until)
+                clock.return_value = max(clock.return_value, min(due, until))
+                if due <= until:
+                    s.tick()
+            return clock.return_value
+        s.tick()
+        run(12)
+        return s, run
+
+    def test_he_does_what_he_is_asked_and_goes_back_to_his_seat(self):
+        for place, act in (("room", "yoga"), ("chair", "magic_trick"), ("floor", "push_ups"), ("window", "stretch"),
+                           ("window", "magic_trick")):
+            with self.subTest(place=place, act=act), TemporaryDirectory() as folder:
+                s, run = self.performing(folder, place, hat=place != "floor")
+                s.speech = Mock(active=False)
+                before = s.contact, s.clips.sitting, s.seated
+                self.assertTrue(s.request_move(act, 12) or s.asked)
+                seen = set()
+                run(50, lambda: s.animation and seen.add(s.animation.name) or act in seen and not s.animation)
+                self.assertIn(act, seen)
+                self.assertEqual((s.contact, s.clips.sitting, s.seated), before)
+                self.assertIsNone(s.asked)
+                s.speech.performed.assert_called_once()
+
+    def test_acts_wait_for_a_good_moment_and_the_hat_wants_trying(self):
+        with TemporaryDirectory() as folder:
+            s, run = self.performing(folder, "room")
+            c = s.clips.repertoire
+            for power, wanted in ((False, False), (True, True)):
+                s.on_ac, c.last, c.patience = power, 0, 5
+                self.assertEqual(bool(s.own_act(12)), wanted)
+            self.assertIn(s.animation.name, beats.ACTS)
+            # Asked in the middle of one, he finishes it first. Asked too long ago, he forgets.
+            first = s.animation
+            self.assertFalse(s.request_move("yoga", 12.1))
+            self.assertIs(s.animation, first)
+            self.assertEqual(s.asked[0], "yoga")
+            run(40, lambda: s.animation is not first and s.animation)
+            self.assertTrue(s.animation is None or s.animation.name == "yoga")
+            s.asked = "yoga", 1
+            self.assertFalse(s.answer(50))
+            self.assertIsNone(s.asked)
+            # "I'm going to stretch." The line can only be said where he can do it.
+            s.animation = None
+            self.assertTrue(s.can_play("stretch"))
+            self.assertFalse(s.can_play("magic_trick"))
+            s.motion_mode = "reduced"
+            self.assertFalse(s.can_play("stretch") or s.play_then("stretch", 50) or s.request_move("stretch", 50))
+
+    def test_the_longboard_shows_four_amber_wheels(self):
+        """Two dark wheels side by side once read as a frog's eyes. All four have to show, in amber, clear of the deck."""
+        from figure import camp
+        renderer = Renderer()
+        self.addCleanup(renderer.close)
+
+        def wheels(pose, sample=("mapped", .65, 0)):
+            image = actor.render({}, 96, pose, 2, renderer=renderer, sample=sample, look=("house", "fire", False))
+            self.assertTrue(renderer.handle)
+            data, stride, high = bytes(image.get_data()), image.get_stride(), image.get_height()
+            left = {(x, y) for y in range(high) for x in range(stride//4)
+                    if data[y*stride+4*x+2] > 185 and 95 < data[y*stride+4*x+1] < 200 and data[y*stride+4*x+2]-data[y*stride+4*x] > 125}
+            blobs = []
+            while left:
+                todo, blob = [left.pop()], []
+                while todo:
+                    x, y = todo.pop()
+                    blob.append((x, y))
+                    near = {(x+i, y+j) for i in (-1, 0, 1) for j in (-1, 0, 1)} & left
+                    left -= near
+                    todo += near
+                if len(blob) > 25:
+                    x, y = (sum(n)/len(blob) for n in zip(*blob))
+                    blobs.append((x/2-72, (high-4-y)/2))
+            return sorted(blobs)
+
+        def tune(step):
+            return camp.perform(moves.pose("camp_sit"), ("tune", "play", step))
+
+        pose = tune(12)
+        found = wheels(pose)
+        self.assertEqual(len(found), 4, found)
+        # His hands go by the same turns the board is drawn with.
+        for (x, y), (at, across) in zip(found, ((-41, 13.5), (-41, -13.5), (41, 13.5), (41, -13.5)), strict=True):
+            hub = camp.on_board(pose["_camp"][0], at, -5.3, across)
+            self.assertLess(abs(x-hub[0])+abs(y-hub[1]), 6)
+        # Three marks a wheel: more than half a mark a drawing would look like it turned back.
+        turns = [tune(i)["_camp"][0][70] for i in range(1, camp.PLAY["tune"])]
+        self.assertLess(max(b-a for a, b in zip(turns, turns[1:])), 3.1416/3)
+        riding = moves.pose("neutral")
+        riding["_beat"] = "longboard", 4.2, dict(length=320)
+        x = [x for x, _ in wheels(riding)]
+        self.assertTrue(all(36 < abs(at) < 46 for at in x) and min(x) < 0 < max(x), x)
+
+    def test_he_rides_regular_or_goofy_like_the_pointer(self):
+        """Left foot in front or right, whichever way he goes. Read from the pose, turned back from any mirroring."""
+        from math import cos, sin
+        from figure import board_art, stance
+        for goofy in (False, True):
+            for facing in (1, -1):
+                side = stance.toward(goofy, facing)
+                for name, t, pushing in (("longboard", 1.9, 1), ("longboard", 5.4, 0),
+                                         ("kickturn", .86, 1), ("kickturn", 1.6, 0), ("kickturn", 4.3, 0), ("kickflip", 1.05, 0)):
+                    with self.subTest(name=name, t=t, goofy=goofy, facing=facing):
+                        v = beats.sample(name, t, dict(length=320, side=side), 0, 1)
+                        # A kickturn leaves him going the other way along the same line.
+                        way = facing*(v[84] if name == "kickturn" else 1)
+                        shoes = [(facing*(v[i+8]+3.65*v[88+2*j]), v[i+10]+3.65*v[89+2*j]) for j, i in enumerate((24, 44))]
+                        front = max((0, 1), key=lambda j: shoes[j][0]*way)
+                        toe = facing*v[88+2*front], v[89+2*front]
+                        # His left is a quarter turn from where his toes point.
+                        left_leads = toe[1]*way > 0
+                        self.assertEqual(left_leads, not goofy)
+                        # Its middle sits by the front shoulder, and the shoe is long enough to cover the bare stripe there.
+                        self.assertLess(abs(shoes[front][0]*way-stance.FRONT), 3.2)
+                        x, z = facing*shoes[front][0], shoes[front][1]
+                        across = z*cos(stance.SWING)+x*sin(stance.SWING)
+                        self.assertLess(abs(across-board_art.STRIPE[0]*way)-board_art.STRIPE[1], 7.5*abs(toe[1])+3.2*abs(toe[0]))
+                        # Regular pushes with the right foot, on the toe side. Goofy pushes with the left.
+                        back = 24+20*(1-front)
+                        self.assertEqual(v[back+9] < 9, bool(pushing))
+                        self.assertGreater(v[24+20*front+9], 15)
+                        if pushing:
+                            self.assertGreater(v[back+10]*side*(1 if way*facing > 0 else -1), 11)
+
+    def test_his_board_is_one_real_object(self):
+        """Drawn going left, his board turns round. It is never a mirror image, so the stripe stays by its right rail."""
+        import ctypes
+        import re
+        from figure import board_art, stance
+        shader = (Path(desktop.__file__).parent/"figure/props.glsl").read_text()
+        numbers = {name: float(value) for name, value in re.findall(r"(wheelBase|axleDrop|wheelTrack|overlook|deckRide)=([\d.]+)", shader)}
+        self.assertEqual(numbers, dict(wheelBase=board_art.WHEEL_BASE, axleDrop=board_art.AXLE_DROP, wheelTrack=board_art.WHEEL_TRACK,
+                                       overlook=stance.OVERLOOK, deckRide=stance.DECK))
+        self.assertEqual(numbers["wheelBase"], stance.AXLE)
+        renderer = Renderer()
+        self.addCleanup(renderer.close)
+        renderer.open()
+        renderer.paint_board(4)
+        high = 160
+        for facing in (1, -1):
+            # Straight down on the grip, with only the board in the picture.
+            v = (ctypes.c_float*92)()
+            v[3:8], v[67:70], v[84:88] = (4, 900, 900, 20, 1), (6, 0, 20), (0, 0, 3.14159/2, 1)
+            buf = (ctypes.c_uint8*(480*high*4))()
+            self.assertTrue(renderer.gl.figure_draw(renderer.handle, v, (ctypes.c_float*6)(240, high, facing, 0, 0, 0),
+                                                    (ctypes.c_float*96)(), 480, high, buf, None))
+            def light(across):
+                y = round(high/2+4*across)
+                return sum(buf[4*(480*y+x)+1] for x in range(200, 280))/80
+            near, far = light(5.5*facing), light(-5.5*facing)
+            self.assertGreater(near, far+60, facing)
+
+    def test_his_stance_follows_the_pointer_while_he_is_out(self):
+        self.assertIn("deck.json", desktop.WATCHED)
+        with TemporaryDirectory() as folder:
+            session = desktop.Session(Mock(), Path(folder))
+            self.addCleanup(session.renderer.close)
+            cfg = bruddy_settings.DEFAULTS | {"motion": "normal"}
+            screen = dict(id=0, name="fixture", width=1280, height=720, scale=1, x=0, y=0, activeWorkspace={"id": 1})
+            seen = []
+            for deck in ({}, {"cursor": {"stance": "goofy"}}, {"cursor": {"stance": "regular"}}, {"cursor": None}):
+                session.follow(screen, [], [], (0, 0, 1280, 720), dict(monitor=0, focus=0, windows=[]), deck, cfg, "full-send")
+                seen.append(session.look[7])
+            self.assertEqual(seen, [False, True, False, False])
+            # Studio's stage shows him the same way.
+            sys.path.insert(0, str(Path(desktop.__file__).parents[1]/"tools"))
+            self.addCleanup(sys.path.pop, 0)
+            import stage
+            path = Path(folder)/"deck.json"
+            path.write_text('{"name": "golden-era", "cursor": {"stance": "goofy"}}')
+            show = stage.Stage()
+            self.addCleanup(show.renderer.close)
+            with patch.dict(os.environ, HYPRBRO_DECK=str(path)):
+                show.begin(dict(cfg=cfg, act="rest", density=1, desk=[1200, 700], rail=[0, 1000, 600], shelf=[0, 0, 0], home=500))
+            self.assertTrue(show.look[7])
+
     def test_camp_props_fit_the_gutter(self):
         from figure import camp
         renderer = Renderer()
@@ -667,7 +954,8 @@ class Motions(unittest.TestCase):
                             self.assertEqual(s.frame, 0)
                         elif reason == "quick":
                             self.assertEqual(s.animation.name, "tuck")
-                            self.assertLessEqual(s.animation.clip["fold"], .15)
+                            # With his board out he takes a moment longer, to get it behind him.
+                            self.assertLessEqual(s.animation.clip["fold"], .35 if name == "kickturn" else .15)
                             self.assertEqual(s.animation.start.point, point)
                         elif name == "plunge":
                             self.assertIs(s.animation, m)
@@ -860,6 +1148,37 @@ class Motions(unittest.TestCase):
                     self.assertEqual(max(data[3:stride:4] + data[3::stride] + data[stride-1::stride]), 0,
                                      (body, more, head, name, step))
 
+    def test_costume_follows_the_deck_and_stays_on(self):
+        from figure import costume, packet
+        self.assertEqual([costume.resolve("match", {"name": n}) for n in ("hyperborea", "zalgo", "business", "custom")],
+                         ["scarf", "hoodie", "tie", None])
+        self.assertEqual([costume.resolve(c, {"name": "zalgo"}) for c in ("none", "tie", ["scarf"])], [None, "tie", None])
+        pose = moves.pose("neutral")
+        v = packet(pose, actor.rig.solve(pose, actor.BODY), ("idle", .23, 0), 0, 1, "House")
+        for v[66] in (0, 1):  # off the ground is not folded away
+            self.assertEqual(costume.gathered(v), 0)
+        v[16:18] = v[4:6]
+        self.assertEqual(costume.gathered(v), 1)
+
+        renderer = Renderer()
+        self.addCleanup(renderer.close)
+
+        def draw(name):
+            image = actor.render({}, 72, "standing", renderer=renderer, sample=("mapped", .65, 0),
+                                 look=("house", "fire", False, 50, False, name))
+            self.assertTrue(renderer.handle)
+            return bytes(image.get_data())
+
+        bare = draw(None)
+        for name in costume.COSTUMES:
+            rest = draw(name)
+            self.assertNotEqual(rest, bare)
+            for i in range(12):
+                renderer.moving = 200+9*i, 300, i/24, 2
+                streaming = draw(name)
+            self.assertNotEqual(streaming, rest)
+            self.assertTrue(draw(name) == rest, name)  # the kept drawing never depends on how he got there
+
     def test_head_clocks(self):
         renderer = Renderer()
         self.addCleanup(renderer.close)
@@ -872,11 +1191,14 @@ class Motions(unittest.TestCase):
 
         for head in MATERIALS:
             self.assertNotEqual(still(head, 0), still(head, 0, pose="sleep"), head)
-        for head in ("zalgo", "hackerman"):
+        for head in ("zalgo", "hackerman", "moonshine"):
             self.assertNotEqual(still(head, 0), still(head, 1.85), head)
             self.assertTrue(still(head, 0, True) == still(head, 1.85, True), head)
             self.assertTrue(still(head, 0, True, "sleep") == still(head, 1.85, True, "sleep"), head)
         self.assertTrue(still("zalgo", 0, pose="sleep") == still("zalgo", 1.85, pose="sleep"))
+
+        # His breath brings the wings and the dust back to where they were, so a standing drawing can be kept.
+        self.assertLessEqual(max(abs(a-b) for a, b in zip(still("moonshine", 0), still("moonshine", 4))), 3)
 
         # Only two slow columns continue through dozing. The mirrorball rests.
         def changed(pose):
@@ -898,7 +1220,7 @@ class Motions(unittest.TestCase):
                         for name in ("peek_over", "edge_pull_up", "edge_climb_down", "board", "kickturn", "tuck"):
                             opt = dict(variant=0, facing=1, target=1, direction=1, quick=True)
                             duration = beats.plan(name, (200, 140), (224, 714), 72, opt) if name in beats.DURATION else 1.
-                            times = {"tuck": (.07, duration-.23), "board": (.86, 3.2)}.get(name, (.38*duration, .73*duration))
+                            times = {"tuck": (.07, duration-.23), "board": (1.9, 4.2)}.get(name, (.38*duration, .73*duration))
                             for t in times:
                                 pose = moves.pose("neutral")
                                 if name != "board":
@@ -966,17 +1288,28 @@ class Motions(unittest.TestCase):
                     self.assertGreaterEqual(min(crossing), 245, (scale, facing, reveal))
 
     def test_no_tile_cut(self):
+        self.uncut("house", False)
+
+    def test_no_tile_cut_as_a_skater(self):
+        self.uncut("skater", False)
+
+    def test_no_tile_cut_as_a_skater_in_all_of_it(self):
+        self.uncut("skater", True)
+
+    def uncut(self, *wears):
+        # What he does on the turning cube, to its last moment.
+        self.assertEqual(TURNS.keys(), beats.turns.NAMES)
         renderer = Renderer()
         frames = 0
-        for body, more in (("house", False), ("skater", False), ("skater", True)):
+        for body, more in (wears,):
             for head in MATERIALS:
-                for name in sorted(beats.DURATION.keys() | beats.edges.NAMES | {"board"}):
+                for name in sorted(beats.DURATION.keys() | beats.edges.NAMES | TURNS.keys() | {"board"}):
                     opt = dict(variant=0, facing=1, target=1, direction=1)
                     if name in beats.DURATION:
                         duration = beats.plan(name, (200, 140), (224, 714), 72, opt)
                     else:
-                        duration = 7.1 if name == "board" else 1.
-                    count = 43 if name in ("kickturn", "board") else 9
+                        duration = moves.PASTIMES["board"] if name == "board" else TURNS.get(name, 1.)
+                    count = 43 if name in ("kickturn", "board") else 21 if name in ("kickflip", "look_round") else 9
                     for i in range(count):
                         t = duration*i/(count-1)
                         h = (64, 72, 80)[i%3]
@@ -994,6 +1327,72 @@ class Motions(unittest.TestCase):
                         frames += 1
         print(f"{frames} native-size frames with transparent top and sides")
         renderer.close()
+
+    def visit(self, clock, kind, *, comes=None, **options):
+        """One kept place beside or above his neighbors, from the news of it until he is home again."""
+        session = desktop.Session(Mock(), Path(self.enterContext(TemporaryDirectory())))
+        self.addCleanup(session.renderer.close)
+        cfg = bruddy_settings.DEFAULTS | {"motion": "normal"} | options
+        screen = dict(id=0, name="fixture", width=1920, height=1080, scale=1, x=0, y=0, activeWorkspace={"id": 1})
+        box = (963, 44, 949, 511)
+        windows = [dict(id=1, box=[8, 44, 949, 1028], fullscreen=False), dict(id=2, box=[963, 561, 949, 511], fullscreen=False)]
+        canvas = actor.bounds(72)
+
+        def follow(windows):
+            snap = dict(monitor=0, focus=1, windows=windows)
+            rims, shell, bounds = terrain.contacts(screen, {}, snap, canvas)
+            points = desktop.world_choice("camp 0 1 867 1062 -1".split(), screen, snap, rims, canvas, shell)
+            session.follow(screen, points, shell, bounds, snap, {}, cfg, "full-send")
+
+        looked = holes.spots
+        phases = []
+        morning = desktop.time.struct_time((2026, 12, 25, 9, 0, 0, 4, 359, 0))  # at night he'd see to his light first
+        with (patch.object(holes, "spots", lambda *a: [s for s in looked(*a) if s.kind == kind]),
+              patch.object(desktop.time, "localtime", return_value=morning)):
+            clock.return_value = 0
+            follow(windows)
+            for frame in range(27*12):
+                now = clock.return_value = frame/12
+                if frame == 12:
+                    session.hear_places([dict(place=1, screen=0, box=box, since=1, until=21)], now)
+                    session.hole = session.hole[0], 4, 0
+                if comes and now == comes:
+                    session.hear_places([], now)
+                    follow([*windows, dict(id=3, box=list(box), fullscreen=False)])
+                session.surface_visible = bool(session.child)
+                session.tick()
+                if session.peek:
+                    self.assertGreater(session.deadline, now)  # never a frame without a rest after it
+                phases.append((now, session.peek and session.peek.phase))
+        return session, phases
+
+    @patch.object(desktop.subprocess, "Popen")
+    @patch.object(desktop.time, "monotonic")
+    def test_he_is_out_of_a_kept_place_before_it_fills_or_closes(self, clock, surface):
+        there = {"rise", "climb", "sit", "hold", "sigh", "stand"}
+        for kind in ("lean", "sit"):
+            for comes in (12, None):
+                with self.subTest(kind=kind, comes=comes):
+                    session, phases = self.visit(clock, kind, comes=comes)
+                    inside = [now for now, phase in phases if phase in there]
+                    self.assertTrue(inside, phases[45:65])
+                    out = next(now for now, phase in phases if now > inside[-1] and phase not in there | {"duck", "slip"})
+                    self.assertLess(out, comes+.45 if comes else 21)
+                    self.assertIsNone(session.peek)
+                    self.assertTrue(session.contact.camp)
+
+    @patch.object(desktop.subprocess, "Popen")
+    @patch.object(desktop.time, "monotonic")
+    def test_he_stays_home_when_calm_or_told_to_be_still(self, clock, surface):
+        for options in ({"motion": "reduced"}, {"idle_moments": "off"}, {"getting_around": "quick"}):
+            with self.subTest(**options):
+                _, phases = self.visit(clock, "lean", **options)
+                self.assertEqual({phase for _, phase in phases}, {None})
+
+    def test_login_warms_his_renderer(self):
+        warm = Path(__file__).resolve().parents[2] / "core/session/warm-shaders.py"
+        done = subprocess.run([sys.executable, "-IB", warm, "--figure"], capture_output=True, text=True, timeout=90)
+        self.assertEqual(done.returncode, 0, done.stderr)
 
 
 if __name__ == "__main__":

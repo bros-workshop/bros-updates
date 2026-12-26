@@ -71,9 +71,9 @@ def _released_map(cat):
         path = env.ROOT / "hypr/config/shortcut-editions.json"
         editions = sorted(json.loads(path.read_text())["editions"], key=lambda ed: ed["edition"])
         defaults = {change["slot"]: change["to"] for ed in editions for change in ed["changes"]}
-        # A second key ("window.close#w") shares its action with the first. The key it had tells them apart.
-        second = {(change["slot"].split("#")[0], catalog.chord_id(change["from"])): change["slot"]
-                  for ed in editions for change in ed["changes"] if "#" in change["slot"] and change["from"]}
+        # A second key ("window.close#w") shares its action with the first. The key it had, or came with, tells them apart.
+        second = {(change["slot"].split("#")[0], catalog.chord_id(change["from"] or change["to"])): change["slot"]
+                  for ed in editions for change in ed["changes"] if "#" in change["slot"] and (change["from"] or change["to"])}
     except (OSError, ValueError, KeyError, TypeError):
         return cat
     items = []
@@ -85,7 +85,7 @@ def _released_map(cat):
                 continue
             item = dict(item, classic_chord=item["chord"], chord=chord)
         items.append(_display_key(item))
-    result = catalog.Catalog({"items": items, "tips": cat.tips, "files": cat.files}, cat.stamp)
+    result = catalog.Catalog({"items": items, "tips": cat.tips, "files": cat.files, "sentences": cat.sentences}, cat.stamp)
     result.showing_defaults = True
     return result
 
@@ -121,7 +121,7 @@ def session_catalog(cat):
             items.append({"kind": "key", "id": "personal:" + catalog.chord_id(chord),
                           "comp": "hyprbro", "group": "personal", "title": "Your shortcut",
                           "chord": chord, "summary": "a shortcut you set up", "live": True})
-    return catalog.Catalog({"items": items, "tips": cat.tips, "files": cat.files}, cat.stamp)
+    return catalog.Catalog({"items": items, "tips": cat.tips, "files": cat.files, "sentences": cat.sentences}, cat.stamp)
 
 
 def exact_key(cat, text):

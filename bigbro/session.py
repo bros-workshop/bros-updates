@@ -13,18 +13,20 @@ import sys
 import threading
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / p) for p in ("bigbro", "lingo/lib", "welcome/lib", "mixer", "fit/lib", "core/lib",
+sys.path[:0] = [str(ROOT / p) for p in ("bigbro", "lingo/lib", "welcome/lib", "mixer", "fit/lib", "core/lib", "reminders/lib",
                                         "longboard/lib", "send/lib", "")]
 
 from lingo import catalog, grammar
 from welcome import env
 from readings import Readings
-from preferences import Preferences, natural, setting_request
+from controls import INHERIT
+from preferences import Change, Preferences, natural, setting_request
 import abilities
 import advice
 import awake
 import backlight
 import bar_clock
+import timer_cards
 import battery
 import backups
 import decision
@@ -32,22 +34,31 @@ import desk
 import t3
 import speech
 import devices
+import doing
+import finish_update
 import storage
 import investigate
 import jobs
 import microphone
+import mics
 import playback
 import power
+import put_back
 import processes
 import quiet_time
+import pad_answer
 import recent
 import recent_readings
 import routines
 import scene
 import plans
+import plugged
 import screen
 import screenshots
 import sound
+import speakers
+import speech_kit
+import window_words
 import windows
 import voice_setting
 import turns
@@ -62,7 +73,7 @@ def appearance():
         if motion not in ("less", "full"):
             motion = (env.read_json(path) or {}).get("motion")
     calm = motion == "less" or (deck.get("_resolved") or {}).get("less_motion") or env.send_level() != "full-send"
-    return dict(microphone=voice_setting.kit(), palette=env.palette(), face=re.sub(r" [0-9]+$", "", font), calm=bool(calm), words=w.UI,
+    return dict(palette=env.palette(), face=re.sub(r" [0-9]+$", "", font), calm=bool(calm), words=w.UI,
                 powerState=str(recent_readings.power_path()))
 
 
@@ -131,7 +142,11 @@ class Session:
         self.meter = microphone.Meter(command)
         self.levels = sound.Levels(command, self.meter)
         self.dictating = False
+        self.clipped = False
+        self.streak = set()  # abilities that started since he was last woken or answered
+        self.latest = None   # who made the last change
         self.shown = None
+        self.hands = None    # controllers, open only while the card they answer is up
         self.spoken_choices = {}
         self.pages = []
         self.turns = turns.Turns()
@@ -142,21 +157,27 @@ class Session:
         self.plans = plans.Plans(self, size)
         self.quiet = quiet_time.Quiet(command)
         self.awake = awake.Awake(command)
+        self.timers = timer_cards.Timers(command)
         self.routines = routines.Routines(command, push)
         self.scene = scene.Scene(command)
-        self.jobs = jobs.Jobs(command)
+        self.kit = speech_kit.SpeechKit(command)
+        self.jobs = jobs.Jobs(command, self.kit)
         self.backup = backups.Backup(command, size, self.jobs)
         self.recent = recent.Recent(command, self.preferences)
         self.actions = {"jobs": self.jobs, "power": power.Power(command, self.preferences),
                         "battery": battery.Battery(command), "notices": self.quiet, "routine": self.routines, "scene": self.scene,
                         "backup": self.backup, "changes": self.recent, "readings": self.history,
                         "screenshots": screenshots.Screenshots(command, sentences),
+                        "do": doing.Doing(command),  # “go to sleep” names no window
+                        "plugged": plugged.Plugged(command, sentences),
                         "windows": windows.Windows(command, push), "awake": self.awake,
                         "t3": t3.Inbox(command),
                         "desk": desk.Desks(command, self.devices),
+                        "speakers": speakers.Speakers(command), "mics": mics.Mics(command),
                         "process": processes.Processes(self, size), "hush": quiet_time.QuietPlace(command),
                         "backlight": self.backlight, "microphone": self.meter, "sound": self.levels,
-                        "barclock": bar_clock.BarClock(command)}
+                        "barclock": bar_clock.BarClock(command), "timer": self.timers, "kit": self.kit,
+                        "words": window_words.WindowWords(command)}
         self.owners = (self.preferences, self.playback, self.screen, self.plans, *self.actions.values())
         page = os.environ.pop("HYPRBRO_BIGBRO_PAGE", "")
         self.launch = (t3.intent(os.environ.pop("HYPRBRO_BIGBRO_T3", "")) or
@@ -166,10 +187,12 @@ class Session:
                        {"storage": ("storage.home", {}),
                         "brightness": ("screen.brightness", {}),
                         "desk": ("desk.status", {}),
+                        "kit": ("kit.offer", {}),
                         "screenshots": ("screenshots.folder", {"capture": "all"}),
                         "windows": ("windows.find", {"app": ""}),
                         "browser": ("windows.find", {"app": "browser"})}.get(page))
         self.menus = (*self.owners, self.devices)
+        self.connect_pad = pad_answer.connect
         self.selected = None
         self.taught = ""
         self.options = []
@@ -316,6 +339,8 @@ class Session:
             return self.plan("routine.status" if name == "scene.status" else "routine.restore")
         if name.startswith("media."):
             view = self.routines.plan(name, **inputs)
+        elif speech_kit.needed(name, inputs):
+            return self.plan("kit.offer")
         elif name.startswith("settings."):
             view = self.preferences.plan(name, **inputs)
         elif owner := self.actions.get(name.partition(".")[0]):
@@ -474,7 +499,8 @@ class Session:
             return self.choose("loud")
         if re.search(r"\b(memory|ram)\b", text):
             return self.choose("memory")
-        storage = re.search(r"\b(disk|storage|space|drive|folders?)\b", text)
+        storage = (re.search(r"\b(disk|storage|space|drive|folders?)\b", text)
+                   and not re.match(r"(?:eject|unmount|safely remove)\b", text))
         if (storage and re.search(r"\b(largest|biggest|taking|filling|full|eating|using|folders?|clutter)\b", text)
                 or text in {"what is taking up the most", "what takes up the most", "drill down", "what is filling it"}):
             return self.choose("folders")
@@ -486,8 +512,14 @@ class Session:
             argv = matches[0].argv
             if argv == ["battery"]:
                 return self.plan("battery.read")
+            if argv == ["update", "finish"]:
+                return self.finish_update()
             if route := playback.intent(argv):
                 return self.plan(route[0], **route[1])
+            if argv[:3] == ["mixer", "default", "output"] and len(argv) == 4:
+                return self.plan("speakers.use", target=argv[3])
+            if argv[:3] == ["mixer", "default", "input"] and len(argv) == 4:
+                return self.plan("mics.use", target=argv[3])
             if (view := self.preferences.from_lingo(argv)) is not None:
                 return view
             key = {"load": "load", "hogs": "load", "heat": "heat"}.get(matches[0].argv[0])
@@ -504,12 +536,20 @@ class Session:
         if status != "ok" and text and (view := self.plans.find(text)):
             return view
         # Point at what does it. He runs nothing here.
-        if status == "ok" and not matches[0].guessed and matches[0].argv[0] in {"lock", "peace", "update", "bar"}:
+        if status == "ok" and not matches[0].guessed and matches[0].argv[0] in {"lock", "peace", "update", "bar", "mixer", "wifi", "eject"}:
             said = text if re.fullmatch(r"[\w .:%-]+", text) else matches[0].canonical.removeprefix("bro ")
             return dict(kind="teach", title=w.NOT_HERE, body=w.IN_TERMINAL, code="bro " + said)
         if re.match(r"(?:open|launch|start) \w", text):
             return dict(title=advice.KEYS["Super+Space"])
         return dict(title=w.UNKNOWN, choices=self.suggestions())
+
+    def finish_update(self):
+        """The updater's own answer, in its own words."""
+        level = finish_update.waiting()
+        if level == "none":
+            return dict(title=finish_update.NOTHING_WAITING)
+        row = finish_update.words(level)
+        return dict(kind="teach", title=row["line"], body=w.IN_TERMINAL, code=row["say"])
 
     def action_for(self, text):
         for owner in self.actions.values():
@@ -572,9 +612,49 @@ class Session:
             return self.inspect(*self.inspect_app)
         return self.home()
 
+    def return_card(self, owner):
+        """The card that returns what this owner changed last."""
+        if owner is self.preferences:
+            return owner.put_back() if owner.undo else None
+        if owner is self.playback:
+            moves = [move for move in owner.receipts.values() if move.source.deadline > playback.mixer.now()]
+            return owner.request(choice=moves[-1]) if moves else None
+        if owner is self.plans:
+            return owner.put_back() if owner.undo else None
+        change = owner.active()
+        return owner.preview(change) if change else None
+
+    def recover(self):
+        """The last change outlives the glass for a while, so “put it back” still works after it closes."""
+        try:
+            name, change = put_back.kept()
+        except put_back.ERRORS:
+            return None
+        owner = self.keepers()[name]
+        if owner is self.playback:
+            owner.receipts[change.source.override] = change
+        else:
+            owner.undo = change
+        return self.return_card(owner)
+
+    def keepers(self):
+        return dict(self.actions, settings=self.preferences, playback=self.playback, screen=self.screen, plans=self.plans)
+
+    def keep(self, owner):
+        name = next(key for key, value in self.keepers().items() if value is owner)
+        if owner is self.playback:
+            change = next(reversed(owner.receipts.values()), None)
+        elif owner in (self.preferences, self.plans):
+            change = owner.undo
+        else:
+            change = owner.active()
+        put_back.keep(name, change)
+
     def put_back(self):
         if self.jobs.focus:
             return self.plan("jobs.stop", job=self.jobs.focus)
+        if self.dictating and self.latest and (view := self.return_card(self.latest)):
+            return view  # Nobody across the room should have to pick from a list to undo what just happened.
         local = [key for key in self.options if self.labels.get(key) == decision.normalized(w.PUT_BACK)]
         if len(local) == 1 and (self.jobs.live() or local[0] in self.routines.options):
             return self.choose(local[0])
@@ -602,12 +682,14 @@ class Session:
                 if receipt := owner.recover():
                     choices.append(owner.button(owner.label, receipt, "undo"))
         if not choices:
-            return self.plan("settings.restore")
+            return self.recover() or self.plan("settings.restore")
         if len(choices) == 1:
             return self.choose(choices[0]["id"])
         return dict(title=w.WHICH_RETURN, choices=choices)
 
     def request(self, request):
+        if self.dictating and request.text in decision.DONE | decision.THANKS:  # nobody has to reach Escape
+            return dict(title=w.WELCOME if request.text in decision.THANKS else w.LEAVE, last=True, closes=True)
         walk = self.preferences.walk
         if walk and (request.mode == "request" or request.text in {"not that one", "not this one", "show me more"}):
             if response := walk.respond(request.text):
@@ -618,7 +700,7 @@ class Session:
             return dict(title=w.LEAVE)
         if follow := self.turns.reply(self, request):
             # Resolving a reference can propose a change, never authorize it.
-            mode = "preview" if request.mode == "preview" else "review"
+            mode = "preview" if request.mode == "preview" else "choice" if self.aloud() else "review"
             return self.resolve(decision.Request(mode), follow)
         if request.mode == "several":
             # Only offer jobs we know how to do. A single recognized fragment
@@ -629,11 +711,12 @@ class Session:
                     return self.resolve(decision.Request("review"), view)
                 return dict(title=w.UNKNOWN, choices=self.suggestions())
             self.clauses = {secrets.token_hex(8): part for part in jobs[:3]}
-            return dict(title=w.WHICH_ONE if "or" in request.text.split() else w.ONE_AT_A_TIME, guided=self.dictating, choices=[
+            return dict(title=w.WHICH_ONE if "or" in request.text.split() else w.ONE_AT_A_TIME, guided=self.dictating and not self.aloud(), choices=[
                 dict(id=key, text=part[:1].upper() + part[1:], icon="right")
                 for key, part in self.clauses.items()])
         if request.mode == "request" and request.text not in decision.UNDO:
-            if hold := self.routines.reply(request.text) or self.awake.length_reply(request.text):
+            if hold := (self.routines.reply(request.text) or self.awake.length_reply(request.text)
+                        or self.timers.reply(request.text)):
                 return self.resolve(decision.Request("choice"), hold)
             selected = [key for key, text in self.labels.items() if text == request.text and
                         any(key in owner.options for owner in self.menus)]
@@ -663,12 +746,14 @@ class Session:
 
     def resolve(self, request, view):
         """The registry and the language parser only propose. This is the single execution boundary."""
-        # Keep the review requirement through intermediate menus, including
+        # Asked for out loud, a change starts by itself when it's clear, safe and can be put back.
+        aloud = self.aloud()
+        # Without that, keep the review requirement through intermediate menus, including
         # selecting a duration by name or by position.
-        if self.dictating and request.mode in {"request", "choice"}:
+        if self.dictating and not aloud and request.mode in {"request", "choice"}:
             request = decision.Request("review")
             view["guided"] = True
-        if request.mode == "choice" and self.guided:
+        if request.mode == "choice" and self.guided and not aloud:
             view["guided"] = True
             request = decision.Request("review")
         if view.get("scan") and self.backup.job and not self.backup.job.plan:
@@ -687,6 +772,23 @@ class Session:
         if self.dictating and owner is self.preferences:
             view["voiceReview"] = True
         action = decision.decide(request, change)
+        if aloud and action != "preview":
+            sure = not self.clipped and (action == "act" or decision.whole(request, change)
+                                         or request.mode == "request" and self.exactly(request.text, change))
+            if (full := sure and len(self.streak | {change_family(change)}) > STREAK):
+                sure = False
+            action = decision.aloud(change, sure)
+            if action == "ask":
+                line = w.SAID_ENOUGH if full else keyless(view.get("spoken") or view["title"])[0]
+                return dict(view, asks=True, prompt=w.SAID_YES_OR_NO, spoken=w.SAID_ASK.format(title=line))
+            if action != "act":
+                # A line that already asks for the key keeps its own words. The card has the reason.
+                line, named = keyless(view.get("spoken") or "")
+                if named and (button := pad_answer.last()):
+                    line += button
+                elif named:
+                    line = view["spoken"]
+                return dict(view, waits=True, prompt=action, spoken=line if named else action)
         if action == "act":
             result = self.apply(owner, view["review"])
             if view.get("ability"):
@@ -706,6 +808,8 @@ class Session:
             result = owner.approve(token)
             if owner is self.preferences and result.get("changed") and owner.undo and not proposal.origin:
                 self.turns.saved = proposal
+            if result.get("kind") == "result" and proposal:
+                self.changed(owner, proposal, result)
             return result
 
         if self.push is None or owner in (self.backup, self.jobs):
@@ -724,9 +828,36 @@ class Session:
             done.set()
             probe.join()
 
+    def changed(self, owner, change, result):
+        self.latest = owner
+        self.keep(owner)
+        if self.dictating:
+            self.streak.add(change_family(change))
+            if any(item["text"] == w.PUT_BACK for item in result.get("choices", [])):
+                result.setdefault("prompt", w.SAID_UNDO)
+
+    def exactly(self, text, change):
+        """Is this one whole sentence from the catalog that sets exactly this?"""
+        if not isinstance(change, Change):
+            return False
+        matches, status = grammar.resolve(text, cat=sentences(), fuzzy=False)
+        if status != "ok" or matches[0].guessed or not (parsed := setting_request(matches[0].argv)):
+            return False
+        area, key, verb, value = parsed
+        try:
+            return (area, key) == (change.control.area, change.control.key) and (
+                verb == "reset" and change.value is INHERIT
+                or verb == "set" and value is not None and change.control.coerce(value) == change.target)
+        except ValueError:
+            return False
+
+    def aloud(self):
+        """Was this said, with “Do it when I say it” on?"""
+        return self.dictating and voice_setting.do_it()
+
     def clause(self, part):
         request = decision.parse(part)
-        if self.guided and request.mode == "request":
+        if self.guided and not self.aloud() and request.mode == "request":
             request = decision.Request("review", request.text)
         return self.request(request)
 
@@ -739,24 +870,52 @@ class Session:
             self.dictating = previous
 
     def spoken_yes(self, text):
-        """No voice approves a review. Keep the card it answers, and say what does."""
+        """A voice answers his own question. A card that waits for a hand stays, and he says what it takes."""
         owner, card = self.reviewer(), self.shown
         if not (owner and card and card.get("review") == owner.review[0]):
             return None
         said = set(decision.split(speech.lead(text) or text))
         if not said or not said <= (decision.YES | {"send it"} if card.get("t3Draft") else decision.YES):
             return None
+        if card.get("waits"):  # his own reason, never the question again
+            return dict(card, spoken=card["prompt"])
         return dict(card, spoken=speech.NO_VOICE_YES,
                     prompt=card.get("prompt") or w.PRESS_ENTER.format(confirm=card["confirm"]))
 
+    def let_go(self):
+        if self.hands:
+            self.hands.close()
+            self.hands = None
+
     def receive(self, event):
         kind = event.get("type")
+        if kind == "hands":
+            # The glass has drawn the card with these buttons on it. Nothing else opens a controller.
+            self.let_go()
+            if self.shown and self.shown.get("hands") and not pad_answer.playing():
+                self.hands = pad_answer.Hands(event.get("card"), self.devices.pads(), connect=self.connect_pad)
+            return {}
+        if kind == "hands-read":
+            told = self.hands.read(event["ready"]) if self.hands else []
+            if self.hands and (pad_answer.playing() or not self.hands.open) and not any("done" in e for e in told):
+                self.let_go()  # A game started, or the last pad left. The card goes back to Enter alone.
+                told = [dict(gone=True)]
+            return dict(pad=told) if told else {}
+        if kind not in ("sample", "jobs", "power-changed"):
+            self.let_go()  # The card is on its way out.
+        if kind == "approve":
+            pad_answer.remember(event.get("pad"))
         if kind == "dictate":
             # Bind confirmation to the visible, unexpired T3 proposal at key-down.
             inbox = self.actions["t3"]
             token = inbox.review[0] if inbox.review and inbox.review[0] == event.get("review") else None
             command = speech.request(event["text"], token, exact_sentence)
+            if not event.get("follow"):
+                self.streak.clear()  # Somebody woke him or pressed the key again.
             if (not command or command["type"] != "approve") and (card := self.spoken_yes(event["text"])):
+                if card.get("asks") and voice_setting.do_it():
+                    self.streak.clear()
+                    return self.dictated(dict(type="approve", review=card["review"]))
                 return dict(view=card, progress=False)
             if not command:
                 return dict(quiet=True)
@@ -780,7 +939,11 @@ class Session:
                         self.pages.pop()
                         return self.receive(dict(type="choose", id=self.pages[-1]))
                     return self.receive(dict(type="home"))
-            return self.dictated(command)
+            self.clipped = event.get("clipped") is True
+            try:
+                return self.dictated(command)
+            finally:
+                self.clipped = False
         if self.spoken_choices and kind in {"ask", "choose"}:
             pick = event.get("id")
             if kind == "ask":
@@ -804,7 +967,7 @@ class Session:
             # Background updates must leave a proposal, list, test, or typed answer alone.
             if action := self.jobs.stop_button(event.get("stop")):
                 if decision.decide(decision.Request("choice"), action) == "act":
-                    self.jobs.store.stop(action.job)
+                    self.jobs.stop(action.job)
             reply = dict(jobs=self.jobs.snapshot(event.get("seen")))
             if self.jobs.focus and event.get("job") == self.jobs.focus:
                 view = self.jobs.plan("jobs.status", self.jobs.focus)
@@ -932,7 +1095,15 @@ class Session:
             # An example of a clock keeps its capitals, commas and colons.
             if route := bar_clock.intent(raw):
                 self.actions["barclock"].dictated = event.get("dictated") is True
-                return self.publish(self.plan(route[0], **route[1]), progress=False)
+                view = self.plan(route[0], **route[1])
+                if self.aloud():
+                    view = self.resolve(decision.Request("choice"), view)
+                return self.publish(view, progress=False)
+            # A reminder keeps its day, its “and” and its capitals: “tomorrow” and “when I get back” are times here.
+            if view := self.timers.reply(raw):
+                return self.publish(self.resolve(decision.Request("choice"), view), progress=False)
+            if route := len(raw) <= 240 and self.timers.intent(raw):
+                return self.publish(self.resolve(decision.Request("request", raw), self.plan(route[0], **route[1])), progress=False)
             request = decision.parse(raw) if len(raw) <= 240 else decision.Request("invalid")
             # A spoken list owns “stop”. It pauses the list and leaves any job running.
             if (foreground and request.mode == "request" and
@@ -940,6 +1111,8 @@ class Session:
                 view = self.home()
             else:
                 view = self.request(request)
+                if view.get("title") == w.UNKNOWN and (named := self.timers.name(raw)):
+                    view = self.resolve(decision.Request("choice"), named)
         elif kind == "job":
             key = event.get("id")
             if key and key == self.jobs.news and event.get("next") is True:
@@ -1015,11 +1188,31 @@ class Session:
         elif "processId" in view and self.selected:
             view["processFrame"] = readings_summary(self.selected[0])
         self.taught = view.get("command") or view.get("code") or ""
+        # The same rows the glass numbers. “Put back” under a finished change isn't a question.
+        asked = [c for c in view.get("choices", []) if not (c.get("inline") or c.get("footer") or c.get("icon") == "undo")]
+        if (view.get("review") or self.dictating and len(asked) > 1) and not pad_answer.playing():
+            if pads := pad_answer.usable(self.devices.pads()):
+                view["hands"] = pad_answer.buttons(pads[0][1])
         reply = dict(view=answer(view), progress=progress)
         self.shown = reply["view"]
         if view.get("changed") == "deck.name":
             reply["appearance"] = appearance()
         return reply
+
+
+STREAK = 3  # different things one conversation may change before he checks somebody is still talking to him
+
+
+def keyless(line):
+    """A line without its ending about the Enter key, and whether it had one."""
+    for end in w.SAID_KEYS:
+        if line.endswith(end):
+            return line.removesuffix(end), True
+    return line, False
+
+
+def change_family(change):
+    return (getattr(change, "ability", "") or "group").partition(".")[0]
 
 
 def readings_summary(frame):
@@ -1041,7 +1234,12 @@ def events(session, fd):
     pending = b""
     while True:
         press = session.devices.press
-        if press:
+        if hands := session.hands:
+            ready, _, _ = select.select([fd, *hands.open], [], [], hands.wait())
+            if fd not in ready:
+                yield dict(type="hands-read", ready=ready)
+                continue
+        elif press:
             ready, _, _ = select.select([fd, press.fd], [], [], min(1, press.remaining()))
             if fd not in ready:
                 yield dict(type="controller-ready", ready=press.fd in ready)
@@ -1067,6 +1265,7 @@ def serve(session, fd, emit):
     finally:
         if session.survey:
             session.survey.close()
+        session.let_go()
         session.devices.clear()
         session.backup.clear()
         session.plans.close()

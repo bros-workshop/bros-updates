@@ -24,6 +24,9 @@ from pathlib import Path
 
 from . import deck as deckmod, env, library, noctalia, store, wall_history, walls
 
+sys.path.append(str(env.ROOT / "core/lib"))
+from quick_args import Parser  # noqa: E402
+
 STAR = "★"
 MODES = {"one": "single", "single": "single", "one-picture": "single", "picture": "single",
          "infinite": "continuation", "continuation": "continuation", "scene": "continuation", "one-scene": "continuation",
@@ -91,7 +94,7 @@ def save_and_apply(ov: dict, before: dict, why: str, fast: bool = True, *,
             warn("nothing changed")
             return 2
     cfg = library.load_cfg()
-    if why != "undo":
+    if why and why != "undo":
         old = wall_history.snapshot(kind, cur, before, cfg)
         new = wall_history.snapshot(kind, cur, ov, cfg if preferences is None else preferences)
         history = wall_history.remember(_history(), old, new, why, continuing=continuing)
@@ -139,7 +142,7 @@ def cmd_status(a) -> int:
         say(f"   {library.GROUP_TITLES[cur['group']]}: {cur.get('blurb') or ''}  ({library.tilde(src)})")
     ov = deckmod.read_overrides()
     d = now.get("deck")
-    mine = (ov.get("decks") or {}).get(d, {})
+    mine = {} if "wallpaper" in deckmod.passed_over(ov) else (ov.get("decks") or {}).get(d, {})
     who = ("your pick for this deck" if ("wallpaper" in mine or "wallpapers" in mine) else
            "your pick for every deck" if ("wallpaper" in ov.get("all", {}) or "wallpapers" in ov.get("all", {})) else
            f"{d}'s own art")
@@ -191,6 +194,8 @@ def _pick(refs: list[str], name: str | None, scope: str | None, why: str) -> int
     cur = _cur()
     follow = library.follow_deck() if scope is None else scope == "deck"
     before = deckmod.read_overrides()
+    if follow and "wallpaper" in deckmod.passed_over(before):
+        raise deckmod.DeckError(deckmod.ONE_FOR_EVERY)
     ov = library.pick_overrides(copy.deepcopy(before), it, cur, follow)
     rc = save_and_apply(ov, before, why)
     if rc == 0:
@@ -406,7 +411,14 @@ def folder_choices() -> list[dict]:
     for path in paths:
         missing = not Path(path).is_dir()
         label = library.tilde(path)
-        rows.append({"value": path, "label": f"{label} (missing)" if missing else label, "missing": missing})
+        files = []
+        if not missing:
+            try:
+                files = sorted((p for p in Path(path).iterdir() if store.is_image(p)), key=lambda p: p.name.lower())
+            except OSError:
+                pass
+        rows.append({"value": path, "label": f"{label} (missing)" if missing else label, "missing": missing,
+                     "files": [str(store.thumb(p) or p) for p in files[:12]], "count": len(files)})
     return rows
 
 
@@ -441,7 +453,7 @@ def cmd_colors(a) -> int:
     rc = save_and_apply(ov, before, "colors", kind="colors")
     if rc == 0:
         say("bar colors: " + {"wallpaper": "from the picture", "deck": "the deck's own palette",
-                              "builtin": "Noctalia's built-in palette", "keep": "leave the current palette"}[v])
+                              "builtin": "the built-in palette", "keep": "leave the current palette"}[v])
     return rc
 
 
@@ -570,8 +582,9 @@ def panel_choices(deck: dict, mode: str) -> list[dict]:
 
 
 def stage(deck: dict) -> dict:
-    """What Studio's WallpaperStage.qml plays with: the picture in use and one that looks different, the first two
-    panels of the set in use, how long a change takes, how a picture fits, and the screens."""
+    """What Studio's wallpaper stages draw with: the picture in use and one that looks different, the first two panels of
+    the set in use, both of this Deck's sets, how long a change takes, how a picture fits, the screens with the desktop
+    each one is on, and how many desktops there are."""
     now = deck.get("wallpaper") or ""
     pool = [it for it in library.step_pool() if not it.get("current") and it["file"] != now]
     after = next((it["file"] for it in pool if it.get("deck") != deck.get("name")), now)
@@ -581,7 +594,8 @@ def stage(deck: dict) -> dict:
     for m in walls.hypr_monitors():
         turned = (m.get("transform") or 0) % 2 == 1
         width, height = (m["height"], m["width"]) if turned else (m["width"], m["height"])
-        screens.append({"name": m["name"], "x": m["x"], "y": m["y"], "width": width, "height": height, "scale": m.get("scale") or 1})
+        screens.append({"name": m["name"], "x": m["x"], "y": m["y"], "width": width, "height": height, "scale": m.get("scale") or 1,
+                        "desktop": (m.get("activeWorkspace") or {}).get("id") or 1})
 
     def sized(files):
         return [{"file": str(p), "width": size[0], "height": size[1]} for p in files if p and (size := store.image_size(p))]
@@ -590,7 +604,20 @@ def stage(deck: dict) -> dict:
     if fill == "keep":
         ok, said = noctalia.msg("config-get", "wallpaper.fill_mode")
         fill = said.strip().strip('"') if ok else ""
-    return {"pictures": sized([now, after]), "panels": sized((panels if len(panels) > 1 else [now, after])[:2]),
+    sets = deck.get("wallpapers") or {}
+    try:
+        desktops = int((env.config_dir() / "workspaces.count").read_text())
+    except (OSError, ValueError):
+        desktops = 3        # core/libexec/bro-workspaces keeps no file for its default
+    # A living picture (rain/LIVING.md) comes with a short film of itself, for the tile that lets it move.
+    scene = str((deck.get("live") or {}).get("wallpaper") or "")
+    films = env.ROOT / "rain/scenes" / scene / "moving.mp4", env.ROOT / "longboard/decks" / str(deck.get("name")) / "moving.mp4"
+    film = next((one for one in films if one.is_file()), films[0])
+    own = (deck.get("_resolved") or {}).get("wallpaper_sources", {}).get(now, now)
+    living = str(film) if scene.isidentifier() and film.is_file() and Path(own).parent.name == deck.get("name") else ""
+    return {"living": living, "pictures": sized([now, after]), "panels": sized((panels if len(panels) > 1 else [now, after])[:2]),
+            "sets": {mode: sized(sets.get(mode) or []) for mode in ("continuation", "variants")},
+            "rule": sets.get("rule", "cycle"), "desktops": desktops,
             "ms": library.CROSSFADES[library.crossfade() or "full"], "fill": fill or "crop", "screens": screens}
 
 
@@ -621,8 +648,8 @@ def cmd_choices(a) -> int:
         cur = (d.get("noctalia") or {}).get("palette", "wallpaper")
         rows = [("wallpaper", "From the picture", "the bar and panels take their colors from the picture you see", "palette"),
                 ("deck", "The deck's palette", "the deck's fixed colors, whatever the picture", "cards"),
-                ("builtin", "Noctalia built-in", "the built-in palette named in Shell appearance", "palette"),
-                ("keep", "Keep current colors", "leave Noctalia's palette selection alone", "pin")]
+                ("builtin", "Built-in", "the built-in palette named in Shell appearance", "palette"),
+                ("keep", "Keep current colors", "leave the bar and panels as they are", "pin")]
     elif a.key == "follow-deck":
         cur = "on" if library.follow_deck() else "off"
         rows = [("on", "Each deck its own art", "riding another deck shows that deck's art; your pick waits on the deck you made it on", "cards"),
@@ -646,7 +673,7 @@ def cmd_pick(a) -> int:
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="bro wallpaper", description="Pick your wallpaper: the deck's own art, the BrOS collection, or yours.")
+    p = Parser(prog="bro wallpaper", description="Pick your wallpaper: the deck's own art, the BrOS collection, or yours.")
     sp = p.add_subparsers(dest="cmd", metavar="COMMAND")
     s = sp.add_parser("status", help="what's showing and where it came from (default)")
     s.set_defaults(fn=cmd_status)

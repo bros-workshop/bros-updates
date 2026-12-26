@@ -13,6 +13,7 @@ from t_preferences import ROOT, SessionCase
 from hardware.lib import ui_inventory
 from hardware.test.test_gamepads import Tree
 import connections
+import decision
 import words as w
 
 STATUS = "nmcli -t -f DEVICE,TYPE,STATE device status"
@@ -60,7 +61,6 @@ class ConnectionChecks(SessionCase):
         with patch("subprocess.Popen", side_effect=AssertionError("unexpected page or command")):
             info = self.pick(info, w.RETRY)
             self.assertEqual(info["title"], w.RADIO["unknown"][0])
-            self.assertNotIn("review", self.ask("Turn on Wi-Fi"))
             self.assertEqual(self.ask("Do not turn Wi-Fi on")["title"], w.LEAVE)
             self.assertNotIn("testing", self.ask("Wi-Fi doesn't work and hide my battery"))
         self.assertFalse(self.local.exists())
@@ -187,6 +187,14 @@ class ConnectionChecks(SessionCase):
             run.return_value.returncode = 1
             card = self.ask("Which Bluetooth devices are connected?")
             self.assertEqual(self.pick(card, w.BT_CONTROLS)["title"], w.BT_UNAVAILABLE)
+
+    def test_a_request_to_change_something_is_not_a_question_about_it(self):
+        for text, name in (("turn off wifi", "plugged.wifi"), ("wi-fi off", "plugged.wifi"), ("airplane mode on", "plugged.airplane"),
+                           ("eject my usb drive", "plugged.eject")):
+            self.assertEqual(self.s.actions["plugged"].intent(decision.normalized(text))[0], name)
+            self.assertIsNone(connections.intent(text))
+        self.assertEqual(connections.intent("is my wifi on"), "network.wifi")
+        self.assertEqual(connections.intent("switch to ethernet"), "network.ethernet")
 
     def test_page_only_on_click_and_in_status_mode(self):
         with patch("subprocess.Popen") as popen:

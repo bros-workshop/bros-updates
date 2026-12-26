@@ -61,6 +61,11 @@ Item {
         height: home.height - (home.strip ? networkStrip.height + ui.gap : 0)
         clip: true
         focus: true
+        // The grid keeps the focus and the arrows move the choice, so say what they land on.
+        Accessible.role: Accessible.List
+        Accessible.name: "Devices"
+        readonly property var chosen: activeFocus && home.cards[currentIndex] || null
+        onChosenChanged: if (chosen) Accessible.announce(chosen.name + ", " + Devices.tag(chosen) + ", " + Devices.status(chosen))
         activeFocusOnTab: true
         keyNavigationEnabled: false
         boundsBehavior: Flickable.StopAtBounds
@@ -141,6 +146,7 @@ Item {
                     spacing: ui.glass || home.stacked ? 3 : 8
                     readonly property int align: home.stacked ? Text.AlignHCenter : Text.AlignLeft
                     Ink {
+                        Accessible.ignored: true
                         width: parent.width
                         mono: true; pixels: (ui.small ? 10 : 11) + ui.extra
                         text: Devices.tag(tile.card)
@@ -149,6 +155,7 @@ Item {
                         maximumLineCount: 1; elide: Text.ElideRight
                     }
                     Ink {
+                        Accessible.ignored: true
                         width: parent.width
                         text: Devices.displayName(tile.card)
                         pixels: (ui.glass ? 18 : home.stacked ? 19 : 23) + ui.extra
@@ -158,6 +165,7 @@ Item {
                         elide: Text.ElideRight; wrapMode: Text.Wrap
                     }
                     Ink {
+                        Accessible.ignored: true
                         width: parent.width
                         text: Devices.status(tile.card)
                         color: tile.card.attention ? tile.hue : ui.dim
@@ -167,6 +175,7 @@ Item {
                         elide: Text.ElideRight; wrapMode: Text.Wrap
                     }
                     Ink {
+                        Accessible.ignored: true
                         visible: !ui.glass
                         width: parent.width
                         text: Devices.caption(tile.card) + "  ›"
@@ -291,6 +300,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 3
                         Ink {
+                            Accessible.ignored: true
                             width: parent.width
                             text: network.modelData.name
                             pixels: (ui.small ? 14 : 16) + ui.extra
@@ -298,6 +308,7 @@ Item {
                             maximumLineCount: 1; elide: Text.ElideRight
                         }
                         Ink {
+                            Accessible.ignored: true
                             width: parent.width
                             text: Devices.connection(network.modelData)
                             pixels: (ui.small ? 12 : 14) + ui.extra

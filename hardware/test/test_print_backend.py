@@ -5,6 +5,7 @@ import re
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -41,10 +42,12 @@ class Delivery(unittest.TestCase):
         self.assertEqual(self.attempt(self.ready), backend.HOLD)
         self.send.assert_called_once()
 
-    def test_backend_error_holds_only_the_job(self):
-        for code in (1, 4, 6, -9):
+    def test_a_failed_job_is_held_and_an_untaken_one_waits(self):
+        for code, result in ((1, backend.HOLD), (4, backend.HOLD), (-9, backend.HOLD),
+                             (backend.CANCEL, backend.CANCEL), (backend.RETRY, backend.RETRY)):
             self.send.return_value = code
-            self.assertEqual(self.attempt(self.ready), backend.HOLD)
+            self.assertEqual(self.attempt(self.ready), result)
+            self.assertFalse(self.marker.exists())
 
 
 class Notices(unittest.TestCase):
@@ -82,9 +85,37 @@ class DocumentDetails(unittest.TestCase):
         self.assertTrue(api.getJobs.call_args.kwargs["my_jobs"])
 
 
+class Undone(unittest.TestCase):
+    def test_the_next_update_still_replaces_our_programs(self):
+        """Undo brings the old marks back, but not the files in CUPS's own folder."""
+        from core.pin import printing
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            backend, config = root / "brosipp", root / "config"
+            with unittest.mock.patch.object(printing, "STATE", root / "state"):
+                old = {}
+                for body in (b"one", b"two"):
+                    printing.managed(backend, body, 0o755, ours=True)
+                    printing.managed(config, body)
+                    old = old or {mark: mark.read_bytes() for mark in (root / "state").rglob("*") if mark.is_file()}
+                for mark, digest in old.items():
+                    mark.write_bytes(digest)
+                printing.managed(backend, b"three", 0o755, ours=True)
+                printing.managed(config, b"two")
+                printing.managed(config, b"three")
+                self.assertEqual((backend.read_bytes(), config.read_bytes()), (b"three", b"three"))
+                config.write_bytes(b"mine")
+                printing.managed(config, b"four")
+                self.assertEqual(config.read_bytes(), b"mine")
+
+
 class Plugged(unittest.TestCase):
     def test_a_printer_keeps_its_link_after_bind(self):
         """udev drops a link that only "add" names, and automatic setup never sees the printer."""
         source = Path(backend.__file__).with_name("printing.py").read_text()
         rules = re.findall(r'ACTION\S+(?=.*SYMLINK\+="bros-printers/)', source)
         self.assertEqual(rules, ['ACTION!="remove",'] * 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

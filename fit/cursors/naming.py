@@ -181,6 +181,10 @@ def art(deck, look, lean, goofy, style, border_fps):
         colors = [] if look == "crosstalk" else [pal["bg"]]
         if look == "deck":
             colors.extend([pal["accent"], pal["accent2"]])
+        elif look == "twotone":
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+            import fitdeck
+            colors.extend(fitdeck.pointer_colors(deck))
     h = hashlib.sha1()
     for name in sources:
         with open(os.path.join(os.path.dirname(__file__), name), "rb") as f:

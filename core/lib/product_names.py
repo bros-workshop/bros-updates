@@ -34,6 +34,11 @@ PET_SPELLINGS = (*spellings(DESKTOP_PET), "lil bro")
 PET_COMMAND = "desktop-pet"
 
 
+def named(text):
+    """What people read for "@hand_control"."""
+    return re.sub(r"@([a-z_]+)", lambda role: NAMES.get(role[1], role[0]), text)
+
+
 def guide_value(value):
     """Welcome accepts the current guide name but writes the original preference."""
     return "lilbro" if value.casefold() in spellings(TUTORIAL_GUIDE) else value

@@ -18,15 +18,20 @@ STOCK_SHUFFLE = {
 GLITCH = {"open": "glitch", "close": "glitch-out"}
 # The Lingo usage compiler reads this table as a Python literal.
 EFFECTS = {
-    "open": ("stardust", "liquid", "portal", "glitch", "spiral", "smoke"),
-    "close": ("burn", "scatter", "glitch-out", "shatter", "slime"),
+    "open": ("stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "pour"),
+    "close": ("burn", "scatter", "glitch-out", "shatter", "slime", "unravel", "eclipse", "sleeve", "nightcap"),
 }
 OPEN_ALIASES = {"pebbles": "spiral", "ink": "smoke"}
+CLOSE_ALIASES = {"glitchout": "glitch-out", "glitch_out": "glitch-out", "silk": "sleeve"}
 FIRE_STYLES = ("inferno", "spirit", "hellfire", "palette", "rainbow")
 DEFAULT_FIRE_COLORS = ("#2affaa", "#a039ff")
+UNRAVEL_STYLES = ("freestyle", "plain")
+ECLIPSE_STYLES = ("changing", "steady")
+SILK_STYLES = ("showtime", "sleight")
+POUR_STYLES = ("freestyle", "neat")
 SHATTER_FORCE = {"calm": 0.0, "punchy": 0.5, "violent": 1.0}
 DEFAULTS = {
-    "open": "stardust", "close": "burn", "fire": "inferno", "per_app": {}, "combo": 1, "shatter_force": 0.5,
+    "open": "stardust", "close": "burn", "fire": "inferno", "per_app": {}, "combo": 1, "shatter_force": 0.5, "unravel": "freestyle", "eclipse": "changing", "silk": "showtime", "pour": "freestyle",
     "random_open": "stardust:3 liquid:2 portal:2 glitch:1",
     "random_close": "burn:3 scatter:2 glitch-out:1",
     "neighbor_delay": 1.2, "max_fps": 0, "blur_xray": 1,
@@ -57,7 +62,7 @@ def selection(direction, value):
     if direction == "open":
         members = [OPEN_ALIASES.get(x, x) if isinstance(x, str) else x for x in members]
     else:
-        members = ["glitch-out" if x in ("glitchout", "glitch_out") else x for x in members]
+        members = [CLOSE_ALIASES.get(x, x) if isinstance(x, str) else x for x in members]
     if any(x not in EFFECTS[direction] for x in members):
         raise ValueError(f"{direction} expects {', '.join(EFFECTS[direction])}, shuffle or none")
     return "|".join(dict.fromkeys(members)) or "none"
@@ -83,6 +88,22 @@ def normalize(key, value):
         if type(value) is bool:
             return value
         raise ValueError(f"{key} expects true or false")
+    if key == "unravel":
+        if value in UNRAVEL_STYLES:
+            return value
+        raise ValueError("unravel expects freestyle or plain")
+    if key == "eclipse":
+        if value in ECLIPSE_STYLES:
+            return value
+        raise ValueError("eclipse expects changing or steady")
+    if key == "silk":
+        if value in SILK_STYLES:
+            return value
+        raise ValueError("silk expects showtime or sleight")
+    if key == "pour":
+        if value in POUR_STYLES:
+            return value
+        raise ValueError("pour expects freestyle or neat")
     if key == "shatter_force" and isinstance(value, str) and value in SHATTER_FORCE:
         return SHATTER_FORCE[value]
     if key in RANGES:
@@ -491,7 +512,8 @@ def plugin_values(settings, level="full-send", tier="solid"):
         quality = min(quality, 0.4)
     fire = settings["fire"]
     values = {key: settings[key] for key in ("open", "close", "random_open", "random_close", "glitch_opt_in",
-                                             "neighbor_delay", "scanlines", "sound", "blur_xray", "combo")}
+                                             "neighbor_delay", "scanlines", "sound", "blur_xray", "combo", "unravel", "eclipse",
+                                             "silk", "pour")}
     values |= {"enabled": on, "fire": " ".join(fire) if isinstance(fire, list) else fire, "quality": float(quality),
                "per_app": rules_text(settings["per_app"]), "max_fps": fps, "shatter_force": float(settings["shatter_force"])}
     values |= {key: settings[key] for key in OPTIONAL_PLUGIN_KEYS}
@@ -508,7 +530,7 @@ def command(cmd, args):
     if cmd in {"add", "remove"} and (len(args) != 2 or args[0] not in EFFECTS):
         raise ValueError(f"usage: bro drip {cmd} open|close EFFECT")
     if cmd == "set" and len(args) == 3 and args[1] == "only" and args[0] in EFFECTS:
-        args = [args[0], OPEN_ALIASES.get(args[2], args[2]) if args[0] == "open" else args[2]]
+        args = [args[0], (OPEN_ALIASES if args[0] == "open" else CLOSE_ALIASES).get(args[2], args[2])]
         if args[1] not in EFFECTS[args[0]] and (args[0], args[1]) != ("close", "glitch"):
             raise ValueError("only expects one effect")
     if not args or (cmd == "unset" and len(args) != 1) or (cmd == "set" and len(args) != 2):

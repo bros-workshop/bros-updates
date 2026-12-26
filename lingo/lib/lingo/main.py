@@ -107,6 +107,8 @@ def run_builtin(handler, argv, cat=None):
     return 64
 
 def run(move: str, argv: list[str]) -> int:
+    from . import env
+    env.one_command = True
     try:
         if move in ("set", "get", "list", "try", "reset"):
             from .settings import cli

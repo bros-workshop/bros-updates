@@ -18,6 +18,7 @@ Item {
             spacing: 8
             Text {
                 id: number
+                Accessible.ignored: true
                 text: scene.readyCount
                 font.family: scene.studio.face
                 font.bold: true
@@ -26,7 +27,9 @@ Item {
             }
             Text {
                 anchors.baseline: number.baseline
-                text: "of " + scene.capacity + " workspaces ready"
+                Accessible.role: Accessible.StaticText
+                Accessible.name: scene.readyCount + " " + text
+                text: scene.readyCount === 1 ? "desktop" : "desktops"
                 font.family: scene.studio.face
                 font.pixelSize: Math.max(15, scene.tileWidth * 0.18)
                 color: scene.studio.ink
@@ -138,6 +141,7 @@ Item {
                         }
                     }
                     Text {
+                        Accessible.ignored: true
                         x: card.ready ? card.width * 0.09 : (card.width - width) / 2
                         y: card.ready ? (card.height * 0.34 - height) / 2 : (card.height - height) / 2
                         font.family: scene.studio.face

@@ -115,7 +115,7 @@ class DialogTest(unittest.TestCase):
         os.environ["PATH"] = "/nonexistent"
         with self.assertRaises(pipeup.Unavailable) as caught:
             report_dialog.ask_machine_id()
-        self.assertIn("Quickshell", str(caught.exception))
+        self.assertIn("not installed", str(caught.exception))
 
     def test_a_foreign_process_at_the_socket_is_refused(self):
         self.session.plan("impostor", MACHINE)

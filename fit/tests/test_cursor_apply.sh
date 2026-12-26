@@ -29,7 +29,8 @@ E=(env -i PATH="$T/stubs:/usr/bin:/bin" HOME="$H" XDG_CONFIG_HOME="$C" XDG_DATA_
 cur() { "${E[@]}" HYPRBRO_FIT_SYNC=0 "$FIT/lib/cursorcli" "$@"; }
 
 cat >"$T/runner.py" <<'PY'
-"""runner.py SECONDS|job:DIR cmd...: Noctalia's kill, at a deadline or as soon as a cursor worker was started."""
+"""runner.py SECONDS|job:DIR cmd...: Noctalia's kill, at a deadline or as soon as a cursor worker was started.
+The deadline leaves out the time the command stood in line for the processor: that is the other programs' doing."""
 import os, signal, subprocess, sys, time
 when, argv = sys.argv[1], sys.argv[2:]
 start = time.monotonic()
@@ -40,17 +41,27 @@ if when.startswith("job:"):
         time.sleep(0.02)
     expired = p.poll() is None
 else:
-    try:
-        p.wait(float(when)); expired = False
-    except subprocess.TimeoutExpired:
-        expired = True
+    delays = {}
+    def in_line():
+        left = [p.pid]
+        while left:
+            pid = left.pop()
+            try:
+                delays[pid] = int(open(f"/proc/{pid}/schedstat").read().split()[1]) / 1e9
+                left += map(int, open(f"/proc/{pid}/task/{pid}/children").read().split())
+            except (OSError, IndexError):
+                pass
+        return sum(delays.values())
+    while p.poll() is None and time.monotonic() - start - in_line() < float(when):
+        time.sleep(0.02)
+    expired = p.poll() is None
 if expired:
     os.killpg(p.pid, signal.SIGTERM); time.sleep(0.1)
     try: os.killpg(p.pid, signal.SIGKILL)
     except ProcessLookupError: pass
 out = p.communicate()[0].decode(errors="replace")
 code = 128 - p.returncode if p.returncode < 0 else p.returncode
-print("%d %d" % (code, (time.monotonic() - start) * 1000))
+print("%d %d" % (code, (time.monotonic() - start - (0 if when.startswith("job:") else in_line())) * 1000))
 print(out)
 PY
 

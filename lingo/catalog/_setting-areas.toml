@@ -54,7 +54,7 @@ prefixes = ["mouse"]
 aliases = ["mouse-effect", "mouse-effects"]
 backend = "mouse"
 profile = "get-set"
-keys = { "hackerman.density" = ["density"], "hackerman.length" = ["length"], "hackerman.speed" = ["speed"], "hackerman.size" = ["size"], "hackerman.drizzle" = ["drizzle"], "hackerman.glyphs" = ["glyphs"], "sakura.amount" = ["sakura.amount", "petals.amount"] }
+keys = { "hackerman.density" = ["density"], "hackerman.length" = ["length"], "hackerman.speed" = ["speed"], "hackerman.size" = ["size"], "hackerman.drizzle" = ["drizzle"], "hackerman.glyphs" = ["glyphs"], "sakura.amount" = ["sakura.amount", "petals.amount"], "fairydust.amount" = ["fairydust.amount", "dust.amount"], "blackhole.gravity" = ["blackhole.gravity", "black hole gravity"], "blackhole.size" = ["blackhole.size", "black hole size"], "blackhole.windows" = ["blackhole.windows", "black hole windows"] }
 
 [areas.deck]
 prefixes = ["palette"]
@@ -140,7 +140,28 @@ prefixes = ["privacy"]
 [areas.clock]
 prefixes = ["clock"]
 
+[areas.keyboard]
+prefixes = ["keyboard"]
+
+[areas.home-base]
+prefixes = ["home-base"]
+
+[areas.reader]
+prefixes = ["reader"]
+backend = "reader"
+profile = "get-set-unset"
+
+[areas.highfive]
+prefixes = ["highfive"]
+backend = "highfive"
+profile = "get-set-unset"
+
 [areas.bigbro]
 prefixes = ["bigbro"]
 backend = "bigbro"
+profile = "get-set-unset"
+
+[areas.peek]
+prefixes = ["peek"]
+backend = "peek"
 profile = "get-set-unset"

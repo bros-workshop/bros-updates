@@ -26,13 +26,13 @@ validate = { kind = "argparse", lib = "bruddy/src", module = "bruddy_settings", 
 path = "desktop-pet get"
 summary = "see a Little Bro setting"
 safety = "read"
-args = [{ name = "KEY", optional = true, values = ["enabled", "height", "idle_moments", "motion", "getting_around", "wandering", "games", "interactivity", "screen_awareness", "body", "head", "more_skater", "build", "talk", "bubble_style", "speaker_name"] }]
+args = [{ name = "KEY", optional = true, values = ["enabled", "height", "idle_moments", "motion", "getting_around", "wandering", "games", "interactivity", "screen_awareness", "body", "head", "costume", "hat", "more_skater", "build", "talk", "bubble_style", "speaker_name"] }]
 
 [[command]]
 path = "desktop-pet set"
 summary = "change a Little Bro setting"
 safety = "changes"
-args = [{ name = "KEY", values = ["enabled", "height", "idle_moments", "motion", "getting_around", "wandering", "games", "interactivity", "screen_awareness", "body", "head", "more_skater", "build", "talk", "bubble_style", "speaker_name"] }, { name = "VALUE" }]
+args = [{ name = "KEY", values = ["enabled", "height", "idle_moments", "motion", "getting_around", "wandering", "games", "interactivity", "screen_awareness", "body", "head", "costume", "hat", "more_skater", "build", "talk", "bubble_style", "speaker_name"] }, { name = "VALUE" }]
 examples = [["bro turn Little Bro on", "bring Little Bro onto the desktop"]]
 
 [[command]]
@@ -73,10 +73,31 @@ summary = "ask Little Bro for a nod"
 safety = "changes"
 
 [[command]]
+path = "desktop-pet stretch"
+summary = "ask Little Bro to stretch"
+safety = "changes"
+
+[[command]]
+path = "desktop-pet yoga"
+summary = "ask Little Bro to do some yoga"
+safety = "changes"
+
+[[command]]
+path = "desktop-pet pushups"
+summary = "ask Little Bro to do some push-ups"
+safety = "changes"
+
+[[command]]
+path = "desktop-pet trick"
+summary = "ask Little Bro to do a magic trick"
+body = "He does magic while he wears his top hat. `bro give Little Bro a top hat` puts it on him."
+safety = "changes"
+
+[[command]]
 path = "desktop-pet unset"
 summary = "restore a Little Bro setting"
 safety = "changes"
-args = [{ name = "KEY", values = ["enabled", "height", "idle_moments", "motion", "getting_around", "wandering", "games", "body", "head", "more_skater", "build", "talk", "bubble_style", "speaker_name"] }]
+args = [{ name = "KEY", values = ["enabled", "height", "idle_moments", "motion", "getting_around", "wandering", "games", "body", "head", "costume", "hat", "more_skater", "build", "talk", "bubble_style", "speaker_name"] }]
 
 [[phrase]]
 say = ["make @desktop_pet chunkier"]
@@ -184,8 +205,63 @@ run = "desktop-pet set head business"
 theme = "the look"
 
 [[phrase]]
+say = ["give @desktop_pet the neon ring head", "give @desktop_pet the neon ring"]
+run = "desktop-pet set head ring"
+theme = "the look"
+
+[[phrase]]
+say = ["give @desktop_pet the cat headset", "give @desktop_pet the cat headset head", "give @desktop_pet cat ears"]
+run = "desktop-pet set head cats"
+theme = "the look"
+
+[[phrase]]
+say = ["give @desktop_pet the abracadabro head", "give @desktop_pet the silk head", "give @desktop_pet the magician's silk"]
+run = "desktop-pet set head abracadabro"
+theme = "the look"
+
+[[phrase]]
+say = ["give @desktop_pet the moonshine head", "give @desktop_pet moth wings", "give @desktop_pet wings"]
+run = "desktop-pet set head moonshine"
+theme = "the look"
+
+[[phrase]]
 say = ["let @desktop_pet match my deck"]
 run = "desktop-pet set head match"
+theme = "the look"
+
+[[slot]]
+name = "pet_costume"
+values = ["scarf", "hoodie", "tie"]
+synonyms = {necktie = "tie", hoody = "hoodie"}
+
+[[phrase]]
+say = ["give @desktop_pet a|the {pet_costume}", "put a|the {pet_costume} on @desktop_pet", "put @desktop_pet in a|the {pet_costume}", "dress @desktop_pet in a|the {pet_costume}"]
+run = "desktop-pet set costume {pet_costume}"
+theme = "the look"
+
+[[phrase]]
+say = ["take @desktop_pet's costume off", "take off @desktop_pet's costume", "remove @desktop_pet's costume", "take @desktop_pet's scarf|hoodie|tie off", "take off @desktop_pet's scarf|hoodie|tie"]
+run = "desktop-pet set costume none"
+theme = "the look"
+
+[[phrase]]
+say = ["dress @desktop_pet for my deck", "let @desktop_pet dress for my deck", "match @desktop_pet's costume to my deck"]
+run = "desktop-pet set costume match"
+theme = "the look"
+
+[[phrase]]
+say = ["give @desktop_pet a|the|his (top) hat", "put a|the|his (top) hat on @desktop_pet", "put @desktop_pet's (top) hat on", "put on @desktop_pet's (top) hat", "put @desktop_pet in a|the|his (top) hat", "turn @desktop_pet's (top) hat on"]
+run = "desktop-pet set hat on"
+theme = "the look"
+
+[[phrase]]
+say = ["take @desktop_pet's (top) hat off", "take off @desktop_pet's (top) hat", "remove @desktop_pet's (top) hat", "turn @desktop_pet's (top) hat off"]
+run = "desktop-pet set hat off"
+theme = "the look"
+
+[[phrase]]
+say = ["match @desktop_pet's (top) hat to my deck", "let @desktop_pet's (top) hat follow my deck"]
+run = "desktop-pet unset hat"
 theme = "the look"
 
 [[phrase]]
@@ -274,6 +350,26 @@ summary = "Little Bro rides his longboard"
 [[phrase]]
 say = ["ask @desktop_pet to nod", "@desktop_pet nod", "give me a nod @desktop_pet"]
 run = "desktop-pet nod"
+theme = "the look"
+
+[[phrase]]
+say = ["ask @desktop_pet to stretch", "@desktop_pet stretch", "@desktop_pet do a stretch", "tell @desktop_pet to stretch", "have @desktop_pet stretch"]
+run = "desktop-pet stretch"
+theme = "the look"
+
+[[phrase]]
+say = ["ask @desktop_pet to do (some) yoga", "@desktop_pet (do) (some) yoga", "tell @desktop_pet to do (some) yoga", "have @desktop_pet do (some) yoga", "do some yoga (@desktop_pet)"]
+run = "desktop-pet yoga"
+theme = "the look"
+
+[[phrase]]
+say = ["ask @desktop_pet to do (some) push-ups|pushups", "ask @desktop_pet to do (some) push ups", "@desktop_pet (do) (some) push-ups|pushups", "@desktop_pet (do) (some) push ups", "tell @desktop_pet to do (some) push-ups|pushups", "do (some) push-ups|pushups (@desktop_pet)", "do (some) push ups (@desktop_pet)"]
+run = "desktop-pet pushups"
+theme = "the look"
+
+[[phrase]]
+say = ["ask @desktop_pet to do a (magic) trick", "ask @desktop_pet for a (magic) trick", "@desktop_pet (do) a (magic) trick", "@desktop_pet do some magic", "ask @desktop_pet to do some magic", "tell @desktop_pet to do a (magic) trick", "do a magic trick (@desktop_pet)", "show me a magic trick"]
+run = "desktop-pet trick"
 theme = "the look"
 
 [[phrase]]
