@@ -176,7 +176,7 @@
         "shatter_force": { "default": 0.5, "description": "Shatter throw strength. Calm is 0, Punchy is 0.5, and Violent is 1.",
                            "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 },
                                      { "type": "string", "enum": ["calm", "punchy", "violent"] }] },
-        "open": { "type": "string", "examples": ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "pour", "shuffle", "random", "none", "off"], "default": "stardust", "x-pool": true,
+        "open": { "type": "string", "examples": ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "pour", "weave", "shuffle", "random", "none", "off"], "default": "stardust", "x-pool": true,
                   "x-opt-in": { "class": "glitch", "values": ["glitch"] },
                   "description": "One effect or a pool \"a|b\" (drip picks one per window). glitch needs opt_in glitch." },
         "sound_file": { "type": "string", "pattern": "^(?:$|/|~/)", "description": "Burn sound path, or an empty string for automatic selection." },

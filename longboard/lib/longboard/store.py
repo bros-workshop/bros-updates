@@ -32,6 +32,9 @@ FICLONE = 0x40049409
 
 
 def root() -> Path:
+    # Tidy must never judge personal pictures by the references in a one-off Deck.
+    if os.environ.get("BROS_HOUSE"):
+        return env.state_dir() / "wallpapers"
     return env.xdg("XDG_DATA_HOME", ".local/share") / "hyprbro" / "wallpapers"
 
 
@@ -385,7 +388,7 @@ def referenced() -> set[str]:
     out = set()
     files = [env.deck_file(), env.state_dir() / "wallpapers.json", env.overrides_file(),
              env.noctalia_config_dir() / "hyprbro.toml",
-             env.xdg("XDG_STATE_HOME", ".local/state") / "noctalia" / "settings.toml",
+             Path(os.getenv("NOCTALIA_STATE_HOME") or env.xdg("XDG_STATE_HOME", ".local/state")) / "noctalia/settings.toml",
              *(env.state_dir() / "longboard" / "deleted").glob("*/about.json")]
     r = str(root())
     for f in files:

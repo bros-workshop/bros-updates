@@ -160,12 +160,12 @@ def main(args):
     if args != ["prepare"]:
         sys.exit("Use bro soft reset.")
     try:
-        subprocess.run(["notify-send", "--urgency=critical", "--expire-time=15000", "--",
+        subprocess.run(["notify-send", "--app-name=BrOS", "--urgency=critical", "--expire-time=15000", "--",
                         "Save your work before approving Soft Reset", warning], check=True, timeout=5)
         prepare()
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         reason = str(exc) if isinstance(exc, ValueError) else "Check open apps and try again."
-        subprocess.run(["notify-send", "--", "Soft Reset stopped", reason], check=False)
+        subprocess.run(["notify-send", "--app-name=BrOS", "--", "Soft Reset stopped", reason], check=False)
         sys.exit(reason)
 
 

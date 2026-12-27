@@ -42,6 +42,7 @@ REGISTRY = {
     "t3.read": Ability({"brief": bool}, "a running T3 project", False, "show an unseen agent reply"),
     "t3.send": Ability({"draft": str}, "a reviewed T3 thread and message", True,
                        "recheck the destination and verify the T3 delivery receipt", None, said="sends"),
+    "storage.disks": Ability({}, "local disk map", False, "check mount identity before counting allocated space"),
     "storage.home": Ability({}, "local Home drive", False, "rank allocated bytes on the same mount"),
     "desk.status": Ability({}, "a recognized external screen", False,
                            "compare the attached screen set with the Hardware rule"),
@@ -249,6 +250,9 @@ REGISTRY = {
     "screen.restore": Ability({}, "matching Afterglow timer", True,
                               "verify the override ended and the current schedule took over", "screen.time",
                               said=STARTS),
+    **{"hardware.displays." + action: Ability({}, "Hardware display editor", False,
+                                              "show a button to open a timed preview in Displays")
+       for action in ("open", "mirror", "extend", "laptop-off", "laptop-on", "restore", "reset", "identify", "fit-tv")},
     "hardware.menu": Ability({}, "Hardware", False, "list available device checks"),
     "battery.read": Ability({}, "system battery counters", False,
                             "check charge, direction, current rate, external power and design capacity"),

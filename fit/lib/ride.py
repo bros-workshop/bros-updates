@@ -40,28 +40,11 @@ def pointers(mode, level, icons, deck):
         p = subprocess.Popen([sys.executable, os.path.join(FIT, "cursors", "make.py"), "ensure", "--mode", mode,
                               "--level", level, "--deck", DECK, "--icons", icons], env=env, stdout=subprocess.DEVNULL)
         return lambda: "" if p.wait() == 0 else None
-    r, w = os.pipe()
-    pid = os.fork()
-    if pid == 0:
-        code = 1
-        try:
-            os.close(r)
-            want = make.anim_for(deck, level)
-            t = looks.target(deck, want)
-            lines = ["target %s" % t["theme"]] if t["foreign"] else make.have(icons, deck, t, want)
-            os.write(w, "\n".join(lines).encode())
-            code = 0
-        except Exception:  # noqa: BLE001 (the hook reports a failed pointer after the icons are in place)
-            sys.excepthook(*sys.exc_info())
-        finally:
-            os._exit(code)
-    os.close(w)
-
-    def wait():
-        with os.fdopen(r) as f:
-            said = f.read()
-        return said if os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0 else None
-    return wait
+    # The caller needs this answer immediately, before it can start on icons. No renderer runs in have mode.
+    want = make.anim_for(deck, level)
+    t = looks.target(deck, want)
+    lines = ["target %s" % t["theme"]] if t["foreign"] else make.have(icons, deck, t, want, allow_stale=False)
+    return lambda: "\n".join(lines)
 
 
 def after_the_moment():
@@ -126,7 +109,11 @@ def main():
     icons = fitapply.data("icons")
 
     def tell(said):
-        sys.stdout.write("\0".join([said, fitapply.cursor_target(deck, level), fitapply.fragment(deck)]) + "\0")
+        # The fragment always names the full-send pointer. Reuse the set we just verified when they agree.
+        ready_theme = None
+        if said.startswith("target ") and make.anim_for(deck, level) == make.anim_for(deck, "full-send"):
+            ready_theme = said.removeprefix("target ")
+        sys.stdout.write("\0".join([said, fitapply.cursor_target(deck, level), fitapply.fragment(deck, ready_theme)]) + "\0")
         sys.stdout.flush()
 
     wait = pointers(cursors, level, icons, deck)

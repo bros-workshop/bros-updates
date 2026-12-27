@@ -7,6 +7,7 @@ import secrets
 import subprocess
 
 from lingo.env import ROOT
+from lingo import grammar
 from hardware.lib import equipment, gamepads
 from hardware.lib.inventory import _display
 from welcome import env
@@ -15,11 +16,34 @@ import printers
 import words as w
 
 
+# A spoken request offers a button. Mirroring can reveal the desktop to
+# other people, so hearing a sentence alone never starts the preview.
+DISPLAYS = {
+    "open": ("Arrange displays", "bro arrange my displays"),
+    "fit-tv": ("Fit to TV", "bro fit my TV"),
+    "identify": ("Identify screens", "bro identify my screens"),
+    "mirror": ("Try mirroring", "bro mirror my screens"),
+    "extend": ("Try extending", "bro extend my desktop"),
+    "laptop-off": ("Try external screens only", "bro turn off the laptop screen"),
+    "laptop-on": ("Try the laptop screen", "bro turn on the laptop screen"),
+    "restore": ("Try saved layout", "bro restore my display layout"),
+    "reset": ("Try original settings", "bro reset my displays"),
+}
+
+
 def intent(text):
     if re.match(r"(?:bro )?(?:mixer )?(?:move|route)\b", text):
         return None
     if text in {"devices", "hardware", "check my devices", "check my hardware", "device checks"}:
         return "hardware.menu"
+    if re.search(r"\b(screens?|displays?|monitors?|desktop|refresh rate|tv|television|overscan)\b", text):
+        matches, status = grammar.resolve(text, fuzzy=False)
+        if status == "ok" and not matches[0].guessed:
+            args = matches[0].argv
+            if len(args) == 2 and args[0] == "hardware":
+                action = "open" if args[1] == "displays" else args[1]
+                if action in DISPLAYS:
+                    return "hardware.displays." + action
     if goal := printers.intent(text):
         return goal
     if text in {"test buttons", "test my buttons", "test the buttons"} or re.search(
@@ -110,7 +134,12 @@ class Devices:
             except (OSError, subprocess.TimeoutExpired):
                 pass
             return dict(title=w.BT_UNAVAILABLE, phase="failed")
-        if target not in {"wifi", "ethernet", "bluetooth", "printer", "display"}:
+        if target.startswith("display:"):
+            action = target.removeprefix("display:")
+            if action not in DISPLAYS:
+                return self.menu()
+            target = "displays" if action == "open" else action
+        elif target not in {"wifi", "ethernet", "bluetooth", "printer", "display"}:
             return self.menu()
         try:
             subprocess.Popen([str(ROOT / "bin/bro"), "hardware", target],
@@ -131,11 +160,29 @@ class Devices:
             self.button(w.BATTERY, "battery.read", "bolt"),
             self.button(w.PRINTERS, "printer.status", "file-text"),
             self.button(w.BRIGHTNESS, "screen.brightness", "monitor"),
+            self.button("Displays", "hardware.displays.open", "monitor"),
             self.button(w.DESK_TITLE, "desk.status", "monitor"),
             self.button(w.CAMERAS, "hardware.camera", "camera"),
             self.button(w.MODEL, "hardware.model", "monitor")])
 
     def plan(self, name, handle=""):
+        if name.startswith("hardware.displays."):
+            action = name.removeprefix("hardware.displays.")
+            title, command = DISPLAYS[action]
+            if action == "open":
+                body = "Drag screens into place or pick a resolution, refresh rate and zoom in Hardware."
+            elif action == "fit-tv":
+                body = "Set the four visible edges on your TV. Try the whole desktop, then choose Keep within 15 seconds."
+            elif action == "identify":
+                body = "See which screen is which. Copies show the same number."
+            else:
+                body = "Choose Keep in Displays within 15 seconds or the previous layout comes back."
+                if action == "mirror":
+                    body = "Everyone by those screens will see this desktop. " + body
+                elif action == "laptop-off":
+                    body = "An external display needs to be on and showing its own desktop. " + body
+            return dict(title="Displays", body=body, command=command, choices=[
+                self.button(title, "page", "monitor", page="display:" + action)])
         if name == "hardware.menu":
             return self.menu()
         if name.startswith("printer."):

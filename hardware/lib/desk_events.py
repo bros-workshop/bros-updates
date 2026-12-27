@@ -1,4 +1,4 @@
-"""One small hook on the desktop's existing monitor event stream. No polling or startup replay."""
+"""One small hook on the desktop's existing monitor event stream. No polling. Workspace moves need a real arrival."""
 import fcntl
 import json
 import os
@@ -8,6 +8,7 @@ import threading
 
 
 MARKER = ".bros-desk"
+EXTERNAL = ("DP-", "HDMI-", "DVI-", "VGA-")
 EVENTS = {b"monitoraddedv2", b"monitorremovedv2", b"moveworkspacev2", b"destroyworkspacev2"}
 
 
@@ -45,6 +46,8 @@ class Follower:
         self.visit = None
         self.arrivals, self.departures, self.touched = set(), set(), set()
         self.lock = threading.Lock()
+        self.display_revision = 0
+        self.display_reload = False
         # Seed only the duplicate filter. Never treat an existing screen as an arrival.
         rows = json.loads(request("j/monitors"))
         if type(rows) is not list or any(type(r) is not dict for r in rows):
@@ -58,6 +61,15 @@ class Follower:
         except OSError:
             self.close()
             raise
+
+        # Restoring a kept display layout on sign-in must never trigger a
+        # workspace or speaker choice. Those belong to a physical arrival.
+        if self.has_display_profiles():
+            self.display_reload = True
+            self.settle()
+
+    def has_display_profiles(self):
+        return (self.folder / "displays").is_dir() or (self.folder / "tv-fits").is_dir()
 
     def close(self):
         self.token = None
@@ -73,6 +85,10 @@ class Follower:
     def event(self, line):
         """Return true only to schedule one settling timer for a real port transition."""
         kind, _, body = line.partition(b">>")
+        if self.fd is not None and kind == b"configreloaded" and self.has_display_profiles():
+            self.display_revision += 1
+            self.display_reload = True
+            return True
         if self.fd is None or kind not in EVENTS:
             return False
         number, _, rest = body.partition(b",")
@@ -100,20 +116,28 @@ class Follower:
             self.ports.remove(port)
             self.arrivals.discard(port)
             self.departures.add(port)
+        if port.startswith(EXTERNAL):
+            self.display_revision += 1
         self._advance()
         return True
 
     def settle(self):
         """Mixer round trips must never stall the desktop's socket reader."""
-        batch = self.token, self.arrivals, self.departures, self.touched
+        # Turning the laptop panel on or off emits the same events as a cable.
+        # Only external changes or a new configuration request a restore.
+        restore = (self.display_reload or any(p.startswith(EXTERNAL)
+                                               for p in self.arrivals | self.departures))
+        restore = restore and self.has_display_profiles()
+        self.display_reload = False
+        batch = self.token, self.arrivals, self.departures, self.touched, restore
         self.arrivals, self.departures, self.touched = set(), set(), set()
-        if not self.visit and not (self.folder / "docks.sqlite").is_file():
+        if not restore and not self.visit and not (self.folder / "docks.sqlite").is_file():
             return
         worker = threading.Thread(target=self._settled, args=batch, name="desk", daemon=True)
         worker.start()
         return worker
 
-    def _settled(self, token, arrived, departed, touched):
+    def _settled(self, token, arrived, departed, touched, restore):
         from contextlib import closing
         import sqlite3
         from .desk import Visit
@@ -124,6 +148,22 @@ class Follower:
 
         with self.lock:
             if not current():
+                return
+            if restore:
+                # Layout recall can itself toggle the built-in panel and advance
+                # the desk token. Read TV generations only after those rules settle.
+                revision = self.display_revision
+
+                def live():
+                    return self.fd is not None and self.allowed()
+
+                if (self.folder / "displays").is_dir():
+                    from .displays import reconnect
+                    reconnect(self.request, self.folder, live)
+                if live() and (self.folder / "tv-fits").is_dir():
+                    from .tv_controller import reconnect as fit_tvs
+                    fit_tvs(self.request, self.folder, lambda: revision == self.display_revision and live())
+            if not current() or not self.visit and not (self.folder / "docks.sqlite").is_file():
                 return
             try:
                 if self.visit and (self.visit.ports & departed or not self.visit.ports <= self.ports):

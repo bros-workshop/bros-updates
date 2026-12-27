@@ -23,7 +23,7 @@ case "$cmd" in
         ;;
     effects)
         cat <<'TXT'
-open (drop-ins): stardust (default), liquid, portal, spiral, smoke, daybreak, silk, pour, glitch (opt-in), shuffle, none
+open (drop-ins): stardust (default), liquid, portal, spiral, smoke, daybreak, silk, pour, weave, glitch (opt-in), shuffle, none
 close:           burn (default), scatter, shatter, slime, unravel, eclipse, sleeve, nightcap, glitch-out (opt-in), shuffle, none
 burn colors:     inferno (default), spirit, hellfire, palette, rainbow, or a quoted list of 2–4 hex colors
 Pools: pick several for rotation: bro fx add open portal · bro fx remove close scatter

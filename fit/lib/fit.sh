@@ -39,7 +39,7 @@ fit_rmdirs_created() {
     return 0
 }
 
-fit_mkdirs "$TMPDIR" "$FIT_STATE" || true
+if [ "${HYPRBRO_DOCTOR_READ_ONLY:-0}" != 1 ]; then fit_mkdirs "$TMPDIR" "$FIT_STATE" || true; fi
 
 fit_py() { # a program of Fit's from its release's bytecode (core/lib/run.py), or plain python3 arguments
     if [[ $1 == *.py && -r $FIT_DIR/../core/lib/run.py ]]; then python3 -B "$FIT_DIR/../core/lib/run.py" "$@"; else python3 "$@"; fi
@@ -122,6 +122,8 @@ fit_cursor_live() {
     fit_live_ok || { echo "fit: live cursor switch skipped (sandbox/dry-run): $theme $size" >&2; return 0; }
     sig="${HYPRBRO_HYPR_SIG:-$(bro_hypr_sig)}"
     if [ "${FIT_CURSOR_SHOWN:-}" != "$theme $size" ] && [ -n "$sig" ] && command -v hyprctl >/dev/null; then
+        # A direct selection, Send change or worker supersedes the last one-frame switch.
+        rm -f -- "$FIT_STATE/ride-pointer"
         # A fragment reload can briefly leave the IPC request unanswered. Report
         # failure after retrying rather than claiming a saved choice is on screen.
         for _ in 1 2 3; do
@@ -146,9 +148,9 @@ fit_cursor_target() {
     fit_py "$FIT_DIR/toolkit/fitapply.py" cursor-theme --level "${1:-$HYPRBRO_SEND}"
 }
 
-# fit_cursor_target6 [LEVEL] -> "THEME SIZE ANIM STANCE STYLE LOOK" (LOOK "-" = a non-HyprBro theme the deck names)
+# fit_cursor_target6 [LEVEL] [READY_THEME] -> "THEME SIZE ANIM STANCE STYLE LOOK" (LOOK "-" = a non-HyprBro theme the deck names)
 fit_cursor_target6() {
-    fit_py "$FIT_DIR/toolkit/fitapply.py" cursor-target --level "${1:-$HYPRBRO_SEND}"
+    fit_py "$FIT_DIR/toolkit/fitapply.py" cursor-target --level "${1:-$HYPRBRO_SEND}" ${2:+--theme "$2"}
 }
 
 # fit_build_cursors [--force] [LEVEL]: full, chill, and still for the deck's look and stance,
@@ -165,8 +167,12 @@ fit_build_cursors() {
 # fit_tidy [--all]: keep all drawn pointers together under 100 MB (cursors/tidy.py)
 # In a session it also gets every other Deck ready, if something changed for them.
 fit_tidy() {
-    bro_py "$FIT_DIR/cursors/tidy.py" "$FIT_ICONS" "$@"
-    if fit_cursor_managed; then fit_ready --check; fi
+    if fit_cursor_managed; then
+        bro_py "$FIT_DIR/cursors/tidy.py" "$FIT_ICONS" "$@" --check
+        fit_ready
+    else
+        bro_py "$FIT_DIR/cursors/tidy.py" "$FIT_ICONS" "$@"
+    fi
 }
 
 # fit_ready [--check]: draw what the Decks you are not riding still need, out of sight (lib/ready.py). It does
@@ -230,6 +236,7 @@ fit_ride() {
     if IFS= read -r -d '' -u "$said" FIT_CURSOR_HAVE && IFS= read -r -d '' -u "$said" FIT_CURSOR_TARGET &&
             IFS= read -r -d '' -u "$said" fragment; then
         FIT_CURSOR_PREPARED="$level ${HYPRBRO_DECK:-}"
+        FIT_RIDE_HAVE="$cursors"
         printf '%s' "$fragment" | bro_fragment 30 fit
         fit_ride_ready
     fi
@@ -242,7 +249,7 @@ fit_ride() {
 # HYPRBRO_RIDE_CUE with the pointer to show, and switches to that at the moment everything else changes.
 # FIT_CURSOR_SHOWN then says that the compositor's pointer is taken care of.
 fit_ride_ready() {
-    local cue="${HYPRBRO_RIDE_CUE:-}" show size
+    local cue="${HYPRBRO_RIDE_CUE:-}" show size stamp
     case "$cue" in '' | *[!0-9]*) return 0 ;; esac
     unset HYPRBRO_RIDE_CUE
     if ! bro_bailed && fit_cursor_managed && fit_live_ok; then
@@ -250,7 +257,14 @@ fit_ride_ready() {
         read -r _ size _ <<<"$FIT_CURSOR_TARGET"
         if [ -n "$show" ] && printf 'pointer %s %s\n' "$show" "$size" >&"$cue"; then
             # (a worker that is drawing for an earlier ride may be about to switch: then follow it up)
-            compgen -G "$FIT_STATE/cursor-job.*" >/dev/null || FIT_CURSOR_SHOWN="$show $size"
+            if ! compgen -G "$FIT_STATE/cursor-job.*" >/dev/null; then
+                FIT_CURSOR_SHOWN="$show $size"
+                # A name can mean another palette on the next Deck. Only vouch for a complete, fresh set.
+                if [[ $FIT_CURSOR_HAVE == "target $show" && $show == HyprBro-* ]] &&
+                        read -r stamp <"$FIT_ICONS/$show/.hyprbro-fit-stamp"; then
+                    printf 'stamp %s\n' "$stamp" >&"$cue" || true
+                fi
+            fi
         fi
     fi
     printf 'ready\n' >&"$cue" || true
@@ -258,7 +272,11 @@ fit_ride_ready() {
 }
 
 # fit_cursor_on_disk: which of the themes make.py named (FIT_CURSOR_HAVE) can be shown now; nothing if none can
-fit_cursor_on_disk() { awk '$1 == "target" || $1 == "standin" || $1 == "stale" { print $2; exit }' <<<"$FIT_CURSOR_HAVE"; }
+fit_cursor_on_disk() {
+    local kind name
+    read -r kind name <<<"$FIT_CURSOR_HAVE"
+    case "$kind" in target|standin|stale) printf '%s\n' "$name" ;; esac
+}
 
 # fit_publish_files [LEVEL]: toolkit files + Hyprland fragment for the riding deck
 fit_publish_files() {
@@ -284,6 +302,8 @@ fit_cursor_follow() {
     else
         read -r theme size _ _ _ look < <(fit_cursor_target6 "$level")
     fi
+    # The ride already sent the final pointer to the compositor and fitapply applied the GTK settings.
+    if [[ ${FIT_CURSOR_SHOWN:-} == "$theme $size" && ${FIT_CURSOR_HAVE:-} == "target $theme" ]]; then return 0; fi
     if [ "${look:--}" = - ]; then
         bro_bailed || fit_cursor_live "$theme" "$size" || return 1
         return 0
@@ -294,7 +314,8 @@ fit_cursor_follow() {
         bro_bailed || fit_cursor_live "$theme" "$size" || return 1
         return 0
     fi
-    if [ "${FIT_CURSOR_PREPARED:-}" = "$level ${HYPRBRO_DECK:-}" ] && [ "${FIT_CURSOR_HAVE:-}" = "target $theme" ]; then
+    if [[ ${FIT_CURSOR_PREPARED:-} == "$level ${HYPRBRO_DECK:-}" &&
+            ( ${FIT_RIDE_HAVE:-} == have || ${FIT_CURSOR_HAVE:-} == "target $theme" ) ]]; then
         out="$FIT_CURSOR_HAVE"
     else
         out=$(fit_py "$FIT_DIR/cursors/make.py" ensure --mode have --level "$level" --deck "${HYPRBRO_DECK:-}" \
@@ -308,10 +329,10 @@ fit_cursor_follow() {
     fi
     [ "$later" = 1 ] || return 0
     if [ -n "$show" ]; then FIT_CURSOR_STATE=standin; else FIT_CURSOR_STATE=drawing; fi
-    fit_cursor_spawn "$level" "$theme" "$look"
+    fit_cursor_spawn "$level" "$theme" "$look" "${out%%$'\n'*}"
 }
 
-# fit_cursor_spawn LEVEL THEME LOOK: start the worker in its own session. The job file is its progress note
+# fit_cursor_spawn LEVEL THEME LOOK FIRST_LINE: start the worker in its own session. The job file is its progress note
 # (empty, then shown or failed; gone when finished) and its permission to write: removing Fit's state stops it.
 fit_cursor_spawn() {
     fit_mkdirs "$FIT_STATE" || return 1
@@ -322,7 +343,7 @@ fit_cursor_spawn() {
     # Send's helper may use little memory; what it starts to draw a pointer gets a scope of its own.
     local -a own=()
     if grep -qs hyprbro-sendd /proc/self/cgroup; then own=(systemd-run --user --scope --collect --quiet); fi
-    env -u HYPRBRO_BATCH setsid -f "${own[@]}" "$FIT_DIR/lib/cursor-finish" "$1" "$2" "$FIT_CURSOR_JOB" \
+    env -u HYPRBRO_BATCH setsid -f "${own[@]}" "$FIT_DIR/lib/cursor-finish" "$1" "$2" "$FIT_CURSOR_JOB" "$4" \
         >>"$FIT_STATE/cursor-build.log" 2>&1 </dev/null || { rm -f -- "$FIT_CURSOR_JOB"; return 1; }
     if [ "${FIT_CURSOR_TRACK:-0}" = 1 ]; then
         local progress title

@@ -45,12 +45,12 @@ FORMAT = 1
 
 def unit(w, h):
     """Pixels per unit. Every screen fits a 1280 x 960 unit box, so it fits every screen a PC starts with."""
-    if h < 720:
-        return min(w / 1280.0, h / 960.0)
+    # At 720 and 900 the next size up would push the keys below the screen.
+    fit = min(w / 1280.0, h / 960.0)
     for below, u in ((900, 0.78), (1200, 1.0), (1440, 1.25), (1600, 1.35), (2000, 1.5)):
         if h < below:
-            return min(u, w / 1280.0)
-    return min(2.0, w / 1280.0)
+            return min(u, fit)
+    return min(2.0, fit)
 
 
 # ---- drawing
@@ -168,12 +168,20 @@ def panel_glow(w, h, cut, sigma, amount, line, pal):
 
 # ---- the marks, each in a 100 x 100 box
 
-def mark_window(c):
-    """A sash window with a sill: our own drawing, nobody's logo."""
-    c.rectangle(20, 12, 60, 68)
-    for x0, y0, x1, y1 in ((50, 12, 50, 80), (20, 46, 80, 46), (10, 90, 90, 90)):
-        c.move_to(x0, y0)
-        c.line_to(x1, y1)
+def mark_entry(c):
+    """An open door for House settings and the way into Other systems."""
+    c.move_to(7, 43)
+    c.line_to(50, 9)
+    c.line_to(93, 43)
+    # The front edge of the open door reaches out past the threshold.
+    c.move_to(20, 33)
+    c.line_to(20, 81)
+    c.line_to(54, 92)
+    c.line_to(54, 46)
+    c.close_path()
+    c.move_to(80, 33)
+    c.line_to(80, 81)
+    c.line_to(71, 81)
     c.stroke()
 
 
@@ -206,7 +214,8 @@ def mark_ring(c):
     c.stroke()
 
 
-MARKS = {"window": mark_window, "back": mark_back, "wheel": mark_wheel,
+# The loader calls the shared right-hand slot "window". Keep the file format.
+MARKS = {"window": mark_entry, "back": mark_back, "wheel": mark_wheel,
          "bolts": functools.partial(mark_wheel, bolts=True), "ring": mark_ring}
 
 

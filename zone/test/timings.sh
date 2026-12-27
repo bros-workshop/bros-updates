@@ -2,7 +2,7 @@
 . "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-tmp=$(mktemp -d)
+tmp=$(mktemp -d "$XDG_RUNTIME_DIR/zone.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 export ZONE_CONFIG="$tmp/zone.toml" HYPRBRO_STATE="$tmp/state" HYPRBRO_NO_LIVE=1
 zone="$root/bin/bro-zone"

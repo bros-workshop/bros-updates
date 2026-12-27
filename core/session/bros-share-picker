@@ -1,0 +1,41 @@
+#!/usr/bin/python3 -IB
+"""One-shot custom_picker_binary for xdg-desktop-portal-hyprland."""
+import os
+from pathlib import Path
+import sys
+import time
+
+
+def main():
+    env = os.environb
+    # An older portal without a typed list can still use its own picker.
+    # Never retry after opening, on malformed input or after cancellation.
+    if not any(k in env for k in (b"XDPH_WORKSPACE_SHARING_LIST_V3", b"XDPH_WORKSPACE_SHARING_LIST_V2")):
+        os.execv("/usr/bin/hyprland-share-picker", ["hyprland-share-picker"])
+    if sys.argv[1:] not in ([], ["--allow-token"]) or not env.get(b"WAYLAND_DISPLAY"):
+        return
+
+    # The portal scans *all* of stdout for a marker. Only the final write
+    # owns this pipe, even if a toolkit or child process prints something.
+    reply = os.dup(1)
+    with open(os.devnull, "wb") as null:
+        os.dup2(null.fileno(), 1)
+    os.environ["GDK_BACKEND"] = "wayland"
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from share_sources import Request
+    request = Request(env)
+    from share_dialog import Dialog
+    end = time.monotonic() + 120
+    result = Dialog(request).run(reply, end)
+    if result is not None:
+        answer = request.confirm(*result)
+        if time.monotonic() < end:
+            os.write(reply, answer)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        # No titles, serials or arbitrary portal data in the journal.
+        sys.exit(1)

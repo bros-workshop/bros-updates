@@ -61,6 +61,10 @@ function lid.begin(hl)
     return function()
         local shut, away = recall(), {}
 
+        local ok, displays = pcall(function()
+            return require("config.displays").begin(hl, monitor, rule_for, own, cabled, function() return shut end)
+        end)
+
         local function settle(gone)
             local others = false
             local all = hl.get_monitors({ all = true })
@@ -68,7 +72,7 @@ function lid.begin(hl)
                 others = others or m.name ~= gone and m.enabled and cabled(m.name) and true
             end
             for _, m in ipairs(all) do
-                local rule = own(m.name) and rule_for(m)
+                local rule = own(m.name) and (ok and displays.rule(m) or rule_for(m))
                 local leave = shut and others
                 if rule and not rule.disabled and leave ~= (away[m.name] or false) then
                     local mine = {}
@@ -89,6 +93,7 @@ function lid.begin(hl)
         end
 
         function HyprBroLid(state)
+            if ok and shut ~= (state == true) then displays.cancel() end
             shut = state == true
             remember(shut)
             settle()

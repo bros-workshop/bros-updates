@@ -298,6 +298,104 @@ class Motions(unittest.TestCase):
             self.assertFalse(stay.phrases)
             self.assertIsNone(stay.lounge)
 
+    def test_each_home_keeps_the_same_seat_through_its_last_scene(self):
+        from figure import furnish
+        seat = furnish.recline(0)
+        for home in furnish.ORDERS:
+            stay = furnish.Stay()
+            stay.stage, stay.unpack, stay.home = furnish.LAMP, "sit", home
+            stay.finish(600, camped=True)
+            self.assertNotIn("rise", stay.phrases)
+            if home == "cabin":
+                self.assertEqual(stay.phrases, furnish.WINDOW_SEAT[:-1])
+                continue
+            keys = []
+            for breath in range(3):
+                keys.extend(stay.lounge_frame(step) for step in range(beats.BREATH_FRAMES))
+                stay.finish(604+4*breath, camped=True)
+            self.assertEqual(stay.lounge_frame(0), ("cushion", 0, 0))
+            self.assertEqual(len(set(keys)), 54)
+            frames = [desktop.camp_pose({}, k, "aurora") for k in keys[::2]]
+            poses = [frame["_camp"][0] for frame in frames]
+            self.assertEqual(poses[0][:], seat[:])
+            self.assertEqual(poses[-1][:], seat[:])
+            for v in poses:
+                self.assertEqual(v[12:15], seat[12:15])
+                self.assertEqual(v[24:55], seat[24:55])  # legs and the planted arm
+            if home == "greenhouse":
+                self.assertGreater(poses[28][59], seat[59]+6)
+                self.assertLess(poses[10][10], poses[28][10])
+                self.assertEqual(frames[28]["_magic"]["growth"], 1)
+                self.assertTrue(all(v[11] >= .9 for v in poses))
+                # Land on the saucer, release, then slide it back behind the chair.
+                self.assertTrue(frames[40]["_magic"]["held"])
+                self.assertEqual((poses[42][63], poses[42][59]+3), (18, 29))
+                self.assertFalse(frames[42]["_magic"]["held"])
+                self.assertLess(poses[46][63], 8)
+                self.assertEqual(frames[46]["_magic"]["tray_x"], 18)
+                self.assertLess(frames[48]["_magic"]["tray_x"], 10)
+                self.assertFalse(frames[51]["_magic"]["show"])
+            else:
+                self.assertEqual(frames[28]["_magic"]["head"], "aurora")
+                self.assertGreater(poses[10][8], .3)
+                self.assertLess(poses[43][8], -.25)
+                self.assertGreater(poses[28][10], .4)
+
+    def test_chair_view_retires_after_the_scene_or_a_phone_cue(self):
+        from figure import furnish
+        clock = self.enterContext(patch.object(desktop.time, "monotonic"))
+        for home in ("greenhouse", "orbit"):
+            clock.return_value = furnish.TIMES[-1]
+            s = desktop.Session(Mock(), Path(self.enterContext(TemporaryDirectory())))
+            self.addCleanup(s.renderer.close)
+            s.child, s.surface_visible = Mock(), True
+            s.world = window()
+            s.contact = terrain.Contact(1, 800, 400, "overlay", -1, camp=True, home="room")
+            if home == "orbit":
+                s.contact = terrain.Contact(0, 800, 720, "bottom", -1)
+                s.clips.sitting = True
+            s.mount = lambda p, plane: tuple(round(x) for x in terrain.box(p, *s.world.canvas)[:2])
+            s.stay.started, s.stay.stage, s.stay.home = 0, furnish.LAMP, home
+            s.rest()
+            s.tick()
+            seen = set()
+            for _ in range(4*beats.BREATH_FRAMES):
+                self.assertIsNone(s.deadline)
+                clock.return_value = s.breath_at
+                s.tick()
+                if s.stay.phrases == ("rest", "rest"):
+                    break
+                if not s.stay.lounge:
+                    continue
+                key = s.tile_key(s.breath_step)
+                self.assertEqual(key[:2], ("chair_view", home))
+                seen.add(s.cached_frame[1][key][0])
+                if home == "orbit" and key[2] >= 27:
+                    before = s.clips.joints[12:15]
+                    s.speech = Mock(active=True)
+                    s.tick()
+                    self.assertIsNone(s.breath_at)
+                    self.assertEqual(s.clips.joints[12:15], before)
+                    self.assertTrue(s.play_then("phone_scroll", clock.return_value))
+                    clock.return_value += .1
+                    s.tick()
+                    self.assertEqual(s.animation.name, "phone")
+                    self.assertEqual(s.clips.joints[12:15], before)
+                    self.assertFalse(s.stay.lounge)
+                    phone = s.animation
+                    s.speech.active = False
+                    for elapsed in (3.75, phone.duration+.01):
+                        clock.return_value = phone.began+elapsed
+                        s.tick()
+                        self.assertEqual(s.clips.joints[12:15], before)
+                    self.assertIsNone(s.animation)
+                    self.assertEqual(s.stay.phrases, ("rest", "rise"))
+                    break
+            self.assertGreater(len(seen), 25)
+            self.assertFalse(any(k[0] == "chair_view" for k in s.cached_frame[1]))
+            self.assertFalse(seen.intersection(s.tiles.live).difference(s.retired))
+            self.assertEqual(s.furniture[0][-1], home)
+
     def test_finished_room_keeps_the_seat_between_hobbies(self):
         from figure import camp, furnish
         routine = camp.Routine()
@@ -342,6 +440,42 @@ class Motions(unittest.TestCase):
                            for row in range(84, 94) for x in range(27, 55))
             self.assertLess(crown(36), .65*crown(15))
 
+    def test_home_rotation_survives_restarts_without_repeating_at_the_boundary(self):
+        from figure import furnish
+        path = Path(self.enterContext(TemporaryDirectory()))/"homes.json"
+        for bad in ("", "{}", '{"homes":[[]]}', '{"homes":["old"]}', '{"homes":["orbit","orbit"]}'):
+            path.write_text(bad)
+            previous = None
+            for _ in range(3):
+                cycle = [furnish.Homes(path).pick() for _ in furnish.ORDERS]
+                self.assertNotEqual(previous, cycle[0])
+                self.assertCountEqual(cycle, furnish.ORDERS.keys())
+                self.assertEqual(bruddy_settings.read(path), {"homes": cycle})
+                previous = cycle[-1]
+        homes = furnish.Homes(path/"unwritable")
+        self.assertCountEqual([homes.pick() for _ in furnish.ORDERS], furnish.ORDERS.keys())
+
+    def test_each_home_has_its_own_setup_and_the_right_hand_contacts(self):
+        from figure import furnish
+        self.assertEqual(len(set(furnish.ORDERS.values())), len(furnish.ORDERS))
+        pictures = {i: set() for i in range(1, 7)}
+        for home, order in furnish.ORDERS.items():
+            self.assertCountEqual(order, range(1, 7))
+            self.assertEqual(order[0], furnish.RUG)
+            self.assertEqual(order[3], furnish.CHAIR)
+            for prop in (furnish.LUNCH, furnish.LAMP):
+                self.assertLess(order.index(furnish.TABLE), order.index(prop))
+            for stage, item in enumerate(order, 1):
+                self.assertEqual(furnish.frame(stage, 20, "sit", home), ("unpack", item, 20))
+                self.assertEqual(furnish.frame(stage, 28, "sit", home)[0],
+                                 "settle_in" if stage >= 4 else "unpack")
+                if item == furnish.LUNCH:
+                    self.assertEqual(furnish.scene(stage-1, "sit", 21, home), (stage, 21))
+                tile = furnish.layer(actor.bounds(72), 72, 1, 1, "fire", False, stage, 36, home)
+                pictures[stage].add(bytes(tile.get_data()))
+        for tiles in pictures.values():
+            self.assertEqual(len(tiles), len(furnish.ORDERS))
+
     def test_furniture_tracks_a_berth_without_new_poses_or_wakeups(self):
         from bruddy_settings import DEFAULTS
         from figure import furnish
@@ -363,12 +497,16 @@ class Motions(unittest.TestCase):
         clock.return_value += furnish.TIMES[0]
         s.tick()
         self.assertEqual(s.stay.unpack, "sit")
+        self.assertIsNone(s.stay.home)
         for _ in range(35):
             clock.return_value = s.breath_at
             s.tick()
         self.assertEqual(s.stay.stage, 1)
         self.assertTrue(s.requested.startswith("+"))
         self.assertIsNone(s.deadline)
+        home = s.stay.home
+        self.assertIn(home, furnish.ORDERS)
+        self.assertEqual(s.homes.recent, [home])
         tile, frame = s.furniture, s.frame
         sent = s.child.stdin.write.call_count
         for _ in range(30):
@@ -380,6 +518,8 @@ class Motions(unittest.TestCase):
             self.assertIsNone(s.animation)
             self.assertEqual(s.frame, frame)
             self.assertEqual(s.furniture, tile)
+            self.assertEqual(s.stay.home, home)
+            self.assertEqual(s.homes.recent, [home])
         s.speech = Mock(active=True)
         s.tick()
         self.assertIsNone(s.breath_at)
@@ -402,6 +542,8 @@ class Motions(unittest.TestCase):
         s.breath_step = 33
         s.rest()
         self.assertEqual(s.tile_key(33), ("chair_phone", "lift", 15))
+        self.assertNotEqual(s.stay.home, home)
+        self.assertEqual(s.homes.recent, [home, s.stay.home])
         follow(motion="reduced")
         s.tick()
         self.assertIsNone(s.breath_at)
@@ -451,11 +593,12 @@ class Motions(unittest.TestCase):
             for density, facing, compact in ((1, -1, True), (1, 1, False), (2, 1, False)):
                 size = tuple(x*density for x in actor.bounds(h))
                 for stage in range(1, len(furnish.TIMES)+1):
-                    for tick in (*range(10, 26), 36):
-                        layer = furnish.layer(size, h, density, facing, "fire", compact, stage, tick)
-                        pixels, stride = bytes(layer.get_data()), layer.get_stride()
-                        border = pixels[3:stride:4]+pixels[3::stride]+pixels[stride-1::stride]+pixels[-stride+3::4]
-                        self.assertFalse(any(border), (h, stage, tick))
+                    for home in furnish.ORDERS:
+                        for tick in (*range(10, 26), 36):
+                            layer = furnish.layer(size, h, density, facing, "fire", compact, stage, tick, home)
+                            pixels, stride = bytes(layer.get_data()), layer.get_stride()
+                            border = pixels[3:stride:4]+pixels[3::stride]+pixels[stride-1::stride]+pixels[-stride+3::4]
+                            self.assertFalse(any(border), (home, h, stage, tick))
 
     def test_camp_rotation_and_quiet_intervals(self):
         from figure import camp
@@ -1388,6 +1531,26 @@ class Motions(unittest.TestCase):
             with self.subTest(**options):
                 _, phases = self.visit(clock, "lean", **options)
                 self.assertEqual({phase for _, phase in phases}, {None})
+
+    def test_login_opens_only_the_program_he_wears(self):
+        import figure
+        import runpy
+        import json
+        from figure import costume
+        with TemporaryDirectory() as home, patch.object(bruddy_settings, "paths", return_value=(Path(home), Path(home))):
+            path = Path(home)
+            (path / "deck.json").write_text(json.dumps({"bruddy": {"hat": True}}))
+            for choice, changed in (("match", False), ("off", False), ("on", True)):
+                with self.subTest(choice=choice), patch.object(figure, "_open", return_value=(Mock(), 1)) as opened, \
+                        patch.dict(os.environ, HYPRBRO_DECK=str(path / "deck.json")):
+                    (path / "bruddy.json").write_text(json.dumps({"enabled": "on", "hat": choice}))
+                    runpy.run_path(str(Path(desktop.__file__).with_name("start.py")))
+                    worker = Renderer()
+                    hat = costume.hat(choice, bruddy_settings.read(path / "deck.json"))
+                    worker.hat = not hat if changed else hat
+                    worker.open()
+                    worker.close()
+                    self.assertEqual([c.args for c in opened.call_args_list], [(hat,), (not hat,)] if changed else [(hat,)])
 
     def test_login_warms_his_renderer(self):
         warm = Path(__file__).resolve().parents[2] / "core/session/warm-shaders.py"

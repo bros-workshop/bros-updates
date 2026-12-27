@@ -85,30 +85,38 @@ fi
 dialogs="$HYPRBRO_LIB/session"
 bro_put "$HYPRBRO_ROOT/core/session/wallpaper.py" "$dialogs/wallpaper.py"
 bro_put "$HYPRBRO_ROOT/core/session/hyprland-dialog" "$dialogs/hyprland-dialog" 0755
+bro_put "$HYPRBRO_ROOT/core/session/share_sources.py" "$dialogs/share_sources.py"
+bro_put "$HYPRBRO_ROOT/core/session/share_dialog.py" "$dialogs/share_dialog.py"
+bro_put "$HYPRBRO_ROOT/core/session/bros-share-picker" "$dialogs/bros-share-picker" 0755
 bro_put "$HYPRBRO_ROOT/core/session/uwsm" "$dialogs/uwsm" 0755  # apps start without waiting for Python
 {
     printf 'export BROS_SESSION_GUARD=%q\n' "$H/hyprbro.lua"
     printf 'bros_dialogs=%q\n' "$dialogs"
+    printf 'bros_root=%q\n' "$(bro_release_root)"
+    cat "$HYPRBRO_ROOT/core/session/house-env"
     cat <<'ENV'
+unset bros_root
 case ":${PATH:-}:" in
     *":$bros_dialogs:"*) ;;
     *) export PATH="$bros_dialogs${PATH:+:$PATH}" ;;
 esac
 # The desktop waits for this file, so read an ordinary line directly and start Python only for an unusual one.
-BROS_WALLPAPER=
-for bros_key in last default; do
-    bros_line=$(sed -n "/^ *\[wallpaper\.$bros_key\]\$/,/^ *\[/s/^ *path = //p" \
-        "${XDG_STATE_HOME:-$HOME/.local/state}/noctalia/settings.toml" 2>/dev/null) || :
-    case $bros_line in
-        '') continue ;;
-        \"/*\") bros_line=${bros_line#\"} BROS_WALLPAPER=${bros_line%\"} ;;
-        *) BROS_WALLPAPER='\' ;;
-    esac
-    case $BROS_WALLPAPER in *[\\\"]*) BROS_WALLPAPER=$(python3 -ISB "$bros_dialogs/wallpaper.py" 2>/dev/null) || :; break ;; esac
-    if [ -f "$BROS_WALLPAPER" ] && [ -r "$BROS_WALLPAPER" ]; then break; fi
+if [ -z "${BROS_HOUSE:-}" ]; then
     BROS_WALLPAPER=
-done
-export BROS_WALLPAPER
+    for bros_key in last default; do
+        bros_line=$(sed -n "/^ *\[wallpaper\.$bros_key\]\$/,/^ *\[/s/^ *path = //p" \
+            "${XDG_STATE_HOME:-$HOME/.local/state}/noctalia/settings.toml" 2>/dev/null) || :
+        case $bros_line in
+            '') continue ;;
+            \"/*\") bros_line=${bros_line#\"} BROS_WALLPAPER=${bros_line%\"} ;;
+            *) BROS_WALLPAPER='\' ;;
+        esac
+        case $BROS_WALLPAPER in *[\\\"]*) BROS_WALLPAPER=$(python3 -ISB "$bros_dialogs/wallpaper.py" 2>/dev/null) || :; break ;; esac
+        if [ -f "$BROS_WALLPAPER" ] && [ -r "$BROS_WALLPAPER" ]; then break; fi
+        BROS_WALLPAPER=
+    done
+    export BROS_WALLPAPER
+fi
 unset bros_dialogs bros_key bros_line
 ENV
 } | bro_put_text "$(dirname "$session_path")/91-bros-dialogs"
@@ -188,6 +196,28 @@ if [ "${HYPRBRO_ADOPT:-0}" != 1 ]; then
     # (the data files first: a reload that lands mid-update must find them next to the new registry)
     for f in "$src"/config/*.json "$src"/config/*.lua "$src"/scripts/*.py "$src"/shaders/*.frag "$src/search.toml" "$src/xdph.conf"; do
         rel="${f#"$src"/}"
+        if [[ $rel == xdph.conf ]]; then
+            # Only upgrade our own unedited portal policy. Even an unrecorded
+            # file or a dangling link can be a personal picker configuration.
+            base="$H/$rel"
+            if [[ -L $base || -e $base ]]; then
+                prior=$(_bro_manifest_get "$base")
+                if [[ -L $base && -n $prior && $prior != personal ]]; then
+                    # Uninstall normally compares the target's digest. Never
+                    # remove a personal link even if it points at stock bytes.
+                    _bro_manifest_set personal keep "$base"
+                fi
+                if [[ -L $base || -z $prior || $prior == - || ! -f $base || $prior != "$(_bro_sha "$base")" ]]; then
+                    continue
+                fi
+            fi
+            # A D-Bus activated portal may predate the session PATH change.
+            # Leave the executable name for paths containing Hyprlang syntax.
+            if [[ $dialogs =~ ^/[a-zA-Z0-9_./+@[:blank:]-]+$ ]]; then
+                sed "s|= bros-share-picker$|= $dialogs/bros-share-picker|" "$f" | bro_put_text "$base"
+                continue
+            fi
+        fi
         # A failed conversion must not install a different map through this second path.
         # Existing registries keep working as a set. Missing support files are still supplied.
         if [[ $keys_ready == 0 && $rel == config/shortcut* ]]; then

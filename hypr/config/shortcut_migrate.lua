@@ -932,7 +932,7 @@ M.CARRY_HEADER_LOCALS = [[
 local mainMod = "SUPER"
 local noctCall = "noctalia msg "
 local launchPrefix = (os.getenv("UWSM_WAIT_VARNAMES") or (os.getenv("DESKTOP_SESSION") or ""):find("uwsm")) and "uwsm app -- " or ""
-local HOME = os.getenv("HOME")
+local HOME = os.getenv("BROS_HOUSE") or os.getenv("HOME")
 local function digitCode(d)
     return "code:" .. (d == 0 and 19 or (9 + d))
 end

@@ -37,7 +37,7 @@ ShellRoot {
         }
         let r = null
         try { r = JSON.parse(line) } catch (e) { r = null }
-        if (!r || r.version !== 1 || ["line", "secret", "pick", "text", "ticket", "wait"].indexOf(r.kind) < 0) {
+        if (!r || r.version !== 1 || ["line", "secret", "pick", "text", "ticket", "wait", "deck"].indexOf(r.kind) < 0) {
             fail("The dialog request could not be read.")
             return
         }
@@ -118,7 +118,16 @@ ShellRoot {
                         active: !win.viewer && !win.ticket
                         width: parent.width
                         focus: active
-                        sourceComponent: win.waiting ? waitBody : app.kind === "pick" ? picker : promptBody
+                        sourceComponent: app.kind === "deck" ? deckBody : win.waiting ? waitBody : app.kind === "pick" ? picker : promptBody
+                    }
+                    Component {
+                        id: deckBody
+                        DeckReview {
+                            request: win.r
+                            room: win.sh - 2 * win.margin - card.bodyItem.y - Theme.pad
+                            onAccepted: value => app.accept(value)
+                            onCanceled: app.cancel()
+                        }
                     }
                     Component {
                         id: promptBody

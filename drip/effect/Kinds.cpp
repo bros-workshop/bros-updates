@@ -24,6 +24,7 @@ constexpr SKindInfo kInfo[] = {
     {Kind::SMOKE, "smoke", true, false, .86f},
     {Kind::SLIME, "slime", false, false, .80f},
     {Kind::SHATTER, "shatter", false, false, .89f},
+    {Kind::WEAVE, "weave", true, false, 1.15f},
     {Kind::UNRAVEL, "unravel", false, false, 1.3f},
     {Kind::ECLIPSE, "eclipse", false, false, 1.45f},
     {Kind::DAYBREAK, "daybreak", true, false, 1.1f},
@@ -82,6 +83,11 @@ void effectMargins(Kind k, float w, float h, float s, float out[4]) {
             l = r = .22f*w + 18.f*s;
             t = .12f*h + 12.f*s;
             b = .44f*h + 18.f*s;
+            break;
+        case Kind::WEAVE: // two loose ends curl above the row being made
+            l = r = .12f * std::min(w, h) + 32.f * s;
+            t = .26f * std::min(w, h) + 32.f * s;
+            b = .06f * std::min(w, h) + 32.f * s;
             break;
         case Kind::UNRAVEL: // the thread leaves up and to one side
             l = r = .16f*w + 60.f*s;

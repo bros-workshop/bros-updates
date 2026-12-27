@@ -49,7 +49,35 @@ People read the notes while BrOS updates. They come with the signed release and 
 
 Notes with two headings or more get a TL;DR in Studio: every heading in order, each with its short line if the author wrote one. Clicking a heading scrolls the notes to it, and the one being read is marked. It sits beside the notes and stays there. In a narrow window it is a row of headings above them. With less motion, the notes jump instead of glide. `studio/ui/UpdateNotes.qml` and `UpdateTldr.qml` draw it.
 
-The notes of the version on this PC open any time: **Read the notes** in Toggles → Updates, or `bro open the release notes`. They come with the release, so this needs no connection. `bro whats new` prints the same notes in a terminal.
+### Find a change from an earlier release
+
+Open **Toggles → Updates → Release history**. Search for a topic or a command,
+then open a release. In a narrow window, look for **History**.
+Press **F3** for the next match or **Shift+F3** for the
+previous one. You can also press **Super+G** and type `bros: Halfpipe`.
+Type just `bros:` to browse all the releases. The notes work offline.
+
+| To find out | Say or type |
+| --- | --- |
+| Which releases have notes on this PC | `bro show release history` |
+| Which releases mention Wi-Fi | `bro search release notes for wifi` |
+| What came with a particular release | `bro what changed in 2026.12.6` |
+| What came after a release, up to the one on this PC | `bro what changed since 2026.12.4` |
+| What came after 2026.12.4 through 2026.12.6, newest first | `bro what changed between 2026.12.4 and 2026.12.6` |
+| What the last update brought to this PC | `bro what changed since my last update` |
+| What changed for Halfpipe in that update | `bro what changed for Halfpipe since my last update` |
+| What changed for Little Bro after 12.4 | `bro what changed for Little Bro since 2026.12.4` |
+
+A topic search with **since** shows one matching passage per release, newest
+first. It starts after the version you name and stops at the version on this PC.
+
+For the latest update, choose **Read the notes** in Toggles → Updates or say
+`bro open the release notes`. To read them in a terminal, use `bro whats new`.
+If you jumped from 12.4 to 12.7, you’ll see 12.7, 12.6 and 12.5, newest first.
+On a fresh install or after Undo, BrOS may have no previous update to compare.
+You can still search the archive or give a release number.
+
+### During an update
 
 The updater keeps the notes in `updates/reading.json` in the BrOS state folder. It writes them at the check, and again before an install starts, also from a drive and without a connection. In a terminal, everything the installer prints goes to `updates/update.log`, and a failed update names that file. Output that is not a terminal, such as a pipe, stays complete.
 
@@ -94,15 +122,28 @@ Show Off travels in the signed desktop bundle. `bro update undo` works the same 
 
 ### Cut and test a release
 
-1. Update `VERSION` to the next number, such as `2026.11.1 Full Send`, and commit it with the code. The tag will be `v2026.11.1`. The installer uses the number from `VERSION` for `BROS_VERSION` when BrOS branding is enabled. Maintain the tested Hyprland version in `core/pin/versions.lock` and keep the broader runtime plugin allowlist accurate.
-2. Write a short first line and a few plain-language notes in a file outside the checkout. Run `bin/bro ship --local --notes "$notes"` on your publishing branch. It requires a clean tree, checks that the version advances beyond existing local release tags, runs the core suites and Lingo check in isolated homes, then creates a signed annotated tag at the tested commit. Without a notes file, it derives notes from commit subjects since the previous reachable release tag. Review that output before publishing. Confirm the component builds, any updated root hooks and the changes themselves have been qualified on the supported edition.
-3. To rehearse without a host, run the local-bare-repository updater suite shown below. Use another checkout and an update-capable test installation to dogfood. After publishing, use `bro update check` and `bro update --to v2026.11.1` there before recommending the update. Check `bro about` and `bro doctor` after loading the desktop, try `bro update undo`, and reinstall the candidate. Exercise boot and snapshot recovery on each edition you plan to support. Keep your publishing checkout on its branch.
-4. Set the publisher's public fetch URL with `bin/bro set the update source to "$public_https_clone_url"`. With the remote named `public`, run `bin/bro ship --push public` to publish the tag you already cut. It verifies the tag at HEAD and pushes the branch and exact tag together. The host must support atomic pushes. For a one-command cut and push after normal qualification, use `bin/bro ship public --notes "$notes"`. Keep earlier public release commits and tags reachable so existing installations can negotiate from their signed base and download only missing objects.
+For public Stable, follow `docs/PUBLISHING.md` in the private repository.
+
+1. Compose one clean public commit on the previous signed release. Include the
+   new `VERSION`, the exact reviewed notes under `core/whats-new/releases/`
+   and the matching package pins. Keep older notes, commits and tags available.
+2. In that publisher, run `bin/bro ship release --plan "$plan" --assets "$assets"`.
+   Check the download sizes and the full bundle. Run
+   `bin/bro ship test --release-checks "$checks"` with the pinned build inputs.
+3. Rehearse the upgrade from supported installations, including a skipped release.
+   Check sign-in, recovery from an interruption, Undo and reapplication.
+   Record the accepted commit, tree, parent, notes digest and release checks.
+4. Use `bin/bro ship release` with the qualification receipt, assets and one-use
+   signing file. Wait for anonymous verification of the tag, tree and downloads.
+   If interrupted, inspect the saved phase and use `--resume` with the same inputs.
+5. Verify the published update on a fresh copy of each supported installation.
+   Restart, sign in and check `bro about` and `bro doctor`. Compare the actual
+   desktop and system versions and the notes with the approved release.
+
+For an isolated rehearsal of the local updater and release suites, run
 
 ```bash
-test_home=$(mktemp -d)
-env -i HOME="$test_home" PATH=/usr/bin:/bin LC_ALL=C.UTF-8 HYPRBRO_NO_LIVE=1 \
-  bash core/test/run.sh update release
+tools/testguard run bash core/test/run.sh update release
 ```
 
 Stable is the default. It selects the newest eligible numbered tag, verifies that the signed tag name matches the advertised name and signed tree's `VERSION`, and rejects unsigned or unknown signers. A bad newest tag fails closed. `bro update --to TAG` explicitly selects a signed release and may downgrade. `bro use the edge update channel` uses the committed HEAD of `~/.local/src/hyprbro` (or `HYPRBRO_REPO`). Edge installs the registered desktop components offline with `--adopt` and takes a Snapper snapshot. It leaves system packages, pacman configuration, and the checkout in place. Commit or put aside changes to install files before applying. `bro update status` compares the running commit with the checkout and the public Stable tag when the local Git history supports it. `bro update undo` restores the preceding desktop release. Run `bro use the stable update channel` to resume signed updates.

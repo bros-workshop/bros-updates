@@ -59,6 +59,29 @@ class Worker(unittest.TestCase):
         said = {name[:2] for name, reply in zip(names, replies) if (reply.get("say") or {}).get("img")}
         self.assertLessEqual({("talk", "chatty"), ("talk", "stoic"), ("bubble_style", "cartridge"), ("speaker_name", False)}, said)
 
+    def test_only_the_first_speech_preview_loads_the_line_bank(self):
+        from speech import Bank
+        with patch.object(Bank, "find", wraps=Bank.find) as find:
+            worker = stage.Stage()
+            worker.begin(dict(SCENE, cfg=CFG, act="home", value="cabin"))
+            find.assert_not_called()
+            for level in ("chatty", "quippy"):
+                self.assertTrue(worker.spoken(stage.LINES[level])[0])
+            find.assert_called_once_with()
+
+    def test_home_portraits_are_distinct_stills_outside_the_rotation(self):
+        homes = list(stage.furnish.ORDERS)
+        with patch.object(stage.furnish.Homes, "pick", side_effect=AssertionError):
+            replies = talk([dict(SCENE, cfg=CFG, act="home", value=name, density=1.75)
+                            for name in homes] + [
+                dict(SCENE, cfg=CFG, act="home", value=homes[0], density=1.75, still=True),
+                dict(SCENE, cfg=CFG, act="idle_moments", value="on")])
+        self.assertEqual(len({r["img"] for r in replies[:-2]}), len(homes))
+        self.assertEqual(replies[0]["img"], replies[-2]["img"])
+        self.assertTrue(all(r["wait"] == -1 for r in replies[:-1]))
+        self.assertTrue(replies[-1]["note"])
+        self.assertGreater(replies[-1]["wait"], 0)
+
     def test_one_reply_per_request_and_a_bad_act_keeps_the_worker(self):
         replies = talk([dict(SCENE, id=1, cfg=CFG, act="wandering", value="lot"), dict(id=2, dt=.1),
                         dict(SCENE, id=3, cfg={}, act="rest"), dict(SCENE, id=4, cfg=CFG, act="rest")])

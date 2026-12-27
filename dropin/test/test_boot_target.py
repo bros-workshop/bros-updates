@@ -165,6 +165,24 @@ class Target(unittest.TestCase):
         with self.assertRaises(ValueError):
             b._menu(raw.replace(chunk, chunk + chunk.replace(b"//BrOS", b"//linux-cachyos")))
 
+    def test_house_beside_setup_windows_and_several_menu_sizes(self):
+        menu = self.menu.read_text()
+        normal = menu.split("  //linux-cachyos\n", 1)[1].split("  //Snapshots", 1)[0]
+        windows = ("/Windows\ncomment: Windows Boot Manager on this drive\nprotocol: efi\n"
+                   f"path: guid({PART}):/EFI/Microsoft/Boot/bootmgfw.efi\n")
+        house = "/House settings\n" + normal.replace("quiet splash", "quiet splash bros.house=1")
+        looks = "bros_look: boot():/look-800x600.gz\nbros_look: boot():/look-1920x1080.gz\n"
+        raw = (looks + menu + windows + house).encode()
+        _, entries = b._menu(raw)
+        self.assertEqual(list(entries), [NORMAL, SNAP, "Windows", "House-settings"])
+        self.menu.write_bytes(raw)
+        self.assertEqual(b.menu_choices(), (False, True))
+        for changed in (raw.replace(b"protocol: efi", b"protocol: linux"),
+                        raw.replace(b"/Windows", b"/Windows extra"),
+                        raw.replace(b"timeout: 4", b"timeout: 4\ntimeout: 4")):
+            with self.assertRaises(ValueError):
+                b._menu(changed)
+
     def test_remembered_spare_uses_literal_title(self):
         selected = "BrOS.Spare-BrOS"
         self.last.write_bytes(b"\x07\0\0\0BrOS/Spare BrOS\0")

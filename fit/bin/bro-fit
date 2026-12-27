@@ -25,6 +25,7 @@ if [ "${1:-}" = --home ]; then
           HYPRBRO_RIG HYPRBRO_DECK HYPRBRO_SEND HYPRBRO_HYPR
     export HYPRBRO_NO_LIVE="${HYPRBRO_NO_LIVE:-$([ -n "${HYPRBRO_HYPR_SIG:-}" ] && echo 0 || echo 1)}"
 fi
+if [ "${1:-}" = status ]; then export HYPRBRO_DOCTOR_READ_ONLY=1; fi
 . "$HYPRBRO_ROOT/core/lib/hooks.sh"
 . "$HYPRBRO_ROOT/fit/lib/fit.sh"
 sub="${1:-help}"; [ $# -gt 0 ] && shift

@@ -12,7 +12,7 @@ from limlook import FONTS, LINE, ORBIT, SMALLEST, WHITE
 MIDDLE = -22
 WAYS = ((0, -1), (1, 0), (0, 1), (-1, 0))
 MARKS = ("ring", "window", "wheel", "back")
-NAMES = ("BrOS", "Windows", "Spare BrOS", "Earlier versions")
+NAMES = ("BrOS", "House settings", "Spare BrOS", "Earlier versions")
 
 
 class Canvas:

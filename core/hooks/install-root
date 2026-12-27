@@ -25,6 +25,8 @@ if [ -f "$HYPRBRO_ROOT/core/update/fixed-release.json" ] && [ "${1:-}" != --unin
     echo "This needs BrOS v2026.12.4 or newer. Run bro update --to v2026.12.4 first, or install BrOS from its USB stick." >&2
     exit 1
 fi
+CLEANUP=/etc/systemd/system/snapper-cleanup.service.d/20-bros-snapper.conf
+CLEANUP_SOURCE=$HYPRBRO_ROOT/core/pin/20-bros-snapper.conf
 B=/var/lib/hyprbro/backup/core
 HOOK=/etc/pacman.d/hooks/90-hyprbro-rebuild.hook
 LIBD=/usr/local/lib/hyprbro
@@ -142,6 +144,10 @@ if [ "${1:-}" = --uninstall ]; then
         bash "$HYPRBRO_ROOT/core/privacy/system.sh" --uninstall || true
         identity_off
         movein_drive --uninstall
+        if cmp -s "$CLEANUP_SOURCE" "$CLEANUP"; then
+            rm -f -- "$CLEANUP"
+            rmdir "${CLEANUP%/*}" 2>/dev/null || true
+        fi
         rm -f "$HOOK" "$LIBD/pacman-hook.sh" "$USERS"
         rmdir "$LIBD" /etc/hyprbro 2>/dev/null || true
         [ -e "$B/$(basename "$HOOK")" ] && cp --preserve=mode,timestamps "$B/$(basename "$HOOK")" "$HOOK"
@@ -169,6 +175,11 @@ mv -f "$HOOK.new" "$HOOK"
 echo "core: pacman hook $HOOK -> $LIBD/pacman-hook.sh (rebuilds as $HYPRBRO_USER)"
 if [ "${HYPRBRO_DRY_RUN:-0}" != 1 ]; then
     movein_drive
+    # Loaded with the other system units on the next start. Leave local edits alone.
+    if [ -f /usr/lib/systemd/system/snapper-cleanup.service ] && [ ! -e "$CLEANUP" ] && [ ! -L "$CLEANUP" ]; then
+        install -Dm644 "$CLEANUP_SOURCE" "$CLEANUP.new"
+        mv -f -- "$CLEANUP.new" "$CLEANUP"
+    fi
     # The first start after installing mounts over this empty sudo file (bros-first-boot.service). Nothing reads it later.
     first=/etc/sudoers.d/99-bros-bootstrap
     if [ -f "$first" ] && [ ! -s "$first" ] && [ -e /var/lib/bros-install/desktop-ready ]; then rm -f -- "$first"; fi

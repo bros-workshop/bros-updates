@@ -47,7 +47,7 @@ warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 APP_CLASS = "hypr-player"
 DEBUG = bool(os.environ.get("HYPR_PLAYER_DEBUG"))
-CONFIG_PATH = Path.home() / ".config/hypr/search.toml"
+CONFIG_PATH = Path(os.getenv("BROS_HOUSE") or Path.home()) / ".config/hypr/search.toml"
 STATE_PATH = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "hypr-player.json"
 UA_API = "hypr-search/1.0 (personal desktop search bar; Hyprland)"
 UA_BROWSER = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"

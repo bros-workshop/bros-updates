@@ -191,6 +191,15 @@ def settle(group, keep=None):
         shutil.rmtree(gone)
 
 
+def exchange(stage, live):
+    """Exchange two complete directories in one rename. Clients can open the live pointer throughout."""
+    import ctypes
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    if rename(-100, os.fsencode(stage), -100, os.fsencode(live), 2):  # AT_FDCWD, RENAME_EXCHANGE
+        err = ctypes.get_errno()
+        raise OSError(err, os.strerror(err), live)
+
+
 def publish(out_dir, stage, group, restored=False):
     cache = _cache(group)
     if cache and not restored:
@@ -202,14 +211,18 @@ def publish(out_dir, stage, group, restored=False):
     old = Path(os.path.abspath(out_dir) + ".hyprbro-old")
     if old.exists():
         shutil.rmtree(old)
-    if os.path.exists(out_dir):
-        os.rename(out_dir, old)
-    try:
-        os.rename(stage, out_dir)
-    except OSError:
-        if old.exists():
-            old.rename(out_dir)
-        raise
+    if group == "cursors" and os.path.exists(out_dir):
+        exchange(stage, out_dir)
+        old = Path(stage)
+    else:
+        if os.path.exists(out_dir):
+            os.rename(out_dir, old)
+        try:
+            os.rename(stage, out_dir)
+        except OSError:
+            if old.exists():
+                old.rename(out_dir)
+            raise
     if old.exists():
         if cache:
             _park(cache, old, group)

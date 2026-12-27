@@ -14,7 +14,11 @@ FocusScope {
     property string anim: ""
     property bool optInMotion: false
     property bool previewRequested: false
-    readonly property bool playing: anim !== "" && !Theme.calm
+    // The pager disables off-page options while fading them out. Drop both
+    // media sources there and when Welcome gives another window the keys.
+    readonly property bool playing: anim !== "" && !Theme.calm && visible && enabled
+                                    && Window.active && Window.visibility !== Window.Hidden
+                                    && Window.visibility !== Window.Minimized
                                     && (optInMotion ? previewRequested : hot)
     readonly property bool moving: playing && (film.movie ? film.ready : animImg.status === Image.Ready)
     onAnimChanged: previewRequested = false

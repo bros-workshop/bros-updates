@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <action id="dev.hyprbro.peaceout.soft-reset">
+    <description>Soft Reset</description>
+    <message>Enter your password to close your apps and restart BrOS.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/hyprbro/soft-restart/soft_restart.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">request</annotate>
+  </action>
+</policyconfig>

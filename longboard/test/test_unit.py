@@ -900,6 +900,80 @@ class Shades(Sandbox):
 
 
 class Archive(Sandbox):
+    def test_file_open_reviews_the_exact_deck_before_publication(self):
+        out, _ = archive.export("hellfire", Path(self.tmp) / "a shared file.deck")
+        seen = []
+
+        def review(body, files):
+            self.assertFalse((env.user_decks_dir() / "hellfire-2").exists())
+            self.assertTrue(files.get("preview.webp") or files.get(body["wallpaper"]))
+            seen.append(body["title"])
+            if len(seen) == 2:
+                out.write_bytes(b"replaced during review")
+                return True
+            return False
+
+        self.assertIsNone(archive.import_(out, confirm=review))
+        self.assertEqual(archive.import_(out, confirm=review)[0], "hellfire-2")
+        self.assertEqual(seen, ["Hellfire 2", "Hellfire 2"])
+        with self.assertRaises(archive.ImportError_):
+            archive.import_(out, confirm=review)
+        self.assertEqual(len(seen), 2)
+
+    def test_import_leaves_single_file_decks_and_links_visible(self):
+        root = env.user_decks_dir()
+        root.mkdir(parents=True, exist_ok=True)
+        mine = root / "hawk.json"
+        mine.write_text(json.dumps({"name": "hawk", "title": "Mine", "extends": "hellfire"}))
+        (root / "hawk-2").symlink_to("missing")
+        (root / "hawk-3.json").symlink_to("missing")
+        data = json.dumps({"name": "hawk", "title": "Hawk", "extends": "golden-era"}).encode()
+        shared = self.evil([("hawk/deck.json", data, "f")])
+        seen = []
+
+        def confirm(body, files):
+            seen.append(body["title"])
+            return True
+
+        self.assertEqual(archive.import_(shared, confirm=confirm)[0], "hawk-4")
+        self.assertEqual(seen, ["Hawk 4"])
+        self.assertEqual(archive.import_(shared)[0], "hawk-4")
+        for name in ("hawk", "hawk-2", "hawk-3"):
+            for force in (False, True):
+                with self.assertRaises(archive.ImportError_):
+                    archive.import_(shared, as_name=name, force=force)
+        self.assertEqual(deckmod.find("hawk")[0], mine)
+        self.assertEqual(deckmod.resolve("hawk")["title"], "Mine")
+        self.assertTrue((root / "hawk-2").is_symlink())
+        self.assertTrue((root / "hawk-3.json").is_symlink())
+
+    def test_import_rechecks_the_reviewed_name(self):
+        data = json.dumps({"name": "hawk", "extends": "golden-era"}).encode()
+        shared = self.evil([("hawk/deck.json", data, "f")])
+        root = env.user_decks_dir()
+
+        def confirm(body, files):
+            root.mkdir(parents=True, exist_ok=True)
+            (root / "hawk.json").write_bytes(data)
+            return True
+
+        with self.assertRaises(archive.ImportError_):
+            archive.import_(shared, confirm=confirm)
+        self.assertFalse((root / "hawk").exists())
+        self.assertEqual((root / "hawk.json").read_bytes(), data)
+
+    def test_export_offset_includes_minutes(self):
+        import time
+        from unittest.mock import patch
+        try:
+            with patch.dict(os.environ, TZ="Asia/Kathmandu"):
+                time.tzset()
+                out, _ = archive.export("hellfire", Path(self.tmp))
+                stamp = json.loads(archive.read(out)[1]["MANIFEST.json"])["exported"]
+                self.assertTrue(stamp.endswith("+05:45"), stamp)
+        finally:
+            time.tzset()
+
     def test_roundtrip(self):
         out, left = archive.export("hellfire", Path(self.tmp))
         self.assertEqual(left, [])
@@ -929,6 +1003,25 @@ class Archive(Sandbox):
         with self.assertRaisesRegex(archive.ImportError_, "Vaporwave is a BrOS Deck"):
             archive.import_(out, as_name="vaporwave")
         self.assertEqual(len(deckmod.all_decks()), len(deckmod.all_decks(include_user=False)) + 1)
+
+    def test_failed_replacement_keeps_the_entire_original_deck(self):
+        from unittest.mock import patch
+        out, _ = archive.export("hellfire", Path(self.tmp))
+        name, folder, _ = archive.import_(out, as_name="evening")
+        (folder / "original.txt").write_text("keep this too")
+        before = {p.name: p.read_bytes() for p in folder.iterdir()}
+        other, _ = archive.export("business", Path(self.tmp))
+        with patch.object(deckmod, "lint", return_value=(["bad picture"], [])):
+            with self.assertRaisesRegex(archive.ImportError_, "bad picture"):
+                archive.import_(other, as_name=name, force=True)
+        self.assertEqual({p.name: p.read_bytes() for p in folder.iterdir()}, before)
+        with patch.object(deckmod, "lint", side_effect=deckmod.DeckError("bad parent")):
+            with self.assertRaisesRegex(archive.ImportError_, "bad parent"):
+                archive.import_(other, as_name=name, force=True)
+        self.assertEqual({p.name: p.read_bytes() for p in folder.iterdir()}, before)
+        archive.import_(other, as_name=name, force=True)
+        self.assertEqual(deckmod.resolve(name)["palette"], deckmod.resolve("business")["palette"])
+        self.assertFalse((folder / "original.txt").exists())
 
     def test_export_carries_what_you_changed(self):
         from PIL import Image

@@ -436,9 +436,10 @@ class Fitting:
         self.toasted = int((re.search(r"uint32 (\d+)", said) or [0, 0])[1])
 
     def untoast(self):
-        if self.toasted:
-            self.bus("CloseNotification", str(self.toasted))
+        toasted = self.toasted
+        if toasted:
             self.toasted = 0
+            self.bus("CloseNotification", str(toasted))
 
     def do_off(self, _):
         self.still()

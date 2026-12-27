@@ -15,18 +15,20 @@
 // let it answer and hang up between them, and the second write died of SIGPIPE: "isn't running" while it was),
 // then read until it hangs up. Returns 0, -1 = no watcher (no socket / nobody listening), -2 = other error.
 static int request(const char *cmd, char *reply, size_t n) {
-    char p[1200], line[300];
-    snprintf(p, sizeof p, "%s/zone.sock", bro_runtime_dir());
+    char line[300];
     reply[0] = 0;
+    struct sockaddr_un a = {.sun_family = AF_UNIX};
+    if (!zone_ctl_address(&a, bro_runtime_dir())) {
+        fprintf(stderr, "zone: control socket: %s\n", strerror(ENAMETOOLONG));
+        return -2;
+    }
     int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) return -2;
-    struct sockaddr_un a = {.sun_family = AF_UNIX};
-    snprintf(a.sun_path, sizeof a.sun_path, "%s", p);
     if (connect(fd, (struct sockaddr *)&a, sizeof a) < 0) {
         int e = errno;
         close(fd);
         if (e == ENOENT || e == ECONNREFUSED) return -1;
-        fprintf(stderr, "zone: control socket %s: %s\n", p, strerror(e));
+        fprintf(stderr, "zone: control socket %s: %s\n", a.sun_path, strerror(e));
         return -2;
     }
     int len = snprintf(line, sizeof line, "%s\n", cmd);
@@ -34,7 +36,7 @@ static int request(const char *cmd, char *reply, size_t n) {
         ssize_t w = send(fd, line + off, (size_t)(len - off), MSG_NOSIGNAL);
         if (w < 0 && errno == EINTR) continue;
         if (w <= 0) {
-            fprintf(stderr, "zone: control socket %s: %s\n", p, strerror(errno));
+            fprintf(stderr, "zone: control socket %s: %s\n", a.sun_path, strerror(errno));
             close(fd);
             return -2;
         }

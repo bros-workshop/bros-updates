@@ -571,6 +571,7 @@ desktop-pet hide
 desktop-pet nod
 desktop-pet pick
 desktop-pet pushups
+desktop-pet rally
 desktop-pet return
 desktop-pet sack
 desktop-pet stretch
@@ -614,6 +615,7 @@ drip add open silk
 drip add open smoke
 drip add open spiral
 drip add open stardust
+drip add open weave
 drip effects
 drip get
 drip get app_rules
@@ -674,6 +676,7 @@ drip preview smoke
 drip preview spiral
 drip preview stardust
 drip preview unravel
+drip preview weave
 drip remove close burn
 drip remove close eclipse
 drip remove close glitch-out
@@ -692,6 +695,7 @@ drip remove open silk
 drip remove open smoke
 drip remove open spiral
 drip remove open stardust
+drip remove open weave
 drip set blur false
 drip set blur true
 drip set blur_xray 1
@@ -741,6 +745,7 @@ drip set open silk
 drip set open smoke
 drip set open spiral
 drip set open stardust
+drip set open weave
 drip set open_duration 0.0
 drip set open_fullscreen false
 drip set open_fullscreen true
@@ -910,6 +915,7 @@ gtk
         'desktop-pet nod') min=0; max=0; abbrev=1; zero=--help ;;
         'desktop-pet pick') min=0; max=0; abbrev=1; zero=--help ;;
         'desktop-pet pushups') min=0; max=0; abbrev=1; zero=--help ;;
+        'desktop-pet rally') min=0; max=0; abbrev=1; zero=--help ;;
         'desktop-pet return') min=0; max=0; abbrev=1; zero=--help ;;
         'desktop-pet sack') min=0; max=0; abbrev=1; zero=--help ;;
         'desktop-pet set') min=2; max=2; abbrev=1; zero=--help ;;
@@ -927,7 +933,7 @@ bro_rescue_guard() {
     return 1
 }
 bro_rescue_child() {
-    case "$route $1" in 'daily auto'|'daily check'|'daily promote'|'daily setup'|'daily status'|'daily undo'|'deck current'|'deck delete'|'deck doctor'|'deck export'|'deck get'|'deck import'|'deck lint'|'deck list'|'deck new'|'deck overrides'|'deck pick'|'deck preview'|'deck reapply'|'deck rename'|'deck restore'|'deck ride'|'deck set'|'deck show'|'deck surprise'|'deck unset'|'desktop-pet board'|'desktop-pet camp'|'desktop-pet get'|'desktop-pet hide'|'desktop-pet nod'|'desktop-pet pick'|'desktop-pet pushups'|'desktop-pet return'|'desktop-pet sack'|'desktop-pet set'|'desktop-pet stretch'|'desktop-pet trick'|'desktop-pet unset'|'desktop-pet yoga'|'dictionary define'|'dictionary origin'|'drip add'|'drip effects'|'drip get'|'drip preview'|'drip remove'|'drip set'|'drip status'|'drip unset'|'dropin acts'|'dropin apply'|'dropin brand'|'dropin entrance'|'dropin get'|'dropin help'|'dropin preview'|'dropin set'|'dropin shuffle'|'dropin spin'|'dropin status'|'dropin unset') return 0 ;; esac
+    case "$route $1" in 'daily auto'|'daily check'|'daily promote'|'daily setup'|'daily status'|'daily undo'|'deck current'|'deck delete'|'deck doctor'|'deck export'|'deck get'|'deck import'|'deck lint'|'deck list'|'deck new'|'deck overrides'|'deck pick'|'deck preview'|'deck reapply'|'deck rename'|'deck restore'|'deck ride'|'deck set'|'deck show'|'deck surprise'|'deck unset'|'desktop-pet board'|'desktop-pet camp'|'desktop-pet get'|'desktop-pet hide'|'desktop-pet nod'|'desktop-pet pick'|'desktop-pet pushups'|'desktop-pet rally'|'desktop-pet return'|'desktop-pet sack'|'desktop-pet set'|'desktop-pet stretch'|'desktop-pet trick'|'desktop-pet unset'|'desktop-pet yoga'|'dictionary define'|'dictionary origin'|'drip add'|'drip effects'|'drip get'|'drip preview'|'drip remove'|'drip set'|'drip status'|'drip unset'|'dropin acts'|'dropin apply'|'dropin brand'|'dropin entrance'|'dropin get'|'dropin help'|'dropin preview'|'dropin set'|'dropin shuffle'|'dropin spin'|'dropin status'|'dropin unset') return 0 ;; esac
     return 1
 }
 bro_rescue_flag() {
@@ -982,7 +988,7 @@ bro_rescue_flag() {
 }
 bro_rescue_shape() {
     case "$route" in
-        daily|'daily setup'|'daily status'|'daily undo'|deck|'deck current'|'deck doctor'|'deck list'|'deck overrides'|'deck pick'|'deck reapply'|'deck surprise'|desktop-pet|'desktop-pet board'|'desktop-pet camp'|'desktop-pet hide'|'desktop-pet nod'|'desktop-pet pick'|'desktop-pet pushups'|'desktop-pet return'|'desktop-pet sack'|'desktop-pet stretch'|'desktop-pet trick'|'desktop-pet yoga'|dictionary|doctor|drip|'drip effects'|'drip status'|dropin|'dropin acts'|'dropin apply'|'dropin help'|'dropin status')
+        daily|'daily setup'|'daily status'|'daily undo'|deck|'deck current'|'deck doctor'|'deck list'|'deck overrides'|'deck pick'|'deck reapply'|'deck surprise'|desktop-pet|'desktop-pet board'|'desktop-pet camp'|'desktop-pet hide'|'desktop-pet nod'|'desktop-pet pick'|'desktop-pet pushups'|'desktop-pet rally'|'desktop-pet return'|'desktop-pet sack'|'desktop-pet stretch'|'desktop-pet trick'|'desktop-pet yoga'|dictionary|doctor|drip|'drip effects'|'drip status'|dropin|'dropin acts'|'dropin apply'|'dropin help'|'dropin status')
             (( $# > 0 )) && return 0 ;;
         'daily check'|'daily promote'|'deck export'|'dropin brand'|'dropin entrance'|'dropin preview')
             (( $# > 1 )) && return 0 ;;
@@ -1010,7 +1016,7 @@ bro_rescue_shape() {
         'drip preview')
             (( $# < 1 )) && return 0
             (( $# > 1 )) && return 0
-            if (( $# >= 1 )); then case "${1}" in burn|daybreak|eclipse|glitch|glitch-out|liquid|nightcap|portal|pour|scatter|shatter|silk|sleeve|slime|smoke|spiral|stardust|unravel) ;; *) return 0 ;; esac; fi ;;
+            if (( $# >= 1 )); then case "${1}" in burn|daybreak|eclipse|glitch|glitch-out|liquid|nightcap|portal|pour|scatter|shatter|silk|sleeve|slime|smoke|spiral|stardust|unravel|weave) ;; *) return 0 ;; esac; fi ;;
         'drip get')
             (( $# > 1 )) && return 0
             if (( $# >= 1 )); then case "${1}" in app_rules|blur|blur_xray|close|close_duration|close_pool|combo|eclipse|enabled|exclude_class|exclude_title|fire|fire_colors|fire_style|glitch_opt_in|keep_popin|less_motion|max_concurrent|max_fps|min_size|neighbor_delay|open|open_duration|open_fullscreen|open_pool|per_app|pour|quality|random_close|random_open|refraction|scanlines|shatter_force|silk|sound|sound_file|sound_volume|unravel|weighted_close|weighted_open) ;; *) return 0 ;; esac; fi ;;
@@ -1026,7 +1032,7 @@ bro_rescue_shape() {
             (( $# < 2 )) && return 0
             (( $# > 2 )) && return 0
             if (( $# >= 1 )); then case "${1}" in close|open) ;; *) return 0 ;; esac; fi
-            if (( $# >= 2 )); then case "${2}" in burn|daybreak|eclipse|glitch|glitch-out|liquid|nightcap|portal|pour|scatter|shatter|silk|sleeve|slime|smoke|spiral|stardust|unravel) ;; *) return 0 ;; esac; fi ;;
+            if (( $# >= 2 )); then case "${2}" in burn|daybreak|eclipse|glitch|glitch-out|liquid|nightcap|portal|pour|scatter|shatter|silk|sleeve|slime|smoke|spiral|stardust|unravel|weave) ;; *) return 0 ;; esac; fi ;;
         'dropin get')
             (( $# > 1 )) && return 0
             if (( $# >= 1 )); then case "${1}" in entrance|entrance_duration|entrance_wordmark|greeter|handover|limine.branding|limine.resolution|limine.style|limine.timeout|limine.wallpaper|limine.wordmark|min_layers|ready_timeout|rotation|splash) ;; *) return 0 ;; esac; fi ;;

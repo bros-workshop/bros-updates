@@ -37,6 +37,7 @@ import devices
 import doing
 import finish_update
 import storage
+import disks
 import investigate
 import jobs
 import microphone
@@ -185,6 +186,7 @@ class Session:
                        scene.launch(os.environ.pop("HYPRBRO_BIGBRO_SCENE", "")) or
                        backups.launch(os.environ.pop("HYPRBRO_BIGBRO_BACKUP", "")) or
                        {"storage": ("storage.home", {}),
+                        "disks": ("storage.disks", {}),
                         "brightness": ("screen.brightness", {}),
                         "desk": ("desk.status", {}),
                         "kit": ("kit.offer", {}),
@@ -292,7 +294,7 @@ class Session:
         if intent == "space":
             disk = frame["disk"]
             if not disk:
-                return dict(info, title=w.NO_DISK)
+                return dict(info, title=w.NO_DISK, choices=[choice("disks")])
             values = {k: size(v) for k, v in disk.items()}
             report = w.DISK.format(**values)
             reserve = disk["total"] - disk["used"] - disk["free"]
@@ -300,7 +302,7 @@ class Session:
                 report += " " + w.RESERVED.format(size=size(reserve))
             return dict(title=w.FREE.format(**values), eyebrow=w.HOME_DISK, body=report, disk=disk,
                         diskLabel=w.DRIVE_USAGE.format(percent=round(100 * disk["used"] / disk["total"])),
-                        choices=[choice("folders"), choice("backup"), choice("screenshots")])
+                        choices=[choice("disks"), choice("folders"), choice("backup"), choice("screenshots")])
         if intent == "memory":
             if not frame["ram"] or not frame.get("resident"):
                 return dict(info, title=w.NO_MEMORY, choices=[choice("slow")])
@@ -353,6 +355,9 @@ class Session:
             view = self.devices.plan(name, **inputs)
             if name == "hardware.menu":
                 view["choices"].insert(1, microphone.status())
+        elif name == "storage.disks":
+            self.survey = disks.Explorer(size)
+            view = self.folders_view()
         elif name == "storage.home":
             view = self.folders_view(start=True)
         elif name == "performance.self":
@@ -469,6 +474,8 @@ class Session:
             return self.home()
         if text in decision.UNDO:
             return self.put_back()
+        if disks.intent(text):
+            return self.choose("disks")
         if action := self.action_for(text):
             return action
         if view := advice.alternative(self, text):
@@ -602,6 +609,8 @@ class Session:
             return self.playback.request(choice=self.playback.options[key])
         if key in ("load", "heat", "space", "memory"):
             return self.inspect(self.readings.frames[-1], intent=key)
+        if key == "disks":
+            return self.plan("storage.disks")
         if key == "folders":
             return self.plan("storage.home")
         if key == "again" and self.check:

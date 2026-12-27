@@ -1,4 +1,4 @@
-"""The desktop pet's only persistent state is the person's choices."""
+"""Little Bro’s settings and helpers for storing his local state."""
 import fcntl
 import json
 import os
@@ -139,6 +139,7 @@ def build_parser():
     sub.add_parser("hide", help=f"hide {DESKTOP_PET} for this session")
     sub.add_parser("return", help=f"bring {DESKTOP_PET} back")
     sub.add_parser("camp", help="start a plugin-free visit to the focused T3 Code window")
+    sub.add_parser("rally", help=f"play hacky sack with {DESKTOP_PET}")
     # Invitations. He takes one when he is standing or sitting on a clear window top.
     sub.add_parser("sack", help=f"ask {DESKTOP_PET} to play hacky sack")
     sub.add_parser("board", help=f"ask {DESKTOP_PET} to ride his longboard along the window top")
@@ -151,6 +152,21 @@ def build_parser():
 def main():
     parser = build_parser()
     args = parser.parse_args()
+    if args.action == "rally":
+        if (not os.getenv("WAYLAND_DISPLAY") or not os.getenv("XDG_RUNTIME_DIR")
+                or os.getenv("HYPRBRO_NO_LIVE") == "1" or os.getenv("HYPRBRO_DRY_RUN") == "1"):
+            parser.error("Open Hacky sack from your desktop.")
+        # Studio waits for its command. Release it as soon as the window opens.
+        from select import select
+        child = subprocess.Popen([sys.executable, "-IB", str(Path(__file__).with_name("rally_window.py"))],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                 start_new_session=True, text=True)
+        if not select([child.stdout], [], [], 8)[0]:
+            child.terminate()
+            parser.error("The game window took too long to open. Try again from Studio.")
+        if child.stdout.readline().strip() != "ready":
+            parser.error("Hacky sack could not open. Try again on an unlocked desktop outside a game.")
+        return
     if args.action == "camp":
         os.execv(sys.executable, [sys.executable, "-IB", str(Path(__file__).with_name("desktop.py")), "--camp-here"])
     if args.action is None and sys.stdout.isatty():

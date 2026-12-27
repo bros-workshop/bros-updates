@@ -23,18 +23,15 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import actor
-import bubble
 import edges
 import moves
 import terrain
 import wander
 from bruddy_settings import DESKTOP_PET, note_drawing, paths, read
-from desktop import BREATH_FRAMES, BREATH_SECONDS
-from figure import Renderer, camp, costume, stance
-from figure.beats import DURATION, act, idle_pose, ramp
+from figure import Renderer, camp, costume, furnish, stance
+from figure.beats import BREATH_FRAMES, BREATH_SECONDS, DURATION, act, idle_pose, ramp
 from figure.heads import DECK_HEADS, resolve
 from figure.repertoire import Repertoire
-from speech import Bank, DEFAULT_DELIVERY, LEVELS, arrival
 
 ACT = 1/24          # the desktop's own frame rate for movement
 STILL = 1/12        # and for gestures in place
@@ -95,11 +92,7 @@ class Stage:
         self.tiles = OrderedDict()
         self.deck = {}
         self.repertoire, self.joints = Repertoire(), None
-        self.lines = {}
-        try:
-            self.lines = {row.name: row.bubbles[0] for row in Bank.find().rows if not row.opt_in}
-        except (OSError, ValueError, TypeError, KeyError, IndexError):
-            pass
+        self.lines = None
 
     # The scene, as Studio laid it out.
     def begin(self, request):
@@ -196,6 +189,14 @@ class Stage:
 
     def spoken(self, names, *, style=None, name=None, hold=2.6):
         """Real lines, arriving the way they do on the desktop."""
+        # Only speech previews need the text layout engine and the line bank.
+        import bubble
+        from speech import Bank, DEFAULT_DELIVERY, LEVELS, arrival
+        if self.lines is None:
+            try:
+                self.lines = {row.name: row.bubbles[0] for row in Bank.find().rows if not row.opt_in}
+            except (OSError, ValueError, TypeError, KeyError, IndexError):
+                self.lines = {}
         cfg = self.cfg
         style = style or cfg.get("bubble_style", bubble.STYLES[0])
         label = DESKTOP_PET if (cfg.get("speaker_name") is not False if name is None else name) else None
@@ -211,6 +212,7 @@ class Stage:
         return shows, total, label
 
     def say(self, point, t, shows, total, label, *, repeat=True):
+        import bubble
         if not shows:
             return None
         t = t % total if repeat else t
@@ -283,6 +285,41 @@ class Stage:
         return frame
 
     act_return = arrive
+
+    def act_rally(self):
+        """One demonstration on his actual court. Never open a window on hover."""
+        import cairo
+        from rally import HEIGHT, WIDTH, Rally
+        from rally_art import Court
+        court = Court(self.renderer, self.deck, self.look)
+        game = Rally()
+        game.start()
+        game.lanes = (470, 610, 330)
+        scale = min(1., (self.size[0]-12)/WIDTH, (self.rail[2]-6)/HEIGHT)
+        w, h = max(1, round(WIDTH*scale)), max(1, round(HEIGHT*scale))
+        x, y = round((self.size[0]-w)/2), self.rail[2]-h
+        previous = 0
+
+        def frame(t):
+            nonlocal previous
+            if self.still or self.reduced:
+                t = 1.28
+            game.tick(t-previous)
+            previous = t
+            if game.phase in ("serve", "out"):
+                start = game.lanes[game.score-1] if game.score else 620
+                u = 0 if game.phase == "serve" else ramp(game.t, .08, .62)
+                game.move(start+(game.target-start)*u)
+            canvas = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+            c = cairo.Context(canvas)
+            c.scale(scale, scale)
+            court.paint(c, game)
+            still = self.still or self.reduced or not game.live
+            reply = dict(img=self.encode(canvas), x=x, y=y, w=w, h=h, t=t, wait=-1 if still else 66)
+            if game.live and game.paddle is not None:
+                reply["cursor"] = [x+game.paddle*scale, y+291*scale, False]
+            return reply
+        return frame
 
     def act_pick(self):
         x, y = self.home, self.rail[2]
@@ -407,6 +444,14 @@ class Stage:
             body, point = moves.travel("magic", t, here.point, there.point, self.height)
             return picture(body, point, 1 if here is a else -1)
         return frame
+
+    def act_home(self):
+        """A furnished portrait. Never consult or advance the desktop rotation."""
+        # The portrait fills its own frame, independent of the Notes window's rail.
+        seat = terrain.Contact(1, self.home, self.rail[2], "overlay", camp=True, home="room")
+        body, point, facing = wander.seat(seat, self.height)
+        seated = furnish.seated(body, furnish.scroll_frame("rest", 0))
+        return lambda t: picture(seated, point, facing, ("mapped", 0, 1), None, ("home", self.value))
 
     def act_idle_moments(self):
         if self.value == "off":
@@ -559,6 +604,8 @@ class Stage:
         self.t += max(0, dt)
         # One representative moment for people who have asked for less motion.
         show = self.play(STILLS.get(self.act, 0) if self.still else self.t)
+        if self.act == "rally":
+            return show
         reply = {key: value for key, value in show.extra.items() if key not in ("wait", "bounds", "travel")}
         wait = show.extra.get("wait", show.wait)
         reply["wait"] = -1 if self.still or wait is None else round(wait*1000)
@@ -587,6 +634,16 @@ class Stage:
                 masks.append((x+(safe if show.facing > 0 else 0), y, math.ceil(w)-safe, math.ceil(h)))
             if masks:
                 edges.behind(surface, origin, self.density, masks)
+            if self.act == "home":
+                import cairo
+                size = surface.get_width(), surface.get_height()
+                furnish.outline(surface, self.density, height)
+                room = furnish.layer(size, height, self.density, show.facing, self.look[1], False,
+                                     len(furnish.ORDERS[self.value]), 36, self.value)
+                painter = cairo.Context(room)
+                painter.set_source_surface(surface)
+                painter.paint()
+                surface = room
             image = self.encode(surface)
             if key:
                 self.keep(key, image)

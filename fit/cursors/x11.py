@@ -17,6 +17,8 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import naming  # noqa: E402
+sys.path.insert(0, os.path.join(HERE, "..", "lib"))
+import theme_cache  # noqa: E402
 
 STAMP = ".hyprbro-fit-stamp"
 IMAGE = 0xFFFD0002
@@ -44,16 +46,13 @@ def read(hlc):
 def xcursor(frames):
     """An XCursor file, the same bytes xcursorgen writes. frames: [(size, x, y, delay, PNG bytes)]"""
     import io
-    import numpy as np
     from PIL import Image
     toc, images, at = [], [], 16 + 12 * len(frames)
     for size, x, y, delay, png in frames:
         with Image.open(io.BytesIO(png)) as image:
-            px = np.asarray(image.convert("RGBA")).astype(np.uint32)
-        t = px[..., 2::-1] * px[..., 3:] + 0x80
-        out = np.empty(px.shape, np.uint8)
-        out[..., :3], out[..., 3] = (t + (t >> 8)) >> 8, px[..., 3]
-        images.append(struct.pack("<9I", 36, IMAGE, size, 1, px.shape[1], px.shape[0], x, y, delay or 50) + out.tobytes())
+            # XCursor takes premultiplied BGRA. Pillow can pack it directly without starting NumPy.
+            pixels = image.convert("RGBA").convert("RGBa").tobytes("raw", "BGRa")
+            images.append(struct.pack("<9I", 36, IMAGE, size, 1, image.width, image.height, x, y, delay or 50) + pixels)
         toc.append(struct.pack("<3I", IMAGE, size, at))
         at += len(images[-1])
     return b"".join([b"Xcur", struct.pack("<3I", 16, 0x10000, len(frames)), *toc, *images])
@@ -84,13 +83,14 @@ def sync(icons):
     name, dest = in_use(), Path(icons) / naming.X11_THEME
     theme = Path(icons) / name
     try:
-        if name and naming.read_record(theme):
-            os.utime(theme)   # tidy.py drops the longest unused pointers first
-        want = name + " " + (theme / STAMP).read_text().strip() if name and naming.read_record(theme) else name
+        ours = bool(name and naming.read_record(theme))
+        want = name + " " + (theme / STAMP).read_text().strip() if ours else name
         have = (dest / STAMP).read_text().strip() if (dest / STAMP).exists() else None
     except OSError:
         return False
-    if not name or have == want or (have is None and os.path.lexists(dest)):
+    if not name or (have is None and os.path.lexists(dest)):
+        return False
+    if have == want and (dest / "index.theme").is_file() and (not ours or (dest / "cursors/default").is_file()):
         return False
     stage, old = Path(str(dest) + ".hyprbro-new"), Path(str(dest) + ".hyprbro-old")
     for left in (stage, old):
@@ -99,18 +99,22 @@ def sync(icons):
     stage.mkdir(parents=True)
     try:
         # A theme that is not Fit's has XCursor files of its own.
-        ours = " " in want
         if ours:
+            os.utime(theme)   # tidy.py drops the longest unused pointers first
             write(theme, stage / "cursors")
+            if not (stage / "cursors/default").is_file() or name + " " + (theme / STAMP).read_text().strip() != want:
+                return False  # another ride changed this same name's colors while we were writing
+        if in_use() != name:
+            return False
         (stage / "index.theme").write_text("[Icon Theme]\nName=%s\nComment=The pointer in use, for X11 apps\nHidden=true\n"
                                            "Inherits=%s\n" % (naming.X11_THEME, "Adwaita" if ours or name == naming.X11_THEME else name))
         (stage / STAMP).write_text(want + "\n")
         if dest.exists():
-            dest.rename(old)
-        stage.rename(dest)
+            theme_cache.exchange(stage, dest)
+        else:
+            stage.rename(dest)
     except FileNotFoundError:   # a ride moved the theme; the tidy after it comes here again
-        shutil.rmtree(stage, ignore_errors=True)
         return False
-    if old.exists():
-        shutil.rmtree(old)
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
     return True

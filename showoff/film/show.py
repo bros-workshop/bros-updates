@@ -110,8 +110,18 @@ class Show:
         self.decks = [Deck(self, i) for i in range(2)]
         deadline = time.monotonic() + 50
         disabled = os.getenv("HYPRBRO_SHOWOFF_NO_DECKS") == "1"
+        # The first swap follows Studio. Start after its spin, with room
+        # for the first paint, shader warm-up and the gate's .75s lead.
+        # A late-starting excerpt still needs both desktops behind the curtain.
+        # From the opening, B has the whole Studio act to warm up. Leave its
+        # compositor, shell and surfaces out of the double-density tray shot.
+        first, last = self.bar_range()
+        second = next(b.number for b in self.bars if b.stage == 1)
+        warm_at = (second - first) * BAR - 7
+        defer_second = not disabled and last >= second and warm_at > 0
+        opening = self.decks if last >= second and warm_at <= 0 else self.decks[:1]
         if not disabled:
-            for d in self.decks:
+            for d in opening:
                 self.worker(d.start)
         self.ui_addr = wait_for(self, lambda: client(self.outer, self.curtain.pid), "tube")
         wait_for(self, lambda: frame(self.outer, self.ui_addr), "tube texture")
@@ -120,7 +130,7 @@ class Show:
         self.mix("wipe", self.ui_addr, str(time.time()*1000-800), "1", self.glow)
         self.score = soundtrack.Score(self.a.score, self.bars, self.takes, self.sound, self.say)
         self.clock = soundtrack.Clock(self.score, self.ended)
-        while not disabled and not all(d.start_finished for d in self.decks) and time.monotonic() < deadline:
+        while not disabled and not all(d.start_finished for d in opening) and time.monotonic() < deadline:
             if self.ended.wait(.025):
                 return
         self.say(f"E0 painted={[d.name for d in self.decks if d.ready]}")
@@ -131,6 +141,12 @@ class Show:
         self.on_stage()
         self.worker(self.drive)
         self.clock.start()
+        if defer_second:
+            self.worker(self.warm_second, warm_at)
+
+    def warm_second(self, when):
+        if self.wait(when):
+            self.decks[1].start()
 
     def wait(self, t):
         while not self.ended.is_set():
@@ -286,7 +302,7 @@ class Show:
                 self.mix("zoom", str(z))
                 zoom = z
             for d in self.decks:
-                if d.ready and not d.parked and d.st.alive():
+                if d.start_finished and d.ready and not d.parked and d.st.alive():
                     try:
                         d.st.dispatch(f"hl.dsp.cursor.move({{ x = {x:.2f}, y = {y:.2f} }})")
                     except OSError:
@@ -303,8 +319,11 @@ class Show:
                     self.sync(self.serial_time)
             self.ended.wait(max(.001, t+1/60-self.clock.now()))
 
+    def bar_range(self):
+        return tuple(map(int, self.a.bars.split("-"))) if self.a.bars else (1, 999)
+
     def play(self):
-        first, last = (map(int, self.a.bars.split("-")) if self.a.bars else (1, 999))
+        first, last = self.bar_range()
         i, repeat, t = first-1, 0, 0.
         while not self.ended.is_set() and i<len(self.bars) and self.bars[i].number<=last:
             proposed = self.bars[i]

@@ -50,6 +50,28 @@ def similarity(left, right):
     return 1.9 if distance is None else min(1.9, distance * 0.56)
 
 
+def operand_hint(prefix, typed, rows):
+    """Append one copyable suggestion to a native error. Never enter the picker."""
+    if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_-]{3,47}', typed):
+        return ''
+    matches = {}
+    for argv, description in rows:
+        if argv[:-1] != prefix:
+            continue
+        name = argv[-1]
+        if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_-]{2,47}', name):
+            continue
+        distance = edit_distance(typed.lower(), name.lower(), 1)
+        if distance == 0:
+            return ''
+        if distance == 1:
+            matches[name] = description
+    if len(matches) != 1:
+        return ''
+    name, description = matches.popitem()
+    return f"\n  1. bro {shlex.join([*prefix, name])}  — {description}"
+
+
 def exact_suffix_repair(words, rows):
     """Widen spelling tolerance only for a unique match with an intact catalog suffix."""
     typed = words[0].lower()
@@ -164,6 +186,12 @@ def rank(words, rows):
         ranked.insert(2, (['help', *longest[:2]], 'see the available command options'))
     if longest and (not pool or pool[0][0] + 0.3 * len(longest) >= 1.7):
         help_row = (['help', *longest[:2]], 'see the available command options')
+        # For an unknown key, offer the complete read command before unrelated settings.
+        if len(longest) == 2 and longest[1] == 'get' and len(words) == 3:
+            overview = next((row for row in ranked if row[0] == longest), None)
+            if overview:
+                ranked.remove(overview)
+                ranked.insert(0, overview)
         ranked.insert(min(2, len(ranked)), help_row)
     if len(longest) == 1 and not any(w in argv[1:] for w in words[1:] for _, argv, _ in pool):
         ranked.insert(0, (['help', *longest], 'see the available command options'))
@@ -300,8 +328,13 @@ def _offer(words, sentence, dry, preferred, native_status):
 
     broken_word = None
     if packed and prefix and len(words) >= 2:
-        pair = f'pair {words[0]} {words[1].lower()}'
-        sentence = pair in (env.LINGO / 'catalog/routes').read_text().splitlines()
+        # A phrase can start with a catalog example like "make a backup".
+        # Only real commands need a route exception to start a sentence.
+        from . import catalog
+        first = words[0]
+        if catalog.command_exists(first) or first in catalog.DISPATCHER_ALIASES or catalog.load().command(first):
+            pair = f'pair {first} {words[1].lower()}'
+            sentence = pair in (env.LINGO / 'catalog/routes').read_text().splitlines()
     if sentence:
         from .sentence_repair import phrase_repairs
         try:

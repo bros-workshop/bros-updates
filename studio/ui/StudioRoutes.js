@@ -6,6 +6,8 @@
 // which also says the window it is in.
 const links = [
     {title:"Toggles", subtitle:"System settings", icon:"toggles", args:["toggles"]},
+    {title:"Hardware", subtitle:"Displays", icon:"hardware", args:["hardware","displays"], words:"screens monitors arrange position dock resolution refresh rate zoom scale mirror extend identify laptop screen off"},
+    {title:"Hardware", subtitle:"Fit to TV", icon:"hardware", args:["hardware","fit-tv"], words:"television HDMI overscan underscan cut off cropped edges whole desktop games"},
     {title:"Hardware", subtitle:"Devices", icon:"hardware", args:["hardware"], words:"printer printing keyboard mouse camera microphone dock monitor display ethernet usb"},
     {title:"Toggles", subtitle:"Wi-Fi", icon:"wifi", args:["toggles","wifi"], words:"wireless network internet password"},
     {title:"Toggles", subtitle:"Bluetooth", icon:"bluetooth", args:["toggles","bluetooth"], words:"headset pairing controllers"},

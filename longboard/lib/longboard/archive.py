@@ -8,10 +8,12 @@ import hashlib
 import io
 import json
 import math
+import os
 import re
-import shutil
 import tarfile
+import tempfile
 import time
+from datetime import datetime
 from pathlib import Path
 
 from . import deck as deckmod, env, optin, owndecks, photos, schema
@@ -166,7 +168,7 @@ def export(name: str, dest: Path) -> tuple[Path, list[str]]:
     files.update({k: _packed(v) for k, v in pics.items()})
     if prev:
         files["preview.webp"] = card(prev)
-    manifest = {"format": FORMAT, "version": 1, "name": name, "exported": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+    manifest = {"format": FORMAT, "version": 1, "name": name, "exported": datetime.now().astimezone().isoformat(timespec="seconds"),
                 "files": {k: _sha(v) for k, v in files.items()}}
     files["MANIFEST.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
     if dest.is_dir():
@@ -263,7 +265,12 @@ def _same(folder: Path, files: dict[str, bytes]) -> bool:
         return False
 
 
-def import_(path: Path, as_name: str | None = None, force: bool = False) -> tuple[str, Path, list[str]]:
+def _reserved(dest: Path) -> bool:
+    """A directory import must never hide a single-file Deck or follow a link."""
+    return dest.is_symlink() or dest.with_suffix(".json").exists(follow_symlinks=False)
+
+
+def import_(path: Path, as_name: str | None = None, force: bool = False, *, confirm=None) -> tuple[str, Path, list[str]] | None:
     top, files = read(path)
     files = _bare(files)
     try:
@@ -300,24 +307,40 @@ def import_(path: Path, as_name: str | None = None, force: bool = False) -> tupl
     while True:
         dest = env.user_decks_dir() / name
         files["deck.json"] = (json.dumps(body, indent=2) + "\n").encode()
-        if force or not (deckmod.ours(name) or dest.exists()):
+        if _reserved(dest):
+            if as_name or force:
+                raise ImportError_(f"A Deck or link already uses {name!r}. Choose another name.")
+        elif force or not (deckmod.ours(name) or dest.exists()):
             break
-        if _same(dest, files):
+        elif _same(dest, files):
             return name, dest, []
         number += 1
         name = f"{first[:36]}-{number}"
         body.update(name=name, title=f"{(title or first)[:56]} {number}")
-    stage = env.user_decks_dir() / f".import-{name}"
-    if stage.exists():
-        shutil.rmtree(stage)
-    stage.mkdir(parents=True)
-    for fname, data in files.items():
-        (stage / fname).write_bytes(data)
-    if dest.exists():
-        shutil.rmtree(dest)
-    stage.rename(dest)
-    errors, warnings = deckmod.lint(name)
-    if errors:
-        shutil.rmtree(dest)
-        raise ImportError_("deck does not lint:\n  " + "\n  ".join(errors))
+    replacing = force and dest.exists()
+    # Review the verified bytes we will publish, before creating even a staging folder.
+    if confirm and not confirm(body, files):
+        return None
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".import-") as scratch:
+        stage = Path(scratch) / name
+        stage.mkdir()
+        for fname, data in files.items():
+            (stage / fname).write_bytes(data)
+        try:
+            errors, warnings = deckmod.lint_candidate(stage)
+        except deckmod.DeckError as e:
+            raise ImportError_(str(e)) from None
+        if errors:
+            raise ImportError_("deck does not lint:\n  " + "\n  ".join(errors))
+        with deckmod.publishing("IMPORT"):
+            if _reserved(dest) or (replacing and not (dest / "deck.json").is_file()):
+                raise ImportError_(f"Another file now uses {name!r}. Open the Deck again.")
+            # Exchange only complete Decks. The swap moves the old copy to the temporary folder.
+            import ctypes
+            rename = ctypes.CDLL(None, use_errno=True).renameat2
+            mode = 2 if replacing else 1  # RENAME_EXCHANGE or RENAME_NOREPLACE
+            if rename(-100, os.fsencode(stage), -100, os.fsencode(dest), mode):
+                err = ctypes.get_errno()
+                raise OSError(err, os.strerror(err), dest)
     return name, dest, warnings

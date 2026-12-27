@@ -32,6 +32,15 @@ if [[ ${1:-} == --uninstall && -d $dir ]]; then
     rm -f -- "$dir/.bros"
     rmdir --ignore-fail-on-non-empty "$dir"
 fi
+# Name this exact pkexec request. Keep the same administrator challenge as pkexec.
+soft_policy=dev.hyprbro.peaceout.soft-reset.policy
+dest=/usr/share/polkit-1/actions/$soft_policy
+if [[ ${1:-} == --uninstall ]]; then
+    rm -f -- "$dest"
+else
+    install -Dm644 -o root -g root "$here/$soft_policy" "$dest.new"
+    mv -fT "$dest.new" "$dest"
+fi
 # A Soft Reset must announce a dock or printer that stayed plugged in, or whatever it started stays off.
 dest=$units/systemd-udev-trigger.service.d/10-bros-soft-reset.conf
 [[ ! -L $dest && ( ! -e $dest || $(head -1 "$dest") == '# BrOS soft restart' ) ]] || exit 1

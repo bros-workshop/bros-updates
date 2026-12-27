@@ -36,6 +36,11 @@ local COMPACT = STYLE == "stack" or noctalia.getConfig("compact") == true
 local MODE = noctalia.getConfig("colors") or "deck"
 local NSEG = math.clamp(core.num(noctalia.getConfig("segments"), 8), 4, 16)
 local HEADLINE = noctalia.getConfig("headline") == true
+-- Arcade has three rows. The full stack needs the tall Arcade bar. In a regular
+-- bar give the letters and the readout their own baselines, with room for the LEDs.
+local barOrder = noctalia.getSetting("bar.order")
+local barPath = "bar." .. (if type(barOrder) == "table" and barOrder[1] then barOrder[1] else "default")
+local shortBar = core.num(noctalia.getSetting(barPath .. ".thickness"), 35) < 48
 local LABELS = noctalia.getConfig("labels") ~= false
 local VALUES = noctalia.getConfig("values") ~= false
 local PEAK = noctalia.getConfig("peak_hold") ~= false
@@ -393,12 +398,17 @@ end
 local function meterNode(id, v, txt, label, cols, v2, dimmed)
   local kids = {}
   local top = {}
+  local snug = HEADLINE and shortBar and VALUES and LABELS
   if LABELS then
-    table.insert(top, ui.label({ text = label, fontSize = 8.5, fontWeight = "bold", color = muted }))
+    table.insert(top, ui.label({ text = label, fontSize = if snug then 8 else 8.5, fontWeight = "bold", color = muted }))
   end
   if VALUES and txt then
-    table.insert(top, ui.label({ text = txt, fontSize = if HEADLINE then 14 else 9.5, fontWeight = "medium",
+    table.insert(top, ui.label({ text = txt, fontSize = if snug then 12 elseif HEADLINE then 14 else 9.5, fontWeight = "medium",
       color = if dimmed then muted else "on_surface" }))
+  end
+  if snug then
+    top[1] = ui.row({ height = 9, align = "center" }, { top[1] })
+    if top[2] then top[2] = ui.row({ height = 15, align = "center" }, { top[2] }) end
   end
   local gauge
   if STYLE == "ring" then
@@ -409,13 +419,13 @@ local function meterNode(id, v, txt, label, cols, v2, dimmed)
     if not core.has(SPARK, id) or hist[id] == nil then return ring end
     return ui.row({ gap = 5, align = "center" }, { ring, sparkNode(id, 38, 18) })
   elseif STYLE == "slashes" then
-    gauge = core.slashes(v, cols, if HEADLINE then 76 else 60, 8)
+    gauge = core.slashes(v, cols, if HEADLINE then 76 else 60, if snug then 6 else 8)
   elseif STYLE == "bar" then
     gauge = ui.progress({ progress = v or 0, width = if HEADLINE then 76 else NSEG * 5.5, height = 5, radius = 2.5,
       fill = cols[math.clamp(math.round((v or 0) * #cols), 1, #cols)], track = core.alpha(cols[1], 0.16) })
   else
     local pk = peaks[id]
-    gauge = core.led(v, if PEAK and pk and not dimmed then pk.v else nil, cols, { w = 5, h = 8, gap = 1.5 })
+    gauge = core.led(v, if PEAK and pk and not dimmed then pk.v else nil, cols, { w = 5, h = if snug then 6 else 8, gap = 1.5 })
   end
   if HEADLINE then
     for _, node in ipairs(top) do table.insert(kids, node) end

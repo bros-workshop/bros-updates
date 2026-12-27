@@ -637,6 +637,7 @@ void EffectLibrary::prebuild(const std::function<bool()>& stop) {
         {"fx_quad.vert", "glitch_surface.frag"}, {"fx_quad.vert", "crossfade.frag"},            {"spiral.vert", "spiral.frag"},
         {"smoke.vert", "smoke.frag"},            {"shatter.vert", "shatter.frag"},              {"shatter_light.vert", "shatter_light.frag"},
         {"slime.vert", "slime.frag"},            {"unravel_cloth.vert", "unravel_cloth.frag"},  {"unravel_yarn.vert", "unravel_yarn.frag"},
+        {"fx_quad.vert", "weave.frag"},          {"weave_yarn.vert", "unravel_yarn.frag"},
         {"knit_cloth.vert", "knit_cloth.frag"},  {"knit_yarn.vert", "knit_yarn.frag"},          {"knit_rung.vert", "knit_yarn.frag"},
         {"knit_ball.vert", "knit_ball.frag"},    {"knit_lint.vert", "knit_lint.frag"},          {"knit_moth.vert", "knit_moth.frag"},
         {"eclipse_quad.vert", "eclipse_veil.frag"}, {"eclipse_edge.vert", "eclipse_edge.frag"}, {"eclipse_quad.vert", "eclipse_bead.frag"},
@@ -707,6 +708,10 @@ bool EffectLibrary::init(std::string& err, std::string& warnings, bool burnOnly)
         m_shards->init();
         if (!m_shards->lightError.empty()) warnings += "shatter light disabled: " + m_shards->lightError + "\n";
     } else warnings += "shatter disabled: " + e + "\n";
+    m_weave = buildProgram("fx_quad.vert", "weave.frag", e);
+    if (m_weave) m_weaveYarn = buildProgram("weave_yarn.vert", "unravel_yarn.frag", e);
+    m_ok[(int)Kind::WEAVE] = m_weave && m_weaveYarn;
+    if (!m_weaveYarn) warnings += "weave disabled: " + e + "\n";
     m_slime = buildProgram("slime.vert", "slime.frag", e);
     m_ok[(int)Kind::SLIME] = m_slime != 0;
     if (!m_slime) warnings += "slime disabled: " + e + "\n";
@@ -728,6 +733,9 @@ void EffectLibrary::destroy() {
     glDeleteProgram(m_fade);
     glDeleteProgram(m_spiral);
     glDeleteProgram(m_smoke);
+    glDeleteProgram(m_weave);
+    glDeleteProgram(m_weaveYarn);
+    m_weave = m_weaveYarn = 0;
     glDeleteProgram(m_slime);
     glDeleteFramebuffers(1, &m_slimeBackdropFbo);
     glDeleteTextures(1, &m_slimeBackdrop);
@@ -850,6 +858,27 @@ void EffectLibrary::draw(Kind k, const FrameInput& in) {
                 m_shards->draw(m_shatter, in, b);
             }
             break;
+        case Kind::WEAVE: {
+            if (in.progress <= 0.f) break;
+            // Keep the knit legible on a small window and on a full desktop.
+            const float pitch = std::max(13.f * in.scale, std::min(in.box[2], in.box[3]) / 38.f);
+            const float columns = std::max(5.f, std::round(in.box[2] / (1.22f * pitch)));
+            const float rows = std::max(5.f, std::round(in.box[3] / pitch));
+            auto setup = [&](GLuint program) {
+                setCommonUniforms(program, in);
+                setFxUniforms(program, in, 0, 0, b);
+                glUniform2f(glGetUniformLocation(program, "uKnit"), columns, rows);
+            };
+            setup(m_weave);
+            drawRect(m_weave, b);
+            if (in.matte || !benchParticles) break;
+            setup(m_weaveYarn);
+            const int segments = in.quality < .75f ? 64 : 128;
+            glUniform1i(glGetUniformLocation(m_weaveYarn, "uSegments"), segments);
+            glBindVertexArray(0);
+            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 2 * (segments + 1), 2);
+            break;
+        }
         case Kind::UNRAVEL:
             if (in.progress >= 1.f) break;
             if (in.plainKnit) m_unravel->draw(in, b, benchParticles);

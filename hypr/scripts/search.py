@@ -15,16 +15,21 @@ the bar, which grows into a rounded card, so no browser needed:
   * aw <query>   -> the first paragraph of the Arch Wiki article
   * yt <query>   -> YouTube's results as big thumbnails, ←→ to flip through, Enter to watch it in
                     a big player (player.py) that skips sponsor segments with SponsorBlock
+  * bros: Halfpipe -> search release notes offline (bros: alone lists releases)
   * gh ...       -> straight to GitHub in the browser
   * remind me at 6 to call Mom, set a timer for ten minutes, show my alarms
                  -> set or shown right here (search_reminders.py). Nothing is looked up
   * ?            -> every prefix, straight away (↑↓ and Enter to pick one)
 
-Prefixes live in ~/.config/hypr/search.toml (created on first run). Enter on an
+Prefixes live in ~/.config/hypr/search.toml. Enter on a web
 answer opens the full search in the browser; Esc closes. Press SUPER + G again
 to close it too.
 """
-import fcntl
+
+if __name__ == "__main__":
+    from overlay_toggle import open_or_close
+    _toggle = open_or_close("hypr-search")
+
 import html
 import json
 from html.parser import HTMLParser
@@ -58,8 +63,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gsk, Gtk, Pango  # noqa
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 APP_CLASS = "hypr-search"
-CONFIG_PATH = Path.home() / ".config/hypr/search.toml"
-LOCK_PATH = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "hypr-search.lock"
+CONFIG_PATH = Path(os.getenv("BROS_HOUSE") or Path.home()) / ".config/hypr/search.toml"
 DEBUG = bool(os.environ.get("HYPR_SEARCH_DEBUG"))
 
 WIDTH = 640          # logical px; the window rule in windowrules.lua uses the same numbers
@@ -180,14 +184,33 @@ class Engine:
         return self.open.replace("{q}", urllib.parse.quote_plus(q))
 
 
+HISTORY = Engine("release-history", "BrOS releases", ["bros:"], "history", badge="B", color="#5eead4")
+
+
+def release_matches(topic):
+    """Read only the shipped archive. The topic never leaves this process."""
+    root = search_reminders.root()
+    if not root or not (root / "core/lib/whats_new.py").is_file():
+        raise FileNotFoundError
+    if "whats_new" not in sys.modules:
+        sys.path.insert(0, str(root / "core/lib"))
+    import whats_new
+    query = " ".join(topic.lower().split())
+    items = []
+    for release in whats_new.history(root):
+        excerpt = whats_new.search_notes(release["rows"], query) if query else release["preview"]
+        if query and not excerpt:
+            continue
+        items.append(dict(title="BrOS " + release["tag"][1:], section="", rows=release["rows"],
+                          desc=excerpt or "Notes unavailable"))
+    return items
+
+
 def load_config():
     """(engines by key, default engine, overview mode, problem text or None)."""
     problem = None
     if not CONFIG_PATH.exists():
-        try:
-            CONFIG_PATH.write_text(DEFAULT_CONFIG)
-        except OSError:
-            pass
+        return load_config_defaults(None)
     try:
         cfg = tomllib.loads(CONFIG_PATH.read_text())
     except (OSError, tomllib.TOMLDecodeError) as exc:
@@ -678,6 +701,7 @@ window.hypr-search { background-color: alpha(@window_bg_color, 0.80); backdrop-f
 .pick-desc { opacity: 0.72; font-size: 0.95em; }
 .pick-section { font-size: 0.78em; font-weight: 800; opacity: 0.5; margin: 6px 0 0 12px; }
 .para-section { color: @accent_color; font-weight: 700; font-size: 0.86em; }
+.footer.history-keys { opacity: 0.75; margin-top: 8px; }
 .footer .keys { font-weight: 700; }
 .prefix-word { font-family: monospace; font-weight: 700; color: @accent_color; }
 .problem { color: @warning_color; font-size: 0.85em; }
@@ -1060,6 +1084,10 @@ class SearchBar(Adw.ApplicationWindow):
 
     # ---- typing ------------------------------------------------------------
     def update_engine(self):
+        if (self.engine is HISTORY) != (self.chip_engine is HISTORY):
+            # Undo must never restore a private topic into a web engine.
+            self.entry.set_enable_undo(self.chip_engine is not HISTORY)
+            self.entry.set_input_hints(Gtk.InputHints.PRIVATE if self.chip_engine is HISTORY else Gtk.InputHints.NONE)
         self.engine = self.chip_engine or self.default
         self.asked = None
         clear(self.badge_slot)
@@ -1079,6 +1107,8 @@ class SearchBar(Adw.ApplicationWindow):
             if wiki and self.default.answer != "overview":
                 hint += f"   ·   {wiki.prefixes[0]} … for {wiki.name}"
             hint += "   ·   ? for more"
+        if self.engine is HISTORY:
+            hint = "Topic or Enter for all releases"
         self.entry.set_placeholder_text(hint)
         self.entry.set_tooltip_text(self.overview_disclosure() if self.engine.answer == "overview" else None)
         self.update_key_hint()
@@ -1091,7 +1121,9 @@ class SearchBar(Adw.ApplicationWindow):
 
     def update_key_hint(self):
         plan = self.reminders.plan
-        if self.entry.get_text().startswith("?"):
+        if self.engine is HISTORY:
+            hint = "Offline"
+        elif self.entry.get_text().startswith("?"):
             hint = "↵ Choose"
         elif plan:
             hint = self.reminders.hint()
@@ -1124,6 +1156,21 @@ class SearchBar(Adw.ApplicationWindow):
 
     def on_changed(self, *_):
         text = self.entry.get_text()
+        # A custom bros: keeps its normal behavior. Otherwise claim even a
+        # pasted or spaceless prefix before reminders or a previous chip see it.
+        prefix = re.match(r"(?i)^\s*(?:bros\s*[:：]\s*)+", text)
+        if self.engine is HISTORY or (prefix and not self.prefix_engine("bros:")):
+            self.reminders.plan = None
+            self.show_bell(False)
+            if self.shown_for:
+                self.collapse()
+            if self.engine is not HISTORY:
+                self.chip_engine = HISTORY
+                self.update_engine()
+            if prefix:
+                self.entry.set_text(text[prefix.end():])
+                self.entry.set_position(-1)
+            return
         self.show_bell(self.reminders.typed(text.strip()) is not None)
         self.update_key_hint()
         m = re.match(r"^(\S+)\s", text)
@@ -1149,7 +1196,9 @@ class SearchBar(Adw.ApplicationWindow):
             return True
         if keyval == Gdk.KEY_BackSpace and self.chip_engine and not self.entry.get_text() \
                 and not self.entry.get_selection_bounds():
-            word = self.chip_engine.prefixes[0]
+            if self.chip_engine is HISTORY:
+                self.collapse()
+            word = "" if self.chip_engine is HISTORY else self.chip_engine.prefixes[0]
             self.chip_engine = None
             self.update_engine()
             self.entry.set_text(word)
@@ -1161,6 +1210,9 @@ class SearchBar(Adw.ApplicationWindow):
                 self.chip_engine = e
                 self.update_engine()
                 self.entry.set_text("")
+            return True
+        if self.engine is HISTORY and keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            self.on_enter()
             return True
         shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and self.view == "video" and self.shown_for and (ctrl or shift):
@@ -1190,7 +1242,10 @@ class SearchBar(Adw.ApplicationWindow):
         if self.shown_for and self.view and keyval in arrows:
             step = -1 if keyval in (Gdk.KEY_Up, Gdk.KEY_Page_Up, Gdk.KEY_Left) else 1
             big = keyval in (Gdk.KEY_Page_Up, Gdk.KEY_Page_Down)
-            if self.view in ("list", "help", "reminders"):
+            if self.view == "release":
+                adj = self.scroller.get_vadjustment()
+                adj.set_value(adj.get_value() + step * (adj.get_page_size() * .9 if big else 48))
+            elif self.view in ("list", "help", "reminders"):
                 self.select(self.sel + step * (5 if big else 1))
             elif self.view == "video":
                 self.pick_video(self.vsel + step * (5 if big else 1))
@@ -1204,6 +1259,14 @@ class SearchBar(Adw.ApplicationWindow):
         if self.view == "launching":
             return
         q = self.entry.get_text().strip()
+        if self.engine is HISTORY:
+            if self.view == "release":
+                self.back_to_list()
+            elif self.view == "list":
+                self.open_item(self.sel)
+            else:
+                self.show_history(q)
+            return
         if not q:
             return
         if q.startswith("?"):
@@ -1246,6 +1309,21 @@ class SearchBar(Adw.ApplicationWindow):
                   "etym": self.run_define}.get(e.answer, self.run_wiki)
         threading.Thread(target=worker, args=(gen, e, q), daemon=True).start()
 
+    def show_history(self, topic):
+        self.collapse()
+        self.shown_for = (HISTORY.key, topic)
+        try:
+            items = release_matches(topic)
+            intro = ("Releases mentioning this topic" if topic else "All releases") + "  ·  Newest first"
+            if not items:
+                intro = "No matches. Try another topic." if topic else "No releases found on this PC."
+        except (ImportError, OSError, ValueError):
+            items, intro = [], "Couldn’t read release notes on this PC."
+        self.show_list(self.generation, HISTORY, dict(items=items, intro=intro, url=None), 0)
+        self.divider.set_visible(True)
+        self.scroller.set_visible(True)
+        self.fit()
+
     def alive(self, gen):
         return gen == self.generation
 
@@ -1277,6 +1355,8 @@ class SearchBar(Adw.ApplicationWindow):
             self.answer.remove(self.skeleton)
         foot = Gtk.Label(label=footer, xalign=0, wrap=True, max_width_chars=10, hexpand=True)
         foot.add_css_class("footer")
+        if self.engine is HISTORY:
+            foot.add_css_class("history-keys")
         clear(self.foot_box)
         self.foot_box.append(foot)
         self.foot_box.set_visible(True)
@@ -1497,6 +1577,8 @@ class SearchBar(Adw.ApplicationWindow):
             sec = Gtk.Label(label=section, xalign=0, wrap=True)
             sec.add_css_class("para-section")
             box.append(sec)
+        if not text:
+            return box
         para = Gtk.Label(label=text, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, selectable=True,
                          max_width_chars=10, focusable=False)
         para.add_css_class("paragraph")
@@ -1595,7 +1677,11 @@ class SearchBar(Adw.ApplicationWindow):
             self.list_rows.append(row)
         self.answer.append(box)
         self.sel = 0
-        self.finish(gen, "↑↓ choose   ·   ↵ read it here   ·   Ctrl+↵ open in browser   ·   Esc close")
+        if e is HISTORY:
+            keys = "↑↓ releases   ·   ↵ read notes   ·   " if self.list_rows else ""
+            self.finish(gen, keys + "Backspace on empty to leave   ·   Esc close")
+        else:
+            self.finish(gen, "↑↓ choose   ·   ↵ read it here   ·   Ctrl+↵ open in browser   ·   Esc close")
         self.select(sel)
         return False
 
@@ -1636,6 +1722,25 @@ class SearchBar(Adw.ApplicationWindow):
         gen = self.generation
         clear(self.answer)
         self.foot_box.set_visible(False)
+        if e is HISTORY:
+            self.view = "release"
+            item = ans["items"][i]
+            # Wrap printed lines to the card width, preserving paragraphs and bullets.
+            title, lines = item["title"], []
+            for kind, _, words in item["rows"]:
+                if kind == "title" and words == title:
+                    continue
+                if kind == "heading":
+                    self.answer.append(self.para_widget(title, "\n".join(lines).strip()))
+                    title, lines = words, []
+                elif lines and lines[-1] and words and not words.startswith(("- ", "• ", "* ")):
+                    lines[-1] += " " + words
+                else:
+                    lines.append(words)
+            self.answer.append(self.para_widget(title, "\n".join(lines).strip() or "Notes unavailable"))
+            self.scroller.get_vadjustment().set_value(0)
+            self.finish(gen, "↑↓ scroll   ·   ↵ back to releases   ·   Esc close")
+            return
         self.view = None
         self.spinner.set_visible(True)
         self.go.set_visible(False)
@@ -1652,7 +1757,10 @@ class SearchBar(Adw.ApplicationWindow):
     def show_help(self, filt=""):
         """The list of prefixes. Whatever follows the ? narrows it down; ↑↓ and Enter (or a click) pick one."""
         f = filt.lower()
-        engines = [e for e in self.engines.values()
+        options = list(self.engines.values())
+        if not self.prefix_engine("bros:"):
+            options.insert(1, HISTORY)
+        engines = [e for e in options
                    if not f or f in e.name.lower() or f in e.inline_name.lower() or any(x.startswith(f) for x in e.prefixes)]
         keep = None
         if self.view == "help" and self.help_engines and self.sel < len(self.help_engines):
@@ -1679,6 +1787,7 @@ class SearchBar(Adw.ApplicationWindow):
             words.add_widget(word)
             row.append(word)
             what = {"overview": f"results here · Ctrl+Enter opens {e.name}", "wiki": "the article right here, ↑↓ to keep reading",
+                    "history": "offline notes · try bros: Halfpipe",
                     "videos": "thumbnails right here, ←→ to flip, ↵ to watch",
                     "define": "offline definitions and word origins, ↑↓ for more",
                     "etym": "word origins, offline first, ↑↓ for more",
@@ -2007,35 +2116,24 @@ class App(Adw.Application):
         self.win.present()
 
 
-def take_single_instance_lock():
-    """Returns the lock, or closes the open bar and exits (so SUPER + G toggles it)."""
-    lock = LOCK_PATH.open("a+")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        try:
-            lock.seek(0)
-            os.kill(int(lock.read().strip()), signal.SIGTERM)
-        except (ValueError, ProcessLookupError, PermissionError):
-            pass
-        raise SystemExit
-    lock.seek(0)
-    lock.truncate()
-    lock.write(str(os.getpid()))
-    lock.flush()
-    return lock
-
-
-def main():
-    lock = take_single_instance_lock()  # noqa: F841 (held while the bar is open)
+def main(toggle):
+    if toggle.read(1):  # A second press during imports. Skip the window entirely.
+        return
     GLib.set_prgname(APP_CLASS)
     GLib.set_application_name("Search")
     app = App()
     app.connect("shutdown", lambda *_: [stop_process(p) for p in list(_running)])
-    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: app.quit() or GLib.SOURCE_REMOVE)
-    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: app.quit() or GLib.SOURCE_REMOVE)
+
+    def quit_cleanly(*_):
+        app.quit()
+        return GLib.SOURCE_REMOVE
+
+    GLib.unix_fd_add_full(GLib.PRIORITY_DEFAULT, toggle.fileno(), GLib.IO_IN, quit_cleanly)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, quit_cleanly)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, quit_cleanly)
     app.run([])
 
 
 if __name__ == "__main__":
-    main()
+    with _toggle:
+        main(_toggle)

@@ -98,8 +98,14 @@ install: all
 	for f in hyprbro-peek hyprbro-peek-box $(PARTS:%=peek-%.so); do install -m 0755 $(BUILD)/$$f $(PREFIX)/$$f.new && mv -f $(PREFIX)/$$f.new $(PREFIX)/$$f || exit 1; done
 	if [ -f $(BUILD)/hyprbropeek.so ]; then install -m 0755 $(BUILD)/hyprbropeek.so $(PREFIX)/plugins/kf6/overlayicon/hyprbropeek.so.new && mv -f $(PREFIX)/plugins/kf6/overlayicon/hyprbropeek.so.new $(PREFIX)/plugins/kf6/overlayicon/hyprbropeek.so; fi
 
+# Use the release builder's Dolphin. Its private library is part of the source stamp.
+ready: all
+	install -d prebuilt
+	install -m755 $(BUILD)/hyprbro-peek $(BUILD)/hyprbro-peek-box $(PARTS:%=$(BUILD)/peek-%.so) $(BUILD)/hyprbropeek.so prebuilt/
+	cd .. && sha256sum peek/Makefile peek/src/* peek/dolphin/* peek/proto/* zone/src/common/* zone/proto/* $(DOLPHIN) | sha256sum > peek/prebuilt/source
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test install clean
+.PHONY: all test install ready clean
 .SECONDARY:

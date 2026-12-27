@@ -22,7 +22,6 @@ Every change is recorded on first touch in $HYPRBRO_STATE/fit/ledger.json (old v
   The bar owns:  noctalia.css, noctalia-extensions.css, qt*ct/colors/noctalia.conf, kitty/themes/noctalia.conf,
                  the gtk-theme gsettings key (adw-gtk3 / adw-gtk3-dark; Fit sets the same value)
 """
-import argparse
 import json
 import math
 import os
@@ -36,8 +35,6 @@ sys.path[:0] = [os.path.join(HERE, "..", "lib"), os.path.join(HERE, "..", "curso
 import fitdeck  # noqa: E402
 import floppy  # noqa: E402
 import launchers  # noqa: E402
-sys.path.append(os.path.join(HERE, "../../core/lib"))
-from quick_args import Parser  # noqa: E402
 
 MARK = "HyprBro Fit"
 
@@ -763,9 +760,12 @@ def installed_theme(deck, level=None):
     def on_disk(name):
         return naming.usable(os.path.join(data, "icons", name))
 
-    # After a size change the old set lacks the new size: its still variant, which has it, goes first.
-    names, want = [theme, looks.target(deck, "still")["theme"]], naming.sizes(deck)
-    names.sort(key=lambda name: not naming.fits(os.path.join(data, "icons", name), want))
+    # Size alone cannot distinguish two Decks using the same theme in different colors.
+    import make
+    names = [theme, looks.target(deck, "still")["theme"]]
+    for name, variant in zip(names, (anim, "still")):
+        if on_disk(name) and naming.covers(os.path.join(data, "icons", name), make.record_of(deck, t, variant)):
+            return name
 
     previous = None
     try:
@@ -775,7 +775,7 @@ def installed_theme(deck, level=None):
                     previous = line.split("=", 1)[1].strip().strip("'")
     except OSError:
         pass
-    for name in (*names, previous):
+    for name in (previous, *names):
         if name and on_disk(name):
             return name
     return theme          # nothing of ours is built yet (a first install draws before it gets here)
@@ -1107,6 +1107,10 @@ def status(deck):
         cur = gs_get("org.gnome.desktop.interface", "cursor-theme")
         if cur and cur.strip("'") not in (ct, "Adwaita") and not looks_is_ours(cur.strip("'")):
             problems.append("cursor-theme is %s" % cur)
+        elif cur and cur.strip("'") != ct:
+            import ready
+            if ready.stalled_pointer(deck, ct, cur.strip("'")):
+                problems.append("The pointer is stuck on its first frame. Run `bro fit ready`")
     note = cursor_size_policy(deck)[1]
     # launchers Fit points at tiles: an app that rewrote its .desktop since (and no watcher re-pointed it)
     lst = launchers.load_state().get("entries", {})
@@ -1129,10 +1133,10 @@ def cursor_target(deck, level=None):
     return "%s %d %s %s %s %s" % (t, cursor_size(deck), anim, stance, tg["style"], tg["look"] or "-")
 
 
-def fragment(deck):
+def fragment(deck, ready_theme=None):
     """The Hyprland fragment. Deliberately independent of the send level: core reloads Hyprland when a fragment
     changes, so it only changes with the deck; send switches the live cursor with hyprctl setcursor."""
-    t = installed_theme(deck, "full-send")
+    t = ready_theme or installed_theme(deck, "full-send")
     way_back = floppy.on(deck)
     return lua_fragment(t, cursor_size(deck), fitdeck.get(deck, "cursor.buttons"),
                         floppy.code(deck, way_back and less_motion()), way_back)
@@ -1147,6 +1151,9 @@ def less_motion():
 
 
 def main():
+    import argparse
+    sys.path.append(os.path.join(HERE, "../../core/lib"))
+    from quick_args import Parser
     ap = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["apply", "restore", "fragment", "cursor-theme", "cursor-target", "status", "env",
                                     "send-prep", "launchers"])
@@ -1171,6 +1178,16 @@ def main():
         t, anim, stance = cursor_theme_for(deck, a.level)
         print("%s %d %s %s %s" % (t, cursor_size(deck), anim, stance, looks.target(deck, anim)["style"]))
     elif a.cmd == "cursor-target":
+        if a.theme:  # cursor-finish may be publishing a still stand-in or the final animation
+            import looks
+            import make
+            want = make.anim_for(deck, a.level)
+            target = looks.target(deck, want)
+            variant = want if a.theme == target["theme"] else "still"
+            if (target["foreign"] or looks.target(deck, variant)["theme"] != a.theme or
+                    not make.fresh(data("icons"), a.theme, deck, target["look"], variant, target["lean"],
+                                   target["stance"] == "goofy", target["style"])):
+                sys.exit(1)
         print(cursor_target(deck, a.level))
     elif a.cmd == "env":
         led = Ledger()

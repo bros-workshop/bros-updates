@@ -56,6 +56,12 @@ summary = "camp in the focused T3 Code window for this visit"
 safety = "changes"
 
 [[command]]
+path = "desktop-pet rally"
+summary = "play hacky sack with Little Bro"
+body = "Choose Serve, then slide your pointer to the diamond for three returns. Escape closes the game. Playing in this window leaves his desktop setting alone."
+safety = "changes"
+
+[[command]]
 path = "desktop-pet sack"
 summary = "ask Little Bro to play hacky sack"
 body = "He plays when he is on a clear window top. If he is busy or tucked away, he lets it pass."
@@ -334,6 +340,12 @@ theme = "the look"
 say = ["pick up @desktop_pet"]
 run = "desktop-pet pick"
 theme = "the look"
+
+[[phrase]]
+say = ["play hacky sack with @desktop_pet", "play hackey sack with @desktop_pet", "play catch with @desktop_pet", "play with @desktop_pet", "@desktop_pet play with me", "toss the (hacky) sack with @desktop_pet"]
+run = "desktop-pet rally"
+theme = "the look"
+summary = "play hacky sack with Little Bro"
 
 [[phrase]]
 say = ["ask @desktop_pet to play hacky sack", "ask @desktop_pet to hacky sack", "@desktop_pet (play) hacky sack", "@desktop_pet (play) hackey sack", "ask @desktop_pet to play hackey sack"]

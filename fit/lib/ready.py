@@ -29,6 +29,7 @@ import looks  # noqa: E402
 import make  # noqa: E402
 import naming  # noqa: E402
 import theme_cache  # noqa: E402
+import x11  # noqa: E402
 
 STATE = Path(naming.state_dir())
 NOTE, DONE = STATE / "fit/unready", STATE / "fit/ready.json"
@@ -80,6 +81,121 @@ def check():
     if json.loads(json.dumps(now)) != done:
         NOTE.parent.mkdir(parents=True, exist_ok=True)
         NOTE.touch()
+
+
+def pending_pointer():
+    """A pre-update worker may have published only its still frame before current moved.
+
+    The cache can be complete (no unready note) while the desktop still
+    needs to switch. An old worker may have been stopped before recording failure.
+    """
+    folder = NOTE.parent
+    if not (STATE / "installed/fit").exists() or (STATE / "bailed").exists() or (STATE / "hold/fit").exists():
+        return
+    try:
+        # Never step past a more recent job to replay an older one.
+        job = max(folder.glob("cursor-job.*"), key=lambda p: p.stat().st_mtime_ns, default=None)
+        if not job or job.is_symlink() or not job.is_file():
+            return
+        import tidy
+        status = job.read_text().strip()
+        stamp = job.stat()
+        boot = tidy.boot_time()
+        if status != "failed" and (status not in ("", "shown") or stamp.st_mtime >= boot):
+            return  # An unfinished worker from this boot may still be drawing.
+        progress = folder / "cursor-progress"
+        if progress.exists() and progress.read_text().partition("\n")[0] == job.name:
+            return  # Studio is tracking this failure, not an update hook.
+        applied = folder / "last-apply.json"
+        when = applied.stat().st_mtime_ns
+        deck_file = STATE / "deck.json"
+        if not status:
+            # The job starts empty. Publishing Still precedes writing "shown".
+            # Only bridge that gap for the original selection, before this boot.
+            if not deck_file.stat().st_mtime_ns <= stamp.st_mtime_ns <= when < boot * 1e9:
+                return
+        elif stamp.st_mtime_ns < when:
+            return
+        session = folder / "session-deck.json"
+        if session.exists() and session.stat().st_mtime_ns > when:
+            if session.stat().st_mtime > boot:
+                return  # A later session-only choice leaves the saved Deck alone.
+        deck = json.loads(deck_file.read_text())
+        if not isinstance(deck.get("cursor"), dict):
+            return
+        deck = fitdeck._merge(fitdeck.DEFAULTS, deck)
+        level = (STATE / "send").read_text().strip()
+        if level not in ("full-send", "chill"):
+            return
+        target = looks.target(deck, make.anim_for(deck, level))
+        if target["foreign"] or target["anim"] == "still":
+            return
+        still = looks.target(deck, "still")["theme"]
+        previous = json.loads(applied.read_text())
+        # Send can already have refreshed X11 and the login environment
+        # without touching GTK, the fragment or the failed job.
+        if (previous.get("cursor") != still or previous.get("cursor_size") != fitapply.cursor_size(deck)
+                or x11.in_use() not in (still, target["theme"])):
+            return
+        return level, target, job, still
+    except (OSError, ValueError, AttributeError):
+        return  # Fit was removed, or there is no intact record to recover.
+
+
+def stalled_pointer(deck, selected, current):
+    """Only report a prior boot's stand-in when the full animation is ready and all settings agree."""
+    import tidy
+    import time
+    pending = pending_pointer()
+    if not pending:
+        return False
+    level, target, job, still = pending
+    if level != "full-send" or target["anim"] != "full" or selected != target["theme"] or current != still:
+        return False
+    try:
+        # Give the sign-in service a minute to start. Never borrow its lock:
+        # it would skip recovery if the doctor happened to hold it.
+        boot = tidy.boot_time()
+        login = (STATE / "session.log").stat().st_mtime
+        if not job.stat().st_mtime < boot < login < time.time() - 60:
+            return False
+        folder = job.parent
+        locks = [folder / "publish.lock", folder / "apply.lock", folder / "locks/ready.lock",
+                 folder / "locks" / (selected + ".lock")]
+        # Overlay mounts can report a different device for the same inode.
+        # An ambiguous match simply suppresses the warning.
+        held = Path("/proc/locks").read_text()
+        if any(f":{path.stat().st_ino} " in held for path in locks if path.is_file()):
+            return False
+        size = str(fitapply.cursor_size(deck))
+        if not naming.usable(ICONS / still) or x11.in_use() != still:
+            return False
+        if fitapply.gs_get("org.gnome.desktop.interface", "cursor-size") != size:
+            return False
+        for ver in ("gtk-3.0", "gtk-4.0"):
+            ini = fitapply.cfg(ver, "settings.ini")
+            if (fitapply._ini_get(ini, "Settings", "gtk-cursor-theme-name") != still or
+                    fitapply._ini_get(ini, "Settings", "gtk-cursor-theme-size") != size):
+                return False
+        return make.fresh(ICONS, selected, deck, target["look"], "full", target["lean"],
+                          target["stance"] == "goofy", target["style"])
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+
+
+def recover_pointer():
+    pending = pending_pointer()
+    if not pending:
+        return
+    level, target, job, still = pending
+    try:
+        # Reuse the job as the worker's permission to publish. It rechecks the
+        # current choice and the actual rendered stamp under the publish lock.
+        with (job.parent / "cursor-build.log").open("a") as log:
+            subprocess.run([HERE / "cursor-finish", level, target["theme"], job, "standin " + still],
+                           env=dict(os.environ, HYPRBRO_DECK=str(STATE / "deck.json")), stdout=log, stderr=subprocess.STDOUT)
+    except OSError:
+        return
 
 
 class Work:
@@ -193,6 +309,7 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return 0
+        recover_pointer()
         while NOTE.exists():
             asked = NOTE.stat().st_mtime_ns
             work = Work()

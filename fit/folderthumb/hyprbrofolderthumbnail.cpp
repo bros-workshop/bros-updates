@@ -17,7 +17,8 @@
 
 #include <QCryptographicHash>
 #include <QDateTime>
-#include <QDir>
+#include <QDirIterator>
+#include <QTimeZone>
 #include <QFileInfo>
 #include <QIcon>
 #include <QImage>
@@ -29,6 +30,7 @@
 #include <QUrl>
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace {
 
@@ -41,7 +43,7 @@ constexpr qreal kRefract = 2.0;
 constexpr qreal kShadowBlur = 1.0 / 70.0;
 constexpr qreal kShadowDx = 1.0 / 110.0, kShadowDy = 1.0 / 55.0;
 constexpr qreal kShadowAlpha = 0.55;
-constexpr int kMaxScan = 400;            // entries looked at per folder (huge folders stay cheap)
+constexpr int kMaxScan = 400;            // newest readable entries considered for cards
 constexpr qint64 kMaxImageBytes = 48ll * 1024 * 1024;
 
 QString layerIcon(const QString &layer, const QString &folderIcon)
@@ -114,13 +116,35 @@ Card cardFor(const QFileInfo &fi, const QMimeDatabase &db, int box, qreal dpr)
 // Newest first, pictures preferred (they make the best previews), hidden entries skipped.
 QList<QFileInfo> pickChildren(const QString &dir, const QMimeDatabase &db)
 {
-    QDir d(dir);
-    const QFileInfoList all = d.entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Readable, QDir::Time);
+    // Match QDir::Time (newest millisecond, then case-sensitive name). Keep
+    // the worst of the newest 400 at the heap root. Even empty files take
+    // a slot here, just as they did before filtering the sorted list.
+    struct Candidate {
+        qint64 mtime;
+        QFileInfo file;
+    };
+    auto newer = [](const Candidate &a, const Candidate &b) {
+        return a.mtime != b.mtime ? a.mtime > b.mtime : a.file.fileName() < b.file.fileName();
+    };
+    std::vector<Candidate> recent;
+    recent.reserve(kMaxScan);
+    QDirIterator it(dir, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Readable);
+    while (it.hasNext()) {
+        QFileInfo fi = it.nextFileInfo();
+        Candidate entry{fi.lastModified(QTimeZone::UTC).toMSecsSinceEpoch(), std::move(fi)};
+        if (recent.size() == kMaxScan) {
+            if (!newer(entry, recent.front()))
+                continue;
+            std::pop_heap(recent.begin(), recent.end(), newer);
+            recent.pop_back();
+        }
+        recent.push_back(std::move(entry));
+        std::push_heap(recent.begin(), recent.end(), newer);
+    }
+    std::sort_heap(recent.begin(), recent.end(), newer);
     QList<QFileInfo> pics, others, dirs;
-    int n = 0;
-    for (const QFileInfo &fi : all) {
-        if (++n > kMaxScan)
-            break;
+    for (const auto &entry : recent) {
+        const auto &fi = entry.file;
         if (fi.isSymLink() && !fi.exists())
             continue;
         if (fi.isDir()) {
@@ -128,6 +152,8 @@ QList<QFileInfo> pickChildren(const QString &dir, const QMimeDatabase &db)
         } else if (fi.size() > 0) {
             (db.mimeTypeForFile(fi, QMimeDatabase::MatchExtension).name().startsWith(QLatin1String("image/")) ? pics : others) << fi;
         }
+        if (pics.size() == kMaxCards)
+            break;  // no older item can displace a picture
     }
     QList<QFileInfo> out;
     for (const auto *l : {&pics, &others, &dirs})

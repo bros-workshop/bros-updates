@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Keep the drawn pointers small: at most BUDGET for all of them.
 
-  tidy.py ICONS_DIR [--all]
+  tidy.py ICONS_DIR [--all] [--check]
 
 Runs after a Deck ride has painted, after a pointer was drawn or picked, and on install. It
   1. gives X11 apps the pointer in use (x11.py),
@@ -181,6 +181,13 @@ def main(argv):
 
 if __name__ == "__main__":
     try:
-        sys.exit(main(sys.argv[1:]))
+        main(sys.argv[1:])
     except OSError as error:   # a full disk; whole themes stay usable as they are
         print("fit: tidying the pointers:", error)
+    if "--check" in sys.argv:
+        # Check other Decks in the same idle process, sharing imports and source hashes.
+        import ready
+        try:
+            ready.check()
+        except OSError as error:
+            print("fit: checking the other Decks:", error, file=sys.stderr)

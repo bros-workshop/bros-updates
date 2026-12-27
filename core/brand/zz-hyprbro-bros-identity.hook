@@ -8,6 +8,7 @@ Type = Package
 Target = filesystem
 Target = lsb-release
 Target = cachyos-hooks
+Target = bros-limine
 
 [Action]
 Description = BrOS identity (keeps ID/ID_LIKE, sets PRETTY_NAME)...

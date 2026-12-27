@@ -163,7 +163,7 @@ bro_usage_miss() {
         cursor) case "$action" in flags|floppiness|floppy|get|goofy|help|list|pointer|regular|set|size|stance|status) ;; *) return 0 ;; esac ;;
         daily) case "$action" in auto|check|promote|setup|status|undo) ;; *) return 0 ;; esac ;;
         deck) case "$action" in current|delete|doctor|export|get|import|lint|list|new|overrides|pick|preview|reapply|rename|restore|ride|set|show|surprise|unset) ;; *) return 0 ;; esac ;;
-        desktop-pet) case "$action" in board|camp|get|hide|nod|pick|pushups|return|sack|set|stretch|trick|unset|yoga) ;; *) return 0 ;; esac ;;
+        desktop-pet) case "$action" in board|camp|get|hide|nod|pick|pushups|rally|return|sack|set|stretch|trick|unset|yoga) ;; *) return 0 ;; esac ;;
         fx) case "$action" in add|effects|get|preview|remove|set|status|unset) ;; *) return 0 ;; esac ;;
         kickflip) case "$action" in get|set|unset) ;; *) return 0 ;; esac ;;
         lingo) case "$action" in check|complete|export|gen|help|motd|prompt|routes|tip|values|welcome) ;; *) return 0 ;; esac ;;
@@ -209,7 +209,7 @@ bro_usage_miss() {
         'fx add' | 'fx remove')
             if [[ "$move $action" == 'fx set' && $# == 3 && ( "$key" == open || "$key" == close ) && "$2" == only ]]; then
                 case "$key $3" in
-                    "open "*) case "$3" in daybreak|glitch|ink|liquid|pebbles|portal|pour|silk|smoke|spiral|stardust) ;; *) return 0 ;; esac ;;
+                    "open "*) case "$3" in daybreak|glitch|ink|liquid|pebbles|portal|pour|silk|smoke|spiral|stardust|weave) ;; *) return 0 ;; esac ;;
                     "close "*) case "$3" in burn|eclipse|glitch|glitch-out|glitch_out|glitchout|nightcap|scatter|shatter|silk|sleeve|slime|unravel) ;; *) return 0 ;; esac ;;
                 esac
                 set -- "$1" "$3"

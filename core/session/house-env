@@ -1,0 +1,24 @@
+# UWSM sources this before the compositor. Keep the ordinary path cheap.
+if [ -n "${BROS_HOUSE:-}" ]; then
+    unset BROS_HOUSE HYPRLAND_CONFIG HYPRBRO_HYPR HYPRBRO_STATE HYPRBRO_CONFIG HYPRBRO_DECK HYPRBRO_RIG HYPRBRO_SEND
+    unset NOCTALIA_CONFIG_HOME NOCTALIA_STATE_HOME NOCTALIA_CACHE_HOME
+fi
+IFS= read -r bros_args </proc/cmdline || bros_args=
+case " $bros_args " in *" bros.house=1 "*) bros_menu=1 ;; *) bros_menu= ;; esac
+if [ -n "$bros_menu" ] || [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/bros-house/next" ]; then
+    if bros_start=$(python3 -IB "$bros_root/core/session/house.py" prepare) && [ -n "$bros_start" ] && [ -f "$bros_start/ready" ]; then
+        export BROS_HOUSE="$bros_start"
+        export HYPRBRO_HYPR="$bros_start/.config/hypr" HYPRLAND_CONFIG="$bros_start/.config/hypr/hyprland.lua"
+        export BROS_SESSION_GUARD="$HYPRBRO_HYPR/hyprbro.lua"
+        export HYPRBRO_CONFIG="$bros_start/.config/hyprbro" HYPRBRO_STATE="$bros_start/.local/state/hyprbro"
+        export HYPRBRO_RIG="$HYPRBRO_CONFIG/rig.json" HYPRBRO_DECK="$HYPRBRO_STATE/deck.json"
+        unset HYPRBRO_SEND
+        export NOCTALIA_CONFIG_HOME="$bros_start/.config" NOCTALIA_STATE_HOME="$bros_start/.local/state"
+        export NOCTALIA_CACHE_HOME="$bros_start/.cache"
+        # Halfpipe's first frame should match the fresh Deck, even with a broken personal wallpaper.
+        BROS_WALLPAPER=$(XDG_STATE_HOME="$NOCTALIA_STATE_HOME" python3 -ISB "$bros_root/core/session/wallpaper.py") || :
+        export BROS_WALLPAPER
+    fi
+    unset bros_start
+fi
+unset bros_args bros_menu

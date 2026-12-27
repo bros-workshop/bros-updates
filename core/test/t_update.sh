@@ -374,6 +374,10 @@ PYFIX
 )
 p add core/update
 notes="$publisher/core/whats-new/releases"
+# Only the fixture's own notes belong in this synthetic release. The real
+# archive can already contain the versions used for the symlink and directory.
+p rm -qr --ignore-unmatch -- core/whats-new/releases
+mkdir -p "$notes"
 printf 'Already installed note\n' >"$notes/2026.11.1.txt"
 printf 'Skipped two \033[31mwith \342\200\256controls\n' >"$notes/2026.11.2.txt"
 ln -s 2026.11.1.txt "$notes/2026.11.4.txt"

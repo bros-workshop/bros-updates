@@ -1,0 +1,35 @@
+{
+  "contract": 1,
+  "id": "displays",
+  "title": "Displays",
+  "icon": "device-desktop",
+  "order": 82,
+  "store": {},
+  "sections": [
+    {
+      "title": "Screens",
+      "options": [
+        {
+          "key": "fit-tv",
+          "type": "action",
+          "label": "Fit to TV",
+          "help": "If your TV cuts off the desktop, mark the visible edges. Check the fit before keeping it.",
+          "button": "Fit to TV",
+          "icon": "device-tv",
+          "argv": ["bro", "hardware", "fit-tv"],
+          "close_panel": true
+        },
+        {
+          "key": "arrange",
+          "type": "action",
+          "label": "Arrange displays",
+          "help": "Place the screens on your desk and set resolution, refresh rate or zoom.",
+          "button": "Open Displays",
+          "icon": "device-desktop",
+          "argv": ["bro", "hardware", "displays"],
+          "close_panel": true
+        }
+      ]
+    }
+  ]
+}

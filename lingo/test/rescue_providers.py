@@ -21,7 +21,24 @@ def main():
             'HOME': home, 'PATH': '/usr/bin', 'HYPRBRO_ROOT': str(root),
             'XDG_RUNTIME_DIR': home, 'HYPRLAND_INSTANCE_SIGNATURE': 'test',
             'WAYLAND_DISPLAY': 'wayland-test'}, clear=True):
-        from lingo import rescue, values
+        from lingo import rescue, settings, values
+        # The public commands checked by the recovery corpus must reach these exact owners.
+        with patch("os.execv") as execute:
+            settings.resolve("set", ["wallpaper", "mode", "continuation"])
+        bro = str(root / "bin/bro")
+        execute.assert_called_once_with(bro, [bro, "wallpaper", "mode", "continuation"])
+
+        sound = [(["sound", "get", "volume"], "volume"), (["sound", "get"], "all settings")]
+        assert rescue.rank(["sound", "get", "blip"], sound)[1][0] == sound[1]
+        assert rescue.rank(["sound", "get", "volme"], sound)[1][0] == sound[0]
+
+        prefix = ["deck", "ride"]
+        decks = [([*prefix, name], "ride this desktop deck") for name in ("hellfire", "hellfira")]
+        assert "bro deck ride hellfire" in rescue.operand_hint(prefix, "hlelfire", decks)
+        assert rescue.operand_hint(prefix, "hellfirx", decks) == ""
+        assert rescue.operand_hint(prefix, "hellfire", decks) == ""
+        assert rescue.operand_hint(prefix, "hellfir;", decks) == ""
+
         # A healthy reader can miss its 35 ms on a busy computer. Only the blocked one should run out of time here.
         values.local_values.__kwdefaults__['timeout'] = 1
 

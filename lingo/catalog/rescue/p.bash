@@ -46,6 +46,13 @@ peace set arrive off
 peace set arrive on
 peace set arrive place
 peace set arrive simple
+peace set filenames dial
+peace set filenames fresh
+peace set filenames glide
+peace set filenames off
+peace set filenames on
+peace set filenames place
+peace set filenames simple
 peace set hover dial
 peace set hover fresh
 peace set hover glide
@@ -223,7 +230,7 @@ bro_rescue_shape() {
         'peace set')
             (( $# < 2 )) && return 0
             (( $# > 2 )) && return 0
-            if (( $# >= 1 )); then case "${1}" in arrive|hover|reopen) ;; *) return 0 ;; esac; fi
+            if (( $# >= 1 )); then case "${1}" in arrive|filenames|hover|reopen) ;; *) return 0 ;; esac; fi
             if (( $# >= 2 )); then case "${2}" in dial|fresh|glide|off|on|place|simple) ;; *) return 0 ;; esac; fi ;;
         'peek get'|'peek unset')
             (( $# > 1 )) && return 0

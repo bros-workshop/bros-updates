@@ -805,7 +805,7 @@ def inspect_payload(payload, package, database, *, stock="noctalia"):
     for field, key in (("pkgname", "name"), ("pkgver", "version"), ("arch", "arch")):
         require(fields.get(field) == [package[key]], f"BrOS package identity differs in {field}.")
     # A house build keeps the stock release it replaces and may carry its own
-    # package release, as bros-limine 12.11.1-6 provides limine=12.11.1-1.
+    # package release, as bros-limine 12.11.1-7 provides limine=12.11.1-1.
     provides = fields.get("provides") or []
     if stock == "sddm":
         require(package["name"] == "bros-sign-in" and provides == ["sddm=0.21.0-6", "display-manager"]

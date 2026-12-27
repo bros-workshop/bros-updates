@@ -115,7 +115,8 @@ def types_everything(code):
 
 # --------------------------------------------------------------------------------------------------- what is saved
 def config():
-    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "hypr/local/keyboard.lua"
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return Path(os.environ.get("HYPRBRO_HYPR") or base / "hypr") / "local/keyboard.lua"
 
 
 def memory():

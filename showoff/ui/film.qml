@@ -88,10 +88,11 @@ ShellRoot {
                 anchors.fill: parent
                 fillMode: Image.PreserveAspectCrop
                 source: Theme.url(root.card.wallpaper || "")
-                // Decode the original once before Studio opens. A size
-                // bound to the output reloads it at every intermediate
-                // scale during the tray push and blocks the bar timer.
-                sourceSize.width: root.scene.music === "studio" ? -1 : Number(Quickshell.env("FILM_WIDTH") || 1280)
+                // Decode once at the largest size used in this scene.
+                // Allow for the 16:9 wallpaper's crop on taller screens.
+                // Binding to the changing output would block the bar timer.
+                sourceSize.width: root.scene.music === "studio" ? Number(Quickshell.env("FILM_TRAY_WIDTH") || -1)
+                                                               : Number(Quickshell.env("FILM_WIDTH") || 1280)
                 asynchronous: false
                 onStatusChanged: if (status === Image.Ready) console.log("FILM wallpaper",root.card.name,Date.now())
             }

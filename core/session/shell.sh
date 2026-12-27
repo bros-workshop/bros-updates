@@ -2,6 +2,10 @@
 # Own only the shell we launch. Block in wait while it runs, including on a
 # healthy desktop. Session shutdown and deliberate clean exits stay final.
 set -u
+# Keep this profile through shell restarts, even without a logind session ID.
+if [[ -n ${BROS_HOUSE:-} ]]; then
+    exec {house_fd}<"$BROS_HOUSE/.house-start" && flock -sn "$house_fd" || exit 1
+fi
 [[ -n ${XDG_RUNTIME_DIR:-} && -n ${WAYLAND_DISPLAY:-} ]] || exec noctalia
 display=$WAYLAND_DISPLAY
 socket=$display
@@ -18,13 +22,16 @@ history_settled() {
     [[ $key =~ ^[0-9a-f]{64}$'\n'?$ ]] && ! compgen -G "$folder/locked-history-*" >/dev/null
 }
 saved_history() { python3 -IB "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/core/session/saved_history.py" "$1" || :; }
-history_settled || saved_history ready
-# Forget the clipboard is once per sign-in. A shell that starts again in the same one keeps what it had.
-seen=$XDG_RUNTIME_DIR/bros-clipboard-session
-if [[ $(cat -- "$seen" 2>/dev/null) != "$identity" ]]; then
-    choice=$(cat -- "${HYPRBRO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro}/forget-clipboard" 2>/dev/null)
-    [[ $choice != on ]] || saved_history forget
-    printf '%s\n' "$identity" >"$seen"
+# A house start has its own shell history. Leave the personal key, clipboard and migration alone.
+if [[ -z ${BROS_HOUSE:-} ]]; then
+    history_settled || saved_history ready
+    # Forget the clipboard is once per sign-in. A shell that starts again in the same one keeps what it had.
+    seen=$XDG_RUNTIME_DIR/bros-clipboard-session
+    if [[ $(cat -- "$seen" 2>/dev/null) != "$identity" ]]; then
+        choice=$(cat -- "${HYPRBRO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprbro}/forget-clipboard" 2>/dev/null)
+        [[ $choice != on ]] || saved_history forget
+        printf '%s\n' "$identity" >"$seen"
+    fi
 fi
 retries=0
 while same_session; do

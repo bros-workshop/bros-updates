@@ -130,7 +130,7 @@ flags = [{name = "--json", summary = "machine-readable hover treatment"}]
 path = "peace set"
 summary = "change the power menu and sign-in choices"
 safety = "changes"
-args = [{name = "KEY", values = ["hover", "reopen", "arrive"], summary = "menu setting"}, {name = "STYLE", values = ["dial", "simple", "on", "off", "fresh", "glide", "place"], summary = "menu or sign-in choice"}]
+args = [{name = "KEY", values = ["hover", "reopen", "filenames", "arrive"], summary = "menu setting"}, {name = "STYLE", values = ["dial", "simple", "on", "off", "fresh", "glide", "place"], summary = "menu or sign-in choice"}]
 
 [[phrase]]
 say = ["use the dial power menu hover"]
@@ -161,6 +161,24 @@ command = "peace set reopen"
 example = "bro bring my apps back"
 values = [["on", "Bring my apps back"], ["off", "Always start fresh"]]
 summary = "After a restart, your apps open again where you left them."
+
+[[setting]]
+key = "peaceout.filenames"
+title = "Reopen PDFs and films"
+command = "peace set filenames"
+example = "bro remember PDF and film paths"
+values = [["on", "Save local file paths"], ["off", "Forget the paths"]]
+summary = "Save full paths on this computer to reopen Zathura PDFs and mpv films after a restart. Films start paused."
+
+[[phrase]]
+say = ["remember PDF and film paths", "remember PDF and movie paths", "remember my PDF and film paths", "remember PDF and video paths"]
+run = "peace set filenames on"
+theme = "screens"
+
+[[phrase]]
+say = ["forget PDF and film paths", "forget PDF and movie paths", "stop remembering PDF and film paths", "forget PDF and video paths"]
+run = "peace set filenames off"
+theme = "screens"
 
 [[setting]]
 key = "peaceout.arrive"

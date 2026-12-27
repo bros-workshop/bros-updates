@@ -1,4 +1,8 @@
 """Event-driven Hyprland placement and window terrain for the desktop pet."""
+import time
+
+STARTED = time.monotonic()
+
 import argparse
 from collections import deque
 import ctypes
@@ -17,7 +21,6 @@ import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-import time
 import weakref
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -25,11 +28,13 @@ from awareness import Awareness, REFRESH, T3_APPS, context
 from bruddy_settings import DESKTOP_PET, note_drawing, paths, read, settings
 from motion_events import EventStream, MAX_AGE, STOP_CUES
 import terrain
+import climb
 import edges
 import holes
 import wander
 from authored import is_authored
 from figure import camp as camp_life, furnish
+from figure.beats import BREATH_FRAMES, BREATH_SECONDS
 from turn import Turn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "longboard/lib"))
@@ -38,9 +43,38 @@ from longboard.optin import less_motion
 WATCHED = {"loader.json", "deck.json", "send", "send-desktop.json", "bailed", "bruddy.json", "preferences.json"}
 BAR_NAMES = {"noctalia-bar", "qoopa-bar", "waybar", "hyprbro-bar"}
 EDGE = 8
-BREATH_FRAMES = 36
-BREATH_SECONDS = (4., 3.8, 4.15)
 SETTLE = .3     # seconds a resting Then clip takes to ease back into the camp sit
+SPOKEN_MOVES = {"shoe_tie": "shoe", "hacky_sack": "sack", "board_ride": "kickturn",
+                "phone_scroll": "phone", "look_up": "look_up", "inspect": "window_study"}
+SITTING_A_WHILE = 30   # enough for several breaths, before the first floor hobby
+
+
+def phone_keys(stage):
+    """One check of his phone. Keep the pickup, scroll and pocket, trimming the idle holds."""
+    routine = camp_life.Routine()
+    chair = stage >= furnish.CHAIR
+    for phrase, first, last in (("take", 1, 36 if chair else 16), ("play", 1, 16),
+                                ("away", 1 if chair else 9, 36 if chair else 32)):
+        routine.current = "phone", phrase
+        for step in range(first, last+1):
+            if chair:
+                yield furnish.phone_frame(routine, step, furnished=stage == furnish.WINDOW)
+            else:
+                yield routine.tile(step) or (0, None)
+
+
+def camp_pose(body, key, head="fire"):
+    if key == (0, None):
+        return body
+    if key[0] in ("settle_in", "recline", "cushion", "rise"):
+        return furnish.seated(body, key)
+    if key[0] == "chair_phone":
+        return furnish.chair_phone(body, key[1], key[2])
+    if key[0] == "chair_view":
+        return furnish.chair_view(body, key[1], key[2], head)
+    if key[0] == "unpack":
+        return furnish.pose(body, key[1], key[2])
+    return camp_life.perform(body, key)
 
 
 @dataclass(frozen=True)
@@ -266,6 +300,9 @@ class Motion:
     left: tuple | None = None   # the picture it broke into, when he had his longboard out in it
     clip: dict | None = None    # named contact clip and its timing options
     base: dict | None = None    # an overlay emote: the pose he held when it began, which it blends over and back to
+    then: str = ""             # the line's action, including while he gets up to do it
+    window_plan: climb.Plan | climb.Inspection | None = None
+    shown: bool = False        # at least one frame reached a visible surface
 
     @property
     def shelf_hop(self):
@@ -377,12 +414,15 @@ class Session:
         self.events_allowed = True
         self.events_active = False
         self.child = self.key = self.requested = None
+        self.arrival = None
         self.surface_visible = False
         from figure import Renderer
         from figure.clips import DesktopClips
         self.clips = DesktopClips()
         self.camp = camp_life.Routine()
+        self.homes = furnish.Homes()
         self.stay = furnish.Stay()
+        self.sitting_since = None
         self.renderer = Renderer()
         self.motion_mode, self.level, self.idle_enabled = "normal", "full-send", True
         self.look = ("house", "fire", False, 50, False, None, False, False)
@@ -401,6 +441,7 @@ class Session:
         self.frame = 0
         self.furniture = None
         self.cached_frame = None
+        self.chair_frames = []
         self.retired = deque()
         self.breath_cycle = 0
         self.rest_xy = None
@@ -433,6 +474,7 @@ class Session:
         self.hole, self.holes_seen, self.next_hole = None, set(), 0
         self.lean = self.peek = self.last_beat = None
         self.speech = None
+        self.known_windows = None
         self.turn = None        # the desktop cube is turning under him
         self.idle_since = None
         self.dozed_at = None    # when a doze reached its rest frame, until he wakes from it
@@ -469,6 +511,7 @@ class Session:
         self.named.clear()
         self.rest_xy = None
         self.retired.clear()
+        self.chair_frames.clear()
         self.furniture = None
         self.key = self.requested = self.cached_frame = self.breath_at = self.breath = None
         self.breath_step = 0
@@ -486,6 +529,7 @@ class Session:
 
     def stop(self):
         self.turn = None
+        self.known_windows = None
         self.stay = furnish.Stay()
         self.camp.cancel()
         self.clips.reset()
@@ -514,6 +558,27 @@ class Session:
             self.stay = furnish.Stay()
             self.cancel_events()
         self.events_allowed = not game
+
+    def observe_windows(self, clients, now, *, address=None, box=None):
+        """Chatty only. Seed each visit silently, even if the first snapshot is empty."""
+        from speech import LEVELS
+        speech = self.speech
+        if (clients is None or not speech or speech.speaker.level != LEVELS["chatty"] or not speech.env
+                or not self.contact or self.suppressed or not self.events_allowed):
+            self.known_windows = None
+            return
+        first = self.known_windows is None
+        if first:
+            self.known_windows = set()
+        x, y = self.contact.point
+        known_source = self.contact.window in self.known_windows
+        near = window_opens(clients, self.known_windows, address, box or (x, y-self.height, 1, self.height),
+                            round(self.height*.6))
+        if near and not first and speech.here:
+            window = near[0]
+            right = window["at"][0]+window["size"][0]/2 > x if box else window["at"][0] >= x
+            target = window["address"] if not box and known_source and len(near) == 1 else None
+            speech.window_opened(now, right, target)
 
     def update_awareness(self, enabled, window, output, metadata, now):
         if self.awareness:
@@ -650,7 +715,13 @@ class Session:
         scale = round(world.monitor["scale"]*120)
         output = world.monitor["name"]
         moving = plane != "bottom" or (self.contact and self.contact.gutter)
-        key = (output, None if moving else (x, y), w, h, scale,
+        anchor = None if moving else (x, y)
+        if not moving and self.animation and self.animation.name == "kickturn":
+            # A ride goes out and back on one floor. Send each tile's
+            # margins to that surface instead of remounting it every frame.
+            left, top, _, _ = terrain.box(self.animation.start.point, w, h)
+            anchor = round(left-ox), round(top-oy)
+        key = (output, anchor, w, h, scale,
                self.deck, self.height, self.level, self.look, plane)
         if key != self.key:
             self.unmount()
@@ -668,16 +739,22 @@ class Session:
             self.selector.register(self.child.stdout, selectors.EVENT_READ, "surface")
         return x, y
 
-    def set_furniture(self, point, cuts):
+    def room_visible(self, point, cuts):
         # Never extend his permission to draw. A moving actor, occluder or
         # menu gets the plain tile immediately. Hobbies keep their scenery.
         c = self.contact
-        stage, step = furnish.scene(self.stay.stage, self.stay.unpack, self.breath_step)
+        return (c and c.point == point and not cuts and not self.quiet and self.idle_enabled
+                and not self.peek and not self.renderer.failed)
+
+    def set_furniture(self, point, cuts):
+        stage, step = furnish.scene(self.stay.stage, self.stay.unpack, self.breath_step, self.stay.home)
         key = None
-        if (stage and c and c.point == point and not cuts and not self.quiet and self.idle_enabled
-                and not self.peek and not self.renderer.failed):
+        if stage and self.room_visible(point, cuts):
+            c = self.contact
             size = tuple(n*self.density for n in self.world.canvas)
-            key = (size, self.height, self.density, c.facing, self.look[1], bool(c.gutter), stage, step)
+            if self.stay.home is None:
+                self.stay.home = self.homes.pick()
+            key = (size, self.height, self.density, c.facing, self.look[1], bool(c.gutter), stage, step, self.stay.home)
         if self.furniture:
             if self.furniture[0] == key:
                 return
@@ -725,26 +802,33 @@ class Session:
         if cache and (not self.cached_frame or self.cached_frame[0] != signature):
             if self.cached_frame:
                 self.retired.extend(name for name, _ in self.cached_frame[1].values())
+            self.chair_frames.clear()
             self.cached_frame = signature, {}
         frames = self.cached_frame[1] if cache else {}
         active = cache and self.can_breathe()
+        # A bubble pauses the breath clock. Clear the prop but keep him on
+        # the cushion through the reading hold and into any phone cue.
+        still = (0, None)
+        if (cache and not active and self.stay.stage == furnish.WINDOW and self.speech and self.speech.active
+                and self.room_visible(point, cuts) and (self.camp_room() or self.clips.sitting)):
+            still = ("cushion", 0, 0)
+        # A home gets its little scene once. A command can end it between
+        # breath ticks. Retire in drawing order to keep the last tiles live
+        # through the surface's usual grace period.
+        if self.chair_frames and not (active and self.stay.phrases and self.stay.phrases[0] in furnish.VIEW):
+            for key in self.chair_frames:
+                self.retired.append(self.cached_frame[1].pop(key)[0])
+            self.chair_frames.clear()
 
         def tile_for(step):
             move = self.idle_move if step else None
-            key = self.tile_key(step) if active else (0, None)
+            key = self.tile_key(step) if active else still
             if key in frames:
                 return frames[key]
             self.frame += 1
             pose = body
-            if key[0] in ("settle_in", "recline", "cushion", "rise"):
-                pose = furnish.seated(body, key)
-            elif key[0] == "chair_phone":
-                pose = furnish.chair_phone(body, key[1], key[2])
-            elif key[0] == "unpack":
-                pose = furnish.pose(body, key[1], key[2])
-            elif active and (self.camp.current or self.stay.unpack or self.stay.lounge):
-                if key != (0, None):
-                    pose = camp_life.perform(body, key)
+            if isinstance(key[0], str):
+                pose = camp_pose(body, key, self.look[1])
             elif key[0]:
                 from figure.beats import idle_pose
                 phase = key[0]/BREATH_FRAMES
@@ -771,6 +855,8 @@ class Session:
             if not cache:
                 self.retired.append(name)
             frames[key] = name, pose.get("_joints")
+            if key[0] == "chair_view":
+                self.chair_frames.append(key)
             return frames[key]
 
         self.rest_xy = (x, y) if cache else None
@@ -890,6 +976,15 @@ class Session:
         self.stay.interrupt()
         if self.animation and now < self.animation.began+self.animation.duration:
             self.cancel_events()
+        if name == "phone":
+            keys = tuple(phone_keys(self.stay.stage))
+            entry = self.last_picture[0]
+            if self.last_beat:
+                entry = dict(entry, _beat=self.last_beat)
+            self.animation = Motion(name, source, target, now, len(keys)/12, source.plane,
+                                    entry=entry, clip=dict(keys=keys, sit=self.clips.sitting))
+            self.action, self.deadline = "motion", now
+            return
         if base is None and self.clips.start(self, Motion, name, source, target, now, velocity_y, options):
             return
         duration = motion_length(name, source.point, target.point, self.height)
@@ -948,43 +1043,108 @@ class Session:
         self.start(name, contact, end, now, base=base)
         return True
 
-    def can_play(self, name):
+    def act_room(self):
+        """The same stationary stage for a requested act and one he announces himself."""
+        c = self.contact
+        return (c is not None and self.world is not None and not self.renderer.failed
+                and not self.held_clip and not self.clips.ducked
+                and (self.camp_room() or (c.plane == "bottom" and not self.world.windows and not c.gap)))
+
+    def can_play(self, name, family=None, plan=None):
         """Whether this clip can start now, where he is. A speech row's Then must pass this or the row is skipped."""
         from moves import RELEASES, authored, is_overlay
         from figure.beats import ACTS
         contact = self.contact
-        if not contact or self.animation or self.suppressed or self.sleeping or not self.last_picture:
+        if (not contact or self.animation or self.suppressed or self.sleeping or not self.last_picture
+                or not self.world or not self.events_allowed or self.turn or self.asked or self.peek or self.lean
+                or self.menu[0] or self.waiting_for_camp or self.pending_world or contact.gap or contact.lean
+                or self.action in {"pickup", "held", "release", "wake", "grip"}):
             return False
-        if name in ACTS:        # "I'm going to stretch." And he does.
-            return bool(self.on_ac and self.level != "chill" and self.motion_mode != "reduced" and contact.plane != "top"
-                        and not self.lean and not self.held_clip and not self.renderer.failed
-                        and (name != "magic_trick" or self.look[6]))
+        if name == "climb_top":
+            return isinstance(plan, climb.Plan) and climb.valid(self, plan)
+        if name == "inspect":
+            return isinstance(plan, climb.Inspection) and climb.valid(self, plan)
+        if name in ACTS or name in SPOKEN_MOVES:
+            if not self.can_act(name) or time.monotonic() < self.clips.busy_until:
+                return False
+            if family == "idle" and name == "stretch":
+                # "Been sitting a while" is specific to the idle line. He
+                # can still stretch on request or on waking from a nap.
+                return self.sitting_since is not None and time.monotonic()-self.sitting_since >= SITTING_A_WHILE
+            if name == "board_ride":
+                return self.clips.lane_clear(self, 160*self.height/96)
+            return True
         if not is_authored(name):
             return False
         if is_overlay(name):
             return not self.held_clip or RELEASES.get(name) == self.held_clip
-        if self.motion_mode == "reduced" or self.level == "chill":
+        if self.quiet or self.held_clip or self.clips.ducked:
             return False    # the resting pose of a held clip is not something this slice can cut to
         clip = authored.load(name)
         # a clip that stays where he is: not a walk, and not a sit he is already doing
         return bool(contact.camp and "rest" in clip and not clip.get("steps") and name != "camp_sit")
 
-    def play_then(self, name, now):
+    def can_act(self, name):
+        return (self.on_ac and self.idle_enabled and not self.quiet and self.act_room()
+                and (name != "phone_scroll" or self.camp_room() or self.clips.sitting)
+                and (name != "look_up" or self.sky_clear())
+                and (name != "magic_trick" or bool(self.look[6])))
+
+    def sky_clear(self):
+        c, world = self.contact, self.world
+        seated = c.home in ("room", "column") or (not c.camp and c.plane == "bottom" and self.clips.sitting)
+        return (seated and self.surface_visible and not self.board and not self.menu[0]
+                and not self.stay.unpack and not self.stay.lounge and self.stay.stage < furnish.CHAIR
+                and world.snapshot.get("speech_clear") is True and world.shell is not None
+                and terrain.clear(c.point, world.canvas, world.bounds, world.shell))
+
+    def play_then(self, name, now, plan=None):
         """Go into the emote a spoken line ends with. Reduced motion cuts to the resting pose: nothing to play."""
         from moves import is_overlay
         from figure.beats import ACTS
-        if not self.can_play(name):
+        if not self.can_play(name, plan=plan):
             return False
+        if name in {"climb_top", "inspect"}:
+            self.window_step(plan, name, now)
+            return True
         if name in ACTS:
-            return self.perform(name, now)
-        if self.motion_mode == "reduced":
+            if not self.perform(name, now):
+                return False
+        elif name == "look_up":
+            self.start(name, self.contact, self.contact, now, sit=not self.contact.camp, tint=self.look[1])
+        elif name == "phone_scroll":
+            self.start(SPOKEN_MOVES[name], self.contact, self.contact, now)
+        elif name in SPOKEN_MOVES:
+            # Use the same get-up and floor clips as an unscripted hobby.
+            if self.clips.sitting or self.contact.home in ("room", "column"):
+                self.start("get_up", self.contact, self.contact, now)
+            else:
+                self.start(SPOKEN_MOVES[name], self.contact, self.contact, now)
+        elif self.motion_mode == "reduced":
             return "cut"
-        if is_overlay(name):
-            return self.emote(name, now)
-        self.start(name, self.contact, self.contact, now)
-        self.animation.settle = SETTLE
-        self.animation.duration += SETTLE
+        elif is_overlay(name):
+            if not self.emote(name, now):
+                return False
+        else:
+            self.start(name, self.contact, self.contact, now)
+            self.animation.settle = SETTLE
+            self.animation.duration += SETTLE
+        if not self.animation:
+            return False
+        self.animation.then = name
         return True
+
+    def window_step(self, plan, name, now):
+        if self.seated:
+            self.start("stand_up", self.contact, self.contact, now)
+        elif name == "climb_top":
+            self.start("reach_ledge", self.contact, plan.target, now)
+        elif self.contact == plan.source:
+            self.start("walk", self.contact, plan.target, now)
+        else:
+            self.start(SPOKEN_MOVES[name], plan.target, plan.target, now)
+        self.animation.window_plan = plan
+        self.animation.then = name
 
     @staticmethod
     def gestures():
@@ -1006,6 +1166,10 @@ class Session:
             return body, motion.start.point, motion.start.facing
         if motion.passage:
             return motion.passage.frame(motion, elapsed)
+        if name == "phone":
+            keys = motion.clip["keys"]
+            key = keys[min(int(elapsed*12+1e-6), len(keys)-1)]
+            return camp_pose(motion.entry, key), motion.start.point, motion.start.facing
         if motion.clip is not None:
             return self.clips.scene(self, motion, elapsed)
         if name == "fall":
@@ -1032,7 +1196,9 @@ class Session:
             point = tuple(p + d*weight for p, d in zip(point, motion.correction))
         if motion.entry and entry and motion.base is None and name not in {"arrive", "perch", "stand_up", "camp_return", *self.gestures()}:
             opacity = body.get("opacity", 1)
-            body = rig.blend(motion.entry, body, ease(elapsed/.14))
+            # The blend returns just rig channels. Keep the authored book,
+            # plank, prop clock and dozing stance on the pose being drawn.
+            body.update(rig.blend(motion.entry, body, ease(elapsed/.14)))
             body["opacity"] = opacity
         if name == "reach_ledge" and motion.start.window == motion.end.window:
             body["opacity"] = ease((elapsed-motion.touchdown)/.20)
@@ -1094,6 +1260,25 @@ class Session:
         if motion.passage and "_beat" not in body:
             sample = ("walk", t, 0)
         self.draw(body, point, motion.plane, facing, sample=sample)
+        if self.surface_visible and not self.suppressed and t > 0:
+            if name == "look_up":
+                # He must see it move, not just reach the seated pose.
+                watched = motion.clip.get("dress", {}).get("watched")
+                if watched and not self.renderer.failed:
+                    x, yaw = motion.clip.setdefault("first_light", watched)
+                    if abs(watched[0]-x) > 10 and abs(watched[1]-yaw) > .1:
+                        motion.shown = True
+            elif motion.then == "inspect" and name == "walk":
+                distance = abs(point[0]-motion.start.x)
+                if .2 < distance/abs(motion.end.x-motion.start.x) < .8:
+                    motion.shown = True
+            elif name == "window_study":
+                if motion.clip.get("studying"):
+                    motion.clip["seen"] = True
+                if motion.clip.get("seen") and motion.clip.get("nodding") and not self.renderer.failed:
+                    motion.shown = True
+            elif name != "phone" or any(p["params"].get("_scroll") for p in body.get("_props", ())):
+                motion.shown = True
 
     def retarget(self, end, now):
         """Keep the last displayed point when a moving landing shifts under him."""
@@ -1244,8 +1429,13 @@ class Session:
 
     @staticmethod
     def ground(bounds, floor):
-        return (terrain.Contact(0, bounds[0]+floor.x+floor.width/2, bounds[1]+floor.y+floor.height-3, "bottom")
-                if floor else None)
+        if not floor:
+            return None
+        # The usual berth is flush right. Face into the room so the
+        # board's swept lane is tested on the desktop, not past its edge.
+        x = floor.x+floor.width/2
+        return terrain.Contact(0, bounds[0]+x, bounds[1]+floor.y+floor.height-3, "bottom",
+                               facing=-1 if x > bounds[2]/2 else 1)
 
     def follow(self, monitor, points, shell, bounds, snapshot, deck, cfg, level, floor=None, *,
                menu=((), None), on_ac=True):
@@ -1296,6 +1486,12 @@ class Session:
         world = terrain.World(monitor, points, shell, bounds, snapshot, canvas_size(self.height), ground)
         world.observe(previous, now)
         self.menu = menu
+        if self.animation and self.animation.window_plan:
+            self.world = world
+            plan = self.animation.window_plan
+            if not climb.valid(self, plan, plan.source):
+                self.cancel_window_move(now)
+            return
         if isinstance(self.peek, holes.Visit):
             # He stands on nothing of an app's, so a new focus or a changed page is no reason to leave.
             if previous and previous.monitor["id"] == monitor["id"]:
@@ -1367,6 +1563,12 @@ class Session:
                 self.animation = Motion("wander", target, target, now, wander.Settle.duration, "overlay",
                                         passage=wander.Settle(self.height))
                 self.deadline = now
+            if (self.animation and self.animation.then and not self.quiet
+                    and world.same_camp(active, target, previous)):
+                # A fresh measurement of his seat is not a new trip. Keep
+                # the act's clock even with Getting around set to Quick.
+                self.contact = self.animation.start = self.animation.end = target
+                return
             if active == target and self.animation and not self.quiet and self.on_foot and self.idle_enabled:
                 if (target.home != "column" or self.animation.passage is None
                         or self.animation.passage.name != "float"
@@ -1478,7 +1680,7 @@ class Session:
                     self.transfer(origin, target or (points[0] if points else ground), now, hidden=hidden)
                     return
             stationary = {*self.clips.stationary, "edge_look", "perch", "stand_up", "arrive", "open", "move", "camp_idle", "camp_return",
-                          "camp_depart", "doze", "idle", "sack", *self.gestures()}
+                          "camp_depart", "doze", "idle", "sack", "phone", *self.gestures()}
             if motion.landed and existing:
                 self.contact = motion.end = existing
                 return
@@ -1539,7 +1741,7 @@ class Session:
                     else:
                         self.start("move", existing, existing, now)
                     return
-                if opened:
+                if opened and not (self.speech and self.speech.active):
                     x, _, w, _ = opened["box"]
                     self.look_side = 1 if x+w/2 > existing.x else -1
                     self.last_reaction = now
@@ -1625,7 +1827,7 @@ class Session:
             return
         route = None if contact.ledge else edges.beside(contact, self.world, self.height)
         if route:
-            self.animation = Motion("inspect", contact, contact, now, route.duration, "overlay", passage=route)
+            self.animation = Motion("edge_peek", contact, contact, now, route.duration, "overlay", passage=route)
         elif contact.ledge or contact.plane == "top":
             self.catch_up(now)
             self.animation = Motion("edge_look", contact, contact, now, 1.8, contact.plane, entry={"held": self.clips.joints})
@@ -1683,12 +1885,13 @@ class Session:
         if action in ACTS:
             # He gets to these as soon as he is free, wherever he lives.
             self.asked = action, now+20
+            if self.speech and self.speech.active:
+                self.speech.clear("asked")
             return self.answer(now)
         if (not isinstance(action, str) or not self.contact or not self.last_picture
                 or self.quiet or self.suppressed or self.peek or self.menu[0]
                 or self.held_clip or self.contact.camp or self.contact.gap
-                or self.action in {"pickup", "held", "release", "wake", "grip"}
-                or (self.speech and self.speech.active)):
+                or self.action in {"pickup", "held", "release", "wake", "grip"}):
             return False
         key = action.lower().replace(" ", "").replace("-", "").replace("_", "")
         name = {"hackysack": "sack", "sack": "sack", "longboard": "board",
@@ -1696,6 +1899,11 @@ class Session:
         if not name:
             return False
         motion = self.animation
+        if motion and isinstance(motion.window_plan, climb.Inspection):
+            self.cancel_window_move(now)
+            if not self.contact or not self.last_picture:
+                return False
+            motion = self.animation
         if motion and motion.shelf_hop:
             return False
         if motion and motion.name not in {*self.gestures(), "move", "notice", "idle", "perch"}:
@@ -1707,10 +1915,14 @@ class Session:
             if motion:
                 self.cancel_events()
                 self.animation = None
-            return self.emote(name, now)
-        if self.renderer.failed or self.contact.plane != "top":
+            started = self.emote(name, now)
+        elif self.renderer.failed or self.contact.plane != "top":
             return False
-        return self.rail_hobby(name, now, requested=True)
+        else:
+            started = self.rail_hobby(name, now, requested=True)
+        if started and self.speech and self.speech.active:
+            self.speech.clear("asked")
+        return started
 
     def play_on_rail(self, now):
         """An occasional hobby on a clear window top, away from the active app interior."""
@@ -1731,7 +1943,7 @@ class Session:
                 or self.menu[0] or self.waiting_for_camp or self.pending_world
                 or self.action in {"pickup", "held", "release", "wake", "grip"}
                 or (self.speech and self.speech.active)
-                or (motion and motion.name not in self.gestures()) or not self.perform(name, now)):
+                or (motion and motion.name not in {*self.gestures(), "look_up"}) or not self.perform(name, now)):
             return False
         self.asked = None
         return True
@@ -1743,7 +1955,7 @@ class Session:
             return False
         if c.plane == "top":
             return self.rail_hobby(name, now, requested=True)
-        if not self.camp_room() and (c.plane != "bottom" or self.world.windows or c.gap):
+        if not self.act_room():
             return False
         if self.camp.current and self.camp.current[1] != "away" or self.stay.unpack or self.stay.lounge:
             # Asked in the middle of something. He puts it away first.
@@ -1853,6 +2065,17 @@ class Session:
 
     def surface_event(self):
         line = self.child.stdout.readline().strip()
+        if line == b"drawn" and self.arrival:
+            started, loaded, placed = self.arrival
+            self.arrival = None
+            now = time.monotonic()
+            if now-started >= 1 or os.getenv("HYPRBRO_BRUDDY_DEBUG") == "1":
+                # No window or screen details. Renderer startup can overlap the imports.
+                opened = self.renderer.opened
+                gl = opened[1]-opened[0] if opened and opened[0] >= started else 0
+                print(f"{DESKTOP_PET} first frame: start={started:.3f} loaded={loaded:.3f} "
+                      f"placement={placed:.3f} graphics={gl:.3f}s hat={self.renderer.hat} "
+                      f"drawn={now:.3f} total={now-started:.3f}s", file=sys.stderr)
         if line == b"sleep":
             self.idle_since = time.monotonic()
         elif line in (b"wake", b"hidden", b"visible"):
@@ -1860,6 +2083,7 @@ class Session:
         if not line:
             self.stop()
         elif line == b"hidden":
+            self.known_windows = None
             if self.speech:
                 self.speech.clear("hidden")
             self.cancel_events()
@@ -1878,6 +2102,10 @@ class Session:
                 if self.contact:
                     self.prepare_rest(time.monotonic(), initial=not self.clips.sitting)
         elif line == b"sleep":
+            if self.idle_enabled and self.speech and self.speech.desktop_guard:
+                # Input idle is exactly when he talks on the desktop.
+                # Lock and display power use the separate hidden event.
+                return
             if self.speech:
                 self.speech.clear("sleep")
             # The input idle notifier also fires while someone is watching
@@ -1939,7 +2167,7 @@ class Session:
         if self.stay.lounge:
             return self.stay.lounge_frame(step)
         if self.stay.unpack:
-            return furnish.frame(self.stay.stage+1, step or 36, self.stay.unpack)
+            return furnish.frame(self.stay.stage+1, step or 36, self.stay.unpack, self.stay.home)
         if self.stay.stage == furnish.WINDOW and self.camp_room():
             return furnish.chair_frame(self.camp, step)
         if self.camp.current:
@@ -1992,6 +2220,14 @@ class Session:
 
     def tick(self):
         now = time.monotonic()
+        # Count visible seated time, including hobbies he does sitting down.
+        # The furniture clock alone would also count standing on the floor.
+        if (not self.surface_visible or self.animation or self.peek or self.turn or self.stay.unpack
+                or self.stay.started is None or not (self.camp_room() or self.clips.sitting)
+                or (self.camp.current and self.camp.current[0] not in ("phone", "tune", "ponder", "stretch_out"))):
+            self.sitting_since = None
+        elif self.sitting_since is None or self.sitting_since < self.stay.started:
+            self.sitting_since = now
         if self.turn:
             if self.deadline is not None and now+1e-7 >= self.deadline:
                 self.turn.tick(now)
@@ -2107,6 +2343,23 @@ class Session:
                     return
             self.rest()
 
+    def cancel_window_move(self, now):
+        # Stay on the original support. Never retarget another window.
+        motion = self.animation
+        plan = motion.window_plan
+        seat = plan.source
+        if isinstance(plan, climb.Inspection) and motion.name != "stand_up" and self.last_picture:
+            seat = replace(seat, x=self.last_picture[1][0])
+        self.cancel_events()
+        if (self.world.monitor["id"] != plan.monitor or self.menu[0]
+                or any(w["fullscreen"] for w in self.world.windows)
+                or not climb.supported(self.world, seat)):
+            self.stop()
+            return
+        self.contact = seat
+        self.seated = True
+        self.prepare_rest(now)
+
     def advance(self, now):
         if self.deadline is None or now+1e-7 < self.deadline:
             return
@@ -2117,8 +2370,26 @@ class Session:
             self.peek_frame(now)
             return
         if self.animation:
-            self.clips.preflight(self, now)
+            if not self.animation.window_plan:
+                self.clips.preflight(self, now)
             motion = self.animation
+            from figure.beats import ACTS
+            # Never report an unseen clip or its punchline, even when
+            # one late wake-up skipped the entire motion.
+            missed = not motion.shown and now >= motion.began+motion.duration
+            plan = motion.window_plan
+            if plan and (missed or not climb.allowed(self)
+                         or (isinstance(plan, climb.Inspection) and not self.surface_visible)
+                         or (now >= motion.began+motion.duration and not climb.valid(self, plan, plan.source))):
+                self.cancel_window_move(now)
+                return
+            if ((missed and (motion.then or motion.name in ACTS))
+                    or (motion.then and (self.motion_mode == "reduced" or not self.events_allowed))
+                    or (not plan and (motion.then in ACTS or motion.then in SPOKEN_MOVES)
+                        and not self.can_act(motion.then))):
+                self.cancel_events()
+                self.prepare_rest(now)
+                return
             if motion.touchdown is not None and not motion.landed and now+1e-7 >= motion.began+motion.touchdown:
                 motion.landed = True
                 self.contact = motion.end
@@ -2129,7 +2400,7 @@ class Session:
                 if motion.name == "passage" and motion.passage.hidden(now-motion.began):
                     self.deadline = motion.began+motion.passage.arrive
                     return
-                fps = 12 if motion.name in {"idle", "camp_idle", *self.gestures()} else 24
+                fps = 12 if motion.name in {"idle", "camp_idle", "phone", *self.gestures()} else 24
                 self.deadline = motion.began+(int((now-motion.began)*fps+1e-6)+1)/fps
                 return
             if motion.name == "passage" and not motion.passage.into:
@@ -2149,6 +2420,29 @@ class Session:
             self.contact = motion.end
             self.board = getattr(motion.passage, "board", 0)
             self.evening_at = now+45+secrets.randbelow(60) if self.board and motion.passage.name != "evening" else math.inf
+            if plan and motion.name in {"stand_up", "walk"}:
+                self.seated = False
+                self.window_step(plan, motion.then, now)
+                return
+            if motion.then and motion.name == "get_up":
+                # Standing up is preparation, not a completed trick. A
+                # window may have taken the lane while he was getting up.
+                self.animation = None
+                self.clips.sitting = self.seated = False
+                if self.can_play(motion.then):
+                    self.start(SPOKEN_MOVES[motion.then], self.contact, self.contact, now)
+                    self.animation.then = motion.then
+                else:
+                    self.prepare_rest(now)
+                return
+            if self.speech and motion.shown and (motion.then or motion.name == "floor_sit"):
+                # Native acts finish inside DesktopClips, which separately
+                # reports the particular trick or pose the audience saw.
+                self.speech.completed(motion.then or motion.name, now)
+            if (motion.name == "phone" and self.stay.stage == furnish.WINDOW
+                    and self.contact.plane == "bottom" and not self.contact.camp):
+                # He pocketed the phone in the chair. Skip the return from the floor.
+                self.stay.sit_back("sit", seated=True)
             if self.clips.finished(self, motion, now):
                 return
             if motion.base is not None:
@@ -2159,10 +2453,11 @@ class Session:
             else:
                 self.held_clip = "reach_ledge" if motion.name == "reach_ledge" else None
                 self.seated = motion.name in {"perch", "move", *self.gestures()}
-            if motion.name == "doze":
+            if motion.name == "doze" and not motion.then and motion.shown:
                 self.dozed_at = now
-            if self.speech:
-                self.speech.completed(motion.name, now)
+            if self.speech and motion.shown:
+                if not motion.then:
+                    self.speech.completed(motion.name, now)
                 did = wander.moment(motion.passage)
                 if did:
                     self.speech.performed(did, now)
@@ -2181,6 +2476,10 @@ class Session:
             self.prepare_rest(now, initial=motion.start.plane != motion.end.plane)
             if motion.name == "walk" and self.contact.plane == "overlay" and not self.quiet and self.idle_enabled:
                 self.action, self.deadline = "explore_edge", now+.15
+            return
+        if (self.speech and self.speech.active and self.action in
+                {"sit", "camp_idle", "inspect", "floor_event", "gesture", "explore_edge", "visit", "perch_after_reach"}):
+            self.deadline = now+1.5   # give the line its beat before any optional idle business
             return
         if self.clips.tick(self, now):
             return
@@ -2203,9 +2502,6 @@ class Session:
         if action == "perch_after_reach" and self.contact:
             if not self.quiet and self.idle_enabled:
                 self.start("perch", self.contact, self.contact, now)
-            return
-        if action == "camp_idle" and self.contact and self.speech and self.speech.active:
-            self.action, self.deadline = "camp_idle", now+1.5    # he does not start an idle pose under his own bubble
             return
         if action == "camp_idle" and self.contact and self.on_ac and not self.quiet and self.idle_enabled:
             if self.on_foot and now >= self.inspect_after:
@@ -2414,7 +2710,7 @@ def start_speech(session, directory):
     listed = authored.qualified_names()
     clips = frozenset(p.stem for p in authored.CLIPS.glob("*.json"))
     speaker = Speaker(bank, "quippy", (clips if listed is None else listed) | repertoire.NAMES | set(repertoire.VERSIONS)
-                      | wander.SPOKEN)
+                      | wander.SPOKEN | set(SPOKEN_MOVES) | {"climb_top"})
     return Talk(session, speaker, Path(directory)/"speech")
 
 
@@ -2437,8 +2733,8 @@ def camp_here():
         except OSError as exc:
             raise SystemExit(f"Another {DESKTOP_PET} session already owns this compositor's event socket.") from exc
         session = Session(selector, Path(directory), events=events)
+        session.homes = furnish.Homes(state / "little-bro-homes.json")
         session.speech = speech = start_speech(session, directory)
-        known = set()
         poll_at = check_motion = born
         animations = False
         try:
@@ -2496,16 +2792,8 @@ def camp_here():
                                                      1, monitor["id"], current, now)
                             if speech:
                                 speech.watch(bounds, [*(shell or ()), box], bounds, (cursor["x"], cursor["y"]))
-                                if cfg["talk"] != "chatty" or not camp:
-                                    known.clear()     # a stale set would call every window opened meanwhile new
-                                if cfg["talk"] == "chatty" and camp:
-                                    # only Chatty speaks at a window opening, so only then ask where windows are
-                                    first = not known
-                                    opened = window_opens(request(ipc, "clients"), known, address, box,
-                                                          round(int(cfg["height"])*.6))
-                                    if opened and not first:
-                                        right = opened[0]["at"][0]+opened[0]["size"][0]/2 > camp.x
-                                        speech.window_opened(now, right)
+                                clients = request(ipc, "clients") if cfg["talk"] == "chatty" and camp else None
+                                session.observe_windows(clients, now, address=address, box=box)
                     except (OSError, ValueError, TypeError, KeyError, AttributeError):
                         session.stop()
                 session.tick()
@@ -2532,7 +2820,9 @@ def camp_here():
             events.close()
 
 
-def main():
+def main(started=STARTED):
+    loaded = time.monotonic()
+    arrival = (started or STARTED, loaded)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--camp-here", action="store_true", help="visit the focused T3 Code window without a plugin")
     if parser.parse_args().camp_here:
@@ -2615,8 +2905,8 @@ def main():
 
         events = None
         guard = SpeechGuard(runtime, ipc)
-        known_windows = set()
         session = Session(selector, Path(directory), pointer_x, visit)
+        session.homes = furnish.Homes(state / "little-bro-homes.json")
         from figure import evening
         session.days = evening.Rare(state / "little-bro-days.json")
         session.days.arrived(int(time.time()//86400))
@@ -2642,6 +2932,10 @@ def main():
                     game = power.get("game") is True
                     session.set_game(game)
                     visible = not hidden and cfg["enabled"] == "on" and level != "locked-in"
+                    if not visible:
+                        arrival = session.arrival = None
+                    elif arrival is None and not watching:
+                        arrival = (now, now)
                     # On can reach us before the plugin registers its command.
                     # A reload can leave loader.json unchanged, so wait for the
                     # first publication, even when it lists no windows.
@@ -2729,6 +3023,9 @@ def main():
                                 points = world_choice(vision_cue, monitor, snapshot, points, canvas_size(height), shell)
                                 measured = (vision_cue, frame) if points and points[0].camp else None
                             deck = read(deck_path)
+                            if arrival or deck.get("name") != session.deck.get("name"):
+                                session.arrival = (*(arrival or (now, now)), time.monotonic())
+                                arrival = None
                             berth = choose([{**monitor, "focused": True}], clients, layers, snapshot.get("focus"), height)
                             session.follow(monitor, points, shell, bounds, snapshot, deck,
                                            {**cfg, "interactivity": mode}, level, berth, menu=edges.menu_cue(vision_cue, snapshot),
@@ -2739,14 +3036,7 @@ def main():
                                 cube(f"on {token} {standing}")
                             if speech:
                                 speech.desktop(guard)
-                                if cfg["talk"] == "chatty" and session.contact and speech.env:
-                                    x, y = session.contact.point
-                                    near = window_opens(clients, known_windows, None, (x, y-height, 1, height),
-                                                        round(height*.6))
-                                    if near and speech.here:
-                                        speech.window_opened(now, near[0]["at"][0] >= x)
-                                else:
-                                    known_windows.clear()
+                                session.observe_windows(clients, now)
                             if session.waiting_for_camp and any(point.camp for point in points):
                                 dirty = session.camp_ready_at
                         except (OSError, TypeError, KeyError, ValueError, AttributeError) as exc:

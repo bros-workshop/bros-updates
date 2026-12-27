@@ -157,6 +157,20 @@
               }
             },
             {
+              "value": "weave",
+              "label": "Weave",
+              "mark": "wave",
+              "color": "#ff9ec7",
+              "help": "Two strands of yarn knit the window from the bottom up. Pair it with Unravel for closing.",
+              "preview": {
+                "image": "{root}/drip/customize/previews/fx-weave.jpg",
+                "loop": "{root}/drip/customize/previews/fx-weave.mp4",
+                "reel": "{root}/drip/customize/previews/fx-weave-reel.jpg",
+                "fps": 16,
+                "rest": 7
+              }
+            },
+            {
               "value": "glitch",
               "label": "Glitch",
               "mark": "glitch",
@@ -773,6 +787,7 @@
                 "daybreak",
                 "silk",
                 "pour",
+                "weave",
                 "none",
                 "shuffle",
                 "random"

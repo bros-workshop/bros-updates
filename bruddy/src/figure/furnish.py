@@ -1,28 +1,72 @@
 """Little Bro's folding furniture. Everything fits behind him in his own tile."""
-from math import pi
+from math import hypot, pi, sin
+import secrets
 
 import cairo
 
 from . import camp
-from .beats import pulse, ramp
+from .beats import BREATH_FRAMES, pulse, ramp
 from .heads import MATERIALS
 from .motion import ease, mix, setlimb
 
 # Seconds in one place. Wait for empty hands, even if it means finishing
-# another chapter first. No calendar, saved state or independent clock.
+# another chapter first. No independent clock. Only the room rotation lasts across sign-ins.
 TIMES = (40, 100, 165, 250, 365, 510)
 RUG, TABLE, LUNCH, CHAIR, LAMP, WINDOW = range(1, 7)
+
+
+# Keep the chair fourth so sitting, standing up and phone use have the
+# same support throughout. Both the snack and the lamp need a table.
+ORDERS = {
+    "cabin": (RUG, TABLE, LUNCH, CHAIR, LAMP, WINDOW),
+    "greenhouse": (RUG, TABLE, LAMP, CHAIR, LUNCH, WINDOW),
+    "orbit": (RUG, WINDOW, TABLE, CHAIR, LAMP, LUNCH),
+}
+
+
+class Homes:
+    """Choose once when the first piece appears. Finish a set before repeating."""
+    def __init__(self, path=None):
+        self.path = path
+        self.recent = None
+
+    def pick(self):
+        from bruddy_settings import read, save
+        if self.recent is None:
+            recent = read(self.path).get("homes") if self.path else None
+            if (isinstance(recent, list) and len(recent) <= len(ORDERS)
+                    and all(isinstance(h, str) and h in ORDERS for h in recent)
+                    and len(set(recent)) == len(recent)):
+                self.recent = recent
+            else:
+                self.recent = []
+        if len(self.recent) == len(ORDERS):
+            # Do not start the next set with the home he just put away.
+            choices = [h for h in ORDERS if h != self.recent[-1]]
+            self.recent.clear()
+        else:
+            choices = [h for h in ORDERS if h not in self.recent]
+        home = secrets.choice(choices)
+        self.recent.append(home)
+        if self.path:
+            try:
+                save(self.path, {"homes": self.recent})
+            except OSError:
+                pass  # A read-only state directory still gets variety in this session.
+        return home
 
 
 # The last piece earns a real stay in the chair, even without a camp
 # routine on the bare desktop. Each phrase uses the existing breath clock.
 WINDOW_SEAT = ("take", "slow", "hold", "aside", "play", "pocket", "rest", "rest", "rise")
+VIEW = ("notice", "watch", "settle")
 
 
 class Stay:
     def __init__(self):
         self.started = self.unpack = self.lounge = None
         self.stage = 0
+        self.home = None
         self.phrases = ()
         self.earliest = 0
 
@@ -40,9 +84,9 @@ class Stay:
         self.unpack = self.lounge = None
         self.phrases = ()
 
-    def sit_back(self, origin):
+    def sit_back(self, origin, *, seated=False):
         self.lounge = origin
-        self.phrases = ("return", "rest", "rise")
+        self.phrases = ("rest", "rise") if seated else ("return", "rest", "rise")
 
     def lounge_frame(self, step):
         phrase = self.phrases[0]
@@ -50,6 +94,9 @@ class Stay:
             return relax_frame(self.lounge, max(20, 36-step))
         if phrase == "rise":
             return relax_frame(self.lounge, step)
+        if phrase in VIEW:
+            # One continuous movement across three breaths, two ticks per drawing.
+            return "chair_view", self.home, (VIEW.index(phrase)*BREATH_FRAMES+step)//2
         return scroll_frame(phrase, step)
 
     def finish(self, now, keep_seat=False, camped=False):
@@ -66,19 +113,22 @@ class Stay:
             self.earliest = now+35
             if self.stage >= CHAIR:
                 self.lounge = self.unpack
-                self.phrases = WINDOW_SEAT if self.stage == WINDOW else ("rise",)
-                if self.stage == WINDOW and camped and self.lounge == "sit":
-                    self.phrases = WINDOW_SEAT[:-1]
+                self.phrases = ("rise",)
+                if self.stage == WINDOW:
+                    self.phrases = (VIEW+("rest", "rest", "rise")
+                                    if self.home in ("greenhouse", "orbit") else WINDOW_SEAT)
+                    if camped and self.lounge == "sit":
+                        self.phrases = self.phrases[:-1]
             self.unpack = None
 
 
-def scene(stage, unpack, step):
+def scene(stage, unpack, step, home=None):
     if not unpack or step <= 9:
         return stage, 36
     # Only the placing, settling and last little nudge need new drawings.
     if step >= (18 if stage+1 == RUG else 25):
         return stage+1, 36
-    if stage+1 not in (CHAIR, LUNCH) and 18 <= step <= 22:
+    if ORDERS[home or "cabin"][stage] not in (CHAIR, LUNCH) and 18 <= step <= 22:
         return stage+1, 18
     return stage+1, step
 
@@ -94,9 +144,10 @@ def placement(item, t):
     return slide, (1-slide)*(-42 if item != CHAIR else 18), square
 
 
-def frame(item, t, origin):
+def frame(stage, t, origin, home=None):
+    item = ORDERS[home or "cabin"][stage-1]
     # Keep the same support at either end, even between two standing hobbies.
-    if item >= CHAIR and t >= 26:
+    if stage >= CHAIR and t >= 26:
         return "settle_in", item, min(10, t-25)
     if t <= 7 or t >= 30:
         return camp.rest_key(origin, "knees", min(t-1, 36-t)) or (0, None)
@@ -197,6 +248,47 @@ def seated(body, key):
         v[:] = mix(v[:], camp.support(t or "knees")[:], ramp(i, 0, 9))
         camp.bend(v, -4*pulse(i, 4, 2), 7*pulse(i, 4, 2))
     return dict(body, _camp=(v, 1))
+
+
+def chair_view(body, home, t, head):
+    """Keep the cushion, heels and resting palm fixed while his eyes follow the little visitor."""
+    v = recline(0)
+    look = ramp(t, 1, 8)-ramp(t, 45, 52)
+    notice = pulse(t, 28, 3)*look
+    if home == "greenhouse":
+        from . import greenhouse
+        # The tray slides out beside the chair. He cups the pot from below,
+        # sets it back on the saucer and draws his hand away before it slides in.
+        tray = ramp(t, 1, 6)-ramp(t, 46, 51)
+        grip = ramp(t, 4, 8)-ramp(t, 42, 46)
+        lift = ramp(t, 8, 16)-ramp(t, 35, 42)
+        elbow = v[60:63]
+        camp.grip(v, 1, 15-9*look+12*grip, 33-7*grip+15*lift+2*notice, 13)
+        v[60:63] = mix(elbow, v[60:63], look)
+        growth = ramp(t, 14, 28)
+        x, y = 18-31*(1-tray), 42+15*lift+16*growth
+        v[4] -= 4*look+2*notice
+        v[5] -= 6*look-5*lift*growth
+        v[9] += -.35*look+.47*lift*growth+.12*notice
+        blink = 0
+        dress = dict(length=0., growth=growth, tray_x=x, held=lift > 0,
+                     show=[(greenhouse.saucer, t, True), (greenhouse.sprout, t, tray < 1)] if tray else [])
+    else:
+        from . import orbit
+        # Start inside the porthole. He follows the light up and over his head.
+        u = ramp(t, 5, 46)
+        x, y = 46-90*u, 95+15*u+10*sin(pi*u)
+        v[4] += (5-12*u)*look
+        v[5] += 3*look
+        v[9] += (.15-.42*u)*look
+        blink = pulse(t, 40, .8)*look
+        dress = dict(length=0., head=head, light_at=(x, y, look), show=[(orbit.drift, t, False)])
+    dx, dy = x-v[4], y-v[5]
+    distance = hypot(dx, dy)
+    v[8] = mix(v[8], .58*dx/distance, look)
+    v[10] = mix(v[10], .45*dy/distance, look)
+    v[11] += .25*notice-blink
+    return dict(body, _camp=(v, 1), _magic=dress)
 
 
 def chair_phone(body, phrase, i):
@@ -557,7 +649,7 @@ def window(c):
     block(c, -20, -1, 40, 4, 1.5, shade(-1, 3, "af4933", "fff0a8"), 1.25)
 
 
-def layer(size, height, density, facing, head, compact, stage, step):
+def layer(size, height, density, facing, head, compact, stage, step, home="cabin"):
     """One cached still between setups. Only the incoming object moves."""
     image = cairo.ImageSurface(cairo.FORMAT_ARGB32, *size)
     c = cairo.Context(image)
@@ -567,39 +659,47 @@ def layer(size, height, density, facing, head, compact, stage, step):
     c.set_line_join(cairo.LINE_JOIN_ROUND)
     if compact:
         c.scale(.88, .94)
+    if home == "greenhouse":
+        from . import greenhouse as art
+    elif home == "orbit":
+        from . import orbit as art
+    else:
+        from . import furnish as art
+    placed = ORDERS[home][:stage]
+    # Drawing order is independent of the order in which he unpacks.
     for item in (RUG, WINDOW, CHAIR, LAMP, TABLE, LUNCH):
-        if item > stage:
+        if item not in placed:
             continue
-        t = step if item == stage else 36
+        t = step if item == placed[-1] else 36
         slide, offset, square = placement(item, t)
         c.save()
         if item == RUG:
             # Odd canvas widths can round down. Leave a clear pixel beyond
             # the 69-unit lip and its 1.2-unit outline at small sizes.
             c.scale(min(1, (size[0]/2-1.1)/(70.2*scale)), 1)
-            rug(c, MATERIALS[head].trail, slide)
+            art.rug(c, MATERIALS[head].trail, slide)
         else:
             side = -1 if item == CHAIR else 1
             x = 16 if item == CHAIR else 47
             c.translate(side*(x-3*(1-square))+offset, 0)
             if item == TABLE:
                 c.translate(0, 10*(1-slide)+5*pulse(t, 15, 2))
-                table(c, slide)
+                art.table(c, slide)
             elif item == LUNCH:
                 c.translate(0, tray_height(t))
-                lunch(c, t)
+                art.lunch(c, t)
             elif item == CHAIR:
                 c.translate(0, 3+4*pulse(t, 14, 2))
                 c.scale(.45+1.42*slide, .35+.94*slide)
-                chair(c, pat(t))
+                art.chair(c, pat(t))
             elif item == LAMP:
                 c.translate(0, 20*(1-slide))
                 c.scale(1, .35+.65*slide)
-                lamp(c, t)
+                art.lamp(c, t)
             elif item == WINDOW:
                 c.translate(24*(1-slide), 75)
                 c.rotate(.11*(1-square))
                 c.scale(1, .12+.83*slide)
-                window(c)
+                art.window(c)
         c.restore()
     return image

@@ -2,8 +2,18 @@
 bro_rescue_letter=h
 bro_rescue_known='
 hardware
+hardware displays
+hardware extend
+hardware fit-tv
+hardware identify
 hardware keyboard
+hardware laptop-off
+hardware laptop-on
+hardware mirror
 hardware printer
+hardware reset
+hardware restore
+hardware tv-status
 heat
 help
 high five on
@@ -39,6 +49,8 @@ hooks
 hooks hold drip --reason flicker
 hooks log
 hooks reload
+house
+house shortcuts
 how
 how do i type by talking
 how make my own deck
@@ -58,7 +70,7 @@ bro_rescue_guard() {
     return 1
 }
 bro_rescue_child() {
-    case "$route $1" in 'highfive get'|'highfive off'|'highfive on'|'highfive set'|'highfive unset'|'holidays get'|'holidays off'|'holidays on'|'holidays play'|'holidays preview'|'holidays set'|'holidays unset'|'home-base clear'|'home-base get'|'home-base list'|'home-base networks'|'home-base read'|'home-base set'|'hooks commit'|'hooks hold'|'hooks list'|'hooks log'|'hooks register'|'hooks release'|'hooks reload'|'hooks run'|'hooks table'|'hooks unregister') return 0 ;; esac
+    case "$route $1" in 'hardware displays'|'hardware extend'|'hardware fit-tv'|'hardware identify'|'hardware laptop-off'|'hardware laptop-on'|'hardware mirror'|'hardware reset'|'hardware restore'|'hardware tv-status'|'highfive get'|'highfive off'|'highfive on'|'highfive set'|'highfive unset'|'holidays get'|'holidays off'|'holidays on'|'holidays play'|'holidays preview'|'holidays set'|'holidays unset'|'home-base clear'|'home-base get'|'home-base list'|'home-base networks'|'home-base read'|'home-base set'|'hooks commit'|'hooks hold'|'hooks list'|'hooks log'|'hooks register'|'hooks release'|'hooks reload'|'hooks run'|'hooks table'|'hooks unregister'|'house shortcuts') return 0 ;; esac
     return 1
 }
 bro_rescue_flag() {
@@ -73,7 +85,7 @@ bro_rescue_flag() {
 }
 bro_rescue_shape() {
     case "$route" in
-        heat|highfive|'highfive off'|'highfive on'|hogs|holidays|'holidays off'|'holidays on'|home-base|'home-base clear'|'home-base list'|'home-base networks'|'home-base read'|hooks|'hooks commit'|'hooks reload'|'hooks table')
+        'hardware displays'|'hardware extend'|'hardware fit-tv'|'hardware identify'|'hardware laptop-off'|'hardware laptop-on'|'hardware mirror'|'hardware reset'|'hardware restore'|'hardware tv-status'|heat|highfive|'highfive off'|'highfive on'|hogs|holidays|'holidays off'|'holidays on'|home-base|'home-base clear'|'home-base list'|'home-base networks'|'home-base read'|hooks|'hooks commit'|'hooks reload'|'hooks table'|house|'house shortcuts')
             (( $# > 0 )) && return 0 ;;
         hardware|help|'hooks log')
             (( $# > 1 )) && return 0 ;;

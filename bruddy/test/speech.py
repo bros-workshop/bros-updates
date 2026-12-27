@@ -161,6 +161,32 @@ class Bank(unittest.TestCase):
         row = next(r for r in BANK.family("idle") if r.id == "13")
         self.assertEqual(row.after, ("camp_sit", "mem:many_perches"))
 
+    def test_idle_plans_keep_their_actions_in_the_shipped_bank(self):
+        plans = {"02": "plank_read", "03": "doze", "04": "shoe_tie", "06": "whittle",
+                 "08": "hacky_sack", "10": "phone_scroll", "11": "board_ride", "12": "look_up",
+                 "15": "paper_plane", "18": "new_perch", "19": "brew_coffee", "21": "stretch",
+                 "22": "yoga", "23": "yoga", "24": "push_ups", "25": "push_ups",
+                 "26": "magic_trick", "27": "magic_trick", "28": "magic_trick", "86": "magic_trick"}
+        rows = {r.id: r for r in BANK.family("idle") if not r.opt_in}
+        for row in rows.values():
+            self.assertTrue(row.after or row.then, row.name)
+        for ident, action in plans.items():
+            row = rows[ident]
+            self.assertEqual((row.after, row.then), ((), action), row.name)
+        self.assertEqual(rows["86"].when, ("deck:abracadabro",))
+
+    def test_then_i_sat_down_reports_a_finished_sit(self):
+        row = next(r for r in BANK.family("daypart") if r.id == "12")
+        s = speaker("chatty")
+        ctx = {"part": "midday"}
+        self.assertEqual(s.rejects(row, 100, MIDDAY, ctx), "after")
+        for motion in ("floor_sit", "camp_return"):
+            s.forget_completions()
+            s.completed(motion, 100)
+            self.assertIsNone(s.rejects(row, 101, MIDDAY, ctx, playable=lambda name: False), motion)
+            self.assertEqual(s.rejects(row, 101, EVENING, {"part": "evening"}), "when")
+            self.assertEqual(s.rejects(row, 111, MIDDAY, ctx), "after")
+
     def test_bro_rows_are_never_eligible_even_if_one_sits_in_a_family(self):
         bank = tiny(("B01", "Q", "usual", "", "", "Bro line.", "", ""))
         self.assertEqual(bank.family("idle")[0].id, "B01")
@@ -1138,7 +1164,7 @@ class Data(unittest.TestCase):
         import json
         raw = (ROOT / "speech/lines.json").read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(),
-                         "df3b45a7252044225334e406cd2cfca4710af92e49f0a194006589109c529d18")
+                         "09e1f02bd842e6b0ef333e56ba5992dbbd42a3529a625e39a6657ee312f281b3")
         data = speech.Bank.to_data(BANK.rows, BANK.tag_groups)
         self.assertEqual(json.loads(raw), data)
         self.assertEqual(raw, (json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False) + "\n").encode())
@@ -1256,6 +1282,7 @@ class Session(Fixture):
     def test_a_finished_motion_is_reported_to_the_speech_director(self):
         self.session.speech = Mock()
         self.assertTrue(self.session.play_then("nod", 100))
+        self.session.advance(100.1)
         with patch.object(desktop.time, "monotonic", return_value=100+self.session.animation.duration+.01):
             self.session.tick()
         self.session.speech.completed.assert_called_once()
@@ -1286,7 +1313,8 @@ class Session(Fixture):
         import wander
         director = desktop.start_speech(self.session, self.dir)
         self.assertEqual(director.speaker.qualified,
-                         QUALIFIED | repertoire.NAMES | set(repertoire.VERSIONS) | wander.SPOKEN)
+                         QUALIFIED | repertoire.NAMES | set(repertoire.VERSIONS) | wander.SPOKEN
+                         | set(desktop.SPOKEN_MOVES) | {"climb_top"})
         self.assertEqual(director.speaker.level, 2)                    # Quippy until the setting says otherwise
         with patch.dict(os.environ, {"HYPRBRO_BRUDDY_BANK": str(self.dir/"missing.json")}), \
                 patch.object(speech, "HERE", self.dir/"src"):

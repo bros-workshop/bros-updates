@@ -181,7 +181,8 @@ namespace kickflip {
     STransition* CKickflip::create(const PHLMONITOR& mon, const std::string& origin) {
         refreshWallpapers(); // `hyprctl eval` changes options without a config-reloaded event: decode ahead here too
         auto t      = makeUnique<STransition>();
-        t->monitor  = mon;
+        t->monitor     = mon;
+        t->monitorName = mon->m_name;
         t->started   = Time::steadyNow();
         t->lastStep  = t->started;
         t->watchFrom = t->started;
@@ -1655,7 +1656,7 @@ namespace kickflip {
     void CKickflip::postEnd(STransition& t, const char* outcome) {
         const auto MON = t.monitor.lock();
         const auto WS  = t.faces.empty() ? nullptr : faceAt(t, t.target).ws.lock();
-        post(std::format("end,{},{},{}", MON ? MON->m_name : std::string{"?"}, wsLabel(WS ? WS : (MON ? MON->m_activeWorkspace : nullptr)), outcome));
+        post(std::format("end,{},{},{}", MON ? MON->m_name : t.monitorName, wsLabel(WS ? WS : (MON ? MON->m_activeWorkspace : nullptr)), outcome));
     }
 
     // POS = the fractional position in the monitor's workspace order (0 = its first workspace; a ring wraps modulo
@@ -1676,10 +1677,19 @@ namespace kickflip {
         post(std::format("progress,{},{:.3f}", MON ? MON->m_name : std::string{"?"}, pos));
     }
 
-    void CKickflip::postTurn(const STransition& t, const PHLMONITOR& mon, int flags) const {
-        if (!m_turnEvent || !mon || t.faces.empty())
+    void CKickflip::postTurn(STransition& t, const PHLMONITOR& mon, int flags) const {
+        if (!m_turnEvent)
             return;
-        turn::STurn out;
+        if (!mon || t.faces.empty()) {
+            // The watchdog can find a dead monitor. Finish the last frame we actually
+            // sent, without asking the missing display for its geometry.
+            if (!(flags & turn::TURNING) && t.lastTurn.is(turn::TURNING)) {
+                t.lastTurn.flags = 0;
+                (void)m_turnEvent->emit(turn::pack<Event::CEventBus::CCustomEvent::ValidVariant>(t.monitor, t.lastTurn));
+            }
+            return;
+        }
+        auto&       out = t.lastTurn;
         const auto  F  = geometry(t, mon, out.step);
         const auto  ST = config::settle();
         const auto  SP = t.chained && ST.chainCritical ? physics::chained(ST.spring) : ST.spring;

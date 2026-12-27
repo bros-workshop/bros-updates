@@ -35,7 +35,15 @@ Include that exact text as `core/whats-new/releases/2026.12.1.txt` in the
 release tree and use the same file for the signed tag message. Retire
 only the pending entries shipped in that release. Keep prior release
 files in the tree so updates can show releases a person skipped.
-`bro whats new` uses the version in the active tree's `VERSION`.
+`bro whats new` starts with the version in the active tree’s `VERSION`.
+When the last completed update skipped releases, it includes those notes
+in reverse order by date. A pending offer can replace `reading.json`, so
+the installed reader checks the completed switch first. If it cannot
+confirm the previous release, it uses saved notes that match the active
+version or shows that version alone.
+
+To check a single file, use `bro what changed in 2026.12.1`. To check how
+readers find it, see [Find a change from an earlier release](../../docs/UPDATES.md#find-a-change-from-an-earlier-release).
 
 The first token of `VERSION`, the Git tag, and the notes filename stay
 numeric. To give a release a distinct name, add its canonical tag and

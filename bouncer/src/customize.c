@@ -199,7 +199,7 @@ static const struct cz_option O_CLOCK[] = {
     {"clock_style", "Clock style", "How the time is drawn.", "choice", "neon", CZ_STILL, 0, C_CLOCK, N(C_CLOCK), NULL, 0, 0, 0},
     {"clock_format", "Clock format", "Follow your locale or pick a format.", "choice", "auto", CZ_STILL, 0, C_FORMAT, N(C_FORMAT), NULL, 0, 0, 0},
     {"date", "Date", "Show the date below the time.", "choice", "true", CZ_STILL, 1, NULL, 0, NULL, 0, 0, 0},
-    {"seconds", "Seconds", "Show seconds on the neon and classic clocks at Full Send.", "choice", "false", CZ_STILL, 1, NULL, 0, NULL, 0, 0, 0},
+    {"seconds", "Seconds", "Show seconds on the neon and classic clocks when effects are at Full Send.", "choice", "false", CZ_STILL, 1, NULL, 0, NULL, 0, 0, 0},
     {"clock_position", "Clock position", "Place the time near the top or lower in the scene.", "choice", "top", CZ_STILL, 0, C_CLOCK_POSITION, N(C_CLOCK_POSITION), NULL, 0, 0, 0},
     {"font_clock", "Clock font", "The font family for the clock and status numerals.", "text", "Chakra Petch", CZ_STILL, 0, NULL, 0, "Orbitron", 0, 0, 0},
 };

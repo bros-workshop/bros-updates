@@ -54,7 +54,7 @@ struct Luck {
     float in(int i, float a, float b) const { return a + (b - a) * (*this)(i); }
 };
 
-inline Way wayOf(float seed) {
+[[gnu::visibility("hidden")]] inline Way wayOf(float seed) {
     // One close in twenty writes; the rest share what is left.
     constexpr float upTo[] = {.20f, .37f, .55f, .74f, .85f, .95f, 1.01f};
     for (int i = 0; i < int(Way::COUNT); ++i)

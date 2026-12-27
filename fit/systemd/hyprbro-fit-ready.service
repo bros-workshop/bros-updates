@@ -2,7 +2,8 @@
 # they depend on changed (fit/lib/ready.py says what). @HYPRBRO_ROOT@ is filled in by fit/toolkit/fitapply.py.
 [Unit]
 Description=HyprBro Fit: get every Deck ready to ride
-ConditionPathExists=%h/.local/state/hyprbro/fit/unready
+ConditionPathExists=|%h/.local/state/hyprbro/fit/unready
+ConditionPathExistsGlob=|%h/.local/state/hyprbro/fit/cursor-job.*
 
 [Service]
 Type=oneshot

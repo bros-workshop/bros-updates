@@ -124,7 +124,7 @@ DRIP_NS_BEGIN namespace config {
         using namespace Config::Values;
         auto& v        = g_values;
         v.enabled      = makeShared<CBoolValue>("plugin:drip:enabled", "window effects on/off (open and close)", true);
-        v.open         = makeShared<CStringValue>("plugin:drip:open", "open effect: stardust liquid portal glitch spiral smoke silk pour shuffle random none or a pipe-delimited set", "stardust");
+        v.open         = makeShared<CStringValue>("plugin:drip:open", "open effect: stardust liquid portal glitch spiral smoke daybreak silk pour weave shuffle random none or a pipe-delimited set", "stardust");
         v.close        = makeShared<CStringValue>("plugin:drip:close", "close effect: burn scatter glitch-out slime shatter unravel eclipse sleeve nightcap shuffle random none or a pipe-delimited set", "burn");
         v.fire         = makeShared<CStringValue>("plugin:drip:fire", "burn colors: inferno, spirit, hellfire, palette, rainbow, or 2–4 #RRGGBB stops", "inferno",
             SStringValueOptions{.validator = [](const std::string& value) -> std::expected<void, std::string> {

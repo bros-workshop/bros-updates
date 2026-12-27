@@ -25,6 +25,7 @@ import glide
 import places
 import settings
 import work
+import viewers
 
 FIRST = 20  # seconds an app has for its first window. Then its empty place closes. It still finds its way if it comes later.
 QUIT, NEXT, SETTLE, LIMIT = 3, 8, 15, 300  # after it ended without one, for each one after it, to watch at the end, in all
@@ -91,7 +92,14 @@ class Bring:
             entry = self.apps.entry(slot["app"])
             if not entry or not entry.runnable():
                 continue
-            single = "TerminalEmulator" in entry.categories or entry.id == apps_back.FILES
+            viewer = entry.id in viewers.PROGRAMS
+            if viewer:
+                if (slot["class"] != entry.id or not slot.get("consent")
+                        or slot["consent"] != work.consent() or "file" not in slot):
+                    continue
+            elif "file" in slot:
+                continue  # no file row may fall through to a general-purpose launcher
+            single = viewer or "TerminalEmulator" in entry.categories or entry.id == apps_back.FILES
             key = entry.id, slot["n"] if single else "" if entry.browser else slot["proc"]
             job = jobs.setdefault(key, dict(app=entry.id, entry=entry, single=single, slots=[], state="waiting", since=0))
             job["slots"].append(slot)
@@ -146,7 +154,7 @@ class Bring:
         """Say where this app's next windows belong, so that none is seen anywhere else first. The rules end by themselves."""
         key = lua(job["app"])
         text = RULES + f"if b.q[{key}] then b.turn(b.q[{key}], true) end\nlocal q = {{}}; b.q[{key}] = q\n"
-        for slot in job["slots"] if job["state"] != "waiting" else ():
+        for slot in job["slots"] if job["state"] not in ("waiting", "done") else ():
             if not slot["window"]:
                 lit = "lit = true, " if self.glide and self.seen(slot) else ""
                 text += f"q[#q+1] = {{ class = {lua(slot['class'])}, on = true, {lit}rule = hl.window_rule({{ {self.rule(slot)} }}) }}\n"
@@ -192,9 +200,22 @@ class Bring:
         return screen["x"] + round(w*box[0]), screen["y"] + round(h*box[1]), max(1, round(w*box[2])), max(1, round(h*box[3]))
 
     def launch(self, job, now):
-        argv, env, folder = apps_back.command(job["entry"], job["slots"][0].get("folder"))
+        slot = job["slots"][0]
         job.update(state="opening", since=now, ended=None)
         self.expect(job)
+        if job["app"] in viewers.PROGRAMS:
+            try:
+                with work.locked():
+                    if slot["consent"] != work.consent():
+                        raise ValueError("Files forgotten")
+                    job["viewer"] = viewers.launch(slot)
+            except (OSError, ValueError):
+                job["state"] = "done"
+                self.expect(job)
+                self.close(job)
+                self.finish(job)
+            return
+        argv, env, folder = apps_back.command(job["entry"], slot.get("folder"))
         # Its process number, to know when it ends without a window. The app takes the shell's place, so no shell stays.
         note = work.runtime()/f".bros-started-{job['slots'][0]['n']}"
         note.unlink(missing_ok=True)
@@ -208,6 +229,8 @@ class Bring:
 
     def gone(self, job, now):
         """It ended without a window. One that hands over to a program already running ends too, so give that a moment."""
+        if "viewer" in job:
+            return job["viewer"].poll() is not None
         if job["ended"] is None:
             try:
                 os.kill(int(job["note"].read_text()), 0)
@@ -283,6 +306,8 @@ class Bring:
         app = self.apps.of(client)
         for job in self.jobs:
             free = [slot for slot in job["slots"] if not slot["window"]]
+            if app in viewers.PROGRAMS and ("viewer" not in job or client["pid"] != job["viewer"].pid):
+                continue
             if job["app"] != app or job["state"] == "waiting" or not free:
                 continue
             seen = desk.mark(self.record["salt"], client["title"])

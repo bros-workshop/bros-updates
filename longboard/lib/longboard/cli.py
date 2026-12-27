@@ -773,15 +773,49 @@ def cmd_export(a) -> int:
     return 0
 
 
+def _review_import(body, files):
+    import base64
+    import io
+    from PIL import Image
+    from . import optin
+    sys.path.insert(0, str(env.ROOT / "pipeup/lib"))
+    import pipeup
+    picture = files.get("preview.webp") or next((v for k, v in files.items() if k.startswith("wallpaper")), None)
+    uri = ""
+    if picture:
+        try:
+            with Image.open(io.BytesIO(picture)) as image:
+                if image.width * image.height <= 32_000_000:
+                    image.thumbnail((1056, 594))
+                    out = io.BytesIO()
+                    image.convert("RGB").save(out, "PNG")
+                    uri = "data:image/png;base64," + base64.b64encode(out.getvalue()).decode("ascii")
+        except (OSError, ValueError, Image.DecompressionBombError):
+            pass
+    name = " ".join((body.get("title") or body["name"]).split()) or body["name"]
+    try:
+        return pipeup.ask_deck(name, optin.mark(optin.classes_of(body)), uri)
+    except pipeup.Unavailable as exc:
+        raise OSError("The preview couldn’t open. Your Decks are unchanged. Try opening the file again.") from exc
+
+
 def cmd_import(a) -> int:
     from . import archive
     try:
-        name, dest, warnings = archive.import_(Path(a.file), a.as_name, a.force)
-    except archive.ImportError_ as e:
+        review = os.environ.get("BROS_DECK_REVIEW") == "1"
+        result = archive.import_(Path(a.file), a.as_name, a.force, confirm=_review_import if review else None)
+        if result is None:
+            return 0
+        name, dest, warnings = result
+    except (archive.ImportError_, OSError) as e:
+        if review:
+            subprocess.run(["notify-send", "--app-name=BrOS", "--", "Couldn’t add that Deck", str(e)], check=False)
         warn(f"import refused: {e}")
         return 2
     for w in warnings:
         warn(f"warning: {w}")
+    if review:
+        subprocess.run(["notify-send", "--app-name=BrOS", "--", f"{_title_of(name)} is in Studio", "Choose it under Decks."], check=False)
     say(f"imported {_title_of(name)} → {dest}")
     if a.ride:
         return do_ride(name, explicit=True)
@@ -1013,7 +1047,16 @@ def main(argv=None) -> int:
         warn(str(e))
         return 75
     except deckmod.DeckError as e:
-        warn(str(e))
+        hint = ""
+        if a.cmd == "ride" and isinstance(e, deckmod.MissingDeck) and e.name == a.deck:
+            sys.path.append(str(env.ROOT / "lingo/lib"))
+            try:
+                from lingo.rescue import operand_hint
+                rows = ((["deck", "ride", d["name"]], "ride this desktop deck") for d in deckmod.all_decks())
+                hint = operand_hint(["deck", "ride"], a.deck, rows)
+            except (ImportError, OSError):
+                pass  # Missing suggestions must not hide the original error.
+        warn(str(e) + hint)
         return 2
     except BrokenPipeError:
         return 0

@@ -3,7 +3,7 @@
 # plugin/test/nested-test.sh - test hypr-drip in a NESTED Hyprland (a window on your screen).
 #
 #   plugin/test/nested-test.sh [--so PATH] SCENARIO...     (default SCENARIO: basic)
-#   scenarios: basic open-stardust open-liquid open-portal open-glitch close-scatter close-glitch-out close-burn-spirit
+#   scenarios: basic open-stardust open-weave open-liquid open-portal open-glitch close-scatter close-glitch-out close-burn-spirit
 #              openclose rapid wsswitch perapp reload unload floatfs monitor excluded liquid-float keep-popin silent
 #              inert-shader inert-symbol damageprobe slowopen slowopen2 pace xray shuffle hot-swap fire-presets decks
 #
@@ -354,6 +354,7 @@ open_effect() { # effect: open one window slowly (2.4 s) and one at the real spe
 sc_open-stardust() { open_effect stardust; }
 sc_open-liquid() { open_effect liquid; }
 sc_open-portal() { open_effect portal; }
+sc_open-weave() { open_effect weave; }
 sc_open-glitch() { open_effect glitch; }
 
 close_effect() {

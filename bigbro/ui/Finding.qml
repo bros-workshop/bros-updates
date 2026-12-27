@@ -20,7 +20,7 @@ Item {
     }
     Loader {
         anchors.fill: parent
-        active: !!finding.card.storage
+        active: !!finding.card.storage && !finding.card.disks
         sourceComponent: Storage { session: finding.session }
     }
     Action {

@@ -39,7 +39,7 @@ static int config_main(int argc, char **argv) {
             fprintf(stderr, "Couldn’t save the lock choice. Check permissions on your BrOS settings and try again.\n");
             return 1;
         } else puts(!strcmp(argv[3], "on") ? "Your next lock will ask for your password."
-                                            : "Anyone can slide to unlock your laptop.");
+                                            : "Anyone can slide to unlock your PC.");
         return 0;
     }
     if (!strcmp(mode, "--check-scene") && argc == 4) return config_check_scene(argv[3]);

@@ -39,7 +39,8 @@ function links(d) {
                 {page: "cursor", title: "Cursor"}, {page: "mouse", title: "Mouse effects"}]
     if (d.kind === "processor" || d.kind === "graphics") return [{page: "lift", title: "What effects cost"}]
     if (d.destination === "displays")
-        return [{page: "afterglow", title: "Screen warmth"},
+        return [{page: "displays", title: "Arrange displays"},
+                {page: "afterglow", title: "Screen warmth"},
                 ...(d.facts?.includes("DisplayLink") ? [{page: "appearance", title: "DisplayLink cursor"}] : [])]
     if (d.destination === "mixer") return [{page: "mixer", title: "Open Mixer"}]
     if (d.destination === "files") return [{page: "files", title: "Open in Files"}, {page: "eject", title: "Eject"}]

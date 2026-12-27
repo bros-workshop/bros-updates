@@ -12,18 +12,35 @@ if [[ ${1:-} == --uninstall ]]; then
     bro_unput_all
     exit 0
 fi
+ready() {
+    local f libs
+    [[ -x $dir/hyprbro-peek && -x $dir/hyprbro-peek-box && $(cat "$dir/source" 2>/dev/null || :) == "$digest" ]] || return 1
+    for f in "$dir"/{hyprbro-peek,hyprbro-peek-box,hyprbropeek.so,peek-{pic,svg,media,page,words,list,font,office}.so}; do
+        [[ -f $f ]] || return 1
+        # The reader modules also resolve symbols from the box that hosts them.
+        libs=$(ldd "$f" 2>&1) && [[ $libs != *"not found"* ]] || return 1
+    done
+    libs=$(ldd -r "$dir/hyprbropeek.so" 2>&1) && [[ $libs != *"undefined symbol"* ]]
+}
 if bro_dry_run; then
     echo "would build: make -C $here" >&2
 else
-    digest=$(cd "$HYPRBRO_ROOT" && sha256sum peek/Makefile peek/src/* peek/dolphin/* peek/proto/* zone/src/common/* zone/proto/* /usr/lib/libdolphinprivate.so.6 2>/dev/null | sha256sum)
+    # Dolphin is optional. Match the Makefile's inputs even when only the viewer can be built.
+    dolphin=/usr/lib/libdolphinprivate.so.6
+    inputs=()
+    if [[ -f $dolphin ]]; then inputs+=("$dolphin"); fi
+    digest=$(cd "$HYPRBRO_ROOT" && sha256sum peek/Makefile peek/src/* peek/dolphin/* peek/proto/* zone/src/common/* zone/proto/* "${inputs[@]}" | sha256sum)
     if [[ ! -x $lib/hyprbro-peek || $(cat "$lib/source" 2>/dev/null || :) != "$digest" ]]; then
-        dir=$(bro_build_dir peek) || exit 1
-        nice -n 10 make -s -j4 -C "$here" BUILD="$dir" all >/dev/null || bro_die "peek: build failed (run: make -C $here)"
+        dir=$here/prebuilt
+        if ! ready; then
+            dir=$(bro_build_dir peek) || exit 1
+            nice -n 10 make -s -j2 -C "$here" BUILD="$dir" all >/dev/null || bro_die "peek: build failed (run: make -C $here)"
+        fi
         for f in hyprbro-peek hyprbro-peek-box; do bro_put "$dir/$f" "$lib/$f" 0755; done
         for f in "$dir"/peek-*.so; do bro_put "$f" "$lib/${f##*/}"; done
         [[ ! -f $dir/hyprbropeek.so ]] || bro_put "$dir/hyprbropeek.so" "$HYPRBRO_LIB/fit/plugins/kf6/overlayicon/hyprbropeek.so"
         printf '%s\n' "$digest" | bro_put_text "$lib/source"
-        bro_build_done "$dir"
+        [[ $dir == "$here/prebuilt" ]] || bro_build_done "$dir"
     fi
 fi
 bro_put_text "$data/kio/servicemenus/bros-peek.desktop" 0755 <<MENU

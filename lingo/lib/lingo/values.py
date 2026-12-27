@@ -121,7 +121,8 @@ def drip_open():
     return [("stardust", "stars swirl in and land (default)"), ("liquid", "liquid glass beads flow together"),
             ("portal", "a spinning energy ring tears open"), ("spiral", "clear beads gather along an outward spiral"),
             ("smoke", "layers of deck-colored smoke curl upward"),
-            ("daybreak", "one bead of sun, then the shadow slides off the window"), ("silk", "the window whips out of the air as a silk scarf"), ("pour", "folds of light slide into focus"), ("glitch", "broken blocks snap clean (opt-in)"),
+            ("daybreak", "one bead of sun, then the shadow slides off the window"), ("silk", "the window whips out of the air as a silk scarf"), ("pour", "folds of light slide into focus"),
+            ("weave", "two strands of yarn knit the window from the bottom up"), ("glitch", "broken blocks snap clean (opt-in)"),
             ("random", "a weighted pick per window"), ("none", "Hyprland's own animation")]
 
 

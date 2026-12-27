@@ -57,7 +57,7 @@ path = "fx preview"
 summary = "render an effect offscreen to an image (or video)"
 safety = "read"
 body = "Uses drip's offscreen harness (GPU, no window, nothing on your desktop) and prints the path of the contact sheet."
-args = [{ name = "EFFECT", values = ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "pour", "burn", "scatter", "glitch-out", "shatter", "slime", "unravel", "eclipse", "sleeve", "nightcap"], summary = "stardust liquid portal glitch spiral smoke daybreak silk pour burn scatter glitch-out shatter slime unravel eclipse sleeve nightcap" }]
+args = [{ name = "EFFECT", values = ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "pour", "weave", "burn", "scatter", "glitch-out", "shatter", "slime", "unravel", "eclipse", "sleeve", "nightcap"], summary = "stardust liquid portal glitch spiral smoke daybreak silk pour weave burn scatter glitch-out shatter slime unravel eclipse sleeve nightcap" }]
 flags = [
     { name = "--fire", arg = "COLOR", values = "@drip-fire", summary = "fire color for burn" },
     { name = "--window", arg = "KIND", values = ["terminal", "contract"], summary = "what the test window shows" },
@@ -100,7 +100,7 @@ path = "fx add"
 summary = "add one effect to an opening or closing rotation"
 safety = "changes"
 usage = "bro fx add open|close EFFECT"
-args = [{ name = "WHEN", values = [["open", "the opening pool"], ["close", "the closing pool"]] }, { name = "EFFECT", values = ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "pour", "burn", "scatter", "glitch-out", "shatter", "slime", "unravel", "eclipse", "sleeve", "nightcap"], summary = "stardust liquid portal glitch spiral smoke daybreak silk pour (opening), burn scatter glitch-out shatter slime unravel eclipse sleeve nightcap (closing)" }]
+args = [{ name = "WHEN", values = [["open", "the opening pool"], ["close", "the closing pool"]] }, { name = "EFFECT", values = ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "pour", "weave", "burn", "scatter", "glitch-out", "shatter", "slime", "unravel", "eclipse", "sleeve", "nightcap"], summary = "stardust liquid portal glitch spiral smoke daybreak silk pour weave (opening), burn scatter glitch-out shatter slime unravel eclipse sleeve nightcap (closing)" }]
 examples = [["bro fx add open portal", "portal joins the shuffle"], ["bro fx add close glitch-out", "opt in to the glitch exit"]]
 
 [[command]]
@@ -108,12 +108,12 @@ path = "fx remove"
 summary = "take one effect out of a rotation"
 safety = "changes"
 usage = "bro fx remove open|close EFFECT"
-args = [{ name = "WHEN", values = [["open", "the opening pool"], ["close", "the closing pool"]] }, { name = "EFFECT", values = ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "pour", "burn", "scatter", "glitch-out", "shatter", "slime", "unravel", "eclipse", "sleeve", "nightcap"], summary = "the effect to take out" }]
+args = [{ name = "WHEN", values = [["open", "the opening pool"], ["close", "the closing pool"]] }, { name = "EFFECT", values = ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "pour", "weave", "burn", "scatter", "glitch-out", "shatter", "slime", "unravel", "eclipse", "sleeve", "nightcap"], summary = "the effect to take out" }]
 
 [[concept]]
 id = "drop-ins"
 title = "Drop-ins"
-names = ["drop-in", "drop ins", "open effect", "open animation", "stardust", "liquid", "portal", "glitch", "spiral", "smoke"]
+names = ["drop-in", "drop ins", "open effect", "open animation", "stardust", "liquid", "portal", "glitch", "spiral", "smoke", "weave", "knitting"]
 summary = "how windows arrive: stardust, liquid, portal and glitch"
 headline = "Every window makes an entrance."
 body = """
@@ -123,6 +123,7 @@ A **drop-in** is the effect a window opens with (Drip):
 - `portal` — a spark tears open a spinning ring of deck-colored energy; the window is seen through it
 - `spiral` — clear glass beads gather along an outward spiral and take on the page color.
 - `smoke` — layers of deck-colored smoke curl upward as the window appears.
+- `weave` — two strands of yarn knit the window from the bottom up. Pair it with Unravel when windows close.
 - `glitch` _(opt-in)_ — the window boots in broken blocks and snaps clean
 - `shuffle` — rotate among selected effects without an immediate repeat; `none` — Hyprland's own pop-in
 
@@ -771,6 +772,22 @@ theme = "window effects"
 [[phrase]]
 say = ["close {app} with slime", "make {app} close with slime"]
 run = "deck set drip.per_app.{app}.close slime"
+theme = "window effects"
+
+[[phrase]]
+say = ["open windows with weave", "make windows open with weave", "knit windows together", "make windows knit themselves together", "open windows with knitting", "weave windows into existence"]
+run = "fx set open weave"
+theme = "window effects"
+summary = "two strands of yarn knit a new window from the bottom up"
+
+[[phrase]]
+say = ["preview weave", "show me the weave effect", "preview knitting"]
+run = "fx preview weave"
+theme = "window effects"
+
+[[phrase]]
+say = ["open {app} with weave", "make {app} open with weave"]
+run = "deck set drip.per_app.{app}.open weave"
 theme = "window effects"
 
 [[phrase]]

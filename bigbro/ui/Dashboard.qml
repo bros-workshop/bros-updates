@@ -15,6 +15,10 @@ Item {
     function clear() { input.clear() }
     function focusField() { input.forceActiveFocus() }
     function focusReply() {
+        if (session.view.disks?.count?.notice) {
+            if (session.view.disks.count.stale) diskPage.item.focusRefresh()
+            return
+        }
         if (session.view.picking && !input.text && detail.resumePick()) return
         if (session.reviewing && !input.text) (session.couchCard ? couch : detail).focusApproval()
         else if (!session.closing) focusField()
@@ -111,12 +115,24 @@ Item {
         x: dash.edge; width: parent.width - 2*x; y: dash.heading; height: 1
         color: Theme.hairline
     }
+    Loader {
+        id: diskPage
+        x: dash.edge
+        y: content.y
+        width: parent.width - 2*x
+        height: content.height
+        active: !!dash.session.view.disks
+        sourceComponent: DiskMap {
+            session: dash.session
+            editing: dash.typing || input.inputMethodComposing
+        }
+    }
     Item {
         id: content
         y: dash.heading + 20
         width: parent.width
         height: parent.height - y - dash.footer - dash.jobSpace
-        visible: !dash.session.couchCard
+        visible: !dash.session.couchCard && !dash.session.view.disks
         Rectangle { x: dash.split; height: parent.height; width: 1; color: Theme.hairline }
         Trace {
             id: plot

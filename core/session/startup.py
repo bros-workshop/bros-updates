@@ -110,9 +110,25 @@ def out_of_step(release, record, request):
         return False
 
 
+def house_notice():
+    sys.path.insert(0, str(HOUSE / "core/lib"))
+    from notices import model, send
+    event = model.Event("house", "info", "House settings for this sign-in")
+    for _ in range(16):
+        if send.deliver(event):
+            return
+        time.sleep(.25)
+    card = model.friendly(event)
+    subprocess.run(["notify-send", "-a", "BrOS", "-h", "boolean:suppress-sound:true",
+                    card.title, card.step + " " + card.detail])
+
+
 if __name__ == "__main__":
+    house = bool(os.getenv("BROS_HOUSE"))
+    if house:
+        house_notice()
     state = Path(os.environ.get("HYPRBRO_STATE") or Path.home() / ".local/state/hyprbro")
-    if out_of_step(Path("/etc/hyprbro/bros-identity.conf"), state / "updates/releases.json",
+    if not house and out_of_step(Path("/etc/hyprbro/bros-identity.conf"), state / "updates/releases.json",
                    Path(f"/run/bros-promotion-login/{os.getuid()}/request.json")):
         subprocess.Popen([HOUSE / "bin/bro", "update", "follow-system"], start_new_session=True)
     if drive_full(("/", Path.home())):
@@ -123,7 +139,7 @@ if __name__ == "__main__":
     note = current()
     if note and os.access(RESTORE, os.X_OK):
         offer("snapshot", *saved_copy(note, went_back()))
-    if Path("/sys/module/nvidia").exists():
+    if not house and Path("/sys/module/nvidia").exists():
         sys.path.insert(0, str(HOUSE / "core/lib"))
         import app_graphics
         app_graphics.signin()

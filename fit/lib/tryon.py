@@ -143,6 +143,7 @@ class Fitting:
                 return reply.read().decode(errors="replace").strip()
 
     def show(self, theme, size):
+        (env.state_dir() / "fit/ride-pointer").unlink(missing_ok=True)
         answer = self.ask(f"/setcursor {theme} {size}")
         if answer != "ok":
             raise OSError(answer)

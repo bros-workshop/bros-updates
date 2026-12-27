@@ -16,6 +16,7 @@ sys.path.append(str(ROOT / "core/lib"))
 import afterglow
 
 PANELS = {"mixer": "audio", "wifi": "wifi", "bluetooth": "bluetooth"}
+DISPLAY_ACTIONS = {"displays", "mirror", "extend", "laptop-off", "laptop-on", "restore", "reset", "identify", "fit-tv", "tv-status"}
 DEVICES = {"keyboard", "mouse", "display", "wifi", "ethernet", "audio", "bluetooth",
            "printer", "dock", "mic", "hardware", "devices"}
 # The controls with an editor of their own. Every other card is a page file, which says the window it is in.
@@ -81,11 +82,13 @@ def home(catalog):
     desktop = desktop_capability()
     cards = {name: dict(id=name, title=title, detail=detail, terms=terms) for name, (title, detail, terms) in OWN.items()
              if desktop or name not in DESKTOP_PAGES}
-    results = []
-    for kind, title in (("keyboard", "Keyboard"), ("mouse", "Mouse"), ("display", "Displays"),
+    results = [dict(id="hardware", key="display-fit-tv", title="Hardware", detail="Fit to TV",
+                    terms="television hdmi overscan underscan cut off cropped edges whole desktop games")]
+    for kind, title in (("keyboard", "Keyboard"), ("mouse", "Mouse"), ("displays", "Displays"),
                         ("printer", "Printers"), ("dock", "Docks"), ("ethernet", "Ethernet"),
                         ("mic", "Microphone")):
-        results.append(dict(id="hardware", key=kind, title="Hardware", detail=title, terms=kind))
+        terms = "screens monitors arrange displays resolution refresh rate zoom scale mirror extend identify" if kind == "displays" else kind
+        results.append(dict(id="hardware", key=kind, title="Hardware", detail=title, terms=terms))
     whole = set()
     for page_id, (page, _) in catalog.pages.items():
         for opt in options(page):
@@ -352,6 +355,15 @@ def route(area, key="", option=""):
     said = " ".join(filter(None, (key, option) if area == "@studio" else (area, key, option))).casefold()
     called = area != "@studio" and next((name for name, words in OWN.items() if said in map(str.casefold, words[:2])), "")
     area, key, option = (called, "", "") if called else (ALIASES.get(area, area), key, option)
+    if said in ("display", "displays", "hardware display", "hardware displays"):
+        area, key, option = "hardware", "displays", ""
+    if said in ("fit-tv", "fit to tv", "tv fit", "hardware fit-tv"):
+        area, key, option = "hardware", "fit-tv", ""
+    if area == "hardware" and key == "tv-status":
+        sys.path[:0] = [str(ROOT), str(ROOT / "send/lib")]
+        from hardware.lib.displays import tv_status
+        print(tv_status())
+        return
     if area in DESKTOP_PAGES and not key:
         supported = desktop_capability()
         if supported is False:
@@ -390,11 +402,19 @@ def route(area, key="", option=""):
         os.environ.update(TOGGLES_PAGE=page, TOGGLES_KEY=name)
         qml = ROOT_QML / "toggles/shell.qml"
     elif (area in ("home", "caps", "afterglow", "notifications", "osd", "launcher") and not key or
-          area == "hardware" and (not key or key in DEVICES)):
-        os.environ.update(TOGGLES_PAGE=area, HARDWARE_PAGE=key)
+          area == "hardware" and (not key or key in DEVICES or key in DISPLAY_ACTIONS)):
+        os.environ.update(TOGGLES_PAGE=area, HARDWARE_PAGE="display-" + key if key in DISPLAY_ACTIONS and key != "displays" else key)
         qml = ROOT_QML / "toggles/shell.qml"
     else:
-        raise ValueError("Try bro toggles, bro hardware or bro studio.")
+        hint = ""
+        if area == "hardware" and not option:
+            sys.path.append(str(ROOT / "lingo/lib"))
+            try:
+                from lingo.rescue import index, operand_hint
+                hint = operand_hint(["hardware"], key, index("rescue.json"))
+            except (ImportError, OSError, ValueError):
+                pass  # The native error still works without the optional catalog.
+        raise ValueError("Try bro toggles, bro hardware or bro studio." + hint)
     # Home Base shows the real lock screen in its page. This is how its frames stay on the graphics card.
     os.environ["QT_WAYLAND_HARDWARE_INTEGRATION"] = "linux-dmabuf-v1"
     os.execvp("qs", ["qs", "-p", str(qml)])

@@ -2,7 +2,66 @@
 
 See [Printing from an app](print/WINDOWS.md) for BrOS Print, app support, setup and recovery.
 
-These modules are an internal workbench for the device page and local assistance. This directory installs no service, shortcut, package or device rule. The desktop entrance, trusted input adapter and real dock owners still need to be connected and qualified.
+## Arrange your screens
+
+Open **Toggles → Hardware → Displays** or search Studio for **Displays**.
+Choose **Identify** to match each screen to its number. Drag the screens into
+place, then pick a screen to change resolution, refresh rate or zoom.
+Choose **Try changes**. If the pointer crosses at the right place and
+the picture looks good, choose **Keep** within 15 seconds. Let the timer
+run out to go back.
+BrOS remembers layouts for sets of screens it recognizes.
+
+### Fit to TV
+
+If the TV cuts off part of the desktop, leave it at the resolution you like.
+Use **Fit to TV** in Displays or say `bro fit my TV`. The TV needs to be awake
+and showing its own desktop. Finish any layout changes first.
+
+1. Choose the TV if BrOS asks. Drag each of the four lines just inside the
+   visible picture. You can also press **1**, **2**, **3** or **4** to select
+   left, top, right or bottom. Move that edge with the arrow keys.
+   Hold **Shift** to move ten pixels at a time.
+2. Choose **Try desktop fit**. Check the corners, bar and pointer.
+   Choose **Keep** within 15 seconds or the previous picture comes back.
+3. Fullscreen games use the same area. BrOS keeps the proportions of the
+   desktop, so you may see a narrow black strip. Other screens stay as they were.
+
+Say `bro show my TV fit` to check the current picture without opening a window.
+Screen numbers match **Identify** in Displays. When BrOS recognizes your TV,
+it lists the resolutions and refresh rates with saved fits for its current
+rotation, even if the current mode has no fit. An active fit shows the safe
+area in TV pixels. If the desktop needs a narrower or shorter picture to
+keep its shape, you’ll see that size too. A saved fit can differ from the
+edges being tried. If the mode changed or BrOS needs you to confirm the
+screen, use `bro fit my TV` to check the edges. A desktop with only virtual
+screens reports that no external screen is connected. If BrOS cannot read
+the displays, the command prints an error and exits with status 1.
+
+BrOS remembers the fit separately from your desk layout. A TV with a unique
+identity can move to a different port and keep its fit at the same display
+mode and orientation. If BrOS cannot tell two TVs apart, open **Fit to TV**
+again on the same port to check and confirm the saved edges.
+
+If you change the resolution or refresh rate, open **Fit to TV** again.
+A TV with a unique ID can borrow starting edges from a previous fit with
+the same aspect ratio and orientation. For example, a 1080p fit can help you
+set up 720p. If the saved fits disagree, BrOS starts with the default edges.
+Press **R** for the defaults at any time on the initial grid. Check the lines,
+choose **Try desktop fit**, then **Keep**. BrOS saves each fit separately.
+Only a fit saved for the current display mode comes back automatically.
+
+You can do the whole adjustment from the keyboard. Press **Tab** to reach
+**Try desktop fit**, then press and release **Enter**. The preview starts
+on **Adjust** for a new fit or **Undo** for an existing one. Press **Tab**
+to reach **Keep**, then **Space** to confirm. Press **Esc** during a
+preview to go back.
+
+To change a fit, choose **Adjust**. The original picture returns for up to
+three minutes while you move the edges. **Cancel** restores the previous fit.
+To forget the fit for this resolution and refresh rate, choose **Try reset**,
+then **Keep reset**. Other saved fits can still suggest edges next time you
+open the grid.
 
 ## Equipment
 

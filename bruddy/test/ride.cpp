@@ -343,6 +343,23 @@ void otherTurns() {
     check(twice.said("away"), "a second face under way: he stays with the first");
 }
 
+void lostDisplay() {
+    Cube cube(DRAGGING);
+    cube.drag(.3, 6);
+    check(cube.ride.active(), "he began riding before unplug");
+    auto last = cube.t;
+    last.flags = 0;
+    using Value = std::variant<const int*, int, double>;
+    const auto event = pack<Value>(static_cast<const int*>(nullptr), last);
+    STurn end;
+    check(unpack(event, end), "the last geometry survives unplug");
+    cube.news = cube.ride.frame(end, {}, cube.now);
+    check(cube.said("over aborted") && !cube.ride.active(), "a lost display lets him go");
+    check(cube.ride.frame(end, {}, cube.now).empty(), "he only leaves once");
+    cube.frame();
+    check(cube.said("begin"), "he can take the next turn");
+}
+
 void twoDisplays() {
     const int laptop = 0, dock = 0;
     bruddy::Elsewhere<const int*> turns; // he is on the laptop's display
@@ -368,6 +385,7 @@ int main() {
     stepRound();
     otherTurns();
     twoDisplays();
+    lostDisplay();
     if (!failed) std::puts("ride: OK");
     return failed ? EXIT_FAILURE : EXIT_SUCCESS;
 }

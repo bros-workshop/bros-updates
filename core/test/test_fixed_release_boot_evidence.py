@@ -529,7 +529,7 @@ class SignedUpdate(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "System files changed"):
                 recovery.root_hook_checkpoint(self.root, self.saved, self.snapshot)
 
-    def undo_fixture(self):
+    def undo_fixture(self, *, with_kept_menu=False):
         folder = "1" * 32 + "/linux-cachyos/"
         images = [folder + "initramfs", folder + "vmlinuz"]
         names = [*images, "limine.conf", BROS_LOADER, FALLBACK]
@@ -541,6 +541,8 @@ class SignedUpdate(unittest.TestCase):
         (self.boot / "limine.conf").write_text("".join(
             f"{field}: boot():/{name}#{hashlib.blake2b((self.boot / name).read_bytes()).hexdigest()}\n"
             for field, name in zip(("module_path", "path"), images)))
+        if with_kept_menu:
+            shutil.copy(self.boot / "limine.conf", self.boot / "limine.conf.good")
         shutil.copytree(self.root, self.snapshot, symlinks=True)
         shutil.copytree(self.boot, self.saved / "boot")
         saved = {"boot": recovery.boot_evidence(self.root)}
@@ -566,6 +568,19 @@ class SignedUpdate(unittest.TestCase):
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             else:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_undo_removes_house_settings_from_both_menus(self):
+        _, saved, _, updated = self.undo_fixture(with_kept_menu=True)
+        menu, kept = self.boot / "limine.conf", self.boot / "limine.conf.good"
+        before = menu.read_bytes()
+        updated()
+        for path in (menu, kept):
+            path.write_bytes(before + b"/House settings\nprotocol: linux\ncmdline: quiet bros.house=1\n")
+        writer = recovery.load_boot_writer(self.root, self.snapshot, self.saved)
+        self.assertIsNotNone(writer)
+        recovery.restore_root_hooks(self.root, self.saved, self.snapshot, saved, writer=writer)
+        for path in (menu, kept):
+            self.assertEqual(path.read_bytes(), before)
 
     def test_undo_falls_back_for_missing_damaged_or_incompatible_writer(self):
         _, saved, tool, updated = self.undo_fixture()

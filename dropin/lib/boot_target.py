@@ -28,6 +28,7 @@ _LIMINE = "03884334-1756-4978-9c8c-86fb8998b4ea"
 _TICKET = struct.Struct("<IHH16s64s")
 _ERRORS = (OSError, ValueError, KeyError, TypeError, struct.error, OverflowError)
 _TITLES = {"BrOS": "linux-cachyos", "Spare BrOS": "linux-cachyos-lts"}
+_HOUSE = "House settings"
 _KERNEL = r"linux-cachyos(?:-lts)?|(?:Spare )?BrOS"
 # LoaderEntrySelected escapes punctuation. Disk paths still use kernel-id.
 _EFI_TITLES = {re.sub(r"[^A-Za-z0-9+_.@-]", "-", title): title for title in _TITLES}
@@ -120,7 +121,7 @@ def _menu(raw):
                 if len(nodes) == 1:
                     _need(title in ("+BrOS", "+CachyOS"))
                 else:
-                    _need(title in ("+Other systems and bootloaders", "EFI fallback"))
+                    _need(title in ("+Other systems and bootloaders", "EFI fallback", "Windows", _HOUSE))
                 title = title.removeprefix("+")
             else:
                 _need(depth <= len(path) + 1 and depth <= 4)
@@ -139,7 +140,8 @@ def _menu(raw):
         key, colon, value = line.partition(":")
         _need(colon and re.fullmatch("[A-Za-z_]+", key) and len(line.encode()) < 4096)
         key = key.lower()
-        if key == "comment":
+        # The drawn menu has one global picture per supported resolution.
+        if key == "comment" or (not path and key == "bros_look"):
             continue
         _need(key not in nodes[path])
         if path:
@@ -155,7 +157,15 @@ def _menu(raw):
         # Limine replaces each disallowed UTF-8 BYTE, including all three of │.
         name = re.sub(rb"[^A-Za-z0-9+_.@-]", b"-", ".".join(path).encode()).decode()
         _need(name not in entries and len(name) <= 232)
-        if path[0] in ("Other systems and bootloaders", "EFI fallback"):
+        if path == (_HOUSE,):
+            # A manually selected duplicate is never evidence for automatic
+            # recovery. Still account for its exact position in LoaderEntries.
+            normal = next(iter(entries.values()))[1]
+            _need(normal["protocol"] == "linux" and
+                  opts == dict(normal, cmdline=normal["cmdline"] + " bros.house=1"))
+            entries[name] = (None, opts)
+            continue
+        if path[0] in ("Other systems and bootloaders", "EFI fallback", "Windows"):
             _need(entries and opts["protocol"] in {"efi", "efi_chainload"})
             entries[name] = (None, opts)  # only for matching LoaderEntries
             continue
@@ -310,6 +320,7 @@ def _record(name, entries, mounts, part, menu, running):
           (["rootflags=subvol=" + subvol], ["rootflags=subvol=/" + subvol]))
     machine = _read(Path("/etc/machine-id")).decode().strip()
     _need(re.fullmatch("[0-9a-f]{32}", machine))
+    _need("." in name)  # A house start cannot stand in for the normal start.
     kernel = name.rsplit(".", 1)[1]
     kernel = _TITLES.get(_EFI_TITLES.get(kernel), kernel)
     images = [_image(opts[k], machine, kernel, label, number)

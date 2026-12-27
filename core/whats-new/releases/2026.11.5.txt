@@ -1,0 +1,63 @@
+- Assemble the first fixed-release candidate
+- Model the installed release directory in the updater fixture
+- Confine generated desktop checkpoint paths to the installation home
+- Restore first-freeze settings and the predecessor install path
+- Keep synthetic Stable publisher fixtures outside the first freeze
+- core: explain first-freeze desktop recovery failures
+- Pin the snapshot and desktop recovery modules for frozen Stable updates
+- core: distinguish permission edits from regenerated desktop files
+- core: preserve edits across freeze undo and replay failed legacy installs
+- core: checkpoint generated desktop files for first-freeze undo
+- Restore the Plasma deck refresh for Oz’s upgrade
+- Protect the public pending checkpoint without changing EFI
+- core: suppress legacy activation during user-only desktop refresh
+- Use the approved boot partition space refusal
+- Mark forwarded bootstrap mount and service flags internal
+- Observe stock boot history before protecting migration checkpoints
+- test: exercise exact oz5 final refresh and root recovery
+- Allow only the fixed-size EFI seed rotation across a cold rollback
+- core: require authenticated package activation before legacy update success
+- Preview ordinary root registration without the transition manifest
+- Test ordinary and first-freeze standalone root hook selection
+- test: exercise missing verifier with a genuinely newer candidate
+- Accept Snapper null userdata on an eligible legacy checkpoint
+- Fail closed when frozen state survives a missing verifier
+- Keep frozen desktop authorization internal in Lingo
+- core: keep frozen release staging and activation unprivileged
+- core: enforce unprivileged desktop execution and cover scoped snapshot authorization
+- core: have the installed verifier create and retain Stable desktop checkpoints
+- core: protect component root inputs while allowing ordinary signed desktop changes
+- core: authorize frozen updates before staging and run desktop refresh as user
+- core: anchor later desktop updates to the authenticated freeze tree
+- Use the reviewed message when a first freeze was undone
+- Refuse a legacy desktop-only reapply after package undo
+- Preserve upstream spellings in the signed package inventory
+- Qualify the installed shell with its native IPC fixture
+- Restore modes on existing shell directories during package undo
+- Use BrOS migration wording and protect package mismatch reports
+- Bind public predecessor profiles to the retained factory media
+- Qualify the signed Lexar Welcome profile for fixed release
+- Keep recovery checkpoint diagnostics scoped to the recorded owner
+- Keep fixed-release package inventory in the protected journal
+- Register the fixed-release helpers as internal commands
+- Check literal package names during Qoopa migration
+- Check Qoopa notification history scope
+- Carry forward reviewed migration, archive, and transport fixes
+- Document public Qoopa source and qualification
+- qoopa: test sync resolution from a repository with only Qoopa
+- qoopa: tighten qualification fixture invocation
+- qoopa: verify baseline CPU execution and isolate IPC test restart
+- qoopa: document offline build and qualification commands
+- qoopa: pin reproducible source archive
+- qoopa: normalize source archive timestamp and mode
+- qoopa: exercise installed Prism and history over private Wayland and IPC
+- qoopa: cover offline versioned dependency and pacman migration
+- qoopa: add offline package interface comparison
+- qoopa: pin staged source archive digest
+- qoopa: stage committed source and build the replacement Arch package
+- qoopa: display BrOS Qoopa while retaining Noctalia entry points
+- qoopa: apply factory prism-toast patch
+- qoopa: apply factory notification-history patch
+- qoopa: apply factory cues patch
+- qoopa: import pinned Noctalia v5.6.0 source
+- Prepare the protocol-1 fixed-release transition

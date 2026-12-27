@@ -318,7 +318,13 @@ ShellRoot {
             if (view.testing) Qt.callLater(app.beginTest)
             if (view.listing?.playing) Qt.callLater(app.startItem)
             if (view.handoff) { app.dismiss(); return }
-            if (view.scan && !closing) advance.restart()
+            if (view.scan && !closing) {
+                // A small folder or a restored count can be ready on the first check.
+                // Keep the slower cadence for ongoing counts and the Home survey.
+                const firstCount = view.disks?.count && !reply.progress
+                advance.interval = view.storage && !firstCount ? 140 : 52
+                advance.restart()
+            }
             if (view.review) expiry.restart()
             else expiry.stop()
             Qt.callLater(app.offerHands)
@@ -371,7 +377,6 @@ ShellRoot {
     }
     Timer {
         id: advance
-        interval: app.view.storage ? 140 : 52
         onTriggered: if (app.expanded && app.view.scan) app.send({type: "scan"})
     }
     Timer {

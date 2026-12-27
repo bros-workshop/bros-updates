@@ -10,7 +10,7 @@
     "stage": "LittleBro",
     "poster": "bruddy/customize/previews/stage/showroom.png",
     "groups": [
-      {"title": "Little Bro", "controls": ["enabled", ["pick", "return", "hide"]]},
+      {"title": "Little Bro", "controls": ["enabled", "rally", ["pick", "return", "hide"]]},
       {"title": "Looks", "controls": ["head", "costume", "hat", "body", "more_skater", "build", "height"]},
       {"title": "Out and about", "controls": ["interactivity", "wandering", "getting_around"]},
       {"title": "Habits", "controls": ["idle_moments", "motion", "games"]},
@@ -580,6 +580,16 @@
     {
       "title": "Company",
       "options": [
+        {
+          "key": "rally",
+          "label": "Play hacky sack together",
+          "button": "Play together · Hacky sack",
+          "help": "Choose Serve and move to the diamond. Three returns win. Esc closes the window.",
+          "type": "action",
+          "argv": ["bro", "desktop-pet", "rally"],
+          "look": [0.166, 0.54, 2.05],
+          "preview": {"image": "{root}/bruddy/customize/previews/rally.png"}
+        },
         {
           "key": "pick",
           "look": [0.655, 0.63, 2.5],

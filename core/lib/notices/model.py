@@ -190,6 +190,10 @@ def friendly(event):
         title, _, step = raw.partition("\n")
         if severity in ("good", "warn") and plain_summary(title) and plain_summary(step):
             return Card(severity, "Big Bro", title, step, job=match[1])
+    if source == "house":
+        return Card("good", "BrOS", "You’re using house settings.",
+                    "Sign out to go back to yours. Changes last for this sign-in.",
+                    "To save a repair, say bro keep these shortcuts.")
     if source == "reopen" and plain_summary(raw):
         return Card(severity, "Your apps", raw, "")
     if source.startswith("hyprland"):

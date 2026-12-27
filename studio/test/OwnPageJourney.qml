@@ -73,6 +73,7 @@ Item {
         () => { if (now("zone.battery.suspend") === 900) at("start") }
     ]
     readonly property var pace: ["roam.margin", "roam.cooldown"].map(key => panel?.fields[key]?.current).join()
+    function bandSwitch() { return find(host, item => item.checkable && item.Accessible.name === "Prefer the faster band") }
     readonly property var roam: [
         () => { if (pace === "17,180" && word("moves at 79%") && word("2 more access points for this network in range")) at("start") },
         () => click(named("pace:Eager")),
@@ -85,8 +86,24 @@ Item {
         () => { if (pace === "17,300" && !panel.picked) at("five") },
         () => click(named("pace:Stay put")),
         () => { if (pace === "30,600") at("stay") },
-        () => click(find(host, item => item.checkable && item.Accessible.name === "Prefer the faster band")),
-        () => { if (now("roam.bands") === "signal") at("signal") },
+        () => click(bandSwitch()),
+        () => {
+            if (now("roam.bands") !== "signal") return
+            const saved = studio.page
+            const option = studio.options(saved).find(o => o.key === "roam.bands")
+            const source = option.source
+            option.source = "pending"
+            studio.page = Object.assign({}, saved, {facts_pending: true})
+            studio.revision++
+            Qt.callLater(() => {
+                const control = bandSwitch()
+                if (!control || control.checked || control.enabled) return fail("band switch during refresh")
+                option.source = source
+                studio.page = saved
+                studio.revision++
+                at("signal")
+            })
+        },
         () => undo(),
         () => { if (now("roam.bands") === "higher") at("stay") },
         // What Roam says is read again after each choice.

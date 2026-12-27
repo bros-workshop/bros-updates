@@ -1249,5 +1249,12 @@ class Slice(unittest.TestCase):
                 self.assertEqual(session.key, landing)
 
 
+def load_tests(loader, tests, pattern):
+    """Run the actor and rally scenarios with the other offline desktop checks."""
+    with patch.object(sys, "path", [*sys.path, str(ROOT / "test")]):
+        tests.addTests(loader.loadTestsFromNames(["spoken_intent", "rally_game"]))
+    return tests
+
+
 if __name__ == "__main__":
     unittest.main()

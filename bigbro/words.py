@@ -26,6 +26,7 @@ CHOICES = {
     "sound": ("Where’s my sound going?", "wave-sine"),
     "space": ("How much space is free?", "drive"),
     "heat": ("How hot is the CPU?", "flame"),
+    "disks": ("Disks and partitions", "drive"),
     "folders": ("What’s filling my disk?", "drive"),
     "screenshots": ("Screenshots", "photo"),
     "slow": ("Why is it slow?", "gauge"),

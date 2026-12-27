@@ -40,6 +40,7 @@ enum class Kind : int {
     SLEEVE,      // close: and goes like a scarf up a sleeve
     POUR,        // open: folds of light pour out and slide into focus (Pour.hpp)
     NIGHTCAP,    // close: the window gives its light back
+    WEAVE,       // open: two loose strands knit the live window, from the hem up
     COUNT
 };
 constexpr int kKinds = (int)Kind::COUNT;
@@ -117,6 +118,7 @@ class EffectLibrary {
     EclipseFx*        m_eclipse = nullptr;
     SilkFx*           m_silk = nullptr;
     PourFx*           m_pour = nullptr;
+    GLuint            m_weave = 0, m_weaveYarn = 0;
     GLuint            m_shatter = 0, m_slime = 0;
     GLuint            m_slimeBackdropFbo = 0, m_slimeBackdrop = 0;
     int               m_slimeBackdropSize[2] = {};

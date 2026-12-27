@@ -2,7 +2,7 @@
 // Hyprland. Use harness/render.sh rather than calling this directly.
 //
 //   harness --window w.rgba --wsize 1100x660 --bg bg.rgba --fb 1920x1080 --box 400,260,1100,660
-//           --frames 12 --out DIR [--effect burn|scatter|glitch-out|stardust|liquid|portal|glitch|spiral|smoke|slime|shatter|unravel|eclipse|daybreak|silk|sleeve]
+//           --frames 12 --out DIR [--effect burn|scatter|glitch-out|stardust|liquid|portal|glitch|spiral|smoke|slime|shatter|unravel|eclipse|daybreak|silk|sleeve|pour|nightcap|weave]
 //           [--fire inferno|spirit|hellfire|palette|rainbow] [--seed 0.37] [--duration 1.8] [--scale 1.5]
 //           [--only surface|flames|particles] [--progress 0.4 | --at 0.1,0.4,0.7] [--bench] [--quality 1]
 //           [--plain] [--pull]   Unravel: the plain knit; the pointer was moving along --slash-angle

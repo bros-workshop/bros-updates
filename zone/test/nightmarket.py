@@ -72,7 +72,8 @@ with tempfile.TemporaryDirectory(prefix="zone-nightmarket-") as scratch:
     # sample per second is enough to catch a discontinuity at the seam.
     tour = render(world, "tour", deck={"bouncer": {"nightmarket_walk": True}},
                   times=(149, 599, 600, 601), duration=610, fps=1)
-    check("the crossing and the opening block differ", distance(tour[149], tour[600]) > 12)
+    check("the crossing and the opening block differ", distance(tour[149], tour[600]) > 12,
+          f"{distance(tour[149], tour[600]):.2f}")
     before, after = distance(tour[599], tour[600]), distance(tour[600], tour[601])
     check("the walk continues through ten minutes without a cut",
           min(before, after) > .4 and max(before, after) < 2.5 * min(before, after),

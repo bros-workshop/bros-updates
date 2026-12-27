@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import sys
 import threading
+import time
 
 import cairo
 from . import beats, dismount, magic, stance
@@ -162,17 +163,18 @@ def _open(hat=False):
     return gl, gl.figure_open(shader(hat))
 
 
-def open_early():
+def open_early(hat=False):
     """Open the driver beside the rest of the start. The first renderer to draw takes it."""
     global _early
     opened = []
 
     def work():
         with suppress(OSError):  # the renderer reports it when it tries again
-            opened.extend(_open())
+            opened.extend(_open(hat))
+            opened.append(time.monotonic())
 
     thread = threading.Thread(target=work)
-    _early = thread, opened
+    _early = thread, opened, hat, time.monotonic()
     thread.start()
 
 
@@ -180,6 +182,7 @@ class Renderer:
     def __init__(self, timing=False):
         self.handle = None
         self.hat = False
+        self.opened = None
         self.board = 0       # how finely its painted sides are drawn, once he has had it out
         self.failed = False
         self.dimming = 0
@@ -191,13 +194,17 @@ class Renderer:
         global _early
         early, _early = _early, None
         if early:
-            thread, opened = early
+            thread, opened, hat, began = early
             thread.join()
-            self.gl, self.handle = opened or _open()
-            if self.hat:
-                self.close()
+            if opened:
+                self.gl, self.handle, end = opened
+                self.opened = began, end
+                if self.hat != hat:  # Deck or setting changed during startup
+                    self.close()
         if not self.handle:
+            began = time.monotonic()
             self.gl, self.handle = _open(self.hat)
+            self.opened = began, time.monotonic()
         if not self.handle:
             raise RuntimeError("could not start offscreen GL")
         atexit.register(self.close)

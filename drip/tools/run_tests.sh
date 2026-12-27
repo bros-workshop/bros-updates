@@ -167,12 +167,25 @@ if make -s harness >"$T/harness.build.log" 2>&1; then
     [ $B/assets/window-terminal.rgba -nt assets/window-terminal.png ] || magick assets/window-terminal.png -depth 8 rgba:$B/assets/window-terminal.rgba
     [ $B/assets/bg.rgba -nt assets/bg.png ] || magick assets/bg.png -depth 8 rgba:$B/assets/bg.rgba
     WS=$(magick assets/window-terminal.png -format '%wx%h' info:)
-    for fx in burn scatter glitch-out stardust liquid portal glitch spiral smoke shatter slime unravel silk sleeve pour nightcap; do
+    for fx in burn scatter glitch-out stardust liquid portal glitch spiral smoke shatter slime weave unravel silk sleeve pour nightcap; do
         out=$($B/harness --window $B/assets/window-terminal.rgba --wsize "$WS" --bg $B/assets/bg.rgba --fb 960x540 --box 120,80,640,380 \
               --scale 1 --effect "$fx" --progress 0.4 --out "$T/frames" 2>&1); rc=$?
         out=$(sed -E '/^MESA-EGL: warning: (egl: failed to create dri2 screen|DRI2: failed to create screen)$/d' <<<"$out")
         t "effect $fx builds + draws (no warnings, no GL error)" bash -c "[[ $rc == 0 ]] && ! grep -qiE 'disabled|GL error|failed' <<<\"\$1\"" _ "$out"
     done
+    # Draw different phases in the same context, including one phase twice.
+    # Once the last loop settles, the page must stop changing before handoff.
+    weave_frames() {
+        local dir="$T/weave"
+        mkdir -p "$dir" &&
+        "$B/harness" --window "$B/assets/window-terminal.rgba" --wsize "$WS" --bg "$B/assets/bg.rgba" --fb 960x540 \
+            --box 120,80,640,380 --scale 1 --effect weave --at 0,.45,.45,.98,1 --out "$dir" &&
+        ! cmp -s "$dir/frame_000.rgba" "$dir/frame_001.rgba" &&
+        cmp -s "$dir/frame_001.rgba" "$dir/frame_002.rgba" &&
+        ! cmp -s "$dir/frame_002.rgba" "$dir/frame_003.rgba" &&
+        cmp -s "$dir/frame_003.rgba" "$dir/frame_004.rgba"
+    }
+    t "Weave changes with progress, repeats exactly and settles before handoff" weave_frames
     for fire in spirit hellfire palette rainbow "#00e8ff #ff2bd6" "#000000 #888888 #00e8ff #ff2bd6"; do
         out=$($B/harness --window $B/assets/window-terminal.rgba --wsize "$WS" --bg $B/assets/bg.rgba --fb 960x540 --box 120,80,640,380 \
               --scale 1 --effect burn --fire "$fire" --progress 0.4 --out "$T/frames" 2>&1); rc=$?
@@ -347,7 +360,7 @@ mv "$T/original-overrides.json" "$deck_overrides"
 for descriptor in "$repo/customize/drip.json" "$root/topshelf/plugin/assets/customize/drip.json"; do
     t "public opening choices in $(basename "$(dirname "$descriptor")")" jq -e '
         ([.sections[0].options[] | select(.key == "open_pool").choices[].value] |
-          contains(["spiral", "smoke", "silk", "pour"]) and (index("pebbles") | not) and (index("ink") | not)) and
+          contains(["spiral", "smoke", "silk", "pour", "weave"]) and (index("pebbles") | not) and (index("ink") | not)) and
         ([.sections[0].options[] | select(.key == "close_pool").choices[].value] |
           contains(["shatter", "slime", "unravel", "sleeve", "nightcap"]))
     ' "$descriptor"
@@ -398,7 +411,15 @@ pool fx set close only slime >/dev/null
 t "Slime can be the sole close effect" test "$(pool fx get close_pool | jq -c .)" = '["slime"]'
 pool fx set close shuffle >/dev/null
 t "Slime stays out of the default close rotation" test "$(pool fx get close_pool | jq -c .)" = '["burn","scatter"]'
+pool fx set open_pool '["weave"]' >/dev/null
+t "Studio can select Weave alone" test "$(pool fx get open_pool | jq -c .)" = '["weave"]'
 pool fx set close only unravel >/dev/null
+t "Weave reaches the Lua fragment alongside Unravel" grep -Fq 'open = [==[weave]==]' "$P/.config/hypr/hyprbro/60-drip.lua"
+jail "$P" HYPRBRO_MOTION=less bash hooks/install --fragment
+t "less motion keeps Weave off" grep -Fq 'enabled = false,' "$P/.config/hypr/hyprbro/60-drip.lua"
+pool fx unset open >/dev/null
+t "resetting Weave restores the Deck's opening" test "$(pool fx get open_pool | jq -c .)" = '["stardust"]'
+
 t "Unravel can be the sole close effect" test "$(pool fx get close_pool | jq -c .)" = '["unravel"]'
 t "Unravel reaches the Lua fragment" grep -Fq 'close = [==[unravel]==]' "$P/.config/hypr/hyprbro/60-drip.lua"
 t "Unravel starts as Freestyle" test "$(pool fx get unravel)" = '"freestyle"'

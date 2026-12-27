@@ -691,6 +691,17 @@ class OfflineMedia(unittest.TestCase):
             publish(a, "A")
         self.assertEqual([json.loads(p.read_text()) for p in (a, b)], ["A", "B"])
 
+    def test_interrupt_during_warmup_cannot_leave_a_late_helper(self):
+        sys.path.insert(0, str(COMP / "film"))
+        import rig
+        with tempfile.TemporaryDirectory(dir=SANDBOX) as home:
+            stage = rig.FilmStage(name="deck-B", size=(1280, 720), run_dir=Path(home))
+            stage.stop()
+            with mock.patch("subprocess.Popen") as spawn:
+                with self.assertRaises(rig.stagemod.StageError):
+                    stage.spawn(["qs"])
+                spawn.assert_not_called()
+
     def test_stage_start_only_extends_the_startup_timeout(self):
         sys.path[:0] = [str(COMP / "film"), str(COMP / "film/bar")]
         from desktops import Deck

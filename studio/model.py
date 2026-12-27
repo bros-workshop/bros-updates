@@ -1181,6 +1181,7 @@ class Catalog(Places):
             if deck_picker(page, opt):
                 sample = deck_sample(value)
                 choice["sample"] = sample
+                choice["personal_deck"] = item.get("origin") == "user"
                 # Use the same picture in search, the Showroom and the editor.
                 choice["preview"] = {"image": sample.get("picture") or None, "loop": sample.get("film") or None}
             if wallpaper_gallery:
@@ -1206,6 +1207,17 @@ class Catalog(Places):
             if current is None:
                 raise ValueError("Couldn’t verify the saved Deck. Reload settings.")
             source = "now" if current else "default"
+            for choice in choices:
+                if choice.get("personal_deck") and choice["value"] == current:
+                    from longboard import deck, owndecks
+                    try:
+                        name, _, raw = owndecks._own(current)
+                        after = owndecks._after(raw, name)
+                        if after != name:
+                            choice["delete_fallback"] = next((c["label"] for c in choices if c["value"] == after), "")
+                    except (deck.DeckError, OSError):
+                        pass  # A Deck that just moved must not hide the others.
+                    break
         if (facts is not None or deck_target(page, opt) or wallpaper_edit(page, opt)
                 or (page.get("contract") == 2 and opt.get("scope") == "all-decks")):
             state = self.presented_value(page, opt, local, facts)
@@ -1688,8 +1700,34 @@ def save_arcade_sound(args, opt, expected):
     return result
 
 
+def edit_deck(args):
+    """Act on the exact personal Deck the editor displayed, never a fuzzy match."""
+    from longboard import deck, owndecks
+    if not any(row["name"] == args.deck and row["origin"] == "user" for row in deck.all_decks()):
+        raise ValueError("Choose one of your own Decks.")
+    if args.deck == "current" or saved_deck() != args.expected_deck:
+        raise ValueError("The saved Deck changed. Reload your Decks.")
+    if args.command == "deck-delete":
+        if not args.confirmed:
+            raise ValueError("Confirm before deleting a Deck.")
+        argv = ["bro", "deck", "delete", args.deck, "--yes"]
+    else:
+        try:
+            new = owndecks.new_id(args.name)
+        except deck.DeckError as exc:
+            raise ValueError(str(exc)) from None
+        argv = ["bro", "deck", "rename", args.deck, new]
+    result = apply(argv, "Deck")
+    return dict(result, saved=True, riding=saved_deck())
+
+
 def dispatch(args) -> dict:
     command = args.command
+    if command in ("deck-delete", "deck-rename"):
+        return edit_deck(args)
+    if command == "release-history":
+        from whats_new import history
+        return {"releases": history(ROOT)}
     if command == "update-install":
         import update_job
         return update_job.start(args.offer, args.confirmed)
@@ -1901,6 +1939,15 @@ def dispatch(args) -> dict:
 def main() -> int:
     parser = Parser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    for action in ("deck-delete", "deck-rename"):
+        edit = commands.add_parser(action)
+        edit.add_argument("deck")
+        edit.add_argument("--expected-deck", required=True)
+        if action == "deck-delete":
+            edit.add_argument("--confirmed", action="store_true")
+        else:
+            edit.add_argument("name")
+    commands.add_parser("release-history")
     install = commands.add_parser("update-install")
     install.add_argument("offer")
     install.add_argument("--confirmed", action="store_true")

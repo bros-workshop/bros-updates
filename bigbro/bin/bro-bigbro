@@ -13,6 +13,7 @@ case "${1:-}" in
         echo 'bro check screen brightness | bro set screen brightness to 50 percent for 20 minutes | bro put the brightness back'
         echo 'bro where did my screenshot go'
         echo 'bro find my windows | bro where did my browser window go'
+        echo 'bro show my disks'
         echo 'bro remember this desk setup'
         echo "bro read my latest T3 messages | bro catch me up on T3 | bro tell website try the blue header"
         echo 'bro set up for a movie | bro start presentation mode | bro let me sleep | bro put the room back'
@@ -24,6 +25,9 @@ case "${1:-}" in
             tell) [[ $# == 3 && -n $3 ]] || exit 2; export HYPRBRO_BIGBRO_T3="tell $3" ;;
             *) exit 2 ;;
         esac ;;
+    disks)
+        [[ $# == 1 ]] || exit 2
+        export HYPRBRO_BIGBRO_PAGE=disks ;;
     desk)
         [[ $# == 1 ]] || exit 2
         export HYPRBRO_BIGBRO_PAGE=desk ;;
@@ -82,6 +86,7 @@ if ! flock -n 9; then
     [[ ${HYPRBRO_BIGBRO_PAGE:-} != brightness ]] || echo "Big Bro is open. Choose Device checks, then Screen brightness."
     [[ ${HYPRBRO_BIGBRO_PAGE:-} != screenshots ]] || echo "Big Bro is open. Choose Storage, then Screenshots."
     [[ -z ${HYPRBRO_BIGBRO_T3:-} ]] || echo "Big Bro is open. Type your T3 request there."
+    [[ ${HYPRBRO_BIGBRO_PAGE:-} != disks ]] || echo "Big Bro is open. Choose Storage, then Disks and partitions."
     [[ ${HYPRBRO_BIGBRO_PAGE:-} != desk ]] || echo "Big Bro is open. Choose Settings, Device checks, then Desk setup."
     [[ -z ${HYPRBRO_BIGBRO_SCENE:-} ]] || echo "Big Bro is open. Choose the scene in Settings."
     [[ -z ${HYPRBRO_BIGBRO_ROUTINE:-} ]] || echo "Big Bro is open. Choose Movie, presentation or bedtime in Settings."

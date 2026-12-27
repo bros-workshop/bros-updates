@@ -39,7 +39,7 @@ REPEAT_FAMILY = (3, 90*60)                       # skip the last 3 distinct utte
 REPEAT_GLOBAL = (12, 4*3600)                     # identical words among the last 12 deliveries in 4 hours
 RARE_CREDIT = 6                                  # deliveries owed between rare rows; a session starts with them
 PAIR_BUDGET = 14.0                               # an ordinary pair longer than this shows page 1 only
-ALIASES = {"camp_idle": ("camp_ponder",)}        # the engine's name for a motion, and the clip it plays
+ALIASES = {"camp_idle": ("camp_ponder",), "floor_sit": ("camp_sit",), "camp_return": ("camp_sit",)}
 WHEN_PARTS = frozenset({"morning", "midday", "evening", "night"})
 
 

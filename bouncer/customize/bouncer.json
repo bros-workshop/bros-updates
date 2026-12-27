@@ -479,7 +479,7 @@
           "key":"seconds",
           "look":[0.5, 0.12, 1.9],
           "label":"Seconds",
-          "help":"Show seconds on the neon and classic clocks at Full Send.",
+          "help":"Show seconds on the neon and classic clocks when effects are at Full Send.",
           "type":"choice",
           "default":false,
           "choices":[

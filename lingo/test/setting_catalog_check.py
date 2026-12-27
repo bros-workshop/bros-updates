@@ -107,7 +107,19 @@ def check_pet_reader(bro, home):
             assert settles(lambda: listed(row) == bro("desktop-pet", "get", key).strip()), key
 
 
+def check_live_lists():
+    for area, snapshot in [("keyboard", {"keyboard": {"layout": "de"}}),
+                           ("clock", {"clock.zone": "Europe/Berlin", "clock.internet": True,
+                                      "clock.time": "2026-12-25 17:03", "clock.bar": "HH:mm"})]:
+        with patch.object(values, "_local_cache", {}), patch.object(subprocess, "run") as run:
+            run.return_value.stdout = json.dumps(snapshot)
+            lines = "\n".join(settings.describe("list", area))
+            assert "unavailable now" not in lines and ("de now" if area == "keyboard" else "Europe/Berlin now") in lines, lines
+            assert run.call_count == 1 and run.call_args.args[0] == [ROOT / "core/libexec" / ("bro-" + area), "get"]
+
+
 def main():
+    check_live_lists()
     check_mouse_reader()
     with tempfile.TemporaryDirectory(prefix="bro-setting-catalog-") as directory:
         home = Path(directory)

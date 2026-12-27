@@ -256,6 +256,7 @@ static void draw(struct app *a) {
         !changed(a->shown->pixels, next->pixels, w, h, box)) return;
     if (!a->shown || a->x != a->shown_x || a->y != a->shown_y)
         zwlr_layer_surface_v1_set_margin(a->layer, a->y, 0, 0, a->x);
+    bool first = !a->shown;
     a->shown = next;
     a->shown_x = a->x;
     a->shown_y = a->y;
@@ -265,6 +266,7 @@ static void draw(struct app *a) {
     a->frame = wl_surface_frame(a->surface);
     wl_callback_add_listener(a->frame, &frame_listener, a);
     wl_surface_commit(a->surface);
+    if (first && a->tiles >= 0) puts("drawn");
 }
 
 static void configure(void *data, struct zwlr_layer_surface_v1 *layer,

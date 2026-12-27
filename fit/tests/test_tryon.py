@@ -21,16 +21,20 @@ class TryOn(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         home = self.home = Path(temp.name)
+        # The private HOME may be too deep for a Unix socket. Use the guard's short runtime for IPC.
+        runtime = tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"])
+        self.addCleanup(runtime.cleanup)
+        sockdir = Path(runtime.name) / "hypr/stand-in"
         self.icons = home / ".local/share/icons"
         self.state = home / ".local/state/hyprbro"
         self.saved = home / ".config/hyprbro/deck-overrides.json"
-        for folder in (self.icons, self.state, self.saved.parent, home / "run/hypr/stand-in", home / "bin"):
+        for folder in (self.icons, self.state, self.saved.parent, sockdir, home / "bin"):
             folder.mkdir(parents=True)
         for name in ("hyprctl", "gsettings", "systemctl", "notify-send"):
             (home / "bin" / name).write_text("#!/bin/sh\necho ok\n")
             (home / "bin" / name).chmod(0o755)
         self.env = {"PATH": f"{home}/bin:/usr/bin:/bin", "HOME": str(home), "LANG": "C.UTF-8", "HYPRBRO_ROOT": str(ROOT),
-                    "XDG_RUNTIME_DIR": str(home / "run"), "HYPRBRO_HYPR_SIG": "stand-in", "GSETTINGS_BACKEND": "memory",
+                    "XDG_RUNTIME_DIR": runtime.name, "HYPRBRO_HYPR_SIG": "stand-in", "GSETTINGS_BACKEND": "memory",
                     "HYPRBRO_FIT_SYNC": "1", "TMPDIR": str(home)}
         # Installed: the saved pointer, a still one because that is drawn sooner.
         self.mine = {"animation": "still", "look": "rainbow"}
@@ -41,7 +45,7 @@ class TryOn(unittest.TestCase):
         self.mixes = []      # what the floppy pointer was told
         self.bends = True
         server = socket.socket(socket.AF_UNIX)
-        server.bind(str(home / "run/hypr/stand-in/.socket.sock"))
+        server.bind(str(sockdir / ".socket.sock"))
         server.listen()
         self.addCleanup(server.close)
         threading.Thread(target=self.compositor, args=(server,), daemon=True).start()
@@ -92,7 +96,10 @@ class TryOn(unittest.TestCase):
 
     def test_an_evening_of_trying(self):
         self.assertTrue(self.say("hello")["live"])
+        shown = self.state / "fit/ride-pointer"
+        shown.write_text("stand-in HyprBro-Rainbow-Still 48 1111111111111111")
         worn = self.say("wear", {"size": 96})
+        self.assertFalse(shown.exists(), "a preview supersedes the previous Deck switch")
         self.assertEqual(worn["worn"], {"size": {"saved": 48, "now": 96}})
         self.assertEqual(self.heard, [("HyprBro-Rainbow-Still", 96, True)], "the pointer in use grows at once")
         self.until(lambda: "Trying" in self.heard[-1][0])

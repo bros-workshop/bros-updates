@@ -72,6 +72,7 @@ arcade unset sound
 arcade unset survivors.sound
 arcade unset volume
 arcade watch
+arrange my displays
 '
 bro_rescue_rule() {
     case "$1" in

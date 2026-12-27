@@ -18,6 +18,7 @@
         {"value": "smoke", "label": "Smoke", "help": "layered smoke curls upward as the window comes into view", "preview": {"image": "{root}/drip/customize/previews/fx-smoke.jpg", "loop": "{root}/drip/customize/previews/fx-smoke.webp"}},
         {"value": "daybreak", "label": "Daybreak", "help": "One bead of sun, a crown of light, and the shadow slides off the window.", "preview": {"image": "{root}/drip/customize/previews/fx-daybreak.jpg", "loop": "{root}/drip/customize/previews/fx-daybreak.mp4"}},
         {"value": "silk", "label": "Silk", "help": "The window whips out of the air as a silk scarf and shakes itself flat.", "preview": {"image": "{root}/drip/customize/previews/fx-silk.jpg", "loop": "{root}/drip/customize/previews/fx-silk.mp4"}},
+        {"value": "weave", "label": "Weave", "help": "Two strands of yarn knit the window from the bottom up. Pair it with Unravel for closing.", "preview": {"image": "{root}/drip/customize/previews/fx-weave.jpg", "loop": "{root}/drip/customize/previews/fx-weave.mp4"}},
         {"value": "pour", "label": "Pour", "help": "Folds of light pour out and slide into focus, never the same way twice in a row.", "preview": {"image": "{root}/drip/customize/previews/fx-pour.jpg", "loop": "{root}/drip/customize/previews/fx-pour.mp4"}}
       ] },
       {"key": "close_pool", "label": "Closing", "type": "pool", "default": ["burn"], "help": "Select one effect to use it every time, several to shuffle, or clear them all for Hyprland’s animation.", "min": 0, "choices": [
@@ -45,7 +46,7 @@
     ] },
     { "title": "Per app", "options": [
       {"key": "per_app", "label": "Apps with their own effects", "help": "first match wins; tap a field to cycle it, x removes the app", "type": "map", "placeholder": "app class, e.g. kitty", "default": {}, "fields": [
-        {"name": "open", "short": "in", "label": "Opening", "choices": ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "none"]},
+        {"name": "open", "short": "in", "label": "Opening", "choices": ["stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "weave", "none"]},
         {"name": "close", "short": "out", "label": "Closing", "choices": ["burn", "scatter", "glitch-out", "shatter", "slime", "unravel", "eclipse", "sleeve", "none"]}
       ] },
       {"key": "glitch_opt_in", "label": "Let 'surprise me' pick glitch", "type": "toggle", "default": false}

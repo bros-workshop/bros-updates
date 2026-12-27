@@ -9,15 +9,19 @@ Item {
     id:stage
     property var panel:null
     readonly property var app:panel?.app
-    readonly property string ref:panel?.shown?.ref||""
-    readonly property var value:panel?.shown?.value??(ref?panel.value(ref):null)
+    readonly property var setting:panel?.shown
+    readonly property string ref:visit?"":setting?.ref||""
+    // A visit lives only on this stage. Any setting gets the stage back immediately.
+    property string visit:""
+    onSettingChanged:if(setting?.ref)visit=""
+    readonly property var value:visit||(panel?.shown?.value??(ref?panel.value(ref):null))
     readonly property var field:panel?.fields[ref]||({})
-    readonly property string act:({"boombox.bruddy-level":"sound-level","boombox.bruddy-moves":"sound-moves",
+    readonly property string act:visit?"home":({"boombox.bruddy-level":"sound-level","boombox.bruddy-moves":"sound-moves",
         "boombox.bruddy-props":"sound-props","boombox.bruddy-magic":"sound-magic"})[ref]||ref||"rest"
     readonly property bool looks:["head","costume","hat","body","more_skater","build"].includes(act)
     readonly property bool talks:["talk","bubble_style","speaker_name"].includes(act)
     readonly property bool game:act==="games"
-    readonly property bool calm:!!app?.calm&&!playing
+    readonly property bool calm:(!!app?.calm&&!playing)||(!!visit&&panel?.value("motion")==="reduced")
     property bool playing:false
     readonly property bool off:panel?.value("enabled")==="off"
     readonly property int tall:Number(panel?.value("height")||72)
@@ -54,7 +58,9 @@ Item {
 
     readonly property real close:Math.max(wide,Math.min(5,view.height/(looks?158:talks?300:190),looks||act==="height"?9:talks?view.width/(strip?350:540):wide))
     readonly property bool roams:["rest","interactivity","wandering","games","screen_awareness","getting_around"].includes(act)
-    readonly property real zoom:roams?(act==="getting_around"?Math.max(wide,Math.min(close,view.width/(tall*6.4))):wide):close
+    // Fit the whole furnished tile even on a short stage with the tallest body.
+    readonly property real zoom:visit?Math.min(5,view.height/(tall*1.55),view.width/(tall*1.9))
+        :roams?(act==="getting_around"?Math.max(wide,Math.min(close,view.width/(tall*6.4))):wide):close
     readonly property real eyeX:act==="height"?home+26:home
     readonly property real eyeY:rule-view.height/zoom*(looks||act==="height"?.36:talks?.36:.22)
 
@@ -149,15 +155,18 @@ Item {
         function requestUpdate(){pulse.opacity=pulse.opacity===1?.999:1}
     }
 
-    readonly property string caption:ref?(field.label||""):"Little Bro"
+    readonly property string caption:visit?"Home preview":ref?(field.label||""):"Little Bro"
     readonly property string detail:{
         if(!panel)return ""
+        if(visit)return homes[visit]
         if(!ref)return [panel.label("head",panel.value("head")),panel.label("body",panel.value("body")),tall+" px"].join("  ·  ")
         if(field.type==="action")return ""
         return panel.label(ref,value)+(act==="idle_moments"&&shot.note?"  ·  "+shot.note:"")
     }
     readonly property string help:{
-        if(!ref)return off?"He is off on your desktop.":"Point at any setting to see it."
+        if(visit)return "Preview only. He still picks his own home."
+        if(!ref&&off)return board.rightEdge<190?"He’s off.":"He is off on your desktop."
+        if(!ref)return "Point at any setting to see it."
         const choice=(field.choices||[]).find(c=>c.value===value)
         return choice?.help||field.help||""
     }
@@ -183,13 +192,14 @@ Item {
             property real eyeY:stage.eyeY
             property bool ready:false
             scale:stage.zoom
-            x:-Math.max(0,Math.min(width*scale-view.width,eyeX*scale-view.width/2))
-            y:-Math.max(0,Math.min(height*scale-view.height,eyeY*scale-view.height/2))
+            x:stage.visit?view.width/2-stage.home*scale:-Math.max(0,Math.min(width*scale-view.width,eyeX*scale-view.width/2))
+            y:stage.visit?view.height/2-(stage.rule-stage.tall*.59)*scale:-Math.max(0,Math.min(height*scale-view.height,eyeY*scale-view.height/2))
             Behavior on scale {enabled:world.ready&&!stage.snug&&!stage.calm;NumberAnimation {duration:420;easing.type:Easing.InOutCubic}}
             Behavior on eyeX {enabled:world.ready&&!stage.snug&&!stage.calm;NumberAnimation {duration:420;easing.type:Easing.InOutCubic}}
             Behavior on eyeY {enabled:world.ready&&!stage.snug&&!stage.calm;NumberAnimation {duration:420;easing.type:Easing.InOutCubic}}
             Timer {running:true;interval:500;onTriggered:world.ready=true}
             Desk {
+                visible:!stage.visit
                 anchors.fill:parent
                 app:stage.app;ruleY:stage.rule;side:stage.side
                 photo:Qt.rect(stage.photoLeft,stage.rule-stage.rise,stage.photoWidth,stage.rise-12)
@@ -256,6 +266,12 @@ Item {
             }
         }
         Rectangle {anchors.fill:parent;color:"transparent";radius:12;border.width:1;border.color:Qt.alpha("#ffda86",stage.ref?.55:.22)}
+        A.Label {
+            visible:!!stage.visit&&!board.roomy&&!stage.failed
+            x:10;y:7;height:20
+            width:Math.max(0,view.width/2-stage.tall*stage.zoom*.8-x)
+            text:"Preview only";color:"#a9c6d6";font.pixelSize:12
+        }
         Column {
             visible:stage.failed;anchors.centerIn:parent;spacing:10
             Image {anchors.horizontalCenter:parent.horizontalCenter;source:stage.app?.localUrl(stage.app.rootPath+"/bruddy/customize/previews/house.png")||"";height:150;fillMode:Image.PreserveAspectFit}
@@ -268,27 +284,64 @@ Item {
             onClicked:stage.replay()
         }
     }
+    readonly property var homes:({cabin:"Cabin",greenhouse:"Greenhouse",orbit:"Space cabin"})
     readonly property int measured:ref==="height"?Number(value??tall):tall
     readonly property int saved:Number(panel?.fields.height?.current||0)
     Item {
         id:board
         readonly property bool roomy:stage.height>340
         width:parent.width;height:roomy?62:34;anchors.bottom:parent.bottom
+        readonly property real rightEdge:preview.visible?preview.x:wake.visible?wake.x:rhythmItem.visible?rhythmItem.x:width
         A.Label {
+            visible:!stage.visit
             id:heading;x:4;y:0;height:30;font.pixelSize:board.roomy?19:16;font.weight:Font.DemiBold;fontSizeMode:Text.FixedSize
-            text:stage.caption;width:Math.min(implicitWidth,parent.width*.5)
+            text:stage.caption;width:Math.min(implicitWidth,parent.width*.5,board.rightEdge-8)
         }
         A.Label {
+            visible:!stage.visit&&(!preview.visible||implicitWidth<=width)
             x:heading.x+heading.width+12;y:0;height:30;font.pixelSize:board.roomy?16:14;color:"#ffda86";font.weight:Font.DemiBold;fontSizeMode:Text.FixedSize
-            text:stage.detail;width:(rhythmItem.visible?rhythmItem.x:wake.visible?wake.x:parent.width)-x-10
+            text:stage.detail;width:Math.max(0,board.rightEdge-x-10)
         }
         A.Label {
-            visible:board.roomy;x:4;y:30;height:28;width:(rhythmItem.visible?rhythmItem.x:wake.visible?wake.x:parent.width)-12;color:"#a9c6d6"
+            visible:board.roomy;x:4;y:stage.visit?34:30;height:28;width:(stage.visit?parent.width:board.rightEdge)-8
+            horizontalAlignment:stage.visit?Text.AlignHCenter:Text.AlignLeft;color:"#a9c6d6"
             font.pixelSize:14;fontSizeMode:Text.FixedSize;text:stage.help
         }
         A.Chip {
+            id:preview
+            visible:!stage.failed&&!stage.visit&&(!stage.rhythm||stage.width>=640)
+            anchors.right:wake.visible?wake.left:rhythmItem.visible?rhythmItem.left:parent.right
+            anchors.rightMargin:wake.visible||rhythmItem.visible?8:0
+            y:board.roomy?12:0;text:"Preview homes";accent:"#ffda86"
+            onClicked:{
+                stage.visit="cabin"
+                choices.itemAt(0).forceActiveFocus(focusReason)
+            }
+        }
+        Row {
+            visible:!!stage.visit
+            anchors.horizontalCenter:parent.horizontalCenter;spacing:stage.width<340?2:6
+            // Keep the way back clear of the desktop switch, even on a double click.
+            A.Chip {
+                text:"‹ Back";Accessible.name:"Back";quiet:true;size:stage.width<340?12:13
+                width:implicitWidth-10
+                onClicked:{stage.visit="";preview.forceActiveFocus(focusReason)}
+            }
+            Item {width:stage.width<340?2:6;height:1}
+            Repeater {
+                id:choices
+                model:Object.keys(stage.homes)
+                A.Chip {
+                    required property string modelData
+                    text:stage.homes[modelData];size:stage.width<340?12:13
+                    picked:stage.visit===modelData;accent:"#ffda86"
+                    onClicked:stage.visit=modelData
+                }
+            }
+        }
+        A.Chip {
             id:wake
-            visible:stage.off&&stage.act!=="enabled"&&!stage.rhythm
+            visible:!stage.visit&&stage.off&&stage.act!=="enabled"&&!stage.rhythm
             anchors.right:parent.right;y:board.roomy?12:0;height:34;primary:true;accent:"#ffda86";text:"Turn him on"
             onClicked:stage.panel.set("enabled","on")
         }

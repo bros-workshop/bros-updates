@@ -50,11 +50,17 @@ else
     if [[ -f $dst && ! -L $dst ]] && grep -Eq '^Exec=(/usr/bin/)?cachyos-hello([[:space:]]|$)' "$dst"; then
         bro_put "$hidden" "$dst"
     fi
+    bro_put "$HYPRBRO_ROOT/apps/share/bros-deck.desktop" "$share/applications/bros-deck.desktop"
+    bro_put "$HYPRBRO_ROOT/apps/share/bros-deck.xml" "$share/mime/packages/bros-deck.xml"
     bro_put "$HYPRBRO_ROOT/apps/share/bros-apps.desktop" "$share/applications/bros-apps.desktop"
     bro_put "$HYPRBRO_ROOT/apps/share/bros-windows-program.desktop" "$share/applications/bros-windows-program.desktop"
     jq --arg root "$(bro_release_root)" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' \
         "$HYPRBRO_ROOT/apps/customize/apps.json" |
         bro_put_text "$share/hyprbro/customize/apps.json"
+fi
+if [[ -d $share/mime ]] && command -v update-mime-database >/dev/null; then
+    mkdir -p "$share/mime/packages"
+    update-mime-database "$share/mime"
 fi
 # What opens a Windows program is found through this index of the folder.
 if [[ -d $share/applications ]] && command -v update-desktop-database >/dev/null; then

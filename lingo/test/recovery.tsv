@@ -44,7 +44,7 @@ audit-37	no	shelf set profile cockpitx	next	bar set profile cockpit|bar profile 
 audit-38	partial	shelf frobnicate	next	help shelf|bar show|help bar
 audit-39	no	flpi the cube	next	cube right
 audit-40	no	plese rotate the cube backwardly	next	cube left
-audit-41	yes	make the wallpapers infinitess	next	deck set wallpapers.mode continuation
+audit-41	yes	make the wallpapers infinitess	next	set wallpaper mode continuation
 audit-42	yes	lock it banana	next	lock
 audit-43	partial	deck hellfire ride	next	deck ride hellfire
 audit-44	no	fx set portal open	next	drip set open portal
@@ -53,6 +53,7 @@ audit-46	partial	zone set 90 battery.screen_off	next	zone set battery.screen_off
 audit-47	no	kickflip set starfield backdrop	next	kickflip set backdrop starfield
 audit-48	partial	lock set rainglass background	next	lock set background rainglass
 top-level-typo	added	dekc ride hellfire	next	deck ride hellfire
+hardware-tv-typo	added	hardware tv-statu	next	hardware tv-status
 deck-name-typo	added	deck ride hlelfire	next	deck ride hellfire
 deck-alias-typo	added	longboard lsti	next	deck list
 deck-action-typo	added	deck cuurrent	next	deck current
@@ -82,8 +83,8 @@ sound-pack-typo	added	sound set pack arcdae	next	boombox set pack arcade
 sound-event-typo	added	sound set notfication off	next	boombox set notification off
 sound-volume-range	added	sound set volume 101	match	boombox set volume (?:[0-9]|[1-9][0-9]|100)
 bar-profile-typo	added	shelf set profile cockpti	next	bar set profile cockpit|bar profile cockpit
-phrase-filler-typo	added	plese make the wallpapers endless	next	deck set wallpapers.mode continuation
-phrase-literal-typo	added	make the walpapers infinite	next	deck set wallpapers.mode continuation
+phrase-filler-typo	added	plese make the wallpapers endless	next	set wallpaper mode continuation
+phrase-literal-typo	added	make the walpapers infinite	next	set wallpaper mode continuation
 phrase-slot-typo	added	ride the hlelfire deck	next	deck ride hellfire
 phrase-lock-extra	added	lock the screen banana	next	lock
 unknown-gibberish	added	qwzxv jjqppw	abstain	Lost me at

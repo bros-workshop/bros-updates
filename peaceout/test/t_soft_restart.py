@@ -195,6 +195,14 @@ class Restart(unittest.TestCase):
         self.assertNotIn("Install", ini)
         self.assertFalse(list(ROOT.glob("bros-keep-*@.service")))
 
+    def test_soft_reset_keeps_the_administrator_challenge(self):
+        import xml.etree.ElementTree as ET
+        action = ET.parse(ROOT / "dev.hyprbro.peaceout.soft-reset.policy").find("action")
+        self.assertEqual({a.get("key").split(".")[-1]: a.text for a in action.findall("annotate")},
+                         {"path": str(client.HELPER), "argv1": "request"})
+        self.assertEqual([a.text for a in action.find("defaults")], ["auth_admin"] * 3)
+        self.assertNotIn("/", action.findtext("message"))
+
     def test_devices_announced_again(self):
         """The real hook, in a sandbox: what a dock or printer started has to come back after Soft Reset."""
         with tempfile.TemporaryDirectory() as temp:

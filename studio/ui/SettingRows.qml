@@ -7,6 +7,7 @@ import "adaptive" as A
 Column {
     id:list
     required property OwnPage panel
+    property var previous:({})
     spacing:14
     function rowFor(key){for(let i=0;i<parts.count;i++){const row=parts.itemAt(i)?.rowFor(key);if(row)return row}return null}
     component Words:A.Label {height:implicitHeight;fontSizeMode:Text.FixedSize;wrapMode:Text.Wrap;elide:Text.ElideNone}
@@ -42,6 +43,8 @@ Column {
                     readonly property bool binary:!!yes&&!!no
                     readonly property bool picks:!binary&&opt.type==="choice"&&opt.choices?.length>0&&opt.choices.length<6
                     readonly property bool unread:!!list.panel.page.facts_pending&&opt.source==="pending"
+                    readonly property var reading:unread?list.previous[key]:opt.current
+                    readonly property bool waiting:unread&&(!binary||reading===undefined)
                     readonly property string failed:list.panel.problem(key)
                     readonly property bool under:list.panel.narrow&&picks
                     width:group.width;height:Math.max(60,about.height+26)+(under?46:0)
@@ -58,9 +61,9 @@ Column {
                         id:control;spacing:6
                         x:row.under?4:parent.width-width-2;y:row.under?about.y+about.height+9:(parent.height-height)/2
                         Switch {
-                            id:power;visible:row.binary&&!row.unread;width:100;height:34;padding:0
-                            enabled:!!row.opt.can_set
-                            checked:!!row.yes&&row.opt.current===row.yes.value;text:checked?"On":"Off"
+                            id:power;visible:row.binary&&!row.waiting;width:100;height:34;padding:0
+                            enabled:!row.unread&&!!row.opt.can_set
+                            checked:!!row.yes&&row.reading===row.yes.value;text:checked?"On":"Off"
                             Accessible.name:row.opt.label||"";Accessible.description:row.opt.help||""
                             onActiveFocusChanged:if(activeFocus)list.panel.reveal(row)
                             indicator:Rectangle {
@@ -72,7 +75,7 @@ Column {
                             contentItem:A.Label {text:power.text;rightPadding:58;horizontalAlignment:Text.AlignRight;font.pixelSize:14;color:power.checked?"#77f2e2":"#bbcede"}
                             onClicked:{
                                 const wanted=checked?row.yes.value:row.no.value
-                                checked=Qt.binding(()=>!!row.yes&&row.opt.current===row.yes.value)
+                                checked=Qt.binding(()=>!!row.yes&&row.reading===row.yes.value)
                                 list.panel.save(row.opt,wanted)
                             }
                         }
@@ -95,7 +98,7 @@ Column {
                             onClicked:list.panel.act(row.opt)
                         }
                         A.Label {
-                            visible:row.unread||row.opt.type==="readonly";height:34;font.pixelSize:15;color:"#c5dcea"
+                            visible:row.waiting||row.opt.type==="readonly";height:34;font.pixelSize:15;color:"#c5dcea"
                             text:row.unread?"Reading…":Nav.currentLabel(row.opt)||"None yet"
                         }
                         A.Chip {

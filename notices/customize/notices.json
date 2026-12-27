@@ -154,6 +154,16 @@
           "preview": {"image": "{root}/notices/customize/previews/doctor.jpg"}
         },
         {
+          "key": "house",
+          "mark": "checkup",
+          "button": "Set up",
+          "type": "action",
+          "label": "Start once with house settings",
+          "help": "Try a fresh desktop next time you sign in. Sign out again to go back to yours.",
+          "argv": ["bro", "house"],
+          "preview": "none: Takes effect at the next sign-in."
+        },
+        {
           "key": "log",
           "mark": "log",
           "button": "Open the log",

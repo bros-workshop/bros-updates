@@ -159,6 +159,18 @@ def main(argv):
     root = Path("/")
     if args[:1] == ["--root"] and len(args) >= 2:
         root, args = Path(args[1]), args[2:]
+    if args[:1] == ["versions"]:
+        # Pin asks about the whole lock together. Resolve every role against one inventory.
+        packages = installed(root)
+        for name in args[1:]:
+            role = role_of(name)
+            if role:
+                found = resolve(role, packages)
+                version = found.provided if found else ""
+            else:
+                version = packages.get(name, ("", ()))[0]
+            print(name, upstream(version) or "—")
+        return 0
     if len(args) != 2 or args[0] != "provider" or args[1] not in ROLES:
         sys.stderr.write("usage: roles.py [--root DIR] provider {%s}\n" % "|".join(ROLES))
         return 2

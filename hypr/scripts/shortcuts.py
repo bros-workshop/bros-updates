@@ -8,7 +8,11 @@ effect immediately and are saved to ~/.config/hypr/config/shortcuts-overrides.lu
 Live keys come from ~/.config/hypr/config/shortcuts.lua via `hyprctl repl`.
 Edition history and switching go through `bro shortcuts`.
 """
-import fcntl
+
+if __name__ == "__main__":
+    from overlay_toggle import open_or_close
+    _toggle = open_or_close("hypr-shortcuts")
+
 import hashlib
 import json
 import os
@@ -37,30 +41,6 @@ warnings.filterwarnings("ignore", category=DeprecationWarning)
 APP_ID_CLASS = "hypr-shortcuts"
 DEBUG = bool(os.environ.get("HYPR_SHORTCUTS_DEBUG"))
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
-LOCK_PATH = RUNTIME / "hypr-shortcuts.lock"
-
-# --------------------------------------------------------------------------
-# Single instance: pressing SUPER + / again closes the open overlay.
-# --------------------------------------------------------------------------
-
-def take_single_instance_lock():
-    """Returns the lock file, or closes the open overlay and exits (press SUPER + / again to close)."""
-    lock_file = LOCK_PATH.open("a+")
-    try:
-        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        try:
-            lock_file.seek(0)
-            os.kill(int(lock_file.read().strip()), signal.SIGTERM)
-        except (ValueError, ProcessLookupError, PermissionError):
-            pass
-        raise SystemExit
-    lock_file.seek(0)
-    lock_file.truncate()
-    lock_file.write(str(os.getpid()))
-    lock_file.flush()
-    return lock_file
-
 
 # --------------------------------------------------------------------------
 # Talking to Hyprland
@@ -288,7 +268,7 @@ def restore_if_free(entries):
 # per shortcut and per key, so a note follows its key through undo/restore.
 # --------------------------------------------------------------------------
 
-NOTES_PATH = Path.home() / ".config/hypr/config/shortcuts-notes.json"
+NOTES_PATH = Path(os.getenv("BROS_HOUSE") or Path.home()) / ".config/hypr/config/shortcuts-notes.json"
 NOTE_MAX = 20
 
 # Hand-picked aids where the letter isn't simply the first letter of a word in the description.
@@ -3195,8 +3175,9 @@ class App(Adw.Application):
         self.win.present()
 
 
-def main():
-    lock_file = take_single_instance_lock()  # noqa: F841 (held for the life of the process)
+def main(toggle):
+    if toggle.read(1):  # A second press during imports. Skip the window entirely.
+        return
     GLib.set_prgname(APP_ID_CLASS)
     GLib.set_application_name("Shortcuts")
     app = App()
@@ -3209,6 +3190,7 @@ def main():
         app.quit()
         return GLib.SOURCE_REMOVE
 
+    GLib.unix_fd_add_full(GLib.PRIORITY_DEFAULT, toggle.fileno(), GLib.IO_IN, quit_cleanly)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, quit_cleanly)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, quit_cleanly)
     try:
@@ -3221,4 +3203,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with _toggle:
+        main(_toggle)

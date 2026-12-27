@@ -22,12 +22,10 @@ races a foreground one on the same directory, and different themes never wait fo
 Rainbow themes go through build.py, and the other looks through
 render_looks.py.
 """
-import argparse
 import fcntl
 import json
 import os
 import sys
-import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -115,7 +113,7 @@ def cover(icons, deck, t, variant):
     """True when the installed theme is the wanted one but for the moving frames of another screen. A parked one
     is brought back for that."""
     folder, want = os.path.join(icons, t["theme"]), record_of(deck, t, variant)
-    if naming.covers(folder, want):
+    if naming.usable(folder) and naming.covers(folder, want):
         return True
     try:
         with Lock(t["theme"], wait=False):
@@ -125,7 +123,7 @@ def cover(icons, deck, t, variant):
         return False
 
 
-def have(icons, deck, t, want):
+def have(icons, deck, t, want, *, allow_stale=True):
     """-> the lines of `ensure --mode have`."""
     still = L.target(deck, "still")["theme"]
     if reuse(icons, deck, t, want):
@@ -134,6 +132,8 @@ def have(icons, deck, t, want):
         return ["stale %s" % t["theme"], "later"]
     if want != "still" and reuse(icons, deck, t, "still"):
         return ["standin %s" % still, "later"]
+    if not allow_stale:  # A Deck ride must not switch to an unrelated palette under the same name.
+        return ["later"]
     for name in (t["theme"], still):
         if complete(icons, name) and naming.fits(os.path.join(icons, name), naming.sizes(deck)):
             return ["stale %s" % name, "later"]
@@ -141,6 +141,9 @@ def have(icons, deck, t, want):
 
 
 def draw(out, name, deck_path, look, variant, lean, goofy, style, force=False):
+    # A damaged installation may still carry the right stamp. The builder trusts it unless forced.
+    if os.path.isfile(os.path.join(out, ".hyprbro-fit-stamp")) and not naming.usable(out):
+        force = True
     sizes = naming.sizes(fitdeck.load(deck_path))
     if look == "rainbow":
         import build as B
@@ -155,6 +158,8 @@ def build_one(icons, name, deck_path, look, variant, lean, goofy, style, force=F
 
 
 def main():
+    import argparse
+    import tempfile
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["ensure"])
     ap.add_argument("--level", default=None)

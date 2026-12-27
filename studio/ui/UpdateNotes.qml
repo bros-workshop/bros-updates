@@ -75,6 +75,17 @@ Item {
         glide.duration=Math.min(700,260+Math.abs(y-view.contentY)*.14)
         glide.start()
     }
+    property int matchLine:-1
+    property int matchEnd:matchLine
+    function revealMatch(){
+        if(matchLine<0)return
+        const row=parts.itemAt(0)?.lines.itemAt(matchLine)
+        if(!row)return
+        glide.stop()
+        settle()
+        const target=row.mapToItem(sheet,0,0).y+sheet.y-Math.min(view.height*.2,70)
+        view.contentY=Math.max(0,Math.min(view.contentHeight-view.height,target))
+    }
     function start(){view.forceActiveFocus()}
     onSourceChanged:{glide.stop();going=-1;view.contentY=0;soon.restart()}
     Timer {id:soon;interval:0;onTriggered:reader.settle()}
@@ -135,7 +146,16 @@ Item {
                             readonly property bool lead:reader.lead(block.index,index)
                             readonly property real indent:kind==="heading"?0:Math.max(0,modelData[1]-2)*reader.size*.42
                             // The list beside the notes already says the short line.
-                            visible:kind!=="short"||!reader.beside
+                            readonly property bool matched:block.index===0&&reader.matchLine>=0&&index>=reader.matchLine&&index<=reader.matchEnd
+                            visible:matched||kind!=="short"||!reader.beside
+                            Loader {
+                                active:parent.matched;z:-1
+                                x:-5;width:parent.width+10;height:parent.height
+                                sourceComponent:Rectangle {
+                                    radius:4;color:"#194058"
+                                    Rectangle {width:2;height:parent.height;color:"#7effd8"}
+                                }
+                            }
                             x:indent;width:parent.width-indent
                             height:kind==="gap"?Math.round(reader.size*(lead?1.5:1.35)):implicitHeight
                             text:modelData[2]

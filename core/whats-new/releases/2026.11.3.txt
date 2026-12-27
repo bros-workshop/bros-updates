@@ -1,0 +1,5 @@
+Studio now saves all six Typeset techniques for each role.
+
+Choose Loom, Focus, Fade, Dust, Filament, or Weave independently for the title, body, app label, and replacement text. The default speed is 25%. Prism and Typeset require the BrOS build of Noctalia, whose recipe and source patches are included.
+
+Includes the prior Stable desktop changes: scrolling Wi-Fi picker, notification history, workspace count, Night Market unlock text, Show Off, and new Studio options.

@@ -7,8 +7,8 @@
 #   3. headless stage, less motion, short cut
 #   4. Zalgo showcase through the outro, with a deck and opt-in state canary
 #   5. the window path on a HOST compositor of the test's own: fullscreen + focus, focus loss ends it
-#   6. the NEW show (lib/showoff/live.py), bars 1-12 on a test host with stand-in files and no sound: a clean run,
-#      and a run with no deck stage able to start (it must still reach its end)
+#   6. the NEW show (lib/showoff/live.py), bars 1-22 on a test host with muted sound, including the first wipe between Decks,
+#      a key during warm-up, and bars 1-12 with no deck stage able to start (it must still reach its end)
 #   + a settings canary: the throwaway HOME's config is hashed before/after, and nothing may appear outside
 #     ~/.cache/hyprbro/showoff.
 # Every compositor run takes ~/.cache/hyprbro/qemu/vm.lock (shared with the other components' nested tests).

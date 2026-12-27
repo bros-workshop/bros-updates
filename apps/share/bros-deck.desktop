@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Add a Deck
+Exec=env BROS_DECK_REVIEW=1 bro deck import -- %f
+Icon=preferences-desktop-theme
+Terminal=false
+NoDisplay=true
+MimeType=application/x-bros-deck;

@@ -36,6 +36,7 @@
             "daybreak",
             "silk",
             "pour",
+            "weave",
             "glitch"
           ],
           "label": {
@@ -58,6 +59,7 @@
             "daybreak": "../drip/customize/previews/fx-daybreak.jpg",
             "silk": "../drip/customize/previews/fx-silk.jpg",
             "pour": "../drip/customize/previews/fx-pour.jpg",
+            "weave": "../drip/customize/previews/fx-weave.jpg",
             "glitch": "../drip/customize/previews/fx-glitch.jpg",
             "shuffle": "../drip/customize/previews/weighted-open-0.jpg",
             "none": "../drip/customize/previews/enabled-0.jpg"
@@ -71,6 +73,7 @@
             "daybreak": "../drip/customize/previews/fx-daybreak.mp4",
             "silk": "../drip/customize/previews/fx-silk.mp4",
             "pour": "../drip/customize/previews/fx-pour.mp4",
+            "weave": "../drip/customize/previews/fx-weave.mp4",
             "glitch": "../drip/customize/previews/fx-glitch.webp"
           }
         },

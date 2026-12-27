@@ -245,7 +245,10 @@ class Deck:
         st.eval('hl.window_rule({ name = "studio-split", match = { title = "^BrOS Studio$" }, '
                 'suppress_event = "fullscreen maximize" })')
         # Studio warms up behind the curtain, where a closing effect has no frames to play in and would wait for the film.
-        st.eval('hl.window_rule({ name = "studio-warming", match = { title = "^Studio warming$" }, no_anim = true })')
+        # Warm the actual split layout. At 1280 logical pixels each tile
+        # gets 625 after gaps. The shelf and vertical gaps use 55 pixels.
+        st.eval('hl.window_rule({ name = "studio-warming", match = { title = "^Studio warming$" }, '
+                'no_anim = true, float = true, size = { "625", "%d" } })' % (self.show.deck_size[1] - 55))
         st.eval('hl.bind("mouse:272", hl.dsp.window.drag())')
         # Draw the still before the live wallpaper, regardless of map order.
         st.eval('hl.layer_rule({ name = "film-wall", match = { namespace = "^bro-showoff-backdrop-.*" }, order = 1 })')
@@ -310,8 +313,10 @@ class Deck:
                 self.actor = st.spawn([sys.executable, "-IB", str(env.ROOT / "bruddy/src/desktop.py")],
                                       log_name="pet.log", extra_env={
                                           "HYPRBRO_BRUDDY_SURFACE": str(self.binary("bruddy/surface"))})
+                w, h = show.deck_pixels
                 self.ui = st.spawn(["qs", "-p", str(UI / "film.qml")], log_name="ui.log", extra_env={
-                    "FILM_CLOCK": str(show.clock_file), "FILM_SCENE": str(path), "FILM_WIDTH": str(show.deck_pixels[0]), "SHOWOFF_MOTION": "full"})
+                    "FILM_CLOCK": str(show.clock_file), "FILM_SCENE": str(path), "FILM_WIDTH": str(w),
+                    "FILM_TRAY_WIDTH": str(min(3840, 2 * max(w, (h * 16 + 8) // 9))), "SHOWOFF_MOTION": "full"})
             label = f"{self.id} {name} #{self.serial}"
             wait_for(show, lambda: self.layer("bro-showoff-backdrop-" + str(self.serial)), label)
             mark("wallpaper")
@@ -427,7 +432,7 @@ class Deck:
             self.st.dispatch('hl.dsp.focus({ workspace = "1" })')
 
     def visible(self, b):
-        return (self.ready and self.name == b.deck and self.st.alive() and self.bar.alive()
+        return (self.start_finished and self.ready and self.name == b.deck and self.st.alive() and self.bar.alive()
                 and self.ui.poll() is None and self.actor.poll() is None)
 
     def prepare_studio(self):

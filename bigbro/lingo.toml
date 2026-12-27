@@ -20,6 +20,19 @@ theme = "the machine"
 summary = "open Big Bro"
 
 [[command]]
+path = "bigbro disks"
+summary = "see disks, partitions and free space"
+body = "Choose a mount to count its largest folders and files. The count stays on that mount and you can stop it at any time."
+safety = "read"
+examples = [["bro show my disks", "see the disk map in Big Bro"]]
+
+[[phrase]]
+say = ["show (me) my disks|drives|partitions", "list my disks|drives|partitions", "show (me) the disk map", "open (the) disk map", "show (me) my disk partitions", "how much space is on each drive"]
+run = "bigbro disks"
+theme = "the machine"
+summary = "see disks and free space"
+
+[[command]]
 path = "bigbro desk"
 summary = "choose workspaces and speakers for next time you dock"
 safety = "read"

@@ -379,6 +379,8 @@ shortcuts new
 shortcuts old
 shortcuts status
 show
+show my TV fit
+show my disks
 show my iphone notices here
 show off
 show off --motion full
@@ -668,6 +670,7 @@ speakeasy unset typing
 spot
 spot --print
 start low hp at 20 percent
+start once with house settings
 stop reading the screen
 stop using my backpack
 studio

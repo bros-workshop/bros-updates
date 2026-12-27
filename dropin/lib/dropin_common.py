@@ -119,8 +119,17 @@ def panel_size(rig_path=None):
                 return int(p["width"]), int(p["height"])
         mons = rig.get("monitors") or rig.get("displays") or []
         if isinstance(mons, list):
-            for m in sorted(mons, key=lambda m: 0 if str(m.get("name", "")).startswith(("eDP", "LVDS", "DSI")) else 1):
-                if isinstance(m, dict) and m.get("width") and m.get("height"):
+            # Spotter stores the connector separately from the EDID display name.
+            # Match the early boot DRM choice even before a compositor is running.
+            def external(m):
+                connector = m.get("connector") or m.get("name") or ""
+                return not (m.get("internal") or str(connector).startswith(("eDP", "LVDS", "DSI")))
+
+            for m in sorted((m for m in mons if isinstance(m, dict)), key=external):
+                mode = re.match(r"^(\d+)x(\d+)", str(m.get("preferred_mode")))
+                if mode:
+                    return int(mode[1]), int(mode[2])
+                if m.get("width") and m.get("height"):
                     return int(m["width"]), int(m["height"])
     best = None
     try:

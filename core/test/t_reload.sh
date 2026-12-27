@@ -148,6 +148,25 @@ ride six
 rested
 check "another compositor: the ride reloads, and is never sent the switch" test "$(stamp)" != "$s0" -a "$(grep -c 'rewritten = true' "$hc.log")" = 1
 check "…and gets the pointer by itself, once" test "$(grep -c 'setcursor Neon 48' "$hc.log")" = 1
+# Two Decks can ask for the same look, or for different colors under exactly the same name.
+(
+    . "$R/core/lib/hooks.sh"
+    export HYPRBRO_HALFPIPE_DIR=$hp
+    mkdir -p "$st/fit" "$hp/second"
+    : >"$hp/second/manifest"
+    : >"$hc.log"
+    switch() {
+        echo longboard >"$st/reload.pending"
+        bro_ride_commit "HyprBro-Twotone 48" "" "$1"
+    }
+    switch 1111111111111111
+    switch 1111111111111111
+    switch 2222222222222222
+    switch 1111111111111111
+    HYPRBRO_HYPR_SIG=second switch 1111111111111111
+    grep -c 'cursor = { theme = "HyprBro-Twotone"' "$hc.log" >"$W/loads"
+)
+check "same pointer skipped, recolor, return and new session loaded" test "$(cat "$W/loads")" = 4
 export HYPRBRO_NO_LIVE=1
 unset HYPRBRO_HYPR_SIG HYPRBRO_HYPRCTL
 

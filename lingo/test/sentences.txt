@@ -170,6 +170,10 @@ do I need to restart to finish updating|bro update finish
 preview the update notes draft.txt|bro update preview draft.txt
 show me the release notes in next.txt|bro update preview next.txt
 show me the release notes|bro whats new
+show my TV fit|bro hardware tv-status
+what changed between 2026.12.4 and 2026.12.6|bro whats new between 2026.12.4 and 2026.12.6
+what changed for Halfpipe since my last update|bro whats new for 'Halfpipe since my last update'
+what changed for Little Bro since 2026.12.4|bro whats new for 'Little Bro since 2026.12.4'
 open the release notes|bro toggles updates notes
 open update notes|bro toggles updates notes
 read the release notes in Toggles|bro toggles updates notes

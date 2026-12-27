@@ -1011,7 +1011,7 @@ ShellRoot {
             visible: app.adaptive
             studio: app
             live: demoSession
-            covered: confirmDialog.visible || resetDialog.visible
+            covered: confirmDialog.visible || resetDialog.visible || adaptiveView.editor.askingAboutDeck
             onRefreshRequested: providerSchedule.restart()
             onImportRequested: files.open()
             onDefaultsRequested: resetDialog.open()
@@ -1019,7 +1019,7 @@ ShellRoot {
         }
         Shortcut {
             sequence: "/"
-            enabled: !search.activeFocus && !(win.activeFocusItem instanceof TextInput)
+            enabled: !adaptiveView.editor.askingAboutDeck && !search.activeFocus && !(win.activeFocusItem instanceof TextInput)
             onActivated: app.adaptive ? adaptiveView.search() : search.forceActiveFocus()
         }
         Shortcut {
@@ -1035,12 +1035,13 @@ ShellRoot {
         }
         Shortcut {
             sequence: "Ctrl+F"
+            enabled: !adaptiveView.editor.askingAboutDeck
             onActivated: app.adaptive ? adaptiveView.search() : search.forceActiveFocus()
         }
         Shortcut {
             sequence: "Escape"
             enabled: !(option.map_target === "output" && rangeLoader.item?.adding)
-                && !adaptiveView.editor.rules?.choosing
+                && !adaptiveView.editor.rules?.choosing && !adaptiveView.editor.askingAboutDeck
             onActivated: {
                 if (app.playingSound)
                     app.stopAudition();

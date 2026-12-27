@@ -51,7 +51,7 @@ struct watch {
     struct ext_idle_notification_v1 *n_again;   // a game held the saver and says nothing when it ends: look again
     bool saver_idle, screen_idle, suspend_idle;
     bool blocked_idle;          // went idle while a gate held: re-arm when the gate clears
-    char blocked_why[96];
+    char blocked_why[128];
     struct hyprland_lock_notification_v1 *lockn;
     bool locked, dpms_off;
     bool lid_closed, lid_battery, power_known, covered;
@@ -299,7 +299,7 @@ static const char *playing(struct watch *w) {
 // logind still refuses to sleep while a program holds a "sleep" block, on battery too. Then n_idled() knocks for the
 // battery-sleep helper (peaceout/root/battery-sleep), which checks everything again for itself.
 static const char *gate(struct watch *w, bool for_suspend) {
-    static char why[96];
+    static char why[sizeof w->blocked_why];
     if (user_inhibited(w)) return "bro zone inhibit";
     if (w->caffeine && (for_suspend || caffeine_holds_the_screen)) return "Caffeine";
     int d = dbus_inhibits(w);
@@ -1054,19 +1054,29 @@ static void handle_client(struct watch *w, int fd) {
     close(fd);
 }
 
+bool zone_ctl_address(struct sockaddr_un *address, const char *dir) {
+    static const char suffix[] = "/zone.sock";
+    size_t len = strlen(dir);
+    if (len > sizeof address->sun_path - sizeof suffix) return false;
+    memcpy(address->sun_path, dir, len);
+    memcpy(address->sun_path + len, suffix, sizeof suffix);
+    return true;
+}
+
 static int open_ctl(void) {
-    char p[1200];
-    snprintf(p, sizeof p, "%s/zone.sock", bro_runtime_dir());
-    unlink(p);
-    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     struct sockaddr_un a = {.sun_family = AF_UNIX};
-    snprintf(a.sun_path, sizeof a.sun_path, "%s", p);
+    if (!zone_ctl_address(&a, bro_runtime_dir())) {
+        LOGE("control socket: %s", strerror(ENAMETOOLONG));
+        return -1;
+    }
+    unlink(a.sun_path);
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (fd < 0 || bind(fd, (struct sockaddr *)&a, sizeof a) < 0 || listen(fd, 32) < 0) {
-        LOGE("control socket %s: %s", p, strerror(errno));
+        LOGE("control socket %s: %s", a.sun_path, strerror(errno));
         if (fd >= 0) close(fd);
         return -1;
     }
-    chmod(p, 0600);
+    chmod(a.sun_path, 0600);
     return fd;
 }
 
@@ -1238,9 +1248,8 @@ int zone_watch_main(int argc, char **argv) {
     w->covered = false;
     dpms(w, true);   // never leave the screens dark behind us
     wl_display_roundtrip(a->dpy);
-    char sp[1200];
-    snprintf(sp, sizeof sp, "%s/zone.sock", bro_runtime_dir());
-    unlink(sp);
+    struct sockaddr_un ctl;
+    if (w->ctl_fd >= 0 && zone_ctl_address(&ctl, bro_runtime_dir())) unlink(ctl.sun_path);
     bro_wl_disconnect(a);
     if (w->sys) sd_bus_flush_close_unref(w->sys);
     if (w->mon) sd_bus_flush_close_unref(w->mon);

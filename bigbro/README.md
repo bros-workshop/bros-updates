@@ -121,6 +121,14 @@ The graph leaves missing intervals empty. An available GPU clock is labeled in M
 
 Storage shows the space used and free on the drive containing Home. A low-priority worker counts allocated blocks in Home, including hidden folders, without reading file contents. It skips links and nested mounts and counts hard links once. The list shows the 48 largest directories at each level and combines the rest with files in that folder. Selecting a directory starts a fresh count there. Back restores a finished count or restarts an unfinished one. Closing, folding or asking something else stops the worker. No list is saved.
 
+Choose **Storage → Disks and partitions** or say `bro show my disks`. Select a disk to see its partitions, then choose **Count files** on a mounted volume. Open a folder to count just that folder. **Stop** cancels the count. **Refresh** on the disk map checks for newly connected drives.
+
+On the disk map, press **Alt+Up** to go up a folder or **Alt+Left** to go back. Press **F5** to refresh the map or count the current folder again. F5 leaves a running count alone. Finish or clear any message you’re typing first.
+
+After the count finishes, click a row marked **Show in Files** to highlight that file in its folder. You can also press Tab to reach the list, use the arrow keys and press Enter. Big Bro checks that the file and drive still match the count. If they changed, choose **Refresh**. If Files didn’t respond, try the row again. When Big Bro can’t identify a drive, you can still read the list. Selecting a row never asks Files to open or run the file.
+
+**Up one folder** can bring back a recent count of a large folder. **Snapshot** shows when Big Bro counted it. A file deeper in the folder may have changed since then. Choose **Refresh** in the folder to count it again. Big Bro keeps at most one previous count in memory and reuses it only within five minutes. He checks the drive, folder and listed items before showing it again. Closing the disk explorer drops that count.
+
 Apps and system includes readable parts of /usr, /opt, /etc and /var/lib. Package downloads covers the pacman cache. Each starts at a separate verified root on the Home filesystem. Other is the positive balance against reported use. Allocations can exceed reported use when blocks are shared. The negative balance is the net difference, not a measurement of shared space or a promise of what removal would free. Restore points have no separate estimate.
 
 A timed move covers the selected app’s playback, including its saved output. Mixer owns the change and timer, so the move can finish with Big Bro closed. It leaves the microphone and default output alone. A later manual choice takes precedence. An ambiguous app, split route or changed endpoint needs another look. The result checks playback links and the saved choice, which cannot establish whether a listener hears sound.

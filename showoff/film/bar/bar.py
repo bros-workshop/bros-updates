@@ -662,10 +662,7 @@ def start_bar(stage, deck_name: str, run_dir: Path, *, settle: float = 4.0, test
         out.unlink(missing_ok=True)
         e = stage.client_env()
         e.update(extra)
-        with open(out, "w") as f:
-            bar.proc = subprocess.Popen(["/usr/bin/noctalia"], env=e, stdin=subprocess.DEVNULL, stdout=f, stderr=f,
-                                        start_new_session=True)
-        stage.children.append(bar.proc)
+        bar.proc = stage.spawn(["/usr/bin/noctalia"], extra_env=extra, log_name=str(out))
         ipc = Path(stage.runtime) / f"noctalia-{stage.wl}.sock"
         _wait(ipc.is_socket, 20, "the IPC socket", bar)
         _wait(lambda: any(l["namespace"].startswith("noctalia-bar-") for l in bar.layers()), 20, "the bar layer", bar)

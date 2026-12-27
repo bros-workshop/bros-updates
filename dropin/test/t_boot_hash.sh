@@ -36,6 +36,10 @@ expect() { # same|diff LABEL
 }
 base=$(hash)
 [ -n "$base" ] && ok "hash $base" || bad "no hash"
+printf '%s\n' '{"monitors":[{"connector":"DP-1","preferred_mode":"3840x2160","width":3840,"height":2160},{"connector":"eDP-1","internal":true,"name":"Panel","preferred_mode":"1920x1080"}]}' > "$W/rig.json"
+expect same "a second display does not move the boot screens off the internal panel"
+sed -i 's/1920x1080/2560x1600/' "$W/rig.json"
+expect diff "an actual boot panel change still matters"
 sedit() { # FILE EXPR: edit a copy, insist that it changed something
     local f="$W/src/$1"; cp "$f" "$f.before"; sed -i "$2" "$f"
     cmp -s "$f" "$f.before" && bad "test edit did nothing: $1 $2"; rm -f "$f.before"

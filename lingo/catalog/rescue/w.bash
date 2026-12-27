@@ -87,6 +87,8 @@ what happened to my shortcuts
 what is my home base
 what timers are running
 whats new
+whats new history
+whats new since last
 when was my last backup
 where
 where --path local
@@ -225,9 +227,11 @@ bro_rescue_flag() {
 }
 bro_rescue_shape() {
     case "$route" in
-        wallpaper|'wallpaper folders'|'wallpaper keep'|'wallpaper list'|'wallpaper next'|'wallpaper pick'|'wallpaper prev'|'wallpaper preview-active'|'wallpaper refresh'|'wallpaper status'|'wallpaper tidy'|'wallpaper undo'|welcome|'welcome check'|'welcome quit'|'welcome serve'|'welcome status'|'welcome wordcraft'|'whats new'|why|wifi|'wifi off'|'wifi on'|'wifi status'|window|wordgrab|'wordgrab window'|workspaces|'workspaces status')
+        wallpaper|'wallpaper folders'|'wallpaper keep'|'wallpaper list'|'wallpaper next'|'wallpaper pick'|'wallpaper prev'|'wallpaper preview-active'|'wallpaper refresh'|'wallpaper status'|'wallpaper tidy'|'wallpaper undo'|welcome|'welcome check'|'welcome quit'|'welcome serve'|'welcome status'|'welcome wordcraft'|'whats new history'|'whats new since last'|why|wifi|'wifi off'|'wifi on'|'wifi status'|window|wordgrab|'wordgrab window'|workspaces|'workspaces status')
             (( $# > 0 )) && return 0 ;;
-        'wallpaper try'|'welcome janitor'|'wifi airplane')
+        'whats new')
+            (( $# > 1 )) && return 0 ;;
+        'wallpaper try'|'welcome janitor'|'whats new since'|'wifi airplane')
             (( $# < 1 )) && return 0
             (( $# > 1 )) && return 0 ;;
         'wallpaper follow-deck')
@@ -242,8 +246,11 @@ bro_rescue_shape() {
             (( $# < 2 )) && return 0
             (( $# > 2 )) && return 0
             if (( $# >= 1 )); then case "${1}" in count) ;; *) return 0 ;; esac; fi ;;
-        'wallpaper add'|'wallpaper remove'|'wallpaper set')
+        'wallpaper add'|'wallpaper remove'|'wallpaper set'|'whats new for'|'whats new search')
             (( $# < 1 )) && return 0 ;;
+        'whats new between')
+            (( $# < 3 )) && return 0
+            (( $# > 3 )) && return 0 ;;
         'wallpaper mode')
             (( $# < 1 )) && return 0
             (( $# > 1 )) && return 0

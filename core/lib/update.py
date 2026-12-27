@@ -1324,9 +1324,115 @@ def restore_previous_shortcuts(tree):
             raise UpdateError(f"Could not restore your previous shortcuts: {exc}") from exc
 
 
+def picker_personal(path):
+    # The old installer replaces an unrecorded file and uninstalls an
+    # identical one. It treats a non-owning row as a personal edit.
+    rows = [r for r in manifest_rows("core") if r[2] != str(path)]
+    rows.append(("personal", "keep", str(path)))
+    write(manifest_path("core"), "".join("\t".join(row) + "\n" for row in rows))
+
+
+def picker_move(src, dst):
+    # RENAME_NOREPLACE works for directories and dangling links too.
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.renameat2(-100, os.fsencode(src), -100, os.fsencode(dst), 1):
+        raise OSError(ctypes.get_errno(), f"Could not move {src} to {dst} without replacing a file.")
+
+
+def restore_picker_offer():
+    journal = STATE / "picker-offer.json"
+    record = read(journal, None)
+    if record is None:
+        return
+    policy = Path(record["path"])
+    if (policy.name != "xdph.conf" or not under_home(policy)
+            or str(policy.parent.resolve(strict=True)) != record["parent"]
+            or not re.fullmatch("[0-9a-f]{32}", record["id"])):
+        raise ValueError("The portal configuration folder changed during Undo.")
+    _test_fence(policy)
+    offer = policy.with_name("xdph.conf.hyprbro-new")
+    folder = offer.parent / (".bros-picker-" + record["id"])
+    saved, candidate = folder / "saved", folder / "offered"
+    if folder.is_symlink():
+        raise ValueError("The screen picker recovery folder changed.")
+    if os.path.lexists(saved):
+        if os.path.lexists(offer):
+            picker_move(offer, candidate)
+        picker_move(saved, offer)
+    if os.path.lexists(candidate):
+        if (stat.S_ISREG(candidate.lstat().st_mode)
+                and hashlib.sha256(candidate.read_bytes()).hexdigest() == record["sha"]):
+            candidate.unlink()
+        else:
+            print(f"Kept a newer portal file at {candidate}.")
+    if "mode" in record:
+        # Old bro_put chmods an identical base and takes ownership even
+        # when it was the user's file. Only restore that exact inode.
+        picker_personal(policy)
+        if not policy.is_symlink() and policy.is_file():
+            fd = os.open(policy, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            try:
+                st = os.fstat(fd)
+                if [st.st_dev, st.st_ino] == record["file"]:
+                    os.fchmod(fd, record["mode"])
+            finally:
+                os.close(fd)
+    with suppress(OSError):
+        folder.rmdir()
+    journal.unlink()
+
+
+@contextmanager
+def picker_offer(tree, components):
+    # Complete an interrupted install before retries or a recovery reinstall.
+    restore_picker_offer()
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+    policy = Path(os.environ.get("HYPRBRO_HYPR") or config / "hypr") / "xdph.conf"
+    offer = policy.with_name("xdph.conf.hyprbro-new")
+    legacy = tree / "hypr/xdph.conf"
+    env = Path(os.environ.get("HYPRBRO_CONFIG") or config / "hyprbro") / "env"
+    if ("core" not in components or (tree / "core/session/bros-share-picker").is_file()
+            or not legacy.is_file() or not os.path.lexists(policy) or not under_home(policy)
+            or (env.is_file() and b"adopted=1" in env.read_bytes().splitlines())):
+        yield
+        return
+    _test_fence(policy)
+    owner = next((sha for sha, kind, name in reversed(manifest_rows("core")) if name == str(policy)), None)
+    if policy.exists() and not policy.is_file():
+        raise ValueError(f"The older desktop cannot read {policy} as a regular file.")
+    current = None if policy.is_symlink() else hashlib.sha256(policy.read_bytes()).hexdigest()
+    if current and current == owner:
+        yield
+        return
+    if not owner or owner == "-" or policy.is_symlink():
+        picker_personal(policy)
+    token = uuid4().hex
+    record = dict(id=token, path=str(policy), parent=str(policy.parent.resolve()),
+                  sha=hashlib.sha256(legacy.read_bytes()).hexdigest())
+    if current == record["sha"]:
+        st = policy.lstat()
+        record.update(mode=stat.S_IMODE(st.st_mode), file=[st.st_dev, st.st_ino])
+    if "mode" not in record and not os.path.lexists(offer):
+        yield
+        return
+    # Leave the active policy in place. Only an old installer with an
+    # existing sidecar needs a private spot for the old file on that disk.
+    folder = offer.parent / (".bros-picker-" + token)
+    folder.mkdir(mode=0o700)
+    save(STATE / "picker-offer.json", record)
+    try:
+        if os.path.lexists(offer):
+            picker_move(offer, folder / "saved")
+        yield
+    finally:
+        restore_picker_offer()
+
+
 def install(ident, components, *, user_only=False, extra=None, **options):
-    shell(RELEASE / ident, "install", "--restart", "--no-root" if user_only else "--force-root", "--no-packages", "--yes",
-          "--only", ",".join(components), extra=extra, no_new_privs=user_only and fixed_runtime_present(), **options)
+    with picker_offer(RELEASE / ident, components):
+        shell(RELEASE / ident, "install", "--restart", "--no-root" if user_only else "--force-root", "--no-packages", "--yes",
+              "--only", ",".join(components), extra=extra, no_new_privs=user_only and fixed_runtime_present(), **options)
 
 
 def install_edge(ident, components):
@@ -2711,6 +2817,8 @@ def component_plan(tree, installed, *, system_applied=False, previous=None):
                if not dormant_path(name).is_file()
                and (previous is None or not os.access(previous / name / "hooks/install", os.X_OK))}
     require_component_names(waiting)
+    # A workbench PC whose system parts are put in right after the desktop, by a kit of their own.
+    system_applied = system_applied or os.environ.get("HYPRBRO_SYSTEM_PARTS_FOLLOW") == "1"
     if not system_applied and any(os.access(tree / name / "hooks/install-root", os.X_OK) for name in waiting):
         raise UpdateError("A new desktop component needs system setup this release cannot add.")
     check_tree(tree, waiting, check_version=False)

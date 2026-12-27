@@ -9,6 +9,8 @@ from math import ceil, dist, exp, pi, sin, sqrt
 from . import dismount, edges, evening, hangout, pastimes, rail, stance, turns
 from .motion import ease, mix, pose, setlimb
 
+BREATH_FRAMES = 36
+BREATH_SECONDS = (4., 3.8, 4.15)
 ACTS = ("stretch", "yoga", "push_ups", "magic_trick")
 DURATION = {**pastimes.LENGTH, "floor_sit": 1.5, "get_up": 1.9, "notice": 1.1, "turn": .55, **dict.fromkeys(ACTS, 9.)}
 
@@ -139,6 +141,84 @@ def floor(v, t, up=False, variant=1):
         setlimb(v, j, root, knee, foot, .13*low, sh, el, hand)
 
 
+def watch_light(ctx, t, v, dress):
+    """One point of light, over the figure and inside the same tile."""
+    from . import conjure
+    x, y, strength = dress["light_at"]
+    color = conjure.dye(dress["head"], .26)
+    radius = 5.8+.55*sin(3*t)
+    conjure.glow(ctx, x, y, 2.3*radius, conjure.INK, .86*strength)
+    conjure.star(ctx, x, y, radius, color, strength, .19*sin(t))
+    # Only the painter can witness a lit frame. Sampling a pose, a blink
+    # or a lost renderer cannot earn the line's completion.
+    if strength > .75 and v[10] > .2 and v[11] > .65:
+        dress["watched"] = x, v[8]
+
+
+def palm_down(t, j):
+    return ramp(t, .06+.24*j, .94+.24*j)-ramp(t, 8.19-.24*j, 9.1-.24*j)
+
+
+def stargaze(v, t, opt):
+    """Set his palms down in turn, let his weight settle, then follow the drifting light."""
+    floor(v, 1.5, variant=opt.get("variant", 1) if opt.get("sit") else 1)
+    lean = ramp(t, .18, 1.36)-ramp(t, 7.8, 9.05)
+    lift = air(t/3.6)*lean
+    v[16] -= 13.5*lean
+    v[17] += -4.6*lean+1.35*lift
+    # The heels, hips and knees stay where the floor sit put them.
+    for j, i in enumerate((24, 44)):
+        plant = palm_down(t, j)
+        x = -38+16*j
+        v[i+12] -= 13.5*lean
+        v[i+13] += -4.6*lean+1.35*lift
+        v[i+19] = mix(v[i+19], x, plant)
+        v[i+15] = mix(v[i+15], 4.9, plant)+4*sin(pi*plant)
+        v[i+11] = mix(v[i+11], 10-19*j, plant)
+        elbow = ((v[i+12]+x)*.5-5, (v[i+13]+4.9)*.5+2, 9-18*j)
+        v[i+16:i+19] = mix(v[i+16:i+19], elbow, plant)
+
+    u = ramp(t, 1.38, 7.05)
+    x, y = 39-88*u, 95+15*sin(pi*u)
+    strength = ramp(t, 1.06, 1.87)-ramp(t, 6.88, 7.74)
+    v[4] -= (20+5*u)*lean
+    v[5] += -5*lean+1.6*lift
+    dx, dy = x-v[4], y-v[5]
+    distance = sqrt(dx*dx+dy*dy)
+    look = ramp(t, .74, 1.65)-ramp(t, 7.73, 8.74)
+    v[8] = mix(v[8], .57*dx/distance, look)
+    v[9] = mix(v[9], .14*dx/distance, look)
+    v[10] = mix(v[10], .43*dy/distance, look)
+    v[11] *= 1-pulse(t, .47, .08)-pulse(t, 4.47, .084)-pulse(t, 8.14, .09)
+    opt["dress"] = dict(length=0., head=opt.get("tint", "fire"), light_at=(x, y, strength),
+                        show=[(watch_light, t, False)] if strength else [])
+
+
+def window_study(v, t, opt):
+    """Bring the hands together behind him, look over the rim, then give it one slow nod."""
+    clasp = ramp(t, .08, .78)-ramp(t, 3.08, 3.71)
+    lean = ramp(t, .46, 1.34)-ramp(t, 2.94, 3.6)
+    tilt = ramp(t, 1.25, 1.7)-ramp(t, 1.88, 2.24)
+    nod = ramp(t, 2.2, 2.56)-ramp(t, 2.62, 3.05)
+    feet = ((-10.4, 5., 4.), 0.), ((10.4, 5., -4.), 0.)
+    hands = []
+    for i, side in ((24, 1), (44, -1)):
+        hand = mix((v[i+19], v[i+15], v[i+11]), (-16, 28+4*lean, 3*side), clasp)
+        hand[2] += 12*side*sin(pi*clasp)   # pass outside his hips
+        hands.append(hand)
+    chest = (.8+11*lean, 48.5-6*lean)
+    head = (.8+25*lean+3*nod, 74.4-11*lean+2*tilt-7*nod)
+    gaze = (.17+.32*clasp, .035-.26*lean+.21*tilt-.24*nod, .01-.42*lean)
+    rest = v[:]
+    dismount.stood(v, 0, -3*lean, 28.5-2*lean, chest, head, feet, hands, gaze,
+                   ((-.67, 0.), (1., 0.)), turn=1-.75*clasp)
+    v[4:64] = mix(rest[4:64], v[4:64], ramp(t, 0, .32)-ramp(t, 3.38, 3.78))
+    v[11] *= 1-pulse(t, 2.54, .1)
+    blend_from(v, opt, ramp(t, 0, .32))
+    opt["studying"] = lean > .9 and nod < .1 and t < 2.2
+    opt["nodding"] = nod > .75
+
+
 def notice(v, t, side, size):
     small = size == "small"
     release = ramp(t, .36, .5) if small else ramp(t, .91, 1.1)
@@ -206,6 +286,10 @@ def sample(name, t, options, head, scale):
         edges.apply(v, name, options if name != "hole_seat" else dict(options, time=t))
     elif name in ("floor_sit", "get_up"):
         floor(v, t, name == "get_up", options.get("variant", 1))
+    elif name == "look_up":
+        stargaze(v, t, options)
+    elif name == "window_study":
+        window_study(v, t, options)
     elif name == "turn":
         turn(v, t)
         if "age" in options:
@@ -252,7 +336,7 @@ def sample(name, t, options, head, scale):
 
 
 
-DURATION.update(scoot=.4, sidestep=.3, duck=.64, peek=1.85, rise=.64, tuck=1.05,
+DURATION.update(look_up=9.4, window_study=3.8, scoot=.4, sidestep=.3, duck=.64, peek=1.85, rise=.64, tuck=1.05,
                 plunge=.65, settle=.36)
 TRAVEL = {"tuck", "plunge", "scoot", "sidestep"}
 
@@ -514,15 +598,19 @@ def fit_contacts(v, name, t, opt):
             v[i+15] = mix(v[i+15], palm*.57, load)
             v[i+1] = mix(v[i+1], thigh, load)
             v[i+5] = mix(v[i+5], thigh*.89, load)
-    if name in ("floor_sit", "get_up", "scoot"):
+    if name in ("floor_sit", "get_up", "scoot", "look_up"):
         low = v[1]
         fold = 1-ramp(t, .57, 1.38) if name == "get_up" else ramp(t, .82, 1.44) if name == "floor_sit" else 1
         clearance = waist+thigh-16.05
         for i in (24, 44):
             v[i+4] += clearance*fold
             v[i+8] += (clearance+9*(shoe-1))*low
-            v[i+19] += clearance*fold
-            v[i+15] += (palm+thigh-10.25)*fold
+            reach = fold
+            if name == "look_up":
+                reach -= palm_down(t, (i-24)//20)
+                v[i+15] += (palm-4.9)*(1-reach)
+            v[i+19] += clearance*reach
+            v[i+15] += (palm+thigh-10.25)*reach
         if v[39] < 7:
             v[39] = max(v[39], palm)
     if name == "dim":

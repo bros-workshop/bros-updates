@@ -58,16 +58,6 @@ role_names() { # ROLE -> every package name of the role, stock first
     python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import roles; print(*roles.names(sys.argv[2]))' \
         "${ROLES_PY%/*}" "$1" 2>/dev/null
 }
-strip_ver() { awk '{ v = $1; sub(/^[0-9]+:/, "", v); sub(/-[^-]*$/, "", v); print v }'; }
-installed_version() { # NAME: upstream version of the package (or, for a role name, of its provider)
-    local role
-    role=$(role_of_name "$1")
-    if [ -n "$role" ]; then
-        role_py provider "$role" 2>/dev/null | awk -F'\t' '{ print $3 }' | strip_ver
-        return 0
-    fi
-    pacman -Q "$1" 2>/dev/null | awk '{ print $2 }' | strip_ver
-}
 hypr_json() { # installed Hyprland's facts (the binary on disk, not necessarily the running one)
     if [ -n "${HYPRBRO_HYPRLAND_JSON:-}" ]; then cat "$HYPRBRO_HYPRLAND_JSON"; else Hyprland --version-json 2>/dev/null; fi
 }
@@ -277,8 +267,13 @@ status() { # [verify]
         echo "  installed  Hyprland ${inst:-?} ${commit_inst:+(${commit_inst:0:12})}"
         echo "  hold       $(hold_active && echo "ON ($HOLD_CONF)" || echo "off (default)")"
         echo "  packages   (installed vs tested)"
+        local -a packages
+        local -A versions=()
+        local pkg want have
+        mapfile -t packages < <(lock_pkgs | awk '{print $1}')
+        while read -r pkg have; do versions[$pkg]=$have; done < <(role_py versions "${packages[@]}")
         while read -r pkg want _; do
-            have=$(installed_version "$pkg")
+            have=${versions[$pkg]:-}
             printf '    %-20s %-12s %s\n' "$pkg" "${have:-—}" "$([ "$have" = "$want" ] && echo "= tested" || echo "tested $want")"
         done < <(lock_pkgs)
     fi

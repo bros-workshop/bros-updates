@@ -347,6 +347,7 @@ bigbro backup status
 bigbro backup videos
 bigbro brightness
 bigbro desk
+bigbro disks
 bigbro get
 bigbro get check_every_file
 bigbro get do_it
@@ -1119,7 +1120,7 @@ bro_rescue_guard() {
     return 1
 }
 bro_rescue_child() {
-    case "$route $1" in 'bar add'|'bar apart'|'bar back'|'bar bars'|'bar clock'|'bar close'|'bar colors'|'bar deck'|'bar demo'|'bar forget'|'bar get'|'bar hearts'|'bar join'|'bar look'|'bar move'|'bar pieces'|'bar profile'|'bar remove'|'bar save'|'bar send-panel'|'bar set'|'bar show'|'bar skin'|'bar swap'|'bar timer'|'bar try'|'bar undo'|'bar unset'|'bar use'|'bar viz'|'bigbro backup'|'bigbro brightness'|'bigbro desk'|'bigbro get'|'bigbro kit'|'bigbro routine'|'bigbro scene'|'bigbro screenshots'|'bigbro set'|'bigbro t3'|'bigbro unset'|'bigbro windows'|'bluetooth connect'|'bluetooth disconnect'|'bluetooth forget'|'bluetooth mic'|'bluetooth off'|'bluetooth on'|'bluetooth open'|'bluetooth pair'|'bluetooth scan'|'bluetooth service'|'bluetooth sound'|'bluetooth status'|'boombox add'|'boombox get'|'boombox list'|'boombox preview'|'boombox set'|'boombox status'|'boombox try'|'boot acts'|'boot apply'|'boot brand'|'boot entrance'|'boot get'|'boot help'|'boot preview'|'boot set'|'boot shuffle'|'boot spin'|'boot status'|'boot unset'|'border get'|'border set'|'border status'|'border use') return 0 ;; esac
+    case "$route $1" in 'bar add'|'bar apart'|'bar back'|'bar bars'|'bar clock'|'bar close'|'bar colors'|'bar deck'|'bar demo'|'bar forget'|'bar get'|'bar hearts'|'bar join'|'bar look'|'bar move'|'bar pieces'|'bar profile'|'bar remove'|'bar save'|'bar send-panel'|'bar set'|'bar show'|'bar skin'|'bar swap'|'bar timer'|'bar try'|'bar undo'|'bar unset'|'bar use'|'bar viz'|'bigbro backup'|'bigbro brightness'|'bigbro desk'|'bigbro disks'|'bigbro get'|'bigbro kit'|'bigbro routine'|'bigbro scene'|'bigbro screenshots'|'bigbro set'|'bigbro t3'|'bigbro unset'|'bigbro windows'|'bluetooth connect'|'bluetooth disconnect'|'bluetooth forget'|'bluetooth mic'|'bluetooth off'|'bluetooth on'|'bluetooth open'|'bluetooth pair'|'bluetooth scan'|'bluetooth service'|'bluetooth sound'|'bluetooth status'|'boombox add'|'boombox get'|'boombox list'|'boombox preview'|'boombox set'|'boombox status'|'boombox try'|'boot acts'|'boot apply'|'boot brand'|'boot entrance'|'boot get'|'boot help'|'boot preview'|'boot set'|'boot shuffle'|'boot spin'|'boot status'|'boot unset'|'border get'|'border set'|'border status'|'border use') return 0 ;; esac
     return 1
 }
 bro_rescue_flag() {
@@ -1138,7 +1139,7 @@ bro_rescue_flag() {
 }
 bro_rescue_shape() {
     case "$route" in
-        bail|bar|'bar bars'|'bar clock'|'bar close'|'bar deck'|'bar pieces'|'bar send-panel'|'bar show'|'bar undo'|battery|bigbro|'bigbro desk'|'bigbro kit'|'bigbro screenshots'|bluetooth|'bluetooth off'|'bluetooth on'|'bluetooth open'|'bluetooth scan stop'|'bluetooth service'|'bluetooth service on'|'bluetooth status'|boombox|'boombox list'|'boombox status'|boot|'boot acts'|'boot apply'|'boot help'|'boot status'|border|'border get'|'border status')
+        bail|bar|'bar bars'|'bar clock'|'bar close'|'bar deck'|'bar pieces'|'bar send-panel'|'bar show'|'bar undo'|battery|bigbro|'bigbro desk'|'bigbro disks'|'bigbro kit'|'bigbro screenshots'|bluetooth|'bluetooth off'|'bluetooth on'|'bluetooth open'|'bluetooth scan stop'|'bluetooth service'|'bluetooth service on'|'bluetooth status'|boombox|'boombox list'|'boombox status'|boot|'boot acts'|'boot apply'|'boot help'|'boot status'|border|'border get'|'border status')
             (( $# > 0 )) && return 0 ;;
         'bigbro windows'|'bluetooth scan'|'boot brand'|'boot entrance'|'boot preview')
             (( $# > 1 )) && return 0 ;;

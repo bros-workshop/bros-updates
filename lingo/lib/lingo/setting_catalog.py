@@ -820,6 +820,13 @@ def current_values(area_name, area_data):
     wait = 5
 
     def read():
+        if area_name in ("keyboard", "clock"):
+            # These owners expose one read-only JSON snapshot. Never run arbitrary catalog argv.
+            result = subprocess.run([env.ROOT / "core/libexec" / ("bro-" + area_name), "get"],
+                                    capture_output=True, check=True, timeout=wait - 0.5)
+            snapshot = json.loads(result.stdout)
+            return {key: value for key, row in keys.items()
+                    if (value := _lookup(snapshot, row["full_key"])) is not _MISSING}
         return _read_current_values(area_data)
 
     if area_name in {"updates", "signal", "privacy"}:
@@ -829,7 +836,7 @@ def current_values(area_name, area_data):
         # On timeout never mark a default as the current pick.
         return dict(values.local_values("settings mouse", read, timeout=wait))
     observed = dict(values.local_values("settings " + area_name, read, timeout=wait))
-    if area_name == env.products.PET_COMMAND:
+    if area_name in ("keyboard", "clock", env.products.PET_COMMAND):
         # The file reader already supplies the owner's defaults. A timed-out
         # observation cannot tell us which choice is in use.
         return observed

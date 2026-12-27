@@ -1,0 +1,1 @@
+BrOS adds Studio previews for cursor, plasma, window effects, sound and panel settings. The seven production window effects use the rig-tested renderer. Stable updates verify the release signature before applying.

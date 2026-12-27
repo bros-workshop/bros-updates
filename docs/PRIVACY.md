@@ -55,7 +55,8 @@ Word Grab reads the words in the part of the screen you drag over, on this compu
 ## Search and media
 
 * The inline web overview sends the query to DuckDuckGo. If it returns no results, Wikipedia can supply a fallback. If the Claude command-line app is available and signed in, automatic overviews can send the query and up to six top results to Claude for a summary. Set `overview = "snippet"` in `~/.config/hypr/search.toml` to use result text instead.
-* **Ctrl+Enter** opens the configured browser search, Google by default. Dictionary and etymology lookups can use Wiktionary and Wikipedia when the local dictionary has no entry.
+* Press **Super+G** and type `bros:` to search release notes on this PC. Look for **BrOS releases** and **Offline** before entering a topic. Even **Ctrl+Enter** stays on this PC in that mode. If you assigned `bros:` to another search engine in `~/.config/hypr/search.toml`, your choice still applies.
+* In web search, **Ctrl+Enter** opens the configured browser search, Google by default. Dictionary and etymology lookups can use Wiktionary and Wikipedia when the local dictionary has no entry.
 * YouTube search requests results and thumbnails. Previewing a result can start a request before playback. The player can ask SponsorBlock about segments to skip.
 
 ## The clock

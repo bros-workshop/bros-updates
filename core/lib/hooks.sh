@@ -338,7 +338,7 @@ _bro_run_one() {
 _BRO_RIDE_LATER=" longboard fit dropin arcade boombox bouncer roam zone "
 bro_run_ride() {
     local d c id lock fails=0 unpainted=() paint=() painters=() after=() kickflip="" ordered=""
-    local line="${HYPRBRO_RIDE_LINE:-}" lead="" word="" pointer="" fit="" sig="" cue said
+    local line="${HYPRBRO_RIDE_LINE:-}" lead="" word="" pointer="" stamp="" fit="" sig="" cue said
     unset HYPRBRO_RIDE_LINE
     bro_env_sane || return 125
     if [ -n "${HYPRBRO_BATCH:-}" ]; then bro_run_hook deck "$1"; return $?; fi
@@ -408,13 +408,17 @@ bro_run_ride() {
     _bro_ride_wait "${painters[@]}"
     if [ -n "$fit" ]; then
         while IFS= read -r -u "$said" word; do
-            case "$word" in ready) break ;; "pointer "*) pointer=${word#pointer } ;; esac
+            case "$word" in
+                ready) break ;;
+                "pointer "*) pointer=${word#pointer } ;;
+                "stamp "*) stamp=${word#stamp } ;;
+            esac
         done
     fi
     painters=(${fit:+"$fit:fit"})
     exec {said}<&-      # Fit goes on when nobody listens any more
     # Halfpipe: in one frame, without a reload; a reload everywhere else
-    HYPRBRO_HYPR_SIG="${sig:-${HYPRBRO_HYPR_SIG:-}}" bro_ride_commit "$pointer" ${lead:+"$line"}
+    HYPRBRO_HYPR_SIG="${sig:-${HYPRBRO_HYPR_SIG:-}}" bro_ride_commit "$pointer" "${lead:+$line}" "$stamp"
     exec {line}>&-
     for d in "${after[@]}"; do
         _bro_run_one "$d" deck "$1" {lock}>&- &
@@ -544,7 +548,7 @@ bro_reload_commit() { # end of a batch: one reload if anything asked for it, els
     done <<<"$queued"
     return 0
 }
-# bro_ride_commit ["THEME SIZE"] [FD]: the moment of a ride. On Halfpipe the fragments the ride wrote and the pointer
+# bro_ride_commit ["THEME SIZE"] [FD] [STAMP]: the moment of a ride. On Halfpipe the fragments the ride wrote and the pointer
 # are taken up in one frame with no reload: core/lib/deck-switch.lua says how, and when the compositor declines.
 # With FD, LongBoard's end of the ride asks the compositor, has it wait for the shell's next picture and then tells
 # the shell, so all of it reaches the screen together. Stock Hyprland, a compositor that declines, or no session to
@@ -552,7 +556,20 @@ bro_reload_commit() { # end of a batch: one reload if anything asked for it, els
 bro_ride_commit() {
     local p="$HYPRBRO_STATE/reload.pending" ev="$HYPRBRO_STATE/reload.evals" lua="$HYPRBRO_ROOT/core/lib/deck-switch.lua"
     local sig="${HYPRBRO_HYPR_SIG:-}" exe="${HYPRBRO_HYPRCTL:-hyprctl}" reply="" who f text="" plain=""
-    if { [ -e "$p" ] || [ -e "$ev" ] || [ -n "${1:-}" ]; } && [ -s "$lua" ] && bro_live_ok && ! bro_bailed; then
+    local shown="$HYPRBRO_STATE/fit/ride-pointer" remember="" pointer="${1:-}"
+    # Only a successful Halfpipe switch is evidence of what this instance has loaded. Other paths through
+    # Fit (including trying on, Bail and Send) discard that evidence before touching the live cursor.
+    if [ -n "$pointer" ]; then
+        if [[ -n $sig && ${3:-} =~ ^[0-9a-f]{16}$ && $pointer =~ ^HyprBro-[A-Za-z-]+\ [0-9]+$ ]]; then
+            remember="$sig $pointer $3"
+        fi
+        if [[ -n $remember && -f $shown && $(<"$shown") == "$remember" ]]; then
+            pointer="" remember=""
+        elif [ -e "$shown" ]; then
+            rm -f -- "$shown"
+        fi
+    fi
+    if { [ -e "$p" ] || [ -e "$ev" ] || [ -n "$pointer" ]; } && [ -s "$lua" ] && bro_live_ok && ! bro_bailed; then
         [ -n "$sig" ] || sig=$(bro_hypr_sig 2>/dev/null) || true
         # every queued file must be a fragment: those are the files the switch looks at
         [ ! -r "$ev" ] || while IFS= read -r f; do
@@ -561,7 +578,7 @@ bro_ride_commit() {
         if [ -n "$sig" ] && [ -z "$plain" ] && [ -e "${HYPRBRO_HALFPIPE_DIR:-/usr/lib/bros-halfpipe}/${sig%%_*}/manifest" ] && command -v "$exe" >/dev/null 2>&1; then
             _bro_fragment_index
             text="local ride = {"
-            if [[ ${1:-} =~ ^([A-Za-z0-9_.-]+)\ ([0-9]+)$ ]]; then
+            if [[ $pointer =~ ^([A-Za-z0-9_.-]+)\ ([0-9]+)$ ]]; then
                 text+=" cursor = { theme = \"${BASH_REMATCH[1]}\", size = ${BASH_REMATCH[2]} }"
             fi
             text+=" }"$'\n'"$(<"$lua")"
@@ -576,15 +593,16 @@ bro_ride_commit() {
     fi
     if [ -n "$text" ]; then
         if [ "$reply" = ok ]; then
-            who=$(awk 'NF && !seen[$0]++' "$p" 2>/dev/null | xargs)
+            if [ -n "$remember" ]; then printf '%s\n' "$remember" >"$shown" || true; fi
+            who=$(awk 'NF && !seen[$0]++' "$p" 2>/dev/null | xargs) || who=""
             rm -f "$p" "$ev"
             _bro_reload_log "switch <- ${who:-queued fragments}"
             return 0
         fi
         _bro_reload_log "no switch (${reply:0:200})"
     fi
-    if [ -n "${1:-}" ] && [ -n "$sig" ] && bro_live_ok && command -v "$exe" >/dev/null 2>&1; then
-        _bro_ride_pointer "$exe" "$sig" "${1% *}" "${1##* }" &
+    if [ -n "$pointer" ] && [ -n "$sig" ] && bro_live_ok && command -v "$exe" >/dev/null 2>&1; then
+        _bro_ride_pointer "$exe" "$sig" "${pointer% *}" "${pointer##* }" &
     fi
     bro_reload_commit
 }

@@ -79,6 +79,11 @@ test-bigbro: $(BUILD)/highfive $(BUILD)/play-clip
 $(BUILD)/run-net: test/run-net.cpp $(BUILD)/net.o $(KERNELS)
 	$(CXX) $(CXXFLAGS) $^ $(LDFLAGS) -o $@
 
+# Run in the release builder with an empty BUILD, then commit prebuilt/.
+ready: build
+	install -Dm755 $(BUILD)/highfive prebuilt/highfive
+	sha256sum Makefile engine/* helper/* | sha256sum > prebuilt/source
+
 clean:
 	$(RM) -r $(BUILD)
-.PHONY: build test test-asks test-gestures test-see test-camera test-helper test-bigbro clean
+.PHONY: build ready test test-asks test-gestures test-see test-camera test-helper test-bigbro clean

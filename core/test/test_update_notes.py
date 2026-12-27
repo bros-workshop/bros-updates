@@ -139,6 +139,27 @@ class Words(unittest.TestCase):
         self.assertEqual(update_notes.safe_text("A\n\tB\x07"), "A\n    B")
 
 
+class TiledTerminal(unittest.TestCase):
+    def test_status_follows_resizes_while_stdout_goes_to_log(self):
+        master, tty = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, tty)
+        view = update_notes.Screen.__new__(update_notes.Screen)
+        view.tty = tty
+        view.label = "Installing the desktop…"
+        view.began = time.monotonic() - 65
+        view.rest = [("More notes", False)]
+        with patch.dict(os.environ, {"COLUMNS": "80", "LINES": "24"}):
+            for columns in (43, 32, 80):
+                fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 18, columns, 0, 0))
+                view.status()
+                self.assertTrue(select.select([master], [], [], 1)[0])
+                status = os.read(master, 4096).decode()
+                full = "Installing the desktop…  ·  1 minute  ·  Space for more of the notes"
+                self.assertEqual(status, "\r\033[K" + full[:columns - 1])
+                self.assertEqual(view.size().lines, 18)
+
+
 class Away(unittest.TestCase):
     """Not at a terminal."""
 

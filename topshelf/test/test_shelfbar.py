@@ -100,6 +100,24 @@ class ByHand(unittest.TestCase):
         self.assertEqual(barcuts.rectangles(strip, widgets, lanes), {"battery0": cell})
         self.assertEqual(barcuts.take({}, lambda cmd: "unknown", self.fail, widgets, lanes), {"cuts": {}, "states": {}})
 
+    def test_meter_edges_at_fractional_scale(self):
+        import base64
+        import barcuts
+        from PIL import Image
+        image = Image.new("RGB", (1920, 53), "black")
+        strip = dict(x=0, y=0, width=1280, height=35)
+        boxes = {"disk0": dict(state="shown", x=846, y=3, width=50.5, height=30),
+                 "corner0": dict(state="shown", x=1270, y=0, width=10, height=35)}
+        # The bright corner is in the one-pixel fringe past the outward-rounded box.
+        image.putpixel((1345, 50), (56, 217, 222))
+        cuts = barcuts.cuts(image, strip, boxes)
+        def picture(name):
+            return Image.open(io.BytesIO(base64.b64decode(cuts[name]["image"].split(",")[1])))
+        self.assertEqual(cuts["disk0"]["width"], 50.5)
+        self.assertEqual(picture("disk0").size, (78, 48))
+        self.assertEqual(picture("disk0").getpixel((77, 47)), (56, 217, 222))
+        self.assertEqual(picture("corner0").size, (16, 53))
+
     def test_back_to_saved_bar_when_only_its_look_changed(self):
         bar = Bar(meter_layout="four-questions", battery_skin="boost")
         bar.ask("save", "Work")

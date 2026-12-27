@@ -126,10 +126,10 @@ class ThemeCacheTest(unittest.TestCase):
                        XDG_CONFIG_HOME=temp + "/config")
             deck = {"palette": dict(rainbow=[], bg="", fg="", accent="", accent2=""), "cursor": {"look": "ice"}}
 
-            def draw(look, scale=None, stamp=None):
+            def draw(look, scale=None, stamp=None, variant="full"):
                 d = dict(deck, cursor={"look": look})
-                t = looks.target(d, "full")
-                record = make.record_of(d, t, "full")
+                t = looks.target(d, variant)
+                record = make.record_of(d, t, variant)
                 if scale:
                     record.update(naming.sizes_for(48, [scale])._asdict())
                 stage = home / "stage"
@@ -167,6 +167,16 @@ class ThemeCacheTest(unittest.TestCase):
                 kept = icons / naming.X11_THEME / "cursors"
                 self.assertEqual(kept.joinpath("left_ptr").read_bytes()[:16], b"Xcur" + struct.pack("<3I", 16, 0x10000, 3))
                 self.assertEqual([p.parent.name for p in icons.glob("*/cursors")], [naming.X11_THEME])
+                with patch.object(tidy.x11, "write", side_effect=AssertionError("copied twice")):
+                    self.assertFalse(tidy.x11.sync(icons))
+                original = kept.joinpath("default").read_bytes()
+                kept.joinpath("default").unlink()
+                self.assertTrue(tidy.x11.sync(icons), "a stamp alone cannot stand in for a missing pointer")
+                self.assertEqual(kept.joinpath("default").read_bytes(), original)
+                # Another ride can win while the X11 copy is being drawn. Do not publish a mixed set.
+                with patch.object(tidy.x11, "in_use", side_effect=["HyprBro-Pink", "HyprBro-Ice"]):
+                    self.assertFalse(tidy.x11.sync(icons))
+                self.assertEqual(kept.joinpath("default").read_bytes(), original)
                 self.assertEqual(len(theme_cache.parked("cursors")), 1)
                 with patch.object(tidy, "BUDGET", 100_000):
                     self.assertEqual(tidy.main([str(icons), "--all"]), 0)
@@ -177,6 +187,17 @@ class ThemeCacheTest(unittest.TestCase):
                 draw("ice", scale=2)
                 theme_cache.settle("cursors", lambda folder: False)
                 self.assertEqual(make.have(str(icons), deck, looks.target(deck, "full"), "full"), ["stale HyprBro-Ice", "later"])
+                # A second Deck uses the same name and sizes with different art. Never point at the old colors.
+                other = dict(deck, palette=dict(deck["palette"], bg="#123456"))
+                target = looks.target(other, "full")
+                self.assertEqual(make.have(str(icons), other, target, "full", allow_stale=False), ["later"])
+                deck["palette"]["bg"] = "#123456"
+                still = draw("ice", variant="still")
+                with patch.dict(os.environ, XDG_DATA_HOME=temp), patch.object(sys, "path", [str(ROOT / "fit/toolkit"), *sys.path]):
+                    import fitapply
+                    self.assertEqual(fitapply.installed_theme(other, "full-send"), still.name)
+                (still / "hyprcursors/default.hlc").unlink()
+                self.assertEqual(make.have(str(icons), other, looks.target(other, "still"), "still"), ["later"])
 
 
 class ScopeTest(unittest.TestCase):

@@ -18,12 +18,25 @@
           "label": "Bring my apps back",
           "type": "toggle",
           "default": true,
-          "summary": {"on": "Every app where you left it", "off": "Start fresh every time"},
+          "summary": {"on": "Apps where you left them", "off": "Start fresh every time"},
           "aliases": ["reopen my work", "restore my apps", "restore my windows", "after a restart", "sign-in", "start fresh", "remember my windows", "session"],
-          "help": "After a restart, a shutdown or a power cut, each app opens again on its own workspace and display, in the same split. Terminals open in the same folder. Password managers, private windows and games stay closed. BrOS keeps the list on this computer. Turning this off erases it.",
+          "help": "Supported apps return to their workspaces and displays. Terminals reopen in the same folder. Private windows, password managers and games stay closed. Turning this off erases the local list and switches off Reopen PDFs and films.",
           "preview": {"image": "{root}/peaceout/customize/previews/always.png"},
           "set": ["bro", "peace", "set", "reopen", "{value}"],
           "unset": ["bro", "peace", "set", "reopen", "on"]
+        },
+        {
+          "key": "peaceout.filenames",
+          "guest": false,
+          "label": "Reopen PDFs and films",
+          "type": "toggle",
+          "default": false,
+          "summary": {"on": "Reopen local files", "off": "Leave viewers closed"},
+          "aliases": ["pick up where you left off", "reopen PDFs", "restore movies", "videos", "filenames", "privacy", "Zathura", "mpv"],
+          "help": "Save full paths on this PC. Zathura reopens PDFs. Films reopen paused in mpv.",
+          "preview": {"stage": "peaceout/customize/FilesStage.qml"},
+          "set": ["bro", "peace", "set", "filenames", "{value}"],
+          "unset": ["bro", "peace", "set", "filenames", "off"]
         }
       ]
     },

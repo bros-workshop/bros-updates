@@ -67,6 +67,20 @@ static void who_holds_what(void) {
         assert(!gate(&W, false) && gate(&W, true));
         close(home);
     }
+    W.nsenders = 1;
+    W.senders[0].count = INT_MAX;
+    memset(W.senders[0].name, 'x', sizeof W.senders[0].name - 1);
+    const char *reason = gate(&W, false);
+    assert(strstr(reason, W.senders[0].name) && reason[strlen(reason) - 1] == ')');
+    W.nsenders = 0;
+    struct sockaddr_un address;
+    char dir[sizeof address.sun_path - sizeof "/zone.sock" + 2];
+    memset(dir, 'x', sizeof dir);
+    dir[sizeof dir - 1] = 0;
+    assert(!zone_ctl_address(&address, dir));
+    dir[sizeof dir - 2] = 0;
+    assert(zone_ctl_address(&address, dir) && strlen(address.sun_path) == sizeof address.sun_path - 1);
+
     W.on_ac = false;
     // The power key: the menu when unlocked. Locked, it asks for sleep (this private logind takes it once), and the
     // tap that wakes the computer is not a second one.

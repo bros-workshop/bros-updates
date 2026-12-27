@@ -52,6 +52,22 @@ snap >"$W/after"
 check "remove: every file byte-identical to before ($(diff "$W/before" "$W/after" | head -n 3 | tr '\n' ' '))" cmp -s "$W/before" "$W/after"
 check "remove: no backup dir left" test ! -e "$W/rfs/var/lib/hyprbro/backup/core/identity"
 
+# Updating the package alone leaves the old loader on the startup partition.
+mk
+menu="$W/rfs/boot/limine.conf"
+package="$W/rfs/usr/share/limine/BOOTX64.EFI"
+loader="$W/rfs/boot/EFI/limine/limine_x64.efi"
+mkdir -p "$(dirname "$loader")" "$(dirname "$package")"
+printf 'House settings\0' >"$package"
+printf 'EFI fallback\0' >"$loader"
+id apply --quiet
+check "wait for the installed loader" test "$(grep -c '^/House settings$' "$menu")" = 0
+cp "$package" "$loader"
+id post
+check "post hook adds the house start once both loaders understand it" grep -qx '/House settings' "$menu"
+id remove --quiet
+check "undo takes the house entry off and restores the whole menu" cmp -s "$menu" "$FX/boot/limine.conf"
+
 # remove after CachyOS's hook rewrote the file (sha differs): only our keys go
 mk; snap >"$W/before"
 id apply --quiet; cachyos_hook; id remove --quiet

@@ -188,7 +188,9 @@
    ]
   },
   {
-   "after": [],
+   "after": [
+    "camp_sit"
+   ],
    "bubbles": [
     "Afternoon. I was going to do something. Then I sat down."
    ],
@@ -197,7 +199,7 @@
    "id": "12",
    "lvl": "C",
    "owner": "keep",
-   "then": "camp_sit",
+   "then": "",
    "weight": "rare",
    "when": [
     "midday"

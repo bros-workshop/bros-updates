@@ -122,6 +122,7 @@ Item {
     // In half a screen the picture stands over its choices, in its own shape. In a whole one it stands beside them.
     readonly property bool stacked:compact||width<1000
     readonly property bool deck:app.deckPicker
+    readonly property bool askingAboutDeck:deckActions.asking
     readonly property bool shelved:opt.layout==="shelves"
     readonly property bool partial:deck&&!!app.partialDeck&&app.partialDeck===saved
     readonly property var savedChoice:choices.find(c=>c.value===saved)
@@ -971,6 +972,8 @@ Item {
         }
         Row {
             id:buttons;y:15;anchors.right:parent.right;spacing:6
+            DeckActions { id:deckActions; editor:buttons.owner }
+            readonly property var owner:editor
             A.Chip {
                 id:retry;visible:editor.partial&&!editor.draft;enabled:!editor.blocked
                 text:"Retry";onClicked:app.write("set",editor.saved)

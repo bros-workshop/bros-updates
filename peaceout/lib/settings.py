@@ -45,19 +45,24 @@ def less_motion():
 
 def main(action, *args):
     path = file()
-    if action == "set" and len(args) == 2 and args[0] == "reopen":
-        return work.choose({"true": "on", "false": "off"}.get(args[1], args[1]))
+    if action == "set" and len(args) == 2 and args[0] in ("reopen", "filenames"):
+        choose = work.choose if args[0] == "reopen" else work.filenames
+        return choose({"true": "on", "false": "off"}.get(args[1], args[1]))
+    if action == "get" and args == ("filenames",):
+        print("on" if work.consent() else "off")
+        return
     if action == "get" and args == ("reopen",):
         print("off" if work.mode() == "fresh" else "on")
         return
     if action == "get" and args == ("--json",):
-        print(json.dumps({**{f"peaceout.{key}": chosen(key) for key in CHOICES}, "peaceout.reopen": work.mode() != "fresh"}))
+        print(json.dumps({**{f"peaceout.{key}": chosen(key) for key in CHOICES},
+                          "peaceout.reopen": work.mode() != "fresh", "peaceout.filenames": bool(work.consent())}))
         return
     if action == "get" and (not args or len(args) == 1 and args[0] in CHOICES):
         print(chosen(args[0] if args else "hover"))
         return
     if action != "set" or len(args) != 2 or args[1] not in CHOICES.get(args[0], ()):
-        raise ValueError("use bro peace set hover dial|simple, bro peace set arrive glide|place or bro peace set reopen on|off|fresh")
+        raise ValueError("use bro peace set hover dial|simple, bro peace set arrive glide|place, bro peace set filenames on|off or bro peace set reopen on|off|fresh")
     key, line_like = args[0], line_of(args[0])
     any_like = re.compile(rf"^\s*{key}\s*=")
     path.parent.mkdir(parents=True, exist_ok=True)

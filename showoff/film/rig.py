@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -33,6 +34,8 @@ class FilmStage(stagemod.Stage):
         self.shim = shim                         # the headless preload to use (default: FILM_HEADLESS_SO, from run.sh)
         self.host = host                         # the live show's outer stage: the absolute path of your session's socket
         self.extra = dict(extra or {})
+        self._launch = threading.Lock()
+        self._closing = False
         self.home = env.cache_dir() / f"stage-{name}"
 
     @property
@@ -54,8 +57,26 @@ class FilmStage(stagemod.Stage):
         e.update(DBUS_SYSTEM_BUS_ADDRESS="unix:path=/nonexistent",
                  DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent", PULSE_SERVER="unix:/nonexistent",
                  SDL_AUDIODRIVER="dummy")
+        # The film opens many short-lived preview and shader workers.
+        # Limit their separate heaps. In Quickshell return unused image
+        # buffers in the background even when a window stops drawing.
+        e.update(MALLOC_ARENA_MAX="2", MALLOC_MMAP_THRESHOLD_="131072", MALLOC_TRIM_THRESHOLD_="131072",
+                 MALLOC_CONF="background_thread:true,narenas:2,dirty_decay_ms:250,muzzy_decay_ms:0")
         e.update(self.extra)
         return e
+
+    def spawn(self, *args, **kwargs):
+        # An interrupt can catch B preparing a private home. No helper
+        # may slip in after stop has collected the stage's children.
+        with self._launch:
+            if self._closing:
+                raise stagemod.StageError("stage closing")
+            return super().spawn(*args, **kwargs)
+
+    def stop(self):
+        with self._launch:
+            self._closing = True
+        super().stop()
 
     def start(self, timeout: float = 30.0) -> None:
         for bad in ("WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE"):
@@ -81,8 +102,11 @@ class FilmStage(stagemod.Stage):
         else:
             e["WAYLAND_DISPLAY"] = self.parent.wl
         logf = open(self.run_dir / "stage.log", "w")
-        self.proc = subprocess.Popen(["Hyprland", "-c", str(cfg)], env=e, stdin=subprocess.DEVNULL,
-                                     stdout=logf, stderr=logf, start_new_session=True)
+        with self._launch:
+            if self._closing:
+                raise stagemod.StageError("stage closing")
+            self.proc = subprocess.Popen(["Hyprland", "-c", str(cfg)], env=e, stdin=subprocess.DEVNULL,
+                                         stdout=logf, stderr=logf, start_new_session=True)
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline and not self.sig:
             if self.proc.poll() is not None:

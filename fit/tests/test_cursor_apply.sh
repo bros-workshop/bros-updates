@@ -93,6 +93,151 @@ echo "== setup: golden-era, rainbow drawn"
 "${E[@]}" "$ROOT/longboard/bin/bro-longboard" ride golden-era --no-hooks >/dev/null || { echo "ride failed"; exit 1; }
 "${E[@]}" HYPRBRO_FIT_SYNC=1 "$FIT/hooks/deck" "$H/.local/state/hyprbro/deck.json" >"$T/setup.log" 2>&1 \
     && whole && ok "rainbow applied" || { bad "setup: $(tail -3 "$T/setup.log")"; exit 1; }
+
+# The status command and Doctor use the same read-only hook. A check on a
+# cold cache should leave no directory or entry in the uninstall ledger.
+before_dirs=$(sha256sum "$S/dirs-created")
+"${E[@]}" TMPDIR="$T/cold-cache" "$FIT/bin/bro-fit" status >"$T/status.log" || :
+grep -q '^fit:' "$T/status.log" && [[ ! -e "$T/cold-cache" && $(sha256sum "$S/dirs-created") == "$before_dirs" ]] \
+    && ok "status left the cache and directory ledger alone" || { bad "status wrote to the cold cache"; exit 1; }
+
+echo "== 12.4 worker left a still pointer after release/current switched"
+# The older worker could only see its own Still set. The staged animation
+# was complete the whole time but had no legacy cursors/default file.
+mv "$I/HyprBro-Rainbow" "$T/animated"
+"${E[@]}" bash -ec '. "$HYPRBRO_ROOT/core/lib/hooks.sh"; . "$HYPRBRO_ROOT/fit/lib/fit.sh"; fit_publish_files full-send'
+mv "$T/animated" "$I/HyprBro-Rainbow"
+[[ $(named) == HyprBro-Rainbow-Still ]] || { bad "missing stand-in"; exit 1; }
+mkdir -p "$S/../installed"
+rm -f "$S/unready"
+echo full-send >"$S/../send"
+echo failed >"$S/cursor-job.legacy"
+"${E[@]}" HYPRBRO_FIT_SYNC=1 python3 -B - "$FIT/lib" <<'PY' || { bad "upgrade recovery"; exit 1; }
+import fcntl, json, os, sys
+from unittest.mock import patch
+sys.path.insert(0, sys.argv[1])
+import ready, tidy
+state, folder = ready.STATE, ready.NOTE.parent
+job, deck = folder / "cursor-job.legacy", state / "deck.json"
+saved = json.loads(deck.read_text())
+with patch.object(ready.subprocess, "run") as run:
+    ready.recover_pointer()  # uninstalled
+    (state / "installed/fit").touch()
+    (state / "bailed").touch()
+    ready.recover_pointer()
+    (state / "bailed").unlink()
+    (state / "hold").mkdir(exist_ok=True)
+    (state / "hold/fit").touch()
+    ready.recover_pointer()
+    (state / "hold/fit").unlink()
+    for change in ({"animation": "still"}, {"look": "neon"}, {"theme": "Custom"}, {"size": 64}):
+        deck.write_text(json.dumps(dict(saved, cursor=saved["cursor"] | change)))
+        ready.recover_pointer()
+    deck.write_text(json.dumps(saved))
+    (state / "send").write_text("locked-in\n")
+    ready.recover_pointer()
+    (state / "send").write_text("full-send\n")
+    session = folder / "session-deck.json"
+    session.write_text(json.dumps(dict(saved, cursor={"stance": "goofy"})))
+    ready.recover_pointer()
+    session.unlink()
+    progress = folder / "cursor-progress"
+    progress.write_text(job.name + "\nRainbow\n")
+    ready.recover_pointer()
+    progress.unlink()
+    for status in ("shown", ""):  # could still be running in this boot
+        job.write_text(status)
+        ready.recover_pointer()
+    run.assert_not_called()
+    before = int(tidy.boot_time()) - 120
+    os.utime(folder / "last-apply.json", (before + 2, before + 2))
+    os.utime(job, (before + 1, before + 1))
+    ready.recover_pointer()  # empty, but the choice is newer
+    job.write_text("shown")
+    os.utime(job, (before + 1, before + 1))
+    ready.recover_pointer()  # superseded by a later apply
+    run.assert_not_called()
+    os.utime(deck, (before, before))
+    for status, offset in (("", 1), ("failed", 3), ("shown", 3)):
+        job.write_text(status)
+        os.utime(job, (before + offset, before + offset))
+        ready.recover_pointer()
+        run.assert_called_once()
+        run.reset_mock()
+
+# Doctor should offer recovery only after sign-in has settled, and never start it.
+def setting(schema, key):
+    return {"cursor-theme": "'HyprBro-Rainbow-Still'", "cursor-size": "48"}[key]
+
+login = state / "session.log"
+login.touch()
+with patch.object(tidy, "boot_time", return_value=before + 10), \
+        patch.object(ready.fitapply, "gs_available", return_value=True), \
+        patch.object(ready.fitapply, "gs_get", side_effect=setting):
+    assert "bro fit ready" not in ready.fitapply.status(saved)[1]
+    os.utime(login, (before + 20, before + 20))
+    rc, note = ready.fitapply.status(saved)
+    assert rc == 1 and "bro fit ready" in note and job.read_text() == "shown"
+    with open(ready.make.lock_file("ready"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert "bro fit ready" not in ready.fitapply.status(saved)[1]
+PY
+
+# The actual sign-in launcher, with a fake user manager and unrelated chores stubbed.
+# A completed cache has no unready note. The remaining shown job predates this boot.
+session="$T/release/aaaaaaaaaaaa"
+mkdir -p "$session"/{bin,core/libexec,core/session} "$H/.local/bin"
+cp "$ROOT/bin/bro" "$session/bin/"
+cp "$ROOT/core/libexec/bro-session" "$session/core/libexec/"
+ln -s "$ROOT/core/lib" "$session/core/lib"
+ln -s /usr/bin/true "$session/core/libexec/bro-spot"
+touch "$session/core/session/startup.py"
+ln -s "$session" "$T/release/current"
+ln -s "$T/release/current/bin/bro" "$H/.local/bin/bro"
+login_requests_fit() {
+    : >"$T/stubs.log"
+    "${E[@]}" HYPRBRO_NO_LIVE=0 HYPRBRO_HYPR_SIG=fake env -u HYPRBRO_ROOT "$H/.local/bin/bro" session start \
+        || { bad "session start failed"; exit 1; }
+    grep -qx 'systemctl --user start --no-block hyprbro-fit-ready.service' "$T/stubs.log"
+}
+unit="$C/systemd/user/hyprbro-fit-ready.service"
+login_requests_fit && grep -Fxq 'ConditionPathExistsGlob=|%h/.local/state/hyprbro/fit/cursor-job.*' "$unit" \
+    && grep -Fxq 'ConditionPathExists=|%h/.local/state/hyprbro/fit/unready' "$unit" \
+    && ok "sign-in requested Fit for an abandoned job without a cache note" || { bad "sign-in activation"; exit 1; }
+entry=$(sed -n 's/^ExecStart=\(.*\) ready$/\1/p' "$unit")
+printf '#!/bin/sh\necho "$*" >>"%s/cursor.log"\necho ok\n' "$T" >"$T/stubs/hyprctl"
+[[ "$entry" -ef "$FIT/bin/bro-fit" ]] \
+    && "${E[@]}" HYPRBRO_FIT_SYNC=1 HYPRBRO_NO_LIVE=0 HYPRBRO_HYPR_SIG=fake "$entry" ready \
+    && grep -Fxq -- '--instance fake setcursor HyprBro-Rainbow 48' "$T/cursor.log" \
+    && [[ ! -e "$S/cursor-job.legacy" ]] && jq -e '.cursor == "HyprBro-Rainbow"' "$S/last-apply.json" >/dev/null \
+    || { bad "installed service did not recover the animation"; exit 1; }
+if login_requests_fit; then bad "idle login started Fit"; else ok "idle login skipped Fit"; fi
+touch "$S/unready"
+login_requests_fit && ok "cache note alone starts Fit" || bad "cache note ignored"
+rm -f "$S/unready"
+[[ $(named) == HyprBro-Rainbow ]] && whole && grep -qx 'gtk-cursor-theme-name=HyprBro-Rainbow' "$C/gtk-3.0/settings.ini" \
+    && ok "login switched the ready animation, respecting Still, newer choices, custom themes, bail and uninstall" \
+    || bad "still after upgrade: $(named)"
+
+# Switch the release during ensure. Its Python process must have a physical
+# script path, and the worker must consult the incoming builder before publishing.
+mkdir -p "$T/old/fit/cursors"
+ln -s "$ROOT/core" "$T/old/core"
+ln -s "$FIT/lib" "$FIT/toolkit" "$T/old/fit/"
+ln -s "$T/old" "$T/current"
+ln -s "$ROOT" "$T/incoming"
+cat >"$T/old/fit/cursors/make.py" <<'PY'
+from pathlib import Path
+root = Path(__file__).parents[2]
+assert root.name == "old", "forkserver imports could cross releases"
+(root.parent / "incoming").replace(root.parent / "current")
+PY
+echo shown >"$S/cursor-job.switch"
+"${E[@]}" HYPRBRO_ROOT="$T/current" HYPRBRO_FIT_SYNC=1 "$FIT/lib/cursor-finish" full-send HyprBro-Rainbow \
+    "$S/cursor-job.switch" "standin HyprBro-Rainbow-Still" >"$T/switch.log" 2>&1 \
+    && grep -qx 'fresh HyprBro-Rainbow' "$T/switch.log" && [[ ! -e $S/cursor-job.switch ]] \
+    && ok "renderer pinned, new release checked after the switch" || { bad "switch: $(tail -5 "$T/switch.log")"; exit 1; }
+
 LOOKS=$(python3 -c "import sys; sys.path.insert(0,'$FIT/cursors'); import looks; print(' '.join(k for k in looks.ORDER if k!='rainbow'))")
 
 echo "== every look under the 5 s runner"

@@ -84,6 +84,9 @@ body = """
 The **startup menu** lists what this PC can start: **BrOS**, **Windows** if it's here too, **Spare BrOS** (the same
 system on a steadier core) and **Earlier versions**, a list of days you can go back to.
 
+**House settings** gives you a fresh desktop until you sign out. On a PC with Windows,
+look under **Other systems**. You can also say `bro start once with house settings` before signing out.
+
 You rarely see it, because BrOS starts right away. To open it, tap **Escape** as the PC starts. It comes up by itself:
 
 - **When Windows is on this PC too.** It waits a few seconds, then starts BrOS.

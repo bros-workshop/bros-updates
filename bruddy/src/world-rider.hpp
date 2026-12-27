@@ -323,11 +323,18 @@ class Rider {
         STurn next;
         const auto* where = args.empty() ? nullptr : std::get_if<PHLMONITORREF>(&args.front());
         const auto mon = where ? where->lock() : nullptr;
-        if (fd < 0 || !mon || !kickflip::turn::unpack(args, next)) return;
+        if (fd < 0 || !where || !kickflip::turn::unpack(args, next)) return;
+        if (!mon) {
+            // A turn can outlive its output. Only end our own lost ride.
+            if (ride.active() && monitor.expired() && !next.is(kickflip::turn::TURNING))
+                report(ride.frame(next, {}, seconds()));
+            return;
+        }
         const bool joins = elsewhere.joins(mon, next.is(kickflip::turn::TURNING), surface(mon) != nullptr);
         if (!ride.active()) {
             if (!joins) return;
             monitor = mon;
+            monitorID = mon->m_id;
             stand.reset();
             land.reset();
             frozen = false;
@@ -341,9 +348,12 @@ class Rider {
             const auto ls = surface(mon);
             return ls ? (ls->m_geometry.pos()-mon->m_position+pivot)*mon->m_scale : Vector2D{};
         }();
-        const auto news = ride.frame(next, {shoes.x, shoes.y}, seconds());
+        report(ride.frame(next, {shoes.x, shoes.y}, seconds()));
+    }
+
+    void report(const std::vector<std::string>& news) {
         for (const auto& line : news) {
-            auto message = std::format("turn {} {}", mon->m_id, line);
+            auto message = std::format("turn {} {}", monitorID, line);
             if (line.starts_with("go")) {
                 message += std::format(" {:.4f} {:.4f} {}", ride.starts(), ride.ends(), ride.page());
                 if (land) stand = std::exchange(land, std::nullopt);
@@ -359,6 +369,7 @@ class Rider {
     Ride ride;
     RideBrush brush;
     PHLMONITORREF monitor;
+    MONITORID monitorID = -1;
     SP<Render::ITexture> texture;
     Vector2D tile, pivot;
     std::optional<Stance> stand, land;

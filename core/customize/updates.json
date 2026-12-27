@@ -153,11 +153,13 @@
           "label": "Release notes",
           "type": "action",
           "icon": "notes",
-          "help": "Read what changed in the BrOS version on this PC.",
+          "help": "Read what changed on this PC or search past releases by topic or command offline.",
           "aliases": [
             "what’s new",
             "what’s new in this version",
             "update notes",
+            "release history",
+            "search release notes",
             "changelog"
           ],
           "argv": [

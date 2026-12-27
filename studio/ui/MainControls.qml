@@ -165,7 +165,8 @@ Item {
         Loader {
             id:words
             anchors.fill:parent;anchors.margins:panel.reading?10:0;active:panel.overview
-            sourceComponent:panel.reading?notes:state
+            sourceComponent:panel.opened?archive:panel.reading?notes:state
+            Component {id:archive;ReleaseHistory {controls:panel}}
             Component {id:state;SystemState {controls:panel}}
             Component {id:notes;UpdateNotes {controls:panel}}
         }

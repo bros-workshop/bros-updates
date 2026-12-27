@@ -34,8 +34,8 @@ screensaver, and the lock screen in a preview that never locks. Less motion repl
 ## How it plays
 
 The presenter opens on a painted frame. Two nested Halfpipe desktops run inside the mixer.
-They have private homes, buses and sockets, and draw 1920 pixels wide on a panel that has them. While the curtain is up, LongBoard rides every
-Deck once in each home and keeps the files. A ride during the film writes those files and
+They have private homes, buses and sockets, and draw 1920 pixels wide on a panel that has them. As each desktop starts, LongBoard rides every
+Deck once in its private home and keeps the files. A ride during the film writes those files and
 reloads Top Shelf on the hidden desktop while the other plays. Each Deck brings its own
 Top Shelf layout. [The pointers](film/arrows.py) are drawn once for both desktops.
 Studio is the real window, in a private copy with [a timed driver](ui/StudioDriver.inc).
@@ -48,7 +48,8 @@ Night Market uses Bouncer’s offscreen renderer to show a slide without locking
 The close-up draws the desktop at twice the size and crops from the tray’s corner.
 
 [The live timeline](film/timeline.py) schedules cuts and holds. The film waits up to 50 s
-for both desktops before opening. A late entrance can keep the pointer moving, open and
+for the first desktop before opening. The second starts in the background after the tray
+close-up, with seven seconds to paint and warm its effects before the first Deck change. A late entrance can keep the pointer moving, open and
 close a terminal, or turn the cube. A missing desktop gets a moving wallpaper card.
 The mixer writes frame events, and the director logs first paints, ride times and cue delays.
 

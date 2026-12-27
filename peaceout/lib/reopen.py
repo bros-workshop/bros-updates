@@ -18,6 +18,7 @@ import apps_back
 import desk
 import places
 import work
+import viewers
 
 ERRORS = (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, subprocess.SubprocessError)
 # What moves a window is looked at soon. What only changes the view, a title or the focus can wait a little.
@@ -72,9 +73,11 @@ class Memory:
         for address in self.closed & self.windows.keys() - here:
             self.kept[address] = self.windows[address], dict(self.trees)
         self.closed.clear()
-        found = self.apps.know(clients, self.salt)
+        consent = work.consent()
+        found = self.apps.know(clients, self.salt, consent)
         again = {found[a]["app"] for a in found if a not in self.windows}
-        self.kept = {a: row for a, row in self.kept.items() if row[0][1]["app"] not in again and a not in here}
+        self.kept = {a: row for a, row in self.kept.items() if row[0][1]["app"] not in again and a not in here
+                     and row[0][1].get("consent", consent) == consent}
 
         homes, keys = {}, {screen.key: screen.port for screen in places.displays(monitors)}
         ports = {port: key for key, port in keys.items()}
@@ -100,11 +103,15 @@ class Memory:
                 del trees[name]
         record = {**desk.picture(monitors, workspaces, everyone, known, homes, trees), "salt": self.salt, "boot": self.boot}
         self.titled = {a for a in found if found[a].keys() & {"mark", "folder"} or found[a]["app"] == apps_back.FILES}
+        if consent:
+            # A viewer may have opened empty and only now loaded its first file.
+            self.titled.update(c["address"] for c in clients if c.get("class") in viewers.PROGRAMS)
 
         data = json.dumps(record, separators=(",", ":"), ensure_ascii=False).encode()
         if data != self.last or not (work.state()/"windows").exists():
             with work.locked() as folder:
-                if work.frozen() or work.mode() == "fresh" or self.windows.keys() - live and shutting_down():
+                if (work.frozen() or work.mode() == "fresh" or consent != work.consent()
+                        or self.windows.keys() - live and shutting_down()):
                     return
                 work.atomic(folder/"windows", data)
             self.last = data

@@ -2,6 +2,7 @@
 
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -10,7 +11,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk, Pango
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from notice_cli import model, read_log
+from notice_cli import ROOT, model, read_log
 
 TAGS = {"good": "Info", "warn": "Heads-up", "bad": "Problem"}
 
@@ -57,7 +58,40 @@ def reader(app, title):
     """A window with text to read, and its text view."""
     window = Gtk.ApplicationWindow(application=app, title=title)
     window.set_default_size(760, 480)
-    window.set_titlebar(Gtk.HeaderBar())
+    header = Gtk.HeaderBar()
+    window.set_titlebar(header)
+    # Halfpipe's settings card opens this log or the Doctor, including when
+    # the rest of the desktop cannot start. Both use the same reader.
+    keeping = bool(os.getenv("BROS_HOUSE"))
+    action = Gtk.Button(label="Use these shortcuts from now on" if keeping else "Start once with house settings")
+    action.set_tooltip_text("Save the previous map and use this one next time." if keeping else
+                            "Try a fresh desktop the next time you sign in. Your files stay in place.")
+
+    def activate(button):
+        from gi.repository import Gio, GLib
+        args = [str(ROOT / "bin/bro"), "house"] + (["shortcuts"] if keeping else [])
+        button.set_sensitive(False)
+
+        def complete(process, result):
+            try:
+                process.wait_check_finish(result)
+            except GLib.Error:
+                failed()
+                return
+            button.set_label("Shortcuts saved" if keeping else "Ready for your next sign-in")
+
+        def failed():
+            button.set_sensitive(True)
+            button.set_label("Couldn’t save. Try again.")
+
+        try:
+            process = Gio.Subprocess.new(args, Gio.SubprocessFlags.NONE)
+            process.wait_check_async(None, complete)
+        except GLib.Error:
+            failed()
+
+    action.connect("clicked", activate)
+    header.pack_start(action)
     details = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
     details.set_top_margin(24)
     details.set_bottom_margin(24)

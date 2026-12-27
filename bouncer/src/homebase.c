@@ -250,7 +250,7 @@ static bool applied_profile(sd_bus *b, const char *device, struct profile *p) {
 
 // Why a network can't be a Home Base, or NULL. The words are for the person picking one.
 static const char *refusal(const struct profile *p) {
-    if (p->mode[0] && strcmp(p->mode, "infrastructure")) return "This laptop makes that network itself.";
+    if (p->mode[0] && strcmp(p->mode, "infrastructure")) return "This PC makes that network itself.";
     if (!strcmp(p->key, "wpa-psk") || !strcmp(p->key, "sae")) return NULL;
     if (!p->key[0] || !strcmp(p->key, "owe")) return "Anybody can copy an open network, so it can’t be a Home Base.";
     if (!strcmp(p->key, "none")) return "Its old WEP password is easy to break, so it can’t be a Home Base.";
@@ -618,7 +618,7 @@ int home_base_main(int argc, char **argv) {
             else if (rule == HOME_OFF) printf("%s asks for your password again.\n", name ? name : "That network");
             else {
                 printf("Home Base: %s. Swipe to unlock while %s.\n", name, rule == HOME_RANGE ? "it’s in range" : "you’re connected to it");
-                if (rule == HOME_RANGE) puts("Nearby networks can be imitated, and then anyone holding your laptop could swipe in.");
+                if (rule == HOME_RANGE) puts("Nearby networks can be imitated, and then anyone using your PC could swipe in.");
                 if (swipe_enabled()) puts("You swipe to unlock everywhere now, so this waits until the lock screen asks for your password.");
             }
         }

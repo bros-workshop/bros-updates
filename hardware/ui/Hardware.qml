@@ -32,6 +32,20 @@ FocusScope {
     property bool busy: false
     property bool ready: false
     property bool openInitial: true
+    property bool arranging: false
+    property string displayAction: ""
+    function openDisplays(action = "") {
+        if (pendingPrint || printSteps) return
+        notice = ""
+        openInitial = false
+        displayAction = action
+        arranging = true
+    }
+    function startPage() {
+        if (initialPage === "displays" || initialPage.startsWith("display-"))
+            openDisplays(initialPage.slice(8))
+        else refresh()
+    }
     property bool refreshOnReturn: false
     property string pendingPrint: ""
     // What the drive's owner said last. It outlives the refresh that follows when the drive leaves the list.
@@ -54,10 +68,11 @@ FocusScope {
     readonly property var devices: snapshot?.devices || []
     readonly property var rows: devices.filter(d => Devices.belongs(d, group))
     readonly property var selected: selectedHandle ? devices.find(d => d.handle === selectedHandle) : null
-    readonly property bool atHome: !selectedHandle && group === "" && !printSteps
+    readonly property bool atHome: !arranging && !selectedHandle && group === "" && !printSteps
     readonly property string brand: snapshot?.products?.devices || ""
 
     function refresh() {
+        if (arranging) { displayView.item?.refresh(); return }
         if (busy || !visible) return
         busy = true
         notice = ""
@@ -213,6 +228,13 @@ FocusScope {
     }
 
     function back() {
+        if (arranging) {
+            arranging = false
+            if (!snapshot) refresh()
+            else if (selected) Qt.callLater(() => details.item?.focusFirst())
+            else Qt.callLater(focusHome)
+            return
+        }
         if (pendingPrint) return
         if (printSteps) { refresh(); return }
         if (atHome) { backRequested(); return }
@@ -224,6 +246,7 @@ FocusScope {
 
     function follow(page) {
         if (!selected || !Devices.links(selected).some(link => link.page === page)) return
+        if (page === "displays") { openDisplays(); return }
         if (page === "files" || page === "eject") {
             if (busy || ejecting || !reader.running) return
             notice = driveNotice = ""
@@ -251,17 +274,24 @@ FocusScope {
         busy = false
         snapshot = null
         selectedHandle = ""
+        arranging = false
         openInitial = true
         refreshOnReturn = false
     }
 
-    onInitialPageChanged: if (ready && snapshot) enter(initialPage)
+    onInitialPageChanged: {
+        if (!ready) return
+        arranging = false
+        if (initialPage === "displays" || initialPage.startsWith("display-")) startPage()
+        else if (snapshot) enter(initialPage)
+        else { openInitial = true; refresh() }
+    }
     onVisibleChanged: {
         if (!ready) return
-        if (visible) refresh()
+        if (visible) startPage()
         else stop()
     }
-    Component.onCompleted: { ready = true; refresh() }
+    Component.onCompleted: { ready = true; startPage() }
     Connections {
         target: panel.Window.window
         function onActiveChanged() {
@@ -342,7 +372,7 @@ FocusScope {
             Ink {
                 objectName: "brand"
                 width: parent.width
-                text: panel.brand || "Devices"
+                text: panel.arranging ? "Displays" : panel.brand || "Devices"
                 pixels: (panel.small ? 20 : 23) + panel.extra
                 font.weight: Font.Bold
                 Accessible.role: Accessible.Heading
@@ -350,8 +380,8 @@ FocusScope {
             }
             Ink {
                 width: parent.width
-                text: panel.group ? Devices.title(panel.group) : "Devices"
-                visible: !!panel.brand
+                text: panel.arranging ? panel.brand || "Hardware" : panel.group ? Devices.title(panel.group) : "Devices"
+                visible: panel.arranging || !!panel.brand
                 pixels: 12 + panel.extra
                 color: panel.dim
                 maximumLineCount: 1; elide: Text.ElideRight
@@ -362,6 +392,16 @@ FocusScope {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             spacing: panel.small ? 7 : 12
+            Chip {
+                objectName: "arrange-displays"
+                visible: panel.atHome
+                enabled: !panel.busy
+                text: "Displays"
+                size: 13 + panel.extra
+                height: 38
+                picked: true
+                onClicked: panel.openDisplays()
+            }
             Chip {
                 objectName: "find-printer"
                 visible: panel.atHome || (!!panel.findPrinter && !panel.printSteps &&
@@ -386,7 +426,7 @@ FocusScope {
                 id: backButton
                 objectName: "back"
                 enabled: !panel.pendingPrint
-                text: "‹  " + (panel.printSteps ? "Back" : panel.atHome ? panel.snapshot?.products?.system_controls || "Back"
+                text: "‹  " + (panel.arranging ? "Devices" : panel.printSteps ? "Back" : panel.atHome ? panel.snapshot?.products?.system_controls || "Back"
                                 : panel.group && panel.selected ? Devices.title(panel.group) : "Devices")
                 size: 13 + panel.extra
                 height: 38
@@ -412,16 +452,22 @@ FocusScope {
         y: header.height + (banner.visible ? banner.height + panel.gap : 0)
         width: header.width
         height: Math.max(0, panel.height - y - panel.pad)
+        Loader {
+            id: displayView
+            anchors.fill: parent
+            active: panel.arranging && panel.visible
+            sourceComponent: Component { Displays { ui: panel; launchPage: panel.displayAction } }
+        }
         Home {
             id: home
             anchors.fill: parent
             ui: panel
-            visible: !panel.printerPage && !panel.selected && (panel.rows.length > 0 || panel.atHome)
+            visible: !panel.arranging && !panel.printerPage && !panel.selected && (panel.rows.length > 0 || panel.atHome)
         }
         Loader {
             id: details
             anchors.fill: parent
-            active: !!panel.selected && !panel.printerPage
+            active: !panel.arranging && !!panel.selected && !panel.printerPage
             sourceComponent: Component { Detail { ui: panel } }
         }
         Loader {
@@ -433,7 +479,7 @@ FocusScope {
         }
         Column {
             width: Math.min(parent.width - 24, 460)
-            visible: !panel.printerPage && !panel.rows.length
+            visible: !panel.arranging && !panel.printerPage && !panel.rows.length
             x: (parent.width - width) / 2
             y: (parent.height - height - (home.strip ? 90 : 0)) / 2
             spacing: 14

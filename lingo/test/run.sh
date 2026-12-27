@@ -2,12 +2,22 @@
 . "$(dirname "$0")/../../tools/testguard.sh"  # test guard: docs/TEST-GUARD.md
 # lingo test suite. Everything runs from `env -i` with HOME and all four XDG_* in a throwaway world; nothing
 # reaches the live session (HYPRBRO_NO_LIVE=1, no Hyprland/Wayland/D-Bus in the env).
+#   lingo/test/run.sh 1/4             first of four independent parts (one testguard per part)
 #   lingo/test/run.sh                 all suites
 #   UPDATE_SNAPSHOTS=1 lingo/test/run.sh   rewrite test/snap/* after an intended change (look at the diff!)
 # Suites: catalog (consistency + verifier negatives), completion (engine, fish, bash, zsh, generated scripts),
 # render (snapshots incl. NO_COLOR, pipes, 60 columns, ASCII), palette (through a pty), hooks (sandbox install,
 # deck/send/bail/unbail/doctor, guard, uninstall), fragment (luac + Hyprland --verify-config), shellcheck.
 set -u   # no pipefail: checks are `cmd | grep -q`, and grep exiting early must not count as a failure
+part=1 parts=1 index=0
+if (( $# )); then
+    if (( $# != 1 )) || [[ ! $1 =~ ^([1-9][0-9]{0,3})/([1-9][0-9]{0,3})$ ]] ||
+            (( BASH_REMATCH[1] > BASH_REMATCH[2] )); then
+        echo "usage: lingo/test/run.sh [part/count] (for example 1/4)" >&2
+        exit 2
+    fi
+    part=${BASH_REMATCH[1]} parts=${BASH_REMATCH[2]}
+fi
 here="$(cd "$(dirname "$0")" && pwd)"
 lingo="$(dirname "$here")"
 repo="$(dirname "$lingo")"
@@ -18,7 +28,13 @@ PASS=0 FAIL=0
 ok() { PASS=$((PASS + 1)); }
 no() { FAIL=$((FAIL + 1)); printf '  FAIL [%s] %s\n' "$SUITE" "$*"; }
 check() { local d="$1"; shift; if "$@" >"$W/said.txt" 2>&1; then ok; else no "$d"; tail -n 12 "$W/said.txt" | cut -c1-400 | sed 's/^/    /'; fi; }
-suite() { SUITE="$1"; printf '== %s\n' "$1"; }
+# Keep stateful suites together. The two long lists of independent examples divide by row.
+selected() { (( $1 % parts + 1 == part )); }
+suite() {
+    SUITE=$1
+    selected "$((index++))" || return 1
+    printf '== %s\n' "$1"
+}
 
 # ---- the throwaway world
 world() { # NAME -> prints the home of a fresh world with a seeded HyprBro state (golden-era, full-send)
@@ -62,8 +78,22 @@ H=$(world main)
 LG="$lingo/bin/bro-lingo"
 CPU() { J "$H" python3 -B "$here/cputime.py" "$@"; }  # N CMD... : the least processor time of N runs, in ms
 
+# Shared by completion, palette, grammar, naming, highlighting and undo.
+C() { J "$H" "$LG" complete --shell "$1" -- "${@:2}"; }
+FR="$W/fake-root"; mkdir -p "$FR/bin"
+for d in "$repo"/*/; do d="${d%/}"; [ "${d##*/}" = bin ] || ln -s "$d" "$FR/${d##*/}"; done
+printf '#!/bin/sh\necho "STUB-BRO $*"\n' >"$FR/bin/bro"; chmod +x "$FR/bin/bro"
+P() { # KEYS [args] -> screen text in $W/pal.txt, stdout of the program captured by the screen
+    local keys="$1"; shift
+    ROOT_OVERRIDE="$FR" XENV="FORCE_COLOR=3 COLORTERM=truecolor" J "$H" python3 "$here/vt.py" drive --cols 110 --rows 24 --keys "$keys" -- \
+        "$lingo/bin/bro-palette" "$@" >"$W/pal.txt" 2>"$W/pal.err"
+}
+GR() { J "$H" python3 -I -S -c "import sys; sys.path.insert(0, '$lingo/lib'); $1"; }
+FR2="$W/stub-root"; mkdir -p "$FR2/bin"; for d in "$repo"/*/; do d="${d%/}"; [ "${d##*/}" = bin ] || ln -s "$d" "$FR2/${d##*/}"; done
+printf '#!/bin/sh\necho "STUB-BRO $*"\n' >"$FR2/bin/bro"; chmod +x "$FR2/bin/bro"
+
 # =========================================================================================== catalog
-suite catalog
+if suite catalog; then
 J "$H" "$LG" check >"$W/check.txt" 2>&1 && ok || { no "bro lingo check (catalog <-> CLIs)"; sed 's/^/    /' "$W/check.txt" | head -30; }
 grep -q "commands" "$W/check.txt" && ok || no "check summary missing"
 check "generated command repair files match their sources" J "$H" python3 -B "$lingo/tools/compile-rescue.py" --check
@@ -104,15 +134,19 @@ check "command preflight preserves valid flags and catches argparse errors" J "$
     ! bro_usage_miss lock --status &&
     ! bro_usage_miss fx set close glitch
 ' command-preflight "$lingo/catalog/rescue.bash"
+fi
+row=0
 # every executable bro-<sub> is documented (independent of the verifier: walk the dispatcher's directories)
 for f in "$repo"/core/libexec/bro-* "$repo"/*/bin/bro-*; do
     [ -x "$f" ] || continue
+    selected "$((row++))" || continue
     sub="${f##*/bro-}"
     J "$H" python3 -I -S -c "import sys; sys.path.insert(0, '$lingo/lib'); from lingo import catalog; c = catalog.load(use_cache=False)
 tops = {i.get('exe') or i['path'] for i in c.of_kind('command') if len(i['path'].split()) == 1}
 tops |= {a for i in c.of_kind('command') if len(i['path'].split()) == 1 for a in i.get('aliases', [])}
 sys.exit(0 if '$sub' in tops else 1)" && ok || no "bro $sub has no catalog entry"
 done
+if selected "$((index-1))"; then
 # negatives: a fixture root with a component whose CLI and catalog disagree
 FX="$W/fixture-root"; mkdir -p "$FX/fake/bin" "$FX/catalog"
 ln -s "$lingo" "$FX/lingo"
@@ -207,8 +241,8 @@ for pair in "deck=concept:deck" "bail=concept:bail" "panic=concept:bail" "send w
 done
 
 # =========================================================================================== completion
-suite completion
-C() { J "$H" "$LG" complete --shell "$1" -- "${@:2}"; }
+fi
+if suite completion; then
 C plain "" | grep -qx deck && ok || no "top level offers deck"
 C plain "" | grep -qx what && ok || no "top level offers what"
 C plain "" | grep -qx zone && ok || no "top level offers zone (shipped today)"
@@ -265,7 +299,8 @@ sed -n '/== bro deck $/,/== bro deck ride/p' "$W/zsh.out" | grep -q '^ride:' && 
 sed -n '/== bro deck ride/,$p' "$W/zsh.out" | grep -q '^hellfire:' && ok || no "zsh: bro deck ride <TAB>"
 
 # =========================================================================================== render
-suite render
+fi
+if suite render; then
 SNAP="$here/snap"; mkdir -p "$SNAP"
 snap() { # NAME ENVSPEC ARGS... : render and compare to test/snap/NAME.txt
     local name="$1" envs="$2"; shift 2
@@ -321,16 +356,9 @@ cp "$repo/core/test/fixtures/rigs/oz-hybrid.json" "$RH/.config/hyprbro/rig.json"
 XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-why" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d["deck"]["name"]=="golden-era" else 1)' && ok || no "why --json"
 
 # =========================================================================================== palette
-suite palette
+fi
+if suite palette; then
 check "palette packed and split input on a tty" J "$H" python3 -B "$here/palette_input.py"
-FR="$W/fake-root"; mkdir -p "$FR/bin"
-for d in "$repo"/*/; do d="${d%/}"; [ "${d##*/}" = bin ] || ln -s "$d" "$FR/${d##*/}"; done
-printf '#!/bin/sh\necho "STUB-BRO $*"\n' >"$FR/bin/bro"; chmod +x "$FR/bin/bro"
-P() { # KEYS [args] -> screen text in $W/pal.txt, stdout of the program captured by the screen
-    local keys="$1"; shift
-    ROOT_OVERRIDE="$FR" XENV="FORCE_COLOR=3 COLORTERM=truecolor" J "$H" python3 "$here/vt.py" drive --cols 110 --rows 24 --keys "$keys" -- \
-        "$lingo/bin/bro-palette" "$@" >"$W/pal.txt" 2>"$W/pal.err"
-}
 P "de"
 grep -q "▌▸ deck" "$W/pal.txt" && ok || no "typing 'de' selects deck"
 grep -q "Pick a deck, ride it" "$W/pal.txt" && ok || no "side preview shows the move's headline"
@@ -357,7 +385,8 @@ P "TEXT:deck ride hellfire |ENTER" --print
 grep -q "^bro deck ride hellfire" "$W/pal.txt" && ok || no "typed in full, Enter runs"
 
 # =========================================================================================== hooks
-suite hooks
+fi
+if suite hooks; then
 HH=$(world hooks)
 mkdir -p "$HH/.local/state/hyprbro/installed" && echo "time=test" >"$HH/.local/state/hyprbro/installed/lingo"
 mkdir -p "$HH/.cache/oh-my-zsh/completions"   # what system-wide oh-my-zsh (CachyOS's zsh) makes at its first start
@@ -427,7 +456,8 @@ left=$(cd "$HH" && find .config .local/share -type f 2>/dev/null | grep -v '^.co
 [ -e "$HH/.cache/oh-my-zsh/completions/_bro" ] && no "uninstall left oh-my-zsh's _bro" || ok
 
 # =========================================================================================== fragment + term
-suite fragment
+fi
+if suite fragment; then
 sed "s#@TERMCMD@#kitty --class hyprbro-term fish#" "$lingo/hypr/70-lingo.lua" >"$W/70-lingo.lua"
 luac5.5 -p "$W/70-lingo.lua" && ok || no "fragment compiles (Lua 5.5)"
 mkdir -p "$W/frag"; cp "$W/70-lingo.lua" "$W/frag/"
@@ -455,9 +485,9 @@ XENV="HYPRBRO_TERM=1" J "$H" fish -i -c "source $lingo/shell/fish/hyprbro-lingo.
 XENV="FORCE_COLOR=3 LINGO_NO_ANIM=1" J "$H" "$LG" motd >"$W/motd.txt" 2>&1 && sed 's/\x1b\[[0-9;]*m//g' "$W/motd.txt" | grep -q "golden-era" && ok || no "motd"
 
 # =========================================================================================== grammar
-suite grammar
+fi
+if suite grammar; then
 check "product names resolve to stable commands" J "$H" python3 -IB "$here/product_names.py"
-GR() { J "$H" python3 -I -S -c "import sys; sys.path.insert(0, '$lingo/lib'); $1"; }
 # every pattern of every phrase, filled with sample values, resolves to its own phrase's move (nothing shadowed),
 # with its optional words and without them
 GR "
@@ -480,13 +510,17 @@ print('patterns-ok' if not bad else f'{bad} bad')
 grep -q "^patterns-ok$" "$W/shadow.txt" && ok || { no "pattern self-resolution"; head -12 "$W/shadow.txt" | sed 's/^/    /'; }
 npat=$(GR "from lingo import catalog, grammar; c = catalog.load(); print(sum(len(p.patterns) for p in grammar.phrases(c)), len(grammar.phrases(c)))")
 echo "  phrasebook: $npat (patterns, phrases)"
+fi
+row=0
 # the user's own sentences (2026-11-25 brief) and friends -> the exact move
 while IFS='|' read -r text want; do
+    selected "$((row++))" || continue
     [ -n "$text" ] || continue
     # shellcheck disable=SC2086  # the sentence is meant to split into words
     got=$(XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-say" --dry-run $text 2>/dev/null)
     [ "$got" = "$want" ] && ok || no "say '$text' -> '$got' (want '$want')"
 done <"$here/sentences.txt"
+if selected "$((index-1))"; then
 # one key runs a suggestion, so it is never the opposite of what was said
 for text in "cancel the restart" "restart the bar" "never restart" "stop the update"; do
     # shellcheck disable=SC2086
@@ -530,8 +564,6 @@ XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-what" super+g >"$W/k.txt" 2>&1 && grep 
 XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-what" is going on >"$W/wg.txt" 2>&1 && grep -q "THE LOOK" "$W/wg.txt" && grep -q "= bro why" "$W/wg.txt" && ok || no "bro what is going on"
 XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-what" deck >"$W/wd.txt" 2>&1 && grep -q "A deck is a whole look" "$W/wd.txt" && ok || no "bro what deck still explains"
 # safety: risky, guessed and ambiguous sentences never run without a yes; read-only ones just run
-FR2="$W/stub-root"; mkdir -p "$FR2/bin"; for d in "$repo"/*/; do d="${d%/}"; [ "${d##*/}" = bin ] || ln -s "$d" "$FR2/${d##*/}"; done
-printf '#!/bin/sh\necho "STUB-BRO $*"\n' >"$FR2/bin/bro"; chmod +x "$FR2/bin/bro"
 S() { ROOT_OVERRIDE="$FR2" XENV="NO_COLOR=1" J "$H" "$lingo/bin/bro-say" "$@" </dev/null 2>&1; }
 S restart | grep -q "STUB-BRO" && no "careful sentence ran without a yes" || ok
 S restart --yes | grep -q "STUB-BRO peace reboot" && ok || no "careful sentence runs with --yes"
@@ -572,7 +604,8 @@ P "why is"
 grep -q "why is my fan loud\|why is it slow" "$W/pal.txt" && ok || no "palette: typing 'why is' lists the why-questions"
 
 # =========================================================================================== naming
-suite naming
+fi
+if suite naming; then
 for f in border plasma fx boot bar crew style icons cursor; do
     [ -x "$lingo/bin/bro-$f" ] && ok || no "friendly move bro $f missing"
 done
@@ -796,7 +829,8 @@ python3 -c "import json,sys; d=json.load(open('$lingo/customize/lingo.json')); a
 grep -rIn 'b''rOS' "$lingo" --exclude-dir=shots --exclude-dir=snap >/dev/null && no "the OS is BrOS (a lower-case b in lingo/)" || ok
 
 # =========================================================================================== shells (round 5)
-suite shells
+fi
+if suite shells; then
 check "managed release roots in shell setup, completions and Lingo output" python3 -I "$here/stable_root.py"
 SH=$(world shells)
 mkdir -p "$SH/.local/state/hyprbro"; echo full-send >"$SH/.local/state/hyprbro/send"
@@ -828,7 +862,8 @@ n = brot.reload_terms(); time.sleep(.2); alive = young.poll() is None; young.kil
 sys.exit(0 if (n, alive, ready.wait(5)) == (1, True, 7) else 1)" && ok || no "a color reload ends a terminal that is still starting"
 
 # =========================================================================================== dispatcher patch
-suite dispatcher
+fi
+if suite dispatcher; then
 PR="$W/patched-root"; mkdir -p "$PR/bin"; for d in "$repo"/*/; do d="${d%/}"; [ "${d##*/}" = bin ] || ln -s "$d" "$PR/${d##*/}"; done
 cp "$repo/bin/bro" "$PR/bin/bro"
 if grep -q "is_sentence" "$PR/bin/bro" && grep -q "bro-say" "$PR/bin/bro"; then  # core carries it (applied, since edited by core)
@@ -856,7 +891,8 @@ grep -q "^pair send it$" "$lingo/catalog/routes" && grep -q "^pair lock it$" "$l
 grep -q "^pair deck ride" "$lingo/catalog/routes" && no "routes shadow a real subcommand (deck ride)" || ok
 
 # =========================================================================================== highlight
-suite highlight
+fi
+if suite highlight; then
 check "truecolor command recognition and fallback colors" J "$H" python3 -B "$here/highlight_check.py"
 check "Studio's terminal shows a setting without saving it" J "$H" python3 -B "$here/preview_check.py"
 GR "
@@ -885,7 +921,8 @@ grep -q "^watcher .*kitty_watcher.py" "$W/kc.txt" && ok || no "kitty profile loa
 grep -q "^mark1_foreground #" "$W/kc.txt" && ok || no "mark colors from the deck"
 
 # =========================================================================================== reports
-suite reports
+fi
+if suite reports; then
 SY="$W/sysfs"; mkdir -p "$SY/class/power_supply/BAT0" "$SY/class/power_supply/AC" "$SY/class/hwmon/hwmon0"
 printf 'Battery\n' >"$SY/class/power_supply/BAT0/type"
 printf 'POWER_SUPPLY_STATUS=Discharging\nPOWER_SUPPLY_CAPACITY=50\nPOWER_SUPPLY_ENERGY_NOW=20000000\nPOWER_SUPPLY_ENERGY_FULL=40000000\nPOWER_SUPPLY_ENERGY_FULL_DESIGN=50000000\nPOWER_SUPPLY_POWER_NOW=10000000\nPOWER_SUPPLY_CYCLE_COUNT=12\n' >"$SY/class/power_supply/BAT0/uevent"
@@ -975,12 +1012,15 @@ if [[ $? == 64 ]] && ! grep -q STUB-BRO "$W/u4.txt"; then ok; else no "undo gues
 echo golden-era >"$H/.local/state/hyprbro/longboard/current"; : >"$H/.local/state/hyprbro/lingo/deck-history"
 
 # =========================================================================================== shellcheck
-suite shellcheck
+fi
+if suite shellcheck; then
 if command -v shellcheck >/dev/null; then
     for f in "$lingo"/hooks/* "$lingo"/bin/* "$lingo"/shell/bash/*.bash* "$lingo"/test/run.sh "$lingo"/test/nested.sh "$lingo"/test/nested_welcome.sh "$lingo"/patches/bro.new; do
         shellcheck -S warning -s bash "$f" >/dev/null 2>&1 && ok || no "shellcheck $(basename "$f")"
     done
 else echo "  (shellcheck not installed: skipped)"; fi
+
+fi
 
 echo "lingo: $PASS passed, $FAIL failed  (work dir: $W)"
 [ "$FAIL" -eq 0 ]

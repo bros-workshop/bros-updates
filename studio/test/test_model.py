@@ -656,8 +656,13 @@ TestCase {
     def test_static_model(self):
         result = self.command("model", "--structure")
         self.assertEqual(self.calls(), [])
-        self.assertEqual({page["id"] for page in result["pages"]}, {"test", "topshelf", "drip", "longboard", "kickflip"})
-        page = next(page for page in result["pages"] if page["id"] == "test")
+        pages = {page["id"]: page for page in result["pages"]}
+        self.assertCountEqual([page["id"] for page in result["pages"]],
+                              ["test", "topshelf", "drip", "longboard", "kickflip", "displays"])
+        actions = [(opt["key"], opt["type"], opt["close_panel"])
+                   for section in pages["displays"]["sections"] for opt in section["options"]]
+        self.assertCountEqual(actions, [("fit-tv", "action", True), ("arrange", "action", True)])
+        page = pages["test"]
         opts = {opt["key"]: opt for opt in page["sections"][0]["options"]}
         self.assertIs(opts["switch.flag"]["current"], False)
         self.assertEqual(opts["switch.flag"]["source"], "local")
@@ -941,6 +946,22 @@ TestCase {
         marker.write_text("business")
         self.assertNotIn("saved", ride("vaporwave"))
         self.assertEqual(len(self.calls()), 5)
+
+    def test_personal_deck_edits_use_longboard_and_require_a_current_confirmation(self):
+        self.env["STUDIO_BRO"] = str(ROOT / "bin/bro")
+        self.write("config/hyprbro/decks/mine/deck.json", {"name": "mine", "extends": "hellfire"})
+        self.write("state/hyprbro/deck.json", {"name": "hellfire"})
+        expected = ("--expected-deck", "hellfire")
+        self.command("deck-delete", "hellfire", *expected, "--confirmed", ok=False)
+        self.command("deck-delete", "mine", *expected, ok=False)
+        self.command("deck-delete", "mine", "--expected-deck", "zalgo", "--confirmed", ok=False)
+        self.command("deck-rename", "mine", "Vaporwave", *expected, ok=False)
+        self.command("deck-rename", "mine", "Night Owl", *expected)
+        folder = self.home / "config/hyprbro/decks/night-owl"
+        self.assertTrue((folder / "deck.json").is_file())
+        self.command("deck-delete", "night-owl", *expected, "--confirmed")
+        self.assertFalse(folder.exists())
+        self.assertTrue((self.home / "state/hyprbro/longboard/deleted/night-owl/deck/deck.json").is_file())
 
     def test_every_deck_of_ours_has_its_filmed_desktop(self):
         for deck in (ROOT / "longboard/decks").glob("*/deck.json"):

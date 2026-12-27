@@ -7,6 +7,7 @@
 #include "walls.hpp"
 #include "physics.hpp"
 #include "hand.hpp"
+#include "turn.hpp"
 
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
@@ -69,7 +70,9 @@ namespace kickflip KF_LOCAL {
     };
 
     struct STransition {
-        PHLMONITORREF            monitor;
+        PHLMONITORREF             monitor;
+        std::string               monitorName;
+        turn::STurn               lastTurn; // the rider can still leave after the monitor is gone
         std::vector<SFace>        faces;
         double                   pos = 0, vel = 0; // faces, faces/s
         int                      target     = 0;
@@ -269,7 +272,7 @@ namespace kickflip KF_LOCAL {
         void                    postEnd(STransition& t, const char* outcome);
         void                    postProgress(STransition& t);
         // the same turn for Little Bro, frame by frame and with the geometry (turn.hpp)
-        void                    postTurn(const STransition& t, const PHLMONITOR& mon, int flags) const;
+        void                    postTurn(STransition& t, const PHLMONITOR& mon, int flags) const;
         SP<Event::CEventBus::CCustomEvent> m_turnEvent;
         void                    armHandoff(STransition& t, const PHLMONITOR& mon);
         void                    commitTarget(STransition& t);

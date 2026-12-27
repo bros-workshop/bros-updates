@@ -71,6 +71,12 @@ def ask_secret(source, title, prompt, *, accept="Save", cancel="Cancel", pattern
                 mono=True)
 
 
+def ask_deck(name, warning, picture):
+    """The only positive answer comes from explicitly activating Add Deck."""
+    return _ask("deck", "Shared Deck", "Add this Deck to Studio?", "", name=name, warning=warning,
+                picture=picture) == "add"
+
+
 def ask_pick(source, title, prompt, choices):
     """Ask for one of two or three things. `choices` is [(value, label), ...]: Enter takes the first, Escape the last.
     Returns the value."""

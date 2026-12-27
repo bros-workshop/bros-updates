@@ -2,9 +2,10 @@
 # The detached cursor worker: draw what the selected look still needs and switch to it, in two steps. The still
 # variant (every shape, one frame) goes on screen first, then the selected animation. Files only ever name a
 # theme that is already complete, and nothing is switched once the selection has moved on.
-#   cursor-finish LEVEL THEME JOBFILE
+#   cursor-finish LEVEL THEME JOBFILE [FIRST_LINE]
 set -uo pipefail
 self="$(readlink -f "${BASH_SOURCE[0]}")"
+[ -e "$3" ] || exit 0   # uninstall revoked the job before we started
 export HYPRBRO_ROOT="${HYPRBRO_ROOT:-$(dirname "$(dirname "$(dirname "$self")")")}"
 # a caller's pipes and locks must not stay open for as long as we draw
 for fd in "/proc/$$/fd/"*; do
@@ -17,8 +18,17 @@ level="$1" requested="$2" job="$3"
 
 say() { echo "[$(date +%T)] cursor-finish: $*"; }
 ensure() {
-    nice -n "$1" python3 "$FIT_DIR/cursors/make.py" ensure --mode "$2" --level "$3" \
-        --deck "${HYPRBRO_DECK:-}" --icons "$FIT_ICONS"
+    # A forkserver child imports the renderer long after make.py imported naming.
+    # Give both the same physical tree. If current moved, check the new tree's
+    # stamp before publishing anything, even if it uses the same theme name.
+    local tree output rc
+    while [ -e "$job" ]; do
+        tree=$(realpath -e -- "$FIT_DIR") || return 1
+        output=$(nice -n "$1" python3 "$tree/cursors/make.py" ensure --mode "$2" --level "$3" \
+            --deck "${HYPRBRO_DECK:-}" --icons "$FIT_ICONS")
+        rc=$?
+        if [[ "$tree" -ef "$FIT_DIR" ]]; then printf '%s\n' "$output"; return "$rc"; fi
+    done
 }
 note() { [ ! -e "$job" ] || echo "$1" >"$job"; }
 current_level() { cat "$HYPRBRO_STATE/send" 2>/dev/null || echo "$level"; }
@@ -30,8 +40,10 @@ publish() {
     [ -e "$job" ] || { say "fit was removed; stopping"; exit 0; }
     (
         flock 8
+        [ -e "$job" ] || exit 3
         now_level=$(current_level)
-        read -r theme size _ < <(fit_cursor_target6 "$now_level")
+        # A Deck can change colors without changing names. Check the actual set under the publish lock.
+        read -r theme size _ < <(fit_cursor_target6 "$now_level" "$1")
         [ "$theme" = "$requested" ] || { say "the deck moved on ($theme); not switching"; exit 3; }
         bro_bailed && { say "bailed; not switching"; exit 3; }
         if [ "${FIT_CURSOR_SESSION:-0}" != 1 ]; then HYPRBRO_SEND="$now_level" fit_publish_files "$now_level" || exit 1; fi
@@ -41,6 +53,7 @@ publish() {
 }
 
 failed() {
+    [ -e "$job" ] || exit 0
     note failed
     say "$1"
     if fit_live_ok && ! bro_bailed; then
@@ -48,27 +61,24 @@ failed() {
     fi
     exit 1
 }
-finish() { rm -f -- "$job"; fit_tidy_later; exit 0; }
+finish() { if [ -e "$job" ]; then rm -f -- "$job"; fit_tidy_later; fi; exit 0; }
 result() { case "$1" in 0) ;; 3) finish ;; *) failed "could not switch the cursor" ;; esac; }
 
 # step 1: something of this look on screen soon
-out=$(ensure 0 quick "$level") || failed "drawing $requested failed"
-printf '%s\n' "$out"
-standin=$(awk '$1 == "standin" { print $2; exit }' <<<"$out")
-if [ -n "$standin" ]; then
-    publish "$standin"; result $?
-    note shown
+if [[ ${4:-} != "standin "* ]]; then  # a fresh still set may already have switched with the Deck
+    out=$(ensure 0 quick "$level") || failed "drawing $requested failed"
+    printf '%s\n' "$out"
+    standin=$(awk '$1 == "standin" { print $2; exit }' <<<"$out")
+    if [ -n "$standin" ]; then
+        publish "$standin"; result $?
+        [ "$standin" != "$requested" ] || finish
+        note shown
+    fi
 fi
 # step 2: the selected animation, in the background's time (skipped if another pick came in meanwhile)
 read -r theme _ < <(fit_cursor_target6 "$(current_level)")
 [ "$theme" = "$requested" ] || { say "the deck moved on ($requested -> $theme); not drawing the rest"; finish; }
 out=$(ensure 10 target "$level") || failed "drawing $requested failed"
 printf '%s\n' "$out"
-# Theme names omit palette and lean. Check the actual stamp against the current deck before applying a
-# background result, even when a newer selection asks for the same theme name.
-if [ "$(ensure 0 ready "$(current_level)")" = "target $requested" ]; then
-    publish "$requested"; result $?
-else
-    say "the deck moved on ($requested); not switching"
-fi
+publish "$requested"; result $?
 finish

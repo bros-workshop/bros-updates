@@ -125,7 +125,7 @@ local M = load_migrate()
 
 S.migrate = M
 S.config_dir = CONFIG_DIR
-S.overrides_path = P.overrides or (HOME .. "/.config/hypr/config/shortcuts-overrides.lua")
+S.overrides_path = P.overrides or (os.getenv("BROS_HOUSE") and CONFIG_DIR or HOME .. "/.config/hypr/config") .. "/shortcuts-overrides.lua"
 S.editions_path = P.editions or (CONFIG_DIR .. "/shortcut-editions.json")
 S.classic_path = P.classic or (CONFIG_DIR .. "/shortcut-classic.json")
 -- Same as launchPrefix in binds.lua; added apps start through it.

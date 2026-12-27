@@ -18,7 +18,7 @@ STOCK_SHUFFLE = {
 GLITCH = {"open": "glitch", "close": "glitch-out"}
 # The Lingo usage compiler reads this table as a Python literal.
 EFFECTS = {
-    "open": ("stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "pour"),
+    "open": ("stardust", "liquid", "portal", "glitch", "spiral", "smoke", "daybreak", "silk", "pour", "weave"),
     "close": ("burn", "scatter", "glitch-out", "shatter", "slime", "unravel", "eclipse", "sleeve", "nightcap"),
 }
 OPEN_ALIASES = {"pebbles": "spiral", "ink": "smoke"}

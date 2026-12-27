@@ -82,7 +82,54 @@ def notes(root):
     return of
 
 
-def render(text, machine, undo, notes=lambda number: (None, None)):
+# A separate root choice is visible in both Limine menus. The drawn menu
+# reserves the Linux group for the default, spare and dated restore points.
+HOUSE = "House settings"
+FLAG = "bros.house=1"
+BEGIN = "# BrOS house start"
+END = "# End BrOS house start"
+BLOCK = re.compile(r"(?m)^" + BEGIN + r"\r?\n/" + HOUSE +
+                   r"\r?\n  comment: Start once with house settings\r?\n(?:[ \t]+(?:protocol|path|module_path|cmdline):[^\r\n]*\r?\n){4}" +
+                   END + r"\r?\n")
+
+
+def supports_house(root, esp):
+    """Check the package and the copies the firmware can actually start.
+    At either end of an update these can be different releases. The title
+    is the exact comparison string in other_system_listed's house check.
+    """
+    loaders = [root / "usr/share/limine/BOOTX64.EFI"]
+    if (root / "usr/lib/bros-install/refresh-secure-boot").exists():
+        loaders.extend(esp / "EFI" / slot / "grubx64.efi" for slot in ("BrOS", "BOOT"))
+    else:
+        loaders.append(esp / "EFI/limine/limine_x64.efi")
+        fallback = esp / "EFI/BOOT/BOOTX64.EFI"
+        if fallback.exists():
+            loaders.append(fallback)
+    try:
+        return all(b"House settings\0" in loader.read_bytes() for loader in loaders)
+    except OSError:
+        return False
+
+
+def house_entry(body):
+    # Copy just the normal entry's boot fields. Never duplicate kernel-id,
+    # machine-id or the generator's ownership comments.
+    fields = [line.strip() for line in body.splitlines() if line.strip() and
+              not line.strip().startswith(("#", "comment:"))]
+    opts = dict(line.split(": ", 1) for line in fields if ": " in line)
+    if (len(fields) != 4 or set(opts) != {"protocol", "path", "module_path", "cmdline"}
+            or opts["protocol"] != "linux" or not all(opts.values())
+            or ".snapshots/" in opts["cmdline"] or FLAG in opts["cmdline"].split()
+            or len((opts["cmdline"] + " " + FLAG).encode()) >= 2048):
+        return ""
+    opts["cmdline"] += " " + FLAG
+    newline = "\r\n" if body.startswith("\r\n") else "\n"
+    return newline.join([BEGIN, "/" + HOUSE, "  comment: Start once with house settings",
+                         *(f"  {k}: {v}" for k, v in opts.items()), END, ""])
+
+
+def render(text, machine, undo, notes=lambda number: (None, None), *, allow_house=False):
     if not re.fullmatch("[a-f0-9]{32}", machine) or re.search(r"(?im)^\s*bros_(rescue|trial)", text):
         return text
     headers = list(HEADER.finditer(text))
@@ -99,6 +146,12 @@ def render(text, machine, undo, notes=lambda number: (None, None)):
     if len(ours) != 1:
         return text
     changes = []
+    blocks = list(BLOCK.finditer(text))
+    if len(blocks) > 1 or sum(h[3] == HOUSE for h in roots) != len(blocks):
+        return text
+    for block in blocks:
+        changes.append((block.start(), block.end(), ""))
+    house = ""
     top = headers[0].start()
     found = list((FORGET if undo else REMEMBER).finditer(text, 0, top))
     if len(found) == 1:
@@ -172,12 +225,17 @@ def render(text, machine, undo, notes=lambda number: (None, None)):
         if depth == 2 and LABELS[key] == "BrOS":
             last = next(c for c in COMMENT.finditer(body) if "kernel-id=" in c[0])
             note(None, h.end(), body, last)
+            if allow_house and not undo and ours[0] == headers[0] and i == 1:
+                house = house_entry(body)
     for start, end, title in sorted(changes, reverse=True):
         text = text[:start] + title + text[end:]
+    if house and text.endswith("\n") and not REMEMBER.search(text):
+        text += house
     return text
 
 
 if __name__ == "__main__":
-    source, mid, mode, root = sys.argv[1:]
+    source, mid, mode, root, esp = sys.argv[1:]
     text = Path(source).read_bytes().decode()
-    sys.stdout.buffer.write(render(text, mid, mode == "remove", notes(Path(root))).encode())
+    allow_house = mode != "remove" and supports_house(Path(root), Path(esp))
+    sys.stdout.buffer.write(render(text, mid, mode == "remove", notes(Path(root)), allow_house=allow_house).encode())

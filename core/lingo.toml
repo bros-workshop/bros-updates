@@ -1758,10 +1758,88 @@ hidden = true
 path = "whats new"
 handler = "whats-new"
 summary = "read what changed in this BrOS release"
-body = "Prints the release notes shipped with your installed BrOS. Say bro open the release notes to read them in Toggles."
-usage = "bro whats new"
+body = "Say bro open the release notes to read them in Toggles. Say bro show release history to list releases, then bro what changed in 2026.12.0 to read one."
+usage = "bro whats new [history | VERSION | search TOPIC | for TOPIC since VERSION | since VERSION | between VERSION and VERSION]"
+args = [{ name = "VERSION", optional = true, summary = "history or a release number" }]
 safety = "read"
 say = ["what is new", "show (me) (the) release notes", "what changed in this release"]
+theme = "help"
+
+[[command]]
+path = "whats new history"
+summary = "browse the BrOS releases stored on this PC"
+safety = "read"
+say = ["show (me) (the) release history", "release history", "list (the) releases"]
+theme = "help"
+
+[[command]]
+path = "whats new since"
+say = ["what changed since"]
+summary = "read releases after a version through the one installed on this PC"
+usage = "bro what changed since VERSION"
+body = "Don’t remember the number? Say bro what changed since my last update."
+args = [{ name = "VERSION", summary = "the release to start after" }]
+safety = "read"
+theme = "help"
+
+[[command]]
+path = "whats new since last"
+summary = "read what changed in your last BrOS update"
+usage = "bro what changed since my last update"
+safety = "read"
+say = ["what changed since (my) last update", "what has changed since (my) last update", "what is new since (my) last update"]
+theme = "help"
+
+[[phrase]]
+say = ["what changed since (bros) {word}", "what has changed since (bros) {word}", "what is new since (bros) {word}"]
+run = "whats new since {word}"
+theme = "help"
+
+[[command]]
+path = "whats new for"
+summary = "find a topic in releases since an update"
+usage = "bro what changed for TOPIC since VERSION"
+body = "Say bro what changed for Halfpipe since my last update, or name a starting release."
+args = [{ name = "WORDS", repeat = true, summary = "topic and starting release" }]
+safety = "read"
+say = ["what changed for"]
+theme = "help"
+
+[[phrase]]
+say = ["what changed for {spoken}", "what has changed for {spoken}", "what is new for {spoken}"]
+run = "whats new for {spoken}"
+theme = "help"
+
+[[command]]
+path = "whats new between"
+say = ["what changed between"]
+summary = "read archived releases after the first version through the second"
+usage = "bro what changed between VERSION and VERSION"
+args = [{ name = "FROM" }, { name = "and" }, { name = "TO" }]
+safety = "read"
+theme = "help"
+
+[[phrase]]
+say = ["what changed between {rest}", "what has changed between {rest}", "what is new between {rest}"]
+run = "whats new between {rest}"
+theme = "help"
+
+[[command]]
+path = "whats new search"
+summary = "find a topic or command in past BrOS release notes"
+usage = "bro search release notes for TOPIC"
+args = [{ name = "TOPIC", repeat = true, summary = "words to find in a release" }]
+safety = "read"
+theme = "help"
+
+[[phrase]]
+run = "whats new search {spoken}"
+say = ["search (the) release notes for {spoken}", "search (the) release history for {spoken}", "find {spoken} in (the) release notes"]
+theme = "help"
+
+[[phrase]]
+say = ["what changed in (bros) {word}", "what was new in (bros) {word}", "show (me) (the) release notes for (bros) {word}"]
+run = "whats new {word}"
 theme = "help"
 
 [[phrase]]
@@ -1903,3 +1981,31 @@ usage = "bro move my things from Windows"
 examples = [["bro move my things from Windows", "review the folders, games and time before moving anything"]]
 say = ["move in", "open move in", "move my things from Windows", "move my files from Windows", "bring my things from Windows", "bring my Windows files over", "move my games from Windows", "bring my games from Windows", "copy my files from Windows", "move in from Windows"]
 validate = { kind = "source", subs = "none" }
+
+[[command]]
+path = "house"
+summary = "try house settings for the next sign-in"
+safety = "changes"
+body = """
+Sign out and back in for a fresh desktop. Your files and apps stay where they are.
+Sign out again to go back to your settings. You can save just the shortcuts while you’re there.
+"""
+examples = [["bro start once with house settings", "try a fresh desktop at the next sign-in"]]
+validate = { kind = "source", files = ["core/libexec/bro-house"], subs = "case" }
+
+[[command]]
+path = "house shortcuts"
+summary = "save the shortcuts you tried with house settings"
+safety = "changes"
+body = "Save your previous shortcut map and use this one the next time you sign in."
+examples = [["bro keep these shortcuts", "use this map from now on"]]
+
+[[phrase]]
+say = ["start (once) with (the) house settings", "try (the) house settings (once)", "use (the) house settings (once)", "start fresh once"]
+run = "house"
+theme = "system"
+
+[[phrase]]
+say = ["keep these shortcuts", "keep (the) house shortcuts", "use these shortcuts from now on"]
+run = "house shortcuts"
+theme = "system"

@@ -1,0 +1,5 @@
+BrOS Stable can now deliver verified system packages through bro update.
+
+The updater verifies the package manifest and each OpenPGP signature, takes a Snapper root snapshot, and installs the package batch before switching desktop releases. Snapshot retention keeps three routine BrOS checkpoints and trims eligible older snapshots when root space is low. Protected recovery checkpoints are kept.
+
+This release upgrades the updater. It carries no system package payload. Install it from the existing Stable channel with bro update. The Noctalia package will ship through that same channel after package signing and qualification.

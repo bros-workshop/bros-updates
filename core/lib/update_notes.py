@@ -161,13 +161,19 @@ class Screen:
         if not self.live:
             show(blocks)
             return
-        self.rest = lines(blocks, self.size().columns - 1)
         self.tty = os.dup(1)
+        self.rest = lines(blocks, self.size().columns - 1)
         print(flush=True)
         self.more(first=True)
 
-    @staticmethod
-    def size():
+    def size(self):
+        # hush() sends stdout to the log. The saved terminal still follows resizes.
+        try:
+            size = os.get_terminal_size(self.tty)
+            if size.columns and size.lines:
+                return size
+        except OSError:
+            pass
         return shutil.get_terminal_size((80, 24))
 
     def write(self, text):

@@ -97,7 +97,7 @@ test: $(BUILD)/hyprbro-zone test-lid
 	@"$(CURDIR)/../tools/testguard" check
 	bash test/timings.sh
 	python3 -I test/locker.py
-	test/render-all.sh
+	ZONE_BIN="$(abspath $(BUILD)/hyprbro-zone)" test/render-all.sh
 
 install: $(BUILD)/hyprbro-zone
 	install -d $(PREFIX)

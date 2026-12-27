@@ -15,3 +15,6 @@ to the next file.
 `make -C peek` builds it. `tools/testguard run make -C peek test` tests it. `hyprbro-peek --render` draws it into PNG files without a
 desktop. `test/stand.c` is the desktop's side of the conversation with no screen: the real window opens on it, takes keys and is held to
 the rules.
+
+For a release, run `make -C peek ready` with a fresh build directory in the package builder and commit `prebuilt/`.
+A missing reader, a different Dolphin private library, a source change or missing libraries cause a local build.

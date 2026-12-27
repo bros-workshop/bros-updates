@@ -70,9 +70,15 @@ def cuts(image, strip, boxes):
         # A sleeping piece keeps its room on the bar. Cut only what it draws.
         blank = Image.new(piece.mode, piece.size, piece.getpixel((0, piece.height // 2)))
         ink = ImageChops.difference(piece, blank).convert("L").point(lambda v: 255 if v > 14 else 0).getbbox()
+        # Keep the hit target in bar units. The picture needs the outer pixels
+        # of the antialiased edge, even where a fractional scale splits a pixel.
+        left, right = math.floor(x*sx), math.ceil((x+w)*sx)
         if ink and ink[0] > piece.width / 4:
-            piece = piece.crop((ink[0], 0, piece.width, piece.height))
-            w = piece.width / sx
+            left = rect[0] + ink[0]
+            w = (piece.width - ink[0]) / sx
+        piece = image.crop((max(0, left - 1), max(0, math.floor(y*sy) - 1),
+                            min(image.width, right + 1),
+                            min(image.height, math.ceil((y + h)*sy) + 1)))
         data = io.BytesIO()
         piece.save(data, "PNG", compress_level=2)
         images[key] = dict(width=w, image="data:image/png;base64," + base64.b64encode(data.getvalue()).decode())

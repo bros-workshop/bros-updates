@@ -1,5 +1,6 @@
 """Finding, loading, resolving and linting decks."""
 from contextlib import contextmanager
+from contextvars import ContextVar
 import copy
 import fcntl
 import json
@@ -24,6 +25,12 @@ ANIMATED_BLUR = {"ripple", "drops", "water", "fluid_jar", "heat_shimmer"}
 
 class DeckError(Exception):
     pass
+
+
+class MissingDeck(DeckError):
+    def __init__(self, name):
+        self.name = name
+        super().__init__(f"no deck called {name!r} (try: bro deck list)")
 
 
 class ReviewChanged(DeckError):
@@ -54,7 +61,22 @@ def aliases() -> dict[str, str]:
     return _ALIASES
 
 
+_candidate: ContextVar[Path | None] = ContextVar("deck_candidate", default=None)
+
+
+def lint_candidate(folder: Path) -> tuple[list[str], list[str]]:
+    """Resolve the staged Deck by its final name without exposing it to other readers."""
+    token = _candidate.set(folder)
+    try:
+        return lint(folder.name)
+    finally:
+        _candidate.reset(token)
+
+
 def _locate(name: str, include_user: bool):
+    candidate = _candidate.get()
+    if include_user and candidate is not None and candidate.name == name:
+        return candidate / "deck.json", candidate, "user"
     for origin, d in deck_dirs(include_user):
         p = d / name / "deck.json"
         if p.is_file():
@@ -105,7 +127,7 @@ def find(name: str, include_user: bool = True) -> tuple[Path, Path, str]:
     hit = _locate(canonical(name, include_user), include_user)
     if hit:
         return hit
-    raise DeckError(f"no deck called {name!r} (try: bro deck list)")
+    raise MissingDeck(name)
 
 
 def ours(name: str) -> str | None:

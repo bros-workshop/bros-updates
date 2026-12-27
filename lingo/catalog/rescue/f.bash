@@ -10,6 +10,7 @@ fit fonts mono
 fit fonts ui
 fit icons
 fit launchers
+fit my TV
 fit preview
 fit spin
 fit status
@@ -55,6 +56,7 @@ fx add open silk
 fx add open smoke
 fx add open spiral
 fx add open stardust
+fx add open weave
 fx effects
 fx get
 fx get app_rules
@@ -115,6 +117,7 @@ fx preview smoke
 fx preview spiral
 fx preview stardust
 fx preview unravel
+fx preview weave
 fx remove close burn
 fx remove close eclipse
 fx remove close glitch-out
@@ -133,6 +136,7 @@ fx remove open silk
 fx remove open smoke
 fx remove open spiral
 fx remove open stardust
+fx remove open weave
 fx set blur false
 fx set blur true
 fx set blur_xray 1
@@ -182,6 +186,7 @@ fx set open silk
 fx set open smoke
 fx set open spiral
 fx set open stardust
+fx set open weave
 fx set open_duration 0.0
 fx set open_fullscreen false
 fx set open_fullscreen true
@@ -251,7 +256,7 @@ bro_rescue_guard() {
             ;;
         'fx add open')
             case "${2-}" in *\"*|*[[:space:]]*) return 1 ;; esac
-            case "${2-}" in pebbles|ink|daybreak|glitch|liquid|portal|pour|silk|smoke|spiral|stardust) ;; *) return 0 ;; esac
+            case "${2-}" in pebbles|ink|daybreak|glitch|liquid|portal|pour|silk|smoke|spiral|stardust|weave) ;; *) return 0 ;; esac
             ;;
         'fx remove close')
             case "${2-}" in *\"*|*[[:space:]]*) return 1 ;; esac
@@ -259,7 +264,7 @@ bro_rescue_guard() {
             ;;
         'fx remove open')
             case "${2-}" in *\"*|*[[:space:]]*) return 1 ;; esac
-            case "${2-}" in pebbles|ink|daybreak|glitch|liquid|portal|pour|silk|smoke|spiral|stardust) ;; *) return 0 ;; esac
+            case "${2-}" in pebbles|ink|daybreak|glitch|liquid|portal|pour|silk|smoke|spiral|stardust|weave) ;; *) return 0 ;; esac
             ;;
         'fx set blur')
             case "${2-}" in *\"*|*[[:space:]]*) return 1 ;; esac
@@ -306,7 +311,7 @@ bro_rescue_guard() {
             bro_rescue_number "${2-}" 0.0 3.0 0 json && return 0
             ;;
         'fx set open')
-            case "${2-}" in daybreak|glitch|liquid|none|off|portal|pour|random|shuffle|silk|smoke|spiral|stardust|pebbles|ink|*\"*|*\[*|*\|*|*[[:space:]]*) ;; *) return 0 ;; esac
+            case "${2-}" in daybreak|glitch|liquid|none|off|portal|pour|random|shuffle|silk|smoke|spiral|stardust|weave|pebbles|ink|*\"*|*\[*|*\|*|*[[:space:]]*) ;; *) return 0 ;; esac
             ;;
         'fx set open_duration')
             bro_rescue_number "${2-}" 0.0 10.0 0 json && return 0
@@ -377,7 +382,7 @@ bro_rescue_shape() {
         'fx preview')
             (( $# < 1 )) && return 0
             (( $# > 1 )) && return 0
-            if (( $# >= 1 )); then case "${1}" in burn|daybreak|eclipse|glitch|glitch-out|liquid|nightcap|portal|pour|scatter|shatter|silk|sleeve|slime|smoke|spiral|stardust|unravel) ;; *) return 0 ;; esac; fi ;;
+            if (( $# >= 1 )); then case "${1}" in burn|daybreak|eclipse|glitch|glitch-out|liquid|nightcap|portal|pour|scatter|shatter|silk|sleeve|slime|smoke|spiral|stardust|unravel|weave) ;; *) return 0 ;; esac; fi ;;
         'fx get')
             (( $# > 1 )) && return 0
             if (( $# >= 1 )); then case "${1}" in app_rules|blur|blur_xray|close|close_duration|close_pool|combo|eclipse|enabled|exclude_class|exclude_title|fire|fire_colors|fire_style|glitch_opt_in|keep_popin|less_motion|max_concurrent|max_fps|min_size|neighbor_delay|open|open_duration|open_fullscreen|open_pool|per_app|pour|quality|random_close|random_open|refraction|scanlines|shatter_force|silk|sound|sound_file|sound_volume|unravel|weighted_close|weighted_open) ;; *) return 0 ;; esac; fi ;;
@@ -393,7 +398,7 @@ bro_rescue_shape() {
             (( $# < 2 )) && return 0
             (( $# > 2 )) && return 0
             if (( $# >= 1 )); then case "${1}" in close|open) ;; *) return 0 ;; esac; fi
-            if (( $# >= 2 )); then case "${2}" in burn|daybreak|eclipse|glitch|glitch-out|liquid|nightcap|portal|pour|scatter|shatter|silk|sleeve|slime|smoke|spiral|stardust|unravel) ;; *) return 0 ;; esac; fi ;;
+            if (( $# >= 2 )); then case "${2}" in burn|daybreak|eclipse|glitch|glitch-out|liquid|nightcap|portal|pour|scatter|shatter|silk|sleeve|slime|smoke|spiral|stardust|unravel|weave) ;; *) return 0 ;; esac; fi ;;
         'fit choices')
             (( $# < 1 )) && return 0
             (( $# > 1 )) && return 0

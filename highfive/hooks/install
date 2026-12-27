@@ -39,13 +39,17 @@ UNIT
 if ! bro_dry_run; then
     digest=$(cd "$here" && sha256sum Makefile engine/* helper/* models/* | sha256sum)
     if [[ ! -x $lib/highfive || ! -f $lib/palm.net || ! -f $lib/marks.net || $(cat "$lib/source" 2>/dev/null || :) != "$digest" ]]; then
-        dir=$(bro_build_dir highfive)
-        make -s -j4 -C "$here" BUILD="$dir" build
+        dir=$here/prebuilt
+        if [[ ! -x $dir/highfive || $(cat "$dir/source" 2>/dev/null || :) != "$(cd "$here" && sha256sum Makefile engine/* helper/* | sha256sum)" ]] ||
+            ! libs=$(ldd -r "$dir/highfive" 2>&1) || [[ $libs == *"not found"* || $libs == *"undefined symbol"* ]]; then
+            dir=$(bro_build_dir highfive)
+            make -s -j2 -C "$here" BUILD="$dir" build
+        fi
         bro_put "$dir/highfive" "$lib/highfive" 0755
         bro_put "$here/models/palm.net" "$lib/palm.net"
         bro_put "$here/models/marks.net" "$lib/marks.net"
         printf '%s\n' "$digest" | bro_put_text "$lib/source"
-        bro_build_done "$dir"
+        [[ $dir == "$here/prebuilt" ]] || bro_build_done "$dir"
     fi
 fi
 jq --arg root "$HYPRBRO_ROOT" 'walk(if type == "string" then sub("^\\{root\\}"; $root) else . end)' \

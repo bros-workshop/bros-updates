@@ -75,26 +75,16 @@ Item {
         internet:["house","matching-pill","two-numbers","mirror","blocks","one-number","rings","wakes-up","horizon","wings","twin-dials","tower","labels-right","hud","arcade"],
         load:["four-questions","horizon","wings","twin-dials","spine","labels-right"],
         processor:["labels-right","hud","arcade","tower"],graphics:["labels-right","hud","arcade","tower"],
+        disk:["labels-right","hud","arcade"],swap:["labels-right","hud","arcade"],"graphics-heat":["labels-right","hud","arcade"],
         heat:["horizon","labels-right","hud","arcade"],
         memory:["wings","twin-dials","spine","tower","labels-right","hud","arcade"],
         power:["spine","tower","labels-right","hud","arcade"]})
     readonly property var plain:["search","shelf","clock","workspaces","notices","network","bluetooth","microphone","battery","heat","memory","sound",
         "power-button","processor","graphics","power","disk","summary"]
     function art(piece,look=""){
-        const own=look||({internet:"house",load:"four-questions"})[piece]
+        const own=look||({internet:"house",load:"four-questions",swap:"labels-right","graphics-heat":"labels-right"})[piece]
         const name=drawn[piece]?.includes(own)?piece+"-"+own:plain.includes(piece)?piece:""
         return name?Qt.resolvedUrl("pieces/"+name+".png"):""
-    }
-    function lookArt(piece,look){
-        if(!drawn[piece]?.includes(look)){
-            if(["labels-right","spine"].includes(look))return frame("meter_layout",look)
-            if(["hud","arcade"].includes(look))return frame("profile",look)
-        }
-        return art(piece,look)
-    }
-    function frame(key,value){
-        const option=panel.fields[key]?.choices?.find(c=>c.value===value),p=option?.preview
-        return panel.app.localUrl(p?.tile||p?.idle||p?.image)
     }
     // Asleep, this look is a small globe. While it is picked, show what the look is for.
     function asleep(part,cut){return part.piece==="internet"&&part.look==="wakes-up"&&!!cut&&cut.width<40}
@@ -409,7 +399,7 @@ Item {
             Rectangle {
                 x:4;y:4;width:parent.width-8;height:parent.height-32;radius:6;color:"#0b0c12"
                 Image {id:im;anchors.centerIn:parent;source:tile.art
-                    width:Math.min(parent.width-10,sourceSize.width/3*tile.zoom);height:parent.height-1
+                    width:Math.min(parent.width-10,sourceSize.width/3*tile.zoom);height:parent.height-4
                     fillMode:Image.PreserveAspectFit;mipmap:true}
                 A.Label {anchors.centerIn:parent;visible:im.status!==Image.Ready;text:tile.sample;width:parent.width-8
                     horizontalAlignment:Text.AlignHCenter;font.pixelSize:15;color:"#cfe3f2"}
@@ -435,6 +425,9 @@ Item {
                         required property int index
                         readonly property var parts:page.rows[index]
                         readonly property bool landing:page.open&&page.target===index
+                        // The open place appears where the piece is, then glides with it.
+                        property bool gliding:false
+                        onLandingChanged:{gliding=false;if(landing)Qt.callLater(()=>gliding=landing)}
                         readonly property int skip:page.open&&!page.hand?.fresh?parts.findIndex(p=>page.idOf(p)===page.idOf(page.hand.part)):-1
                         readonly property real space:!landing?0:page.hand?.fresh?held.implicitWidth+14:page.hand?.width||0
                         readonly property real gapX:before(page.slot+(skip>=0&&skip<page.slot?1:0))
@@ -476,7 +469,7 @@ Item {
                                         readonly property string key:page.idOf(part)
                                         readonly property bool picked:page.selected===key
                                         readonly property bool hiddenHere:page.states[key]==="hidden"
-                                        readonly property real size:face.implicitWidth+(picked?12:lane.index===2?9:14)
+                                        readonly property real size:face.implicitWidth+(picked?16:lane.index===2?9:14)
                                         readonly property int pos:index-(lane.skip>=0&&lane.skip<index?1:0)
                                         x:lane.before(index)+(lane.landing&&pos>=page.slot?lane.space:0)
                                         Behavior on x {enabled:page.dragging&&!page.still;NumberAnimation {duration:160;easing.type:Easing.OutCubic}}
@@ -486,10 +479,10 @@ Item {
                                         onActiveFocusChanged:if(activeFocus){page.focusRow=lane.index;page.focusId=key}
                                         Rectangle {
                                             anchors.fill:parent;anchors.margins:1;radius:9
-                                            color:unit.picked||handle.containsMouse||unit.part.group!=null?"#1c50d8df":"transparent"
+                                            color:!unit.picked&&(handle.containsMouse||unit.part.group!=null)?"#1c50d8df":"transparent"
                                             border.width:2;border.color:unit.activeFocus?"white":unit.picked?page.glow:"transparent"
                                         }
-                                        Face {id:face;part:unit.part;awake:unit.picked;anchors.centerIn:parent;width:implicitWidth;height:47}
+                                        Face {id:face;part:unit.part;awake:unit.picked;anchors.centerIn:parent;width:implicitWidth;height:43}
                                         Handle {id:handle;part:unit.part;anchors.fill:parent}
                                         ToolTip.visible:handle.containsMouse&&!page.open;ToolTip.delay:600;ToolTip.text:(part.title||"")+(hiddenHere?" · Giving way on this screen":"")
                                     }
@@ -498,7 +491,7 @@ Item {
                                     visible:lane.landing;x:lane.gapX+2
                                     y:2;height:48;width:lane.space-4;radius:9;color:"#1f50d8df";border.width:2;border.color:page.glow
                                     opacity:page.dragging?1:page.lift
-                                    Behavior on x {enabled:page.dragging&&!page.still;NumberAnimation {duration:160;easing.type:Easing.OutCubic}}
+                                    Behavior on x {enabled:lane.gliding&&page.dragging&&!page.still;NumberAnimation {duration:160;easing.type:Easing.OutCubic}}
                                 }
                             }
                             A.Label {visible:!lane.parts.length&&!lane.landing;anchors.centerIn:parent;width:parent.width-86
@@ -606,7 +599,7 @@ Item {
                         readonly property string look:modelData[0]
                         width:Math.floor((parent.width+8)/(page.width<800?2:4)-8);height:83;zoom:1.45;check:true
                         text:page.current?.piece==="internet"?({"twin-dials":"Dial",tower:"Towers"})[look]||modelData[1]:modelData[1]
-                        chosen:page.current?.look===look;art:page.lookArt(page.current?.piece||"",look)
+                        chosen:page.current?.look===look;art:page.art(page.current?.piece||"",look)
                         sample:text
                         onHoveredChanged:page.point(look,hovered)
                         onClicked:if(page.current)page.act(Object.assign(page.address(page.current),{op:"look",look:look}))

@@ -4,6 +4,8 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
+import secrets
 import socket
 import tempfile
 
@@ -57,6 +59,42 @@ def locked():
         os.close(fd)
 
 
+def consent():
+    """Each opt-in is distinct. Old snapshots must stay forgotten even after a quick off/on."""
+    try:
+        value = config().with_name("reopen-filenames").read_text().strip()
+        if re.fullmatch("[0-9a-f]{32}", value) and mode() != "fresh":
+            return value
+    except (OSError, UnicodeError):
+        pass
+    return None
+
+
+def filenames(value):
+    with locked() as folder:
+        choice = config().with_name("reopen-filenames")
+        if value == "on":
+            if mode() == "fresh":
+                raise ValueError("Turn on Bring my apps back first.")
+            if not consent():
+                atomic(choice, secrets.token_hex(16).encode())
+        elif value == "off":
+            choice.unlink(missing_ok=True)
+            # Keep the remaining apps, their split and their focus. A damaged record
+            # cannot be scrubbed reliably, so forget the whole thing in that case.
+            record = load(folder)
+            if not record:
+                (folder/"windows").unlink(missing_ok=True)
+            elif any("file" in row for row in record["windows"]):
+                kept = {i for i, row in enumerate(record["windows"]) if "file" not in row}
+                try:
+                    atomic(folder/"windows", json.dumps(desk.only(record, kept)).encode())
+                except (OSError, ValueError):
+                    (folder/"windows").unlink(missing_ok=True)
+        else:
+            raise ValueError("Choose on or off.")
+
+
 def choose(value):
     """on, off, or fresh for the next sign-in only."""
     with locked() as folder:
@@ -69,6 +107,7 @@ def choose(value):
         (folder/"skip").unlink(missing_ok=True)
         if value == "off":
             (folder/"windows").unlink(missing_ok=True)
+            config().with_name("reopen-filenames").unlink(missing_ok=True)
 
 
 # ------------------------------------------------------------------------------------------------ this desktop

@@ -36,6 +36,10 @@ esac
 bro_env_sane || exit 78
 # This action must still be available if the log volume has no space.
 python3 -IB "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/core/session/startup.py" &
+# Do not replay personal setup, migrations or unfinished rides into the house profile.
+if [[ -n ${BROS_HOUSE:-} ]]; then
+    exec "$HYPRBRO_ROOT/bin/bro" spot --quiet
+fi
 # Setup can offer the same review once. A journal means a move already approved.
 if [[ -f "$HYPRBRO_ROOT/installer/migrate/move_in_screen.py" &&
       ( -f "$HOME/.local/state/hyprbro/move-in/plan" || -f "/run/bros/move-in/$UID/offer" ) ]]; then
@@ -60,8 +64,9 @@ if bro_live_ok && ! bro_bailed && [[ -n ${XDG_RUNTIME_DIR:-} && $HYPRBRO_SEND !=
     flock -n "$XDG_RUNTIME_DIR/bros-warm-shaders.lock" chrt --idle 0 ionice -c 3 nice -n 19 \
         python3 -IB "$HYPRBRO_ROOT/core/lib/run.py" "$HYPRBRO_ROOT/core/session/warm-shaders.py" </dev/null &
 fi
-# Decks nobody has ridden yet: draw what they need, or finish what signing out or a power cut stopped.
-if [[ -e "$HYPRBRO_STATE/fit/unready" ]] && bro_live_ok; then
+# The selected cursor can be interrupted even after every Deck is cached.
+if { [[ -e "$HYPRBRO_STATE/fit/unready" ]] || compgen -G "$HYPRBRO_STATE/fit/cursor-job.*" >/dev/null; } &&
+        bro_live_ok && bro_installed fit && ! bro_held fit; then
     systemctl --user start --no-block hyprbro-fit-ready.service || true
 fi
 # An update cleans up after itself in the background. Finish that here if signing out or a power cut stopped it.

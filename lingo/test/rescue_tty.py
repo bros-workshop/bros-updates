@@ -78,6 +78,20 @@ def main():
         runtime.mkdir(mode=0o700)
         env = dict(HOME=temp, XDG_RUNTIME_DIR=str(runtime), LANG='C.UTF-8', PATH='/usr/bin',
                    HYPRBRO_ROOT=str(ROOT), HYPRBRO_NO_LIVE='1')
+        # A native typo hint exits on its own, even at a terminal. No choice is applied.
+        for argv, hint, code in (
+            (['deck', 'ride', 'hlelfire'], b'bro deck ride hellfire', 2),
+            (['hardware', 'tv-statu'], b'bro hardware tv-status', 1),
+        ):
+            def read_hint(master):
+                output = b''
+                while hint not in output:
+                    assert select.select([master], [], [], 5)[0], output
+                    output += os.read(master, 4096)
+                assert b'Hit a number' not in output and b'Enter to bail' not in output, output
+            assert attempt(env, argv, read_hint) == code
+            assert not (home / '.local/state/hyprbro/longboard/current').exists()
+            assert not list((home / '.config').rglob('*.json'))
         typo = ['shelf', 'set', 'profile', 'cockpitx']
         for key in (b'\r', b'\x1b'):
             assert attempt(env, typo, repair_key(key)) != 0

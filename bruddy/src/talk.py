@@ -22,6 +22,7 @@ import math
 from pathlib import Path
 
 import bubble
+import climb
 from bruddy_settings import DESKTOP_PET
 from companion import Companion
 import speech
@@ -41,6 +42,8 @@ class Line:
     placement: object
     point: tuple
     steps: list = field(default_factory=list)   # [(at, kind, arg)] sorted by time
+    window_plan: climb.Plan | climb.Inspection | None = None
+    then_started: bool = False
     then_done: float | None = None
     waiting: str | None = None     # the Then clip a gap-then pair is waiting on
     awaiting: bool = False
@@ -124,6 +127,8 @@ class Talk:
                 self.watch(world.bounds, world.shell, world.bounds, None)
                 self.env["anchor"] = anchor
                 self.env["windows"] = world.windows
+                if self.pending and (plan := self.pending[1].get("window_plan")) and not climb.valid(s, plan):
+                    self.pending[1].pop("window_plan")  # ordinary commentary is still possible
         if not self.env:
             if old or self.active or self.pending:
                 self.clear("occupied")
@@ -154,8 +159,8 @@ class Talk:
         self.speaker.completed("doze", now)
         self.offer("doze_wake", {"short": short}, now)
 
-    def window_opened(self, now, opens_right=False):
-        self.offer("window_open", {"opens_right": bool(opens_right)}, now)
+    def window_opened(self, now, opens_right=False, address=None):
+        self.offer("window_open", {"opens_right": bool(opens_right), "window_plan": climb.bind(self.session, address)}, now)
 
     def offer(self, family, ctx, now):
         """A moment he might speak at. Lower rank wins; he never interrupts a visible line."""
@@ -263,8 +268,12 @@ class Talk:
         if not riding:
             if (not self.desktop_guard and not s.contact.camp) or math.dist(s.contact.point, line.point) > MOVE_TOLERANCE:
                 return "moved"
-            if motion and not (motion.name == line.choice.then or self.overlay(motion.name)):
+            if motion and not ((line.then_started and motion.then == line.choice.then) or self.overlay(motion.name)):
                 return "moved"
+        # The hat, power or stage may change during clearance or the reading hold.
+        if (line.choice.then and not line.then_started
+                and not s.can_play(line.choice.then, line.choice.row.family, line.window_plan)):
+            return "then"
         placement = self._placement(line.plates)
         if placement is None:
             return "berth"
@@ -399,7 +408,7 @@ class Talk:
     def _reserve(self, now, wall):
         family, ctx, expires = self.pending
         s = self.session
-        if now > expires or s.animation is not None:
+        if now > expires or s.animation is not None or s.asked:
             if now > expires:
                 self.pending = None
             else:
@@ -408,11 +417,12 @@ class Talk:
         self.pending = None
         self.cache = {}
         ctx = {**ctx, "deck": deck_on(s.deck)}
-        choice = self.speaker.choose(family, now, wall, ctx, playable=s.can_play, fits=self.fits)
+        choice = self.speaker.choose(family, now, wall, ctx, fits=self.fits,
+                                     playable=lambda name: s.can_play(name, family, ctx.get("window_plan")))
         if choice is None:
             return
         plates, placement = self.cache[tuple(choice.bubbles)]
-        then_seconds = self._then_seconds(choice.then)
+        then_seconds = self._then_seconds(choice.then) if choice.gap_then else 0
         shown, paired = speech.pages(choice, then_seconds, self.reduced)
         if not paired and len(choice.bubbles) > 1:
             plates = plates[:1]
@@ -420,6 +430,8 @@ class Talk:
             if placement is None:
                 return
         line = Line(choice, shown, plates, placement, s.contact.point)
+        if choice.then in {"climb_top", "inspect"}:
+            line.window_plan = ctx["window_plan"]
         try:
             self._open(line)
         except (OSError, ValueError):
@@ -475,14 +487,16 @@ class Talk:
             if kind == "show":
                 due = arg                       # a late frame jumps to the newest one, never replays
             elif kind == "then":
-                played = self.session.play_then(arg, now)
+                played = self.session.play_then(arg, now, line.window_plan)
                 gap = line.choice.gap_then and len(line.shown) > 1
-                if not played and gap:
+                if not played:
                     self.clear("then")
                     return
+                line.then_started = True
                 if gap:
                     line.waiting = arg
-                    line.give_up = now+self._then_seconds(arg)+THEN_PATIENCE
+                    duration = self.session.animation.duration if self.session.animation else 0
+                    line.give_up = now+duration+THEN_PATIENCE
                     if played == "cut":     # Reduced motion: the emote is a cut, so it is finished already
                         line.then_done = now
             elif kind == "await":

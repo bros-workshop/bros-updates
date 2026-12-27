@@ -1,0 +1,5 @@
+Studio adds Prism and Typeset notification controls with selectable animation speed, motion, glass, spectrum, and typography. Each text role offers Loom, Focus, Fade, Dust, Filament, and Weave. The default speed is 25%. The BrOS build of Noctalia is required for the animated renderer. The source release includes its recipe and patches.
+
+Top Shelf gains a scrolling Wi-Fi picker and notification history. Configure workspace counts in Studio, Welcome, and the CLI. Bouncer includes the Night Market unlock text fix and an optional notification glint.
+
+Show Off adds a desktop demo. Studio gains boot options, and the existing Windows files control exposes the selected read-only or read/write policy on supported installations.

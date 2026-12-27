@@ -1,0 +1,10 @@
+BrOS 2026.11.1
+
+- Stable updates verify HTTPS and reuse the trusted release already on disk. Connection errors identify the stage that failed.
+- Studio’s Super+Shift+X shortcut uses the installed launcher. UWSM loads the personal executable path when you sign in.
+- Doctor checks shortcut dependencies, session paths, Quickshell and Qt versions, Secure Boot enforcement, and disk encryption.
+- Studio saves the lock scene for the current deck and checks what Bouncer actually applies.
+- Rain can recover if its renderer exits after a workspace flip.
+- The installation guide covers the Acer firmware trust menu, file-retention requirements, and first-update troubleshooting.
+
+Sign out and back in after updating to start a fresh desktop session.

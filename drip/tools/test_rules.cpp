@@ -39,6 +39,8 @@ int main() {
           "Smoke and the old Ink selector resolve to Smoke");
     CHECK(drip::kindFromName("shatter") == Kind::SHATTER && drip::kindFromName("slime") == Kind::SLIME,
           "Shatter and Slime are both available closing effects");
+    CHECK(drip::kindFromName("weave") == Kind::WEAVE && drip::isOpenKind(Kind::WEAVE) && !drip::isGlitchKind(Kind::WEAVE)
+              && !parseSelection("weave", false), "Weave is available only for opening");
     CHECK(drip::kindFromName("unravel") == Kind::UNRAVEL && drip::isCloseKind(Kind::UNRAVEL) && !drip::isGlitchKind(Kind::UNRAVEL),
           "Unravel is a closing effect anyone can pick");
     CHECK(drip::kindFromName("eclipse") == Kind::ECLIPSE && drip::isCloseKind(Kind::ECLIPSE) && drip::kindFromName("daybreak") == Kind::DAYBREAK
@@ -177,6 +179,9 @@ int main() {
     CHECK(!err.empty(), "errors reported");
     CHECK(r.size() == 1 && r[0].close && r[0].close->pool.front().kind == Kind::GLITCH_OUT, "bad rules skipped, the good one kept (explicit glitch-out = opt-in)");
     err.clear();
+    r = parseRules("kitty => open=weave|silk close=unravel", err);
+    CHECK(err.empty() && r.size() == 1 && r[0].open && has(r[0].open->pool, Kind::WEAVE) && r[0].close && has(r[0].close->pool, Kind::UNRAVEL),
+          "an app can open with Weave and close with Unravel");
     r = parseRules("kitty => open=none close=none", err);
     CHECK(err.empty() && r.size() == 1 && r[0].open && r[0].open->pool.empty() && r[0].close->pool.empty(), "per-direction none");
     const auto safe = parseSelection("shuffle", true);

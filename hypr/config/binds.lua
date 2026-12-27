@@ -11,7 +11,7 @@ local mainMod = "SUPER"
 local noctCall = "noctalia msg "
 -- uwsm sessions start apps as systemd units; plain sessions just exec them
 local launchPrefix = (os.getenv("UWSM_WAIT_VARNAMES") or (os.getenv("DESKTOP_SESSION") or ""):find("uwsm")) and "uwsm app -- " or ""
-local HOME = os.getenv("HOME")
+local HOME = os.getenv("BROS_HOUSE") or os.getenv("HOME")
 
 -- AZERTY fix: the number-row keys emit symbols (& é " ' ...) without Shift, so
 -- binding to the digit characters fails. Bind by physical keycode instead.

@@ -39,7 +39,13 @@ OwnPage {
         onExited:{panel.live=null;panel.ended=true}
     }
     // A saved choice or Roam turned back on changes what it says.
-    onFieldsChanged:if(reader.running)reader.write("\n")
+    // A reload replaces the rows before Roam returns the next reading.
+    property var lastBand
+    onFieldsChanged:{
+        const bands=fields["roam.bands"]
+        if(bands&&bands.source!=="pending"&&bands.switch?.includes(bands.current))lastBand=bands.current
+        if(reader.running)reader.write("\n")
+    }
 
     // A choice sets two numbers. The second is saved when the first is.
     property var pair:null
@@ -296,7 +302,7 @@ OwnPage {
                     text:panel.problem("roam.margin")||panel.problem("roam.cooldown")||panel.problem("roam.on")
                 }
                 Item {width:1;height:panel.narrow?6:12}
-                SettingRows {id:rows;panel:panel;width:parent.width}
+                SettingRows {id:rows;panel:panel;width:parent.width;previous:({"roam.bands":panel.lastBand})}
                 Item {
                     width:parent.width;height:50
                     A.Chip {

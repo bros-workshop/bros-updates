@@ -1,0 +1,100 @@
+BrOS 2026.12.7
+
+Restart after updating
+  Save your work. Leave the terminal open until BrOS says it’s done, or
+  update from Studio. Restart your PC for the new startup menu and Halfpipe.
+  On 12.4, if a wrong password stops the update, run bro update undo,
+  then bro update.
+
+Arrange your displays
+  TL;DR: Keep a layout for each desk.
+  Choose Identify to match screens to numbers. Set resolution, refresh rate
+  and zoom. Choose Keep within 15 seconds or the previous layout comes back.
+  BrOS remembers familiar screens. Reset to original restores your settings.
+    Open Toggles → Hardware → Displays. Or say bro mirror my screens
+    or bro turn off the laptop screen.
+
+Fit to TV
+  TL;DR: Fit the whole desktop, games included, on your TV.
+  Drag the edges into view. Try the fit and choose Keep within 15 seconds.
+  At a new resolution, Fit to TV can suggest edges you used on this TV.
+  If your TV has no unique ID, confirm the fit each time you reconnect.
+    Open Hardware → Displays → Fit to TV or say bro fit my TV.
+
+Play hacky sack with Little Bro
+  TL;DR: Return three kicks and see how Little Bro celebrates.
+  Choose Serve. Slide your pointer to the diamond or use the arrow keys.
+  Reduced motion lets you take your time. Press Esc to quit.
+    Say bro play hacky sack with Little Bro or choose Play together in Studio.
+
+Big Bro maps your disks
+  TL;DR: See where there’s room and what’s taking up space.
+  Choose Count files. Pick a large file to highlight it in Files.
+  Alt+Up goes up a folder. Alt+Left goes back. F5 refreshes the count.
+    Press Super+B for Storage → Disks and partitions or say bro show my disks.
+
+Pick up where you left off
+  TL;DR: Reopen your PDFs and films after a restart.
+  mpv brings back films paused. PDFs need Zathura with its PDF plugin.
+  BrOS skips missing drives. Saving full paths on this PC is off by default.
+    Toggles → Peace Out → Reopen PDFs and films. Turn off to forget paths.
+
+Weave
+  TL;DR: Watch new windows knit themselves together.
+  Two strands of yarn in your Deck’s colors knit windows from the bottom up.
+  Choose Unravel for closing to watch the stitches come undone.
+    Say bro open windows with weave.
+
+Share a screen
+  TL;DR: Pick a screen by its position on your desk.
+  Pick a screen, window, workspace or region. Check what the app can
+  share next time before you let it skip asking.
+    Start sharing in an app that uses the desktop picker. Esc cancels.
+
+Halfpipe uses less graphics time
+  TL;DR: Less work when you scroll, watch video or run low on power.
+  Halfpipe skips hidden areas and draws rounded corners only where they show.
+  When Low HP pulses or a border turns, the bar can reuse the scene.
+
+Start once with house settings
+  Try a fresh desktop. Your files and apps stay put. Sign out to go back.
+  Say bro keep these shortcuts to save just the shortcut map you tried.
+    Choose House settings at startup, under Other systems on a PC with
+    Windows. Or say bro start once with house settings before signing out.
+
+Smaller changes and fixes
+  - Try Super+G and type bros: Halfpipe, or use F3 in Release history.
+    You can also say bro search release notes for moonshine.
+  - Compare releases with bro what changed between 2026.12.4 and 2026.12.6.
+  - Try bro what changed for Halfpipe since my last update.
+  - Say bro show my TV fit to check which saved edges are in use.
+  - On a TV BrOS recognizes, see saved resolutions and refresh rates too.
+  - New apps leave fullscreen games in front. You can still switch windows.
+  - Little Bro checks for room before promising a move. He unpacks a cabin,
+    a greenhouse or a space cabin and tries all three before repeating.
+    Visit each one in Studio → Little Bro → Preview homes.
+  - Little Bro rides the cube again after you unplug a screen mid-turn.
+  - Little Bro appears sooner at sign-in when he wears his top hat.
+  - Double-click a .deck in Files to preview, add or replace a Deck.
+  - Rename or delete a Deck in Studio. bro bring back my Deck undoes deletion.
+  - Preview Disk, Swap or Graphics heat in Studio → Top Shelf for each look.
+  - Arcade meters fit shorter bars without clipping letters or lights.
+  - Switching Decks skips reloading your pointer when it looks the same.
+  - Shared Decks use a standard format for local time and time zone offset.
+  - Press Super+G or Super+/ twice to close Search or Shortcuts faster.
+  - Welcome pauses previews when you switch pages or use another window.
+  - Files picks folder preview pictures faster in large folders.
+  - The lock screen explains when seconds appear and who can unlock your PC.
+  - Soft Reset explains why it needs your password. BrOS shows the warning.
+  - High Five and Quick Peek come ready to use for faster standard updates.
+  - Halfpipe gives the welcome ring up to half a second to appear at startup.
+  - Apps can resize a picture on screen without sending it again.
+  - See your settings with bro list keyboard and bro list clock.
+  - Phone reminds you to record in Camera first so Safari keeps the detail.
+  - bro pin shows installed versions faster, especially with lots of apps.
+  - “Prefer the faster band” stays visible while Wi-Fi roaming refreshes.
+  - bro show off uses less memory as it opens Studio.
+  - Slow drives get more time to refresh the menu after snapshot cleanup.
+  - bro doctor skips a false startup screen warning when you add a display.
+  - If your pointer stays still after an update, try bro doctor.
+  - Mistyped a name? bro deck ride and bro hardware suggest close matches.

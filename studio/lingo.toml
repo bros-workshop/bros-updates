@@ -25,12 +25,69 @@ examples = [["bro toggles mixer","adjust the volume of individual apps"], ["bro 
 
 [[command]]
 path = "hardware"
-validate = {kind="source", files=["studio/bin/bro-hardware","studio/system_controls.py"], ignore=["--json","--help"]}
+validate = {kind="source", files=["studio/bin/bro-hardware","studio/system_controls.py"], subs="py:DISPLAY_ACTIONS", ignore=["--json","--help"]}
 summary = "open Hardware to see your connected devices"
 safety = "read"
 body = "See which devices BrOS can find and what you can do with each one. Opening Hardware leaves cameras, microphones and Bluetooth discovery alone."
-args = [{name="DEVICE", optional=true, summary="keyboard, mouse, display, audio, mic, wifi, bluetooth, ethernet, printer, dock or print for printing help"}]
+args = [{name="DEVICE", optional=true, summary="keyboard, mouse, displays, audio, mic, wifi, bluetooth, ethernet, printer, dock or print for printing help"}]
 examples = [["bro hardware keyboard","find a keyboard and its controls"],["bro hardware printer","set up a printer or check what’s printing"]]
+
+[[command]]
+path = "hardware displays"
+summary = "arrange screens and change resolution, refresh rate or zoom"
+safety = "read"
+body = "Drag a screen into place, then try the layout. Choose Keep within 15 seconds to remember it for these screens."
+examples = [["bro arrange my displays", "open Displays in Hardware"]]
+
+[[command]]
+path = "hardware fit-tv"
+summary = "fit the whole desktop inside your TV’s visible edges"
+safety = "read"
+body = "Choose your TV and move the four edges. Try the fit, then choose Keep within 15 seconds. A TV with a unique ID can use the same fit when it reconnects."
+examples = [["bro fit my TV", "open Fit to TV in Displays"]]
+
+[[command]]
+path = "hardware tv-status"
+summary = "check which screens are using a TV fit"
+safety = "read"
+examples = [["bro show my TV fit", "check the visible area and saved edges"]]
+
+[[command]]
+path = "hardware identify"
+summary = "show a number on each active screen"
+safety = "read"
+
+[[command]]
+path = "hardware mirror"
+summary = "try showing the same desktop on every active screen"
+safety = "changes"
+body = "Everyone looking at the other screens can see this desktop. Choose Keep within 15 seconds or the previous layout returns."
+
+[[command]]
+path = "hardware extend"
+summary = "try a separate desktop on each active screen"
+safety = "changes"
+
+[[command]]
+path = "hardware laptop-off"
+summary = "try using the external displays alone"
+safety = "changes"
+body = "The laptop screen comes back if the other displays disconnect."
+
+[[command]]
+path = "hardware laptop-on"
+summary = "try bringing the laptop screen back"
+safety = "changes"
+
+[[command]]
+path = "hardware restore"
+summary = "try the saved layout for these screens"
+safety = "changes"
+
+[[command]]
+path = "hardware reset"
+summary = "try your original monitor settings and forget this layout if kept"
+safety = "changes"
 
 [[command]]
 path = "studio notifications"
@@ -246,6 +303,56 @@ theme = "system"
 [[phrase]]
 say = ["open hardware", "show my devices", "show my hardware"]
 run = "hardware"
+theme = "system"
+
+[[phrase]]
+say = ["arrange (my|the) displays|screens|monitors", "show (my|the) displays|monitors", "open displays", "display settings", "set|change (my|the) screen|display resolution", "set|change (my|the) refresh rate", "set|change (my|the) display|screen zoom"]
+run = "hardware displays"
+theme = "system"
+
+[[phrase]]
+say = ["fit (my|the) tv|television", "fit (my|the) desktop|screen|display to (my|the) tv|television", "fit to (my|the) tv|television", "adjust (my|the) tv edges", "fix (my|the) tv overscan", "fix overscan", "open fit to tv"]
+run = "hardware fit-tv"
+theme = "system"
+
+[[phrase]]
+say = ["show|check (my|the) tv|television fit", "is (my|the) tv|television fit active|on", "tv|television fit status"]
+run = "hardware tv-status"
+theme = "system"
+
+[[phrase]]
+say = ["identify (my|the) displays|screens|monitors", "number (my|the) screens"]
+run = "hardware identify"
+theme = "system"
+
+[[phrase]]
+say = ["mirror (my|the) displays|screens|monitors|screen|display", "duplicate (my|the) screens|displays|screen", "mirror (my|the) laptop screen", "show the same thing on both screens"]
+run = "hardware mirror"
+theme = "system"
+
+[[phrase]]
+say = ["extend (my|the) displays|screens|monitors|screen|desktop", "stop mirroring (my|the) screens|displays"]
+run = "hardware extend"
+theme = "system"
+
+[[phrase]]
+say = ["turn|switch off (my|the) laptop screen|display", "turn|switch (my|the) laptop screen|display off", "use (the) external screens only", "disable (my|the) laptop screen"]
+run = "hardware laptop-off"
+theme = "system"
+
+[[phrase]]
+say = ["turn|switch on (my|the) laptop screen|display", "turn|switch (my|the) laptop screen|display (back) on", "enable (my|the) laptop screen"]
+run = "hardware laptop-on"
+theme = "system"
+
+[[phrase]]
+say = ["restore (my|the) display|screen|monitor layout", "restore (my|the) displays"]
+run = "hardware restore"
+theme = "system"
+
+[[phrase]]
+say = ["reset (my|the) displays|monitors|screens", "reset (my|the) screen|display layout"]
+run = "hardware reset"
 theme = "system"
 
 [[phrase]]

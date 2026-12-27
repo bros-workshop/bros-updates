@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# bro-help: try house settings once or keep the shortcuts you tried
+set -eu
+case "${1:-}" in
+    "") ;;
+    shortcuts) ;;
+    *) echo 'Say “bro start once with house settings” or “bro keep these shortcuts”.' >&2; exit 64 ;;
+esac
+exec python3 -IB "$HYPRBRO_ROOT/core/session/house.py" "$@"

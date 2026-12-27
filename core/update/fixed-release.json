@@ -312,22 +312,22 @@
     },
     "hyprland": {
       "builder_sha256": "e4e84a0e6b3ae61cdb39eb22bf22f763c1f76363a3c1a9256f9461d6d8d4e21e",
-      "fork_commit": "b7289e21d119279a0632fa1ca510c4bdf0b88dd8",
+      "fork_commit": "b7704b6c450efe107a998cc63d38c17425c9bbe3",
       "package": {
         "arch": "x86_64",
-        "filename": "bros-halfpipe-0.57.2-8-x86_64.pkg.tar.zst",
+        "filename": "bros-halfpipe-0.57.2-11-x86_64.pkg.tar.zst",
         "name": "bros-halfpipe",
         "origin": "bros",
-        "sha256": "cb1cb71d1d1423bd6ddc6081519e347d1e5c70107d8a673fc42b0050d4042123",
-        "size": 7757746,
-        "version": "0.57.2-8"
+        "sha256": "99194de7edca789fed1e5e25aef66d2b1b8ca8e9a05759b61fc61555482026b2",
+        "size": 7795190,
+        "version": "0.57.2-11"
       },
       "source": {
-        "name": "halfpipe-b7289e21d119-source.tar.gz",
-        "sha256": "d6e0bef8afaebd1f298d8936d998564f26f54c3c5527fdd04f12b5cc8ad6a495",
-        "size": 11057642
+        "name": "halfpipe-b7704b6c450e-source.tar.gz",
+        "sha256": "fb9ada4cd9fbf70ade177a11549c971cdc358a33edd0b5b52db07972c576eab4",
+        "size": 11088415
       },
-      "source_date_epoch": 1798263544
+      "source_date_epoch": 1798382076
     },
     "ipp-usb": {
       "builder_sha256": "4d7ee07aff8bebe475d4e4be408577dbb564aa4b3a754f80cdb425552c8fa3a8",
@@ -407,22 +407,22 @@
     },
     "limine": {
       "builder_sha256": "0ad62ddb8aa0e14c7278173d49b75acf717d54df6e4252c1f6a9eaaf2e077c1d",
-      "fork_commit": "47624b5704623436006ae9597ea4b77641082d05",
+      "fork_commit": "d468fa9e40e9903f7d928c78b4d04fe933bb9d2d",
       "package": {
         "arch": "x86_64",
-        "filename": "bros-limine-12.11.1-6-x86_64.pkg.tar.zst",
+        "filename": "bros-limine-12.11.1-7-x86_64.pkg.tar.zst",
         "name": "bros-limine",
         "origin": "bros",
-        "sha256": "af48c5182913cf3e89919bcc256d6328ef1231f863e118d6b6f7cfdfe6bb1a03",
-        "size": 2017218,
-        "version": "12.11.1-6"
+        "sha256": "091429904fee6e03d6fc70eb341fd29e26ba88330161a665f22ed76cb00abed2",
+        "size": 2020502,
+        "version": "12.11.1-7"
       },
       "source": {
-        "name": "last-good-limine-47624b570462-source.tar.gz",
-        "sha256": "baf23d025015e8b6d8129e983fa2bbf89d3e7fe3a298360fce78e7c9786332c8",
-        "size": 2494220
+        "name": "last-good-limine-d468fa9e40e9-source.tar.gz",
+        "sha256": "8cea2ae9f23b8b116cca66ac699de48a33ed8c373c59393e19afd9387e07f189",
+        "size": 2494950
       },
-      "source_date_epoch": 1798184199
+      "source_date_epoch": 1798288536
     },
     "pdfio": {
       "builder_sha256": "4d7ee07aff8bebe475d4e4be408577dbb564aa4b3a754f80cdb425552c8fa3a8",
@@ -583,8 +583,8 @@
     "base": {
       "bros": {
         "cache": [],
-        "sha256": "1b53beb01fba4b12450e86e9f93346da0ce42025d99161821a7eafac0ea1cbf9",
-        "size": 2525
+        "sha256": "7d8bb89831a07f7126ab6d99e672a1e617df7db093ab17f436b196c74b8d07df",
+        "size": 2528
       },
       "cachyos": {
         "cache": [
@@ -619,8 +619,8 @@
     "nvidia": {
       "bros": {
         "cache": [],
-        "sha256": "1b53beb01fba4b12450e86e9f93346da0ce42025d99161821a7eafac0ea1cbf9",
-        "size": 2525
+        "sha256": "7d8bb89831a07f7126ab6d99e672a1e617df7db093ab17f436b196c74b8d07df",
+        "size": 2528
       },
       "cachyos": {
         "cache": [
@@ -655,8 +655,8 @@
     "nvidia+steam": {
       "bros": {
         "cache": [],
-        "sha256": "1b53beb01fba4b12450e86e9f93346da0ce42025d99161821a7eafac0ea1cbf9",
-        "size": 2525
+        "sha256": "7d8bb89831a07f7126ab6d99e672a1e617df7db093ab17f436b196c74b8d07df",
+        "size": 2528
       },
       "cachyos": {
         "cache": [
@@ -691,8 +691,8 @@
     "nvidia+steam+welcome": {
       "bros": {
         "cache": [],
-        "sha256": "8e53d58bbb5c9840c36ff13ff1422200231c587b1b8594d7e74f56483e0ea9e4",
-        "size": 2690
+        "sha256": "3d0a353a5e0a44f63c274a4ba5d54d269993a021893a9cf43e4061824f77c4b4",
+        "size": 2691
       },
       "cachyos": {
         "cache": [
@@ -727,8 +727,8 @@
     "nvidia+welcome": {
       "bros": {
         "cache": [],
-        "sha256": "8e53d58bbb5c9840c36ff13ff1422200231c587b1b8594d7e74f56483e0ea9e4",
-        "size": 2690
+        "sha256": "3d0a353a5e0a44f63c274a4ba5d54d269993a021893a9cf43e4061824f77c4b4",
+        "size": 2691
       },
       "cachyos": {
         "cache": [
@@ -763,8 +763,8 @@
     "steam": {
       "bros": {
         "cache": [],
-        "sha256": "1b53beb01fba4b12450e86e9f93346da0ce42025d99161821a7eafac0ea1cbf9",
-        "size": 2525
+        "sha256": "7d8bb89831a07f7126ab6d99e672a1e617df7db093ab17f436b196c74b8d07df",
+        "size": 2528
       },
       "cachyos": {
         "cache": [
@@ -799,8 +799,8 @@
     "steam+welcome": {
       "bros": {
         "cache": [],
-        "sha256": "8e53d58bbb5c9840c36ff13ff1422200231c587b1b8594d7e74f56483e0ea9e4",
-        "size": 2690
+        "sha256": "3d0a353a5e0a44f63c274a4ba5d54d269993a021893a9cf43e4061824f77c4b4",
+        "size": 2691
       },
       "cachyos": {
         "cache": [
@@ -835,8 +835,8 @@
     "welcome": {
       "bros": {
         "cache": [],
-        "sha256": "8e53d58bbb5c9840c36ff13ff1422200231c587b1b8594d7e74f56483e0ea9e4",
-        "size": 2690
+        "sha256": "3d0a353a5e0a44f63c274a4ba5d54d269993a021893a9cf43e4061824f77c4b4",
+        "size": 2691
       },
       "cachyos": {
         "cache": [
@@ -1069,5 +1069,5 @@
   ],
   "revision": "9dcf7121cc856a8026316c720321422d7c28119a",
   "root_hooks": true,
-  "sequence": 7
+  "sequence": 8
 }

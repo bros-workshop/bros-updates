@@ -43,7 +43,10 @@ class Pictures(unittest.TestCase):
         self.assertEqual(limlook.sizes(2560, 1600), [(2560, 1600), (1920, 1080), (800, 600)])
         self.assertEqual(limlook.sizes(1920, 1080), [(1920, 1080), (800, 600)])
         self.assertEqual(limlook.sizes(1366, 768), [(1366, 768), (800, 600)])
-        for size in ((800, 600), (1024, 768), (1366, 768), (1080, 1920), (1920, 1200), (3840, 2160)):
+
+    def test_menu_fits_at_each_scale_change(self):
+        for size in ((800, 600), (1280, 720), (1024, 768), (1366, 768), (1600, 900), (1920, 1080),
+                     (1920, 1200), (2560, 1440), (2560, 1600), (1080, 1920), (3840, 2160)):
             unit = limlook.unit(*size)
             self.assertLessEqual(1280 * unit, size[0] + 1, size)
             self.assertLessEqual(960 * unit, size[1] + 1, size)

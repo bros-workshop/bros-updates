@@ -1,7 +1,7 @@
 """Which app a window belongs to, and how its launcher starts it again.
 
-An app comes back through its own launcher. What an app was told to open, what a terminal ran and what a window shows
-are never looked at for longer than it takes to pick the folder or make a 16-bit mark (desk.mark), and never stored.
+An app comes back through its own launcher. Two viewers have a separate opt-in for file paths (viewers.py).
+What a terminal ran and what a window shows are never stored.
 """
 from collections import Counter
 import os
@@ -15,6 +15,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from desk import APP, mark
+import viewers
 
 FILES, TERM, KITTY = "org.kde.dolphin", "hyprbro-term", "kitty"
 STUDIO, TOGGLES = "bro-studio", "bro-toggles"
@@ -73,6 +74,8 @@ class Entry:
             return False
         if self.id.startswith(("bro-", "bros-", "hyprbro-")):
             return self.id in OURS
+        if self.id in viewers.PROGRAMS:
+            return self.argv[0] in (viewers.PROGRAMS[self.id], Path(viewers.PROGRAMS[self.id]).name)
         if self.id == "steam":
             return True
         named, kinds = " ".join((self.id, v.get("Name", ""), v.get("GenericName", ""))), self.categories
@@ -161,7 +164,7 @@ class Apps:
         return None
 
     # -------------------------------------------------------------------------------------- what is known
-    def know(self, clients, salt):
+    def know(self, clients, salt, consent=None):
         """{window address: app, class, process number, folder, mark} for every window that may come back."""
         clients = [c for c in clients if c["mapped"]]
         counts = Counter(c["pid"] for c in clients)
@@ -175,7 +178,12 @@ class Apps:
                     continue
                 pid = client["pid"]
                 row = {"app": app, "class": client["initialClass"], "proc": processes.setdefault(pid, len(processes))}
-                if "TerminalEmulator" in entry.categories:
+                if app in viewers.PROGRAMS:
+                    if not consent or counts[pid] != 1 or not (current := viewers.current(app, pid)):
+                        continue
+                    row.update(current, consent=consent)
+                    row["class"] = app  # fixed native class, never a custom name from a launch argument
+                elif "TerminalEmulator" in entry.categories:
                     if pid not in shells:
                         shells[pid] = terminals(pid, [c for c in clients if c["pid"] == pid])
                     if client["address"] not in shells[pid]:

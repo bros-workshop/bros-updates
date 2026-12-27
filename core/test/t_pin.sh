@@ -46,6 +46,11 @@ fakepkg "$W/db-house" bros-halfpipe 0.57.2-2 hyprland=0.57.2-2
 fakepkg "$W/db-both" hyprland 0.56.0-1
 fakepkg "$W/db-both" bros-halfpipe 0.57.2-2 hyprland=0.57.2-2
 fakepkg "$W/db-none" kitty 0.51.1-1
+fakepkg "$W/db-both" hyprutils 2:0.14.4-1
+fakepkg "$W/db-both" bros-quickshell 2.0-1 quickshell=0.3.2-2
+check "one inventory handles ordinary packages, missing packages and house versions" test \
+    "$(python3 -I "$REPO/core/lib/roles.py" --root "$W/db-both" versions hyprutils quickshell noctalia)" = \
+    $'hyprutils 0.14.4\nquickshell 0.3.2\nnoctalia —'
 check "query: stock only" test "$(hypr_row "$W/db-stock")" = 0.57.2
 check "query: house only (bros-halfpipe providing hyprland)" test "$(hypr_row "$W/db-house")" = 0.57.2
 check "query: house wins over stock mid-swap" test "$(hypr_row "$W/db-both")" = 0.57.2
